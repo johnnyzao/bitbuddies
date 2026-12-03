@@ -1,0 +1,108 @@
+import { tr } from '../../../shared/i18n';
+
+export type HostLaunchReply = {
+  id: string;
+  status: 'queued' | 'sent' | 'opened' | 'failed';
+  error?: string;
+  how?: 'cli' | 'app';
+  note?: string;
+};
+
+type LaunchRequest = { folder: string; prompt: string; files: readonly File[] };
+type Progress =
+  | { phase: 'upload'; done: number; total: number }
+  | { phase: 'start' };
+
+type LaunchChannel = {
+  clock: () => number;
+  pause: (ms: number) => Promise<void>;
+  canStart: () => boolean;
+  upload: (file: File) => Promise<string>;
+  open: (folder: string, prompt: string, attachments: string[]) => Promise<HostLaunchReply>;
+  status: (id: string) => Promise<HostLaunchReply>;
+};
+
+export class SpawnOperation {
+  private running = false;
+  get busy(): boolean { return this.running; }
+
+  constructor(private readonly io: LaunchChannel) {}
+
+  begin(input: LaunchRequest, report: (progress: Progress) => void): Promise<HostLaunchReply> | undefined {
+    if (this.running || !this.io.canStart()) return;
+    this.running = true;
+    return this.run(input, report).finally(() => { this.running = false; });
+  }
+
+  private async run({ folder, prompt, files }: LaunchRequest, report: (progress: Progress) => void) {
+    const attachments: string[] = [];
+    for (const file of files) {
+      this.requireAccess();
+      report({ phase: 'upload', done: attachments.length + 1, total: files.length });
+      attachments.push(await this.io.upload(file));
+    }
+    this.requireAccess();
+    report({ phase: 'start' });
+    let reply = await this.io.open(folder, prompt, attachments);
+    const until = this.io.clock() + 90_000;
+    while ((reply.status === 'queued' || reply.status === 'sent') && this.io.clock() < until) {
+      await this.io.pause(700);
+      this.requireAccess();
+      reply = await this.io.status(reply.id);
+    }
+    return reply;
+  }
+
+  private requireAccess(): void {
+    if (!this.io.canStart()) throw new Error(tr("Starting new agents is disabled."));
+  }
+}
+
+export async function spawnRequest<T>(path = '', payload?: object): Promise<T> {
+  let response: Response;
+  try {
+    const request: RequestInit = { credentials: 'same-origin', cache: 'no-store' };
+    if (payload) {
+      request.method = 'POST';
+      request.headers = { 'Content-Type': 'application/json' };
+      request.body = JSON.stringify(payload);
+    }
+    response = await fetch('/api/spawn' + path, request);
+  } catch {
+    throw new Error(tr("BitBuddies didn't respond"));
+  }
+  const body = await response.json().catch(() => undefined) as T & { error?: string } | undefined;
+  if (!response.ok) throw new Error(body?.error || tr("error {0}", [response.status]));
+  return body ?? ({} as T);
+}
+
+function readBlob(file: File): Promise<string> {
+  return new Promise((ok, fail) => {
+    const reader = new FileReader();
+    reader.addEventListener('load', () => {
+      const data = typeof reader.result === 'string' ? reader.result : '';
+      const separator = data.indexOf(',');
+      if (separator >= 0) ok(data.slice(separator + 1));
+      else fail(new Error(tr("couldn't read the file")));
+    });
+    reader.addEventListener('error', () => fail(new Error(tr("couldn't read the file"))));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function createSpawnOperation(canStart: () => boolean): SpawnOperation {
+  return new SpawnOperation({
+    clock: () => Date.now(),
+    pause: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    canStart,
+    upload: async file => {
+      const body = { name: file.name, type: file.type, data: await readBlob(file) };
+      if (!canStart()) throw new Error(tr("Starting new agents is disabled."));
+      return (await spawnRequest<{ id: string }>('/attachments', body)).id;
+    },
+    open: (folder, prompt, attachments) => spawnRequest('', {
+      folder, prompt, ...(attachments.length ? { attachments } : {}),
+    }),
+    status: id => spawnRequest('/' + encodeURIComponent(id)),
+  });
+}

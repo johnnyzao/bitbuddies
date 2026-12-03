@@ -1,0 +1,63 @@
+// The client app: store (data) -> world (canvas) -> UI (panels). Loaded by main.ts after the dictionary
+// active language, because several modules call tr() when loading.
+import { isLoopbackHostname, loadAccess } from './net/access';
+import { connectOffice } from './net/office-connection';
+import { OfficeStore } from './net/store';
+import { createWorld } from './world';
+import { createUI } from './ui';
+import { createDaylightPalette } from './ui/daylight-palette';
+import { mountMeetingBoard } from './ui/meeting-board';
+import { circuitFallback } from './ui/circuit-entry';
+import { mountCircuitHost } from './ui/circuit-host';
+import { loadPrefs, safeLocalStorage } from './ui/prefs';
+import { getLocale, tr } from '../../shared/i18n';
+
+export function start(entryUrl?: string): void {
+  // Chosen language ( shared/i18n ): screen readers and browser broker follow the lang attribute.
+  document.documentElement.lang = getLocale();
+  document.querySelector('meta[name="description"]')?.setAttribute(
+    'content',
+    tr("Pixel-art virtual office for following your Codex and Claude Code agents in real time."),
+  );
+
+  const params = new URLSearchParams(location.search);
+  const store = new OfficeStore({ mock: params.has('mock'), entryUrl });
+  const worldCanvas = document.getElementById('world') as HTMLCanvasElement;
+  const uiRoot = document.getElementById('ui') as HTMLElement;
+  const onDaylight = createDaylightPalette();
+  const world = createWorld(worldCanvas, store, { onDaylight });
+  const fromCircuit = !store.mock && isLoopbackHostname(location.hostname) && params.get('from') === 'circuit';
+  const loadCircuitView = () => import('./ui/circuit-view');
+  const circuit = !store.mock && isLoopbackHostname(location.hostname)
+    ? mountCircuitHost(world, worldCanvas, uiRoot, loadCircuitView, () => circuitFallback(
+      import.meta.env.VITE_CIRCUIT_ENTRY_URL, location.origin,
+      () => fetch('/api/circuit/account', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'status' }), signal: AbortSignal.timeout(7000), cache: 'no-store',
+      }),
+    ), () => loadPrefs(safeLocalStorage()).daylight)
+    : undefined;
+  createUI(uiRoot, store, world, world.reviewScreen, fromCircuit, circuit);
+  if (fromCircuit) restoreStandaloneCircuitPlayer(world);
+  if (params.get('view') === 'circuit') void circuit?.show();
+  else if (circuit) scheduleCircuitPrewarm(loadCircuitView);
+  mountMeetingBoard(world.meetingBoard, store.mock);
+  void connectOffice(store, loadAccess);
+
+  // Facilitates debugging by the browser console.
+  Object.assign(window, { bitbuddies: { store, world } });
+}
+
+function scheduleCircuitPrewarm(load: () => Promise<unknown>): void {
+  const run = () => { void load().catch(() => {}); };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 2500 });
+  else setTimeout(run, 800);
+}
+
+function restoreStandaloneCircuitPlayer(world: ReturnType<typeof createWorld>): void {
+  try {
+    const player: unknown = JSON.parse(sessionStorage.getItem('bitbuddies:circuit:own-office') ?? 'null');
+    if (!player || typeof player !== 'object' || !('name' in player) || typeof player.name !== 'string') return;
+    world.setOfficePlayer({ name: player.name, onReceptionExit: () => location.assign('/circuit/?from=office') });
+  } catch { /* The standalone office is still usable without session storage. */ }
+}

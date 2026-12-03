@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-palette="bitbuddies" data-theme="noite">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#151c1f" />
+    <meta name="description" content="From bits to buddies. Follow your Codex and Claude Code agents in a pixel art office." />
+    <title>BitBuddies</title>
+    <!-- Prior to sharing the link (Open Graph / Twitter). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BitBuddies" />
+    <meta property="og:title" content="BitBuddies" />
+    <meta property="og:description" content="From bits to buddies. Follow your Codex and Claude Code agents in a pixel art office." />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:image" content="/assets/brand/bitbuddies/share.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The BitBuddies zero and one in pixel art." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="BitBuddies" />
+    <meta name="twitter:description" content="From bits to buddies. Follow your Codex and Claude Code agents in a pixel art office." />
+    <meta name="twitter:image" content="/assets/brand/bitbuddies/share.png" />
+    <link rel="icon" href="/assets/brand/bitbuddies/icon-32.png" type="image/png" sizes="32x32" />
+    <link rel="icon" href="/assets/brand/bitbuddies/icon-16.png" type="image/png" sizes="16x16" />
+    <link rel="apple-touch-icon" href="/assets/brand/bitbuddies/apple-touch-icon.png" />
+    <!-- App on Home Screen (cellular): Full screen, icon and name. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="BitBuddies" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bitbuddies-color-background, #151c1f); }
+      #world { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; image-rendering: pixelated; }
+      #world[hidden] { display: none; }
+      #ui { position: fixed; inset: 0; pointer-events: none; }
+      #ui > * { pointer-events: auto; }
+    </style>
+  </head>
+  <body>
+    <canvas id="world"></canvas>
+    <div id="ui"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

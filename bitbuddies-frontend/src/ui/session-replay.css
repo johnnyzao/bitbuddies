@@ -1,0 +1,68 @@
+.session-replay {
+  box-sizing: border-box;
+  width: min(36rem, calc(100% - 1.5rem));
+  max-height: calc(100% - 1.5rem);
+  padding: clamp(12px, 3vw, 22px);
+  border: 1px solid var(--ui-line-strong, var(--bitbuddies-color-surface));
+  border-radius: 8px;
+  background: var(--ui-bg-solid, var(--bitbuddies-color-field));
+  color: var(--ui-text, var(--bitbuddies-color-text));
+  box-shadow: 0 16px 48px #0006;
+  overflow: auto;
+  font: inherit;
+}
+
+.session-replay::backdrop { background: rgb(0 0 0 / 55%); }
+.session-replay [hidden] { display: none; }
+.session-replay :is(header, .session-replay-controls, .session-replay-progress) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.session-replay header { justify-content: space-between; }
+.session-replay header h2 { margin: 0; font-size: 1.25rem; }
+.session-replay :is(button:not(.bb-choice__trigger, .bb-choice__item), select) {
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--ui-line-strong, var(--bitbuddies-color-portrait));
+  border-radius: 4px;
+  background: var(--ui-bg-solid, var(--bitbuddies-color-field));
+  color: inherit;
+  font: inherit;
+}
+.session-replay button:not(.bb-choice__trigger, .bb-choice__item):enabled { cursor: pointer; }
+.session-replay button:not(.bb-choice__trigger, .bb-choice__item):disabled { opacity: .48; }
+.session-replay button:not(.bb-choice__trigger, .bb-choice__item):enabled:hover { background: var(--ui-bg-hover, var(--bitbuddies-color-surface)); }
+.session-replay :is(button:not(.bb-choice__trigger, .bb-choice__item), select, input):focus-visible {
+  outline: 2px solid var(--ui-accent, var(--bitbuddies-color-text));
+  outline-offset: 2px;
+}
+.session-replay-player { display: grid; gap: 14px; margin-top: 16px; }
+.session-replay-picker { display: grid; gap: 4px; font-size: .875rem; }
+.session-replay-picker :is(select, .bb-choice) { width: 100%; }
+.session-replay-frame {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-height: 120px;
+  padding: 12px;
+  border: 1px solid var(--ui-line, var(--bitbuddies-color-surface));
+  border-radius: 4px;
+  background: var(--ui-bg-soft, var(--bitbuddies-color-surface));
+}
+.session-replay-frame.has-intervention { border-color: var(--ui-accent, var(--bitbuddies-color-action)); }
+.session-replay-portrait canvas { width: 72px; height: auto; image-rendering: pixelated; }
+.session-replay-step { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; overflow-wrap: anywhere; }
+.session-replay-step time, .session-replay-count { font-size: .8rem; color: var(--ui-muted, var(--bitbuddies-color-text-muted)); }
+.session-replay-step :is(strong, p) { flex-basis: 100%; margin: 0; }
+.session-replay-intervention { font-size: .8rem; color: var(--ui-accent, var(--bitbuddies-color-text)); }
+.session-replay-progress input { flex: 1; min-width: 0; margin: 0; accent-color: var(--ui-accent, var(--bitbuddies-color-action)); }
+.session-replay-controls { flex-wrap: wrap; justify-content: center; }
+.session-replay button.session-replay-play { border-color: var(--ui-accent, var(--bitbuddies-color-action)); }
+.session-replay-message { margin: 16px 0 0; }
+
+.session-replay-step { animation: session-replay-enter 160ms ease-out; }
+@keyframes session-replay-enter {
+  from { opacity: 0; transform: translateY(3px); }
+}

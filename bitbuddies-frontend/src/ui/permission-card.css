@@ -1,0 +1,139 @@
+/* The request card uses one paper, one focus edge and a separate treatment for each decision. */
+.ui-perm {
+  --approval-warm: 255 181 71;
+  --approval-wash: 255 226 181;
+  --approval-allow: 79 209 139;
+  --approval-deny: 255 107 107;
+  --approval-success: #b9f2d2;
+  --approval-field: rgb(0 0 0 / 32%);
+  --term-dim: #8a93a8;
+  margin-block-start: 14px;
+  padding: 11px 12px 12px;
+  border: 1px solid rgb(var(--approval-warm) / 50%);
+  border-radius: 9px;
+  background-color: rgb(var(--approval-warm) / 10%);
+  color: #ffe8c4;
+  box-shadow: inset 3px 0 var(--st-waiting);
+  animation: ui-alert-in .4s var(--ease);
+  scroll-margin: 12px;
+}
+.ui-perm:focus-visible { outline: 2px solid var(--st-waiting); outline-offset: 2px; }
+.ui-perm__head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; }
+.ui-perm :is(.ui-perm__title, .ui-perm__icon) { color: var(--st-waiting); }
+/* The brand theme supplies the accessible title color in both palettes. */
+.ui-perm .ui-perm__title { color: var(--ui-warning-text, var(--st-waiting)); }
+.ui-perm__title { display: block; font: 600 14px/1.2 var(--font-px); margin-block-end: 2px; }
+.ui-perm__icon { padding-block-start: 1px; }
+.ui-perm__what { font-size: 12.5px; overflow-wrap: anywhere; }
+.ui-perm__timer {
+  color: rgb(var(--approval-wash) / 72%);
+  font-size: 11px;
+  text-align: end;
+  white-space: nowrap;
+  padding-block-start: 2px;
+}
+.ui-perm__tool {
+  margin-block-start: 9px;
+  color: #c9d1e2;
+  font: 12px/1.45 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.ui-perm__tool strong { color: #f3f6fc; font-weight: 700; }
+.ui-perm__preview {
+  font: 12px/1.5 var(--font-mono);
+  max-block-size: 280px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.ui-perm__preview .ui-term__in { background-color: rgb(0 0 0 / 38%); }
+.ui-perm :is(.ui-perm__note, .ui-perm__queue, .ui-perm__always-label) {
+  font-size: 11.5px;
+  color: rgb(var(--approval-wash) / 82%);
+}
+.ui-perm :is(.ui-perm__note, .ui-perm__queue, .ui-perm__status:not(:empty)) { margin-block-start: 8px; }
+.ui-perm :is(.ui-perm__actions, .ui-perm__always, .ui-perm__deny, .ui-perm-ask) { margin-block-start: 10px; }
+.ui-perm__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ui-perm__btn { block-size: 30px; }
+.ui-perm :is(.ui-perm__btn, .ui-perm__rule):disabled { opacity: .5; cursor: default; }
+.ui-perm__btn--allow {
+  --approval-fill: 18%;
+  --approval-stroke: 60%;
+  background-color: rgb(var(--approval-allow) / var(--approval-fill));
+  border-color: rgb(var(--approval-allow) / var(--approval-stroke));
+  color: var(--approval-success);
+  font-weight: 600;
+}
+.ui-perm__btn--allow:hover:not(:disabled) { --approval-fill: 28%; --approval-stroke: 80%; }
+.ui-perm__btn--deny {
+  --approval-stroke: 55%;
+  border-color: rgb(var(--approval-deny) / var(--approval-stroke));
+  color: #ffc4bd;
+}
+.ui-perm__btn--deny:is(:hover:not(:disabled), .is-on) {
+  --approval-stroke: 80%;
+  background-color: rgb(var(--approval-deny) / 16%);
+}
+.ui-perm__always { padding-block-start: 9px; border-block-start: 1px dashed rgb(var(--approval-warm) / 30%); }
+.ui-perm__always-label { display: block; margin-block-end: 5px; }
+.ui-perm__rules { display: flex; flex-flow: column; align-items: flex-start; gap: 5px; }
+.ui-perm__rule {
+  max-inline-size: 100%;
+  min-block-size: 26px;
+  block-size: auto;
+  padding: 4px 9px;
+  font: 11.5px/1.35 var(--font-mono);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ui-perm :is(.ui-perm__reason, .ui-perm-ask__text) {
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ui-text);
+  background-color: var(--approval-field);
+  font: 12.5px/1.4 var(--font-ui);
+}
+.ui-perm :is(.ui-perm__reason, .ui-perm-ask__text):focus { border-color: rgb(var(--approval-warm) / 70%); outline: none; }
+.ui-perm__reason { display: block; inline-size: 100%; min-block-size: 52px; resize: vertical; padding: 7px 9px; }
+.ui-perm__check-row { display: flex; align-items: center; gap: 7px; margin-block-start: 7px; font-size: 12px; cursor: pointer; }
+.ui-perm :is(.ui-perm__check, .ui-perm-ask__input) { accent-color: var(--st-waiting); }
+.ui-perm__status:not(:empty) { font-size: 12px; color: var(--approval-success); }
+.ui-perm__status.is-error { color: #ffb3aa; }
+
+.ui-perm-ask { display: grid; gap: 12px; }
+.ui-perm-ask__q { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.ui-perm-ask__q + .ui-perm-ask__q {
+  padding-block-start: 10px;
+  box-shadow: inset 0 1px rgb(var(--approval-warm) / 25%);
+}
+.ui-perm-ask__legend { float: inline-start; inline-size: 100%; padding: 0; }
+.ui-perm-ask__legend .ui-ask__question { display: block; overflow-wrap: anywhere; }
+.ui-perm-ask__q > .ui-ask__hint { clear: both; }
+.ui-perm-ask__opt {
+  --approval-choice-edge: 22%;
+  --approval-choice-paper: rgb(0 0 0 / 18%);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-block-start: 6px;
+  padding: 6px 9px;
+  border: 1px solid rgb(var(--approval-warm) / var(--approval-choice-edge));
+  border-radius: var(--radius-sm);
+  background-color: var(--approval-choice-paper);
+  font-size: 12px;
+  cursor: pointer;
+}
+.ui-perm-ask__opt:hover { --approval-choice-edge: 50%; }
+.ui-perm-ask__opt:has(.ui-perm-ask__input:checked) {
+  --approval-choice-edge: 75%;
+  --approval-choice-paper: rgb(var(--approval-warm) / 13%);
+}
+.ui-perm-ask__opt:has(.ui-perm-ask__input:disabled) { cursor: default; opacity: .6; }
+.ui-perm-ask__input { flex: none; margin: 2px 0 0; }
+.ui-perm-ask__opt-text { display: grid; gap: 1px; min-inline-size: 0; overflow-wrap: anywhere; }
+.ui-perm-ask__opt-text strong { font-weight: 600; color: #fff3df; }
+.ui-perm-ask__other { display: flex; gap: 6px; margin-block-start: 6px; }
+.ui-perm-ask__other .ui-perm-ask__opt { flex: none; align-items: center; }
+.ui-perm-ask__other :is(.ui-perm-ask__opt, .ui-perm-ask__input) { margin-block-start: 0; }
+.ui-perm-ask__text { flex: 1; min-inline-size: 0; padding: 5px 9px; }
+.ui-perm-ask__text:disabled { opacity: .5; }

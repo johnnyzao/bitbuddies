@@ -1,0 +1,30 @@
+BitBuddies Circuit · R09
+
+Mapa de demonstração e interiores fictícios. Não usa contas nem dados de sessões.
+
+Exterior em pixel art procedural. A planta e a arte da Rua-oficina foram desenvolvidas para BitBuddies Circuit com GPT-6.2 Astra, a partir da direção escolhida: três escritórios sob um viaduto, passeio pedonal contínuo e um vão a céu aberto para encontros. Nenhuma arte ou mapa do Vela foi usado.
+
+A R03 mantém esse exterior intacto. A passagem, os volumes do segundo troço e a vista geral foram desenhados para verificar a expansão e o percurso antes de fechar a direção de arte do novo troço.
+
+A R04 desenha um nível de detalhe próprio para a vista afastada e reaproveita-o no minimapa. A arte frontal, a geometria e os percursos da R03 permanecem intactos. Os jardins da vista distante não são novas zonas caminháveis.
+
+A R05 usa GPT-6.2 Astra para dar à rua de baixo o detalhe do exterior original, preservando a porta do Rui, a passagem, o passeio e as regras Dia/Noite. A vista geral, o minimapa e a primeira rua não foram redesenhados.
+
+A R06 acrescenta dez blocos originais de pixel art com GPT-6.2 Astra. O pedido de arte foi variar silhueta e elementos de referência para ruas, pátios, curvas e cruzamentos. Todos os blocos conservam portas legíveis, encaixes com 64 px de largura, fundo de jardim e modos Dia/Noite. As fontes são blocks-art.js, blocks-layout.js e blocks-world.js.
+
+A R07 usa GPT-6.2 Astra para individualizar os edifícios por lote, aprofundar os jardins, desenhar a margem e reunir as duas linguagens de pavimento na junção. O prompt pede manter as 38 moradas, a perspetiva frontal, a paleta BitBuddies e as ruas caminháveis, com volumes, janelas, coberturas e materiais diferentes em cada lote. Fontes: blocks-art.js e landscape-art.js.
+
+A R08 usa GPT-6.2 Astra para aplicar às fachadas dos dez blocos o nível de acabamento da Rua-oficina e da Oficina do Rui. As referências foram map-art.js, extension-art.js e as capturas da R07 fornecidas pelo utilizador, em especial a montra da Nina e o mapa geral. A mesma composição é usada de perto e de longe. O desenho do pavimento é contínuo e mantém os encaixes sem novos obstáculos. Fontes: blocks-art.js, street-art.js e blocks-world.js.
+
+A R09 estuda o aparecimento de dois troços com a skill gaming-motion. A partir da R08, o pedido aprovado foi sinalizar o encaixe, fazer avançar o pavimento e revelar as fachadas em sequência, mantendo o controlo da câmara e do avatar. Os novos lotes reutilizam as famílias de desenho procedural da R08. Fontes: growth.js, blocks-layout.js, blocks-art.js e blocks-world.js.
+
+Ambiente procedural com as skills gaming-motion e pixel-sprite-animation. As gaivotas usam seis poses com o mesmo ponto de ancoragem, criadas para esta prévia. Transparência das asas, fase da corrente e luz local são calculadas por código. ambience.js e environment-layout.js contêm as trajetórias e as posições. A prévia calcula a sua própria transição Dia/Noite em motion-source.ts, sem usar o ciclo da aplicação.
+
+O símbolo vem de identity/assets/brand/bitbuddies/icon-32.png e a paleta segue identity/DESIGN.md. assets/cast.png é uma cópia sem alterações do atlas independente identity/assets/agents/human-previews/cast.png. O atlas original foi desenhado para a galeria com Python e Pillow (tools/generate-identity-preview-humans.py), sem usar o renderer humano anterior ou arte de outras bibliotecas. A grelha é de 24 × 34 px por figura com âncora nos pés em (12, 31), quatro direções, dois fotogramas de repouso e oito fases de marcha. O renderer local usa a grelha nativa e acelera o mesmo ciclo para a corrida. A figura sentada é enquadrada atrás da secretária com o mesmo atlas.
+
+navigation.ts, controls.ts, viewport.ts e motion-source.ts foram escritos para esta prévia. Os percursos em píxeis usam as superfícies do mapa aprovado e o peão de demonstração segue uma trajetória local, sem amostras de rede. build.mjs gera motion.js e actors.js só a partir de fontes desta pasta.
+
+Pixelify Sans e Jersey 15 são cópias das fontes da marca em identity/assets/brand/fonts/, distribuídas sob a SIL Open Font License. Os avisos estão em assets/pixelifysans-OFL.txt e assets/jersey15-OFL.txt.
+
+Os bundles anteriores incorporavam código de movimento, câmara, teclado, percursos, iluminação e renderização humana do cliente. A auditoria em PROVENIENCIA.md confirmou que a prévia guardada já não distribui esse material e retirou apenas o aviso MIT desta pasta. A referência histórica para o funcionamento de visitas e portas foi Habblaud World. A prévia usa um interior fictício e uma transição local, sem código ou recursos desse serviço. Não foram alterados os outros consumidores.
+

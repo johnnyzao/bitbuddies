@@ -1,0 +1,311 @@
+import { tr } from '../../../shared/i18n';
+import { DictationButton, dictationAvailable, insertDictation } from './dictation';
+import { h, setHidden, setText } from './dom';
+import { ProjectSkillPicker, updateSkillSelections, type ProjectSkill, type SkillSelection } from './project-skills';
+
+export interface AttachmentLabel { id: string; name: string }
+export interface Attachment extends AttachmentLabel { data: string }
+interface DraftFile extends AttachmentLabel { file: File; url?: string }
+interface Draft { text: string; files: DraftFile[]; skills: SkillSelection[] }
+interface Mode {
+  key: string;
+  first: boolean;
+  enabled: boolean;
+  attachments: boolean;
+  skillProject?: string;
+  pending: boolean;
+  name: string;
+}
+
+const maxBytes = 4 * 1024 * 1024;
+const empty = (): Draft => ({ text: '', files: [], skills: [] });
+const imageTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+function encode(file: DraftFile): Promise<Attachment> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve({ id: file.id, name: file.name, data: String(reader.result).split(',')[1] ?? '' });
+    reader.onerror = () => reject(new Error(tr("Could not read {0}.", [file.name])));
+    reader.readAsDataURL(file.file);
+  });
+}
+
+export class ProjectComposer {
+  readonly el: HTMLFormElement;
+  private input = h('textarea', { attrs: { rows: 3, maxlength: 8000 } });
+  private fileInput = h('input', { type: 'file', hidden: true, attrs: { multiple: true } });
+  private list = h('ul', { class: 'cp-attachments', hidden: true, attrs: { 'aria-label': tr("Draft attachments") } });
+  private status = h('p', { class: 'cp-feedback', role: 'status', hidden: true });
+  private send = h('button', { class: 'cp-primary', type: 'submit' }, h('span', { text: tr("Send") }), h('span', { text: '↑', attrs: { 'aria-hidden': 'true' } }));
+  private attach = h('button', {
+    class: 'cp-tool-button', type: 'button',
+    attrs: { title: tr("Attach files or paste an image") }, on: { click: () => this.fileInput.click() },
+  }, h('span', { class: 'cp-paperclip', attrs: { 'aria-hidden': 'true' } }), tr("Attach"));
+  private dictation: DictationButton;
+  private skillPicker: ProjectSkillPicker;
+  private mode: Mode | undefined;
+  private drafts = new Map<string, Draft>();
+  private dictationEnabled = false;
+  private sending = false;
+
+  constructor(
+    inputId: string,
+    private submit: (key: string, text: string, attachments: Attachment[], skills: string[]) => Promise<boolean>,
+    loadSkills: (project: string) => Promise<ProjectSkill[]>,
+    private sentImages: Map<string, string>,
+  ) {
+    this.input.id = inputId;
+    this.skillPicker = new ProjectSkillPicker(this.input, loadSkills, (skill, mention) => {
+      const draft = this.draft();
+      if (!draft || draft.skills.length >= 32) return;
+      const end = mention.end + Number(this.input.value[mention.end] === ' ');
+      const replacement = `$${skill.name} `;
+      if (this.input.value.length - (end - mention.start) + replacement.length > this.input.maxLength) return;
+      this.input.setRangeText(replacement, mention.start, end, 'end');
+      this.syncInput();
+      draft.skills.push({ id: skill.id, name: skill.name, start: mention.start });
+    });
+    this.dictation = new DictationButton((result, key) => {
+      if (key === undefined) return;
+      const draft = this.drafts.get(key);
+      if (!draft) return;
+      const visible = this.mode?.key === key;
+      const start = visible ? this.input.selectionStart : draft.text.length;
+      const end = visible ? this.input.selectionEnd : start;
+      const inserted = insertDictation(draft.text, start, end, result.text);
+      const text = inserted.value.slice(0, 8000);
+      if (visible) {
+        this.input.value = text;
+        this.input.setSelectionRange(inserted.caret, inserted.caret);
+        this.syncInput();
+      } else {
+        this.updateText(draft, text);
+      }
+    }, (text) => this.say(text), { draftKey: () => this.mode?.key });
+    this.dictation.el.classList.add('cp-tool-button');
+    this.el = h('form', { class: 'cp-compose', hidden: true },
+      this.list,
+      h('label', { class: 'cp-hidden-label', text: tr("Request for Codex"), attrs: { for: inputId } }),
+      h('span', { class: 'bb-field cp-compose__field' }, this.input),
+      this.skillPicker.el,
+      h('div', { class: 'cp-compose-bar' },
+        h('div', { class: 'cp-compose-tools' }, this.fileInput, this.attach, this.dictation.el),
+        this.send,
+      ),
+      this.status,
+    );
+    this.input.addEventListener('input', () => this.syncInput());
+    this.input.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && this.dismissSkills()) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (this.skillPicker.keydown(event)) return;
+      if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.isComposing) {
+        event.preventDefault();
+        if (!this.send.disabled) this.el.requestSubmit();
+      }
+    });
+    this.input.addEventListener('paste', (event) => {
+      const items = Array.from(event.clipboardData?.items ?? []);
+      const images = items.filter(item => item.kind === 'file' && imageTypes.has(item.type))
+        .map(item => item.getAsFile()).filter((file): file is File => file !== null);
+      if (images.length) {
+        event.preventDefault();
+        this.addFiles(images);
+      }
+    });
+    this.el.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      this.el.classList.toggle('is-dropping', !!this.mode?.attachments && !this.input.disabled);
+    });
+    this.el.addEventListener('dragleave', (event) => {
+      if (!(event.relatedTarget instanceof Node) || !this.el.contains(event.relatedTarget)) this.el.classList.remove('is-dropping');
+    });
+    this.el.addEventListener('drop', (event) => {
+      event.preventDefault();
+      this.el.classList.remove('is-dropping');
+      this.addFiles(Array.from(event.dataTransfer?.files ?? []));
+    });
+    this.fileInput.addEventListener('change', () => {
+      this.addFiles(Array.from(this.fileInput.files ?? []));
+      this.fileInput.value = '';
+    });
+    this.el.addEventListener('submit', (event) => {
+      event.preventDefault();
+      void this.sendDraft();
+    });
+  }
+
+  render(mode: Mode | undefined): void {
+    const changed = mode?.key !== this.mode?.key;
+    this.mode = mode;
+    this.skillPicker.setProject(mode?.skillProject);
+    setHidden(this.el, !mode);
+    if (changed) {
+      this.dictation.cancel();
+      this.say('');
+      this.input.value = this.draft()?.text ?? '';
+      this.renderFiles();
+      this.resize();
+    }
+    if (!mode) return;
+    this.input.placeholder = mode.first ? tr("Write your first request…") : tr("Write a message to {0}…", [mode.name]);
+    this.input.disabled = !mode.enabled || this.sending;
+    if (changed || this.input.disabled) this.skillPicker.update();
+    this.attach.disabled = !mode.attachments || this.input.disabled;
+    this.attach.title = mode.attachments ? tr("Attach files or paste an image") : tr("Attachments are available in Codex sessions started in BitBuddies.");
+    if (!this.dictation.busy) this.dictation.el.disabled = !this.dictationEnabled || this.input.disabled;
+    this.updateSend();
+  }
+
+  checkDictation(): void {
+    void dictationAvailable().then((available) => {
+      this.dictationEnabled = available;
+      if (!this.dictation.busy) this.dictation.el.disabled = !available || this.input.disabled;
+      if (!available) this.dictation.el.title = tr("Dictation is unavailable on this computer.");
+    });
+  }
+
+  focus(): void {
+    if (!this.input.disabled && !this.el.hidden) this.input.focus({ preventScroll: true });
+  }
+
+  close(): void {
+    this.dictation.cancel();
+    this.skillPicker.setProject(undefined);
+  }
+
+  dismissSkills(): boolean { return this.skillPicker.dismiss(); }
+
+  image(id: string): string | undefined { return this.sentImages.get(id); }
+
+  pruneImages(retain: Set<string>): void {
+    if (this.sending) return;
+    for (const [id, url] of this.sentImages) {
+      if (retain.has(id)) continue;
+      URL.revokeObjectURL(url);
+      this.sentImages.delete(id);
+    }
+  }
+
+  private draft(): Draft | undefined {
+    return this.mode && this.ensureDraft(this.mode.key);
+  }
+
+  private ensureDraft(key: string): Draft {
+    let draft = this.drafts.get(key);
+    if (!draft) {
+      draft = empty();
+      this.drafts.set(key, draft);
+    }
+    return draft;
+  }
+
+  private say(text: string): void {
+    setText(this.status, text);
+    setHidden(this.status, !text);
+  }
+
+  private syncInput(): void {
+    const draft = this.draft();
+    if (draft) this.updateText(draft, this.input.value);
+    this.resize();
+    this.updateSend();
+    this.skillPicker.update();
+  }
+
+  private updateText(draft: Draft, text: string): void {
+    draft.skills = updateSkillSelections(draft.text, text, draft.skills);
+    draft.text = text;
+  }
+
+  private resize(): void {
+    this.input.style.height = 'auto';
+    this.input.style.height = `${this.input.scrollHeight}px`;
+  }
+
+  private updateSend(): void {
+    const draft = this.draft();
+    this.send.disabled = !draft || this.input.disabled || !this.mode?.enabled
+      || (!draft.text.trim() && !draft.files.length) || new TextEncoder().encode(draft.text.trim()).length > 8000;
+    this.send.setAttribute('aria-busy', String(this.sending || this.mode?.pending === true));
+  }
+
+  private addFiles(files: File[]): void {
+    const draft = this.draft();
+    if (!draft || !files.length) return;
+    if (!this.mode?.attachments) {
+      this.say(tr("Attachments are available in Codex sessions started in BitBuddies."));
+      return;
+    }
+    if (this.input.disabled) return;
+    if (draft.files.length + files.length > 8
+        || [...draft.files.map(item => item.file), ...files].reduce((size, file) => size + file.size, 0) > maxBytes) {
+      this.say(tr("You can send up to 8 attachments and 4 MB total per request."));
+      return;
+    }
+    for (const file of files) {
+      draft.files.push({
+        file, id: crypto.randomUUID(), name: file.name || tr("Pasted image"),
+        url: imageTypes.has(file.type) ? URL.createObjectURL(file) : undefined,
+      });
+    }
+    this.say('');
+    this.renderFiles();
+  }
+
+  private renderFiles(): void {
+    const draft = this.draft();
+    this.list.replaceChildren(...(draft?.files.map((item) => {
+      const remove = h('button', {
+        type: 'button', text: '×', attrs: { 'aria-label': tr("Remove {0}", [item.name]) },
+        on: { click: () => {
+          if (this.sending) return;
+          draft.files = draft.files.filter(file => file !== item);
+          if (item.url) URL.revokeObjectURL(item.url);
+          this.renderFiles();
+          this.focus();
+        } },
+      });
+      return h('li', { class: 'cp-attachment' },
+        item.url ? h('img', { attrs: { src: item.url, alt: '' } }) : null,
+        h('span', { text: item.name }), remove,
+      );
+    }) ?? []));
+    setHidden(this.list, !draft?.files.length);
+    this.updateSend();
+  }
+
+  private async sendDraft(): Promise<void> {
+    if (this.send.disabled || !this.mode) return;
+    const key = this.mode.key;
+    const draft = this.ensureDraft(key);
+    this.sending = true;
+    this.render(this.mode);
+    this.say('');
+    try {
+      const attachments = await Promise.all(draft.files.map(encode));
+      // The transcript can refresh before the POST acknowledgement.
+      for (const item of draft.files) if (item.url) this.sentImages.set(item.id, item.url);
+      const skills = [...new Set(draft.skills.sort((a, b) => a.start - b.start).map(skill => skill.id))];
+      if (await this.submit(key, draft.text.trim(), attachments, skills)) {
+        this.drafts.delete(key);
+        if (this.mode?.key === key) {
+          this.input.value = '';
+          this.resize();
+          this.renderFiles();
+        }
+      } else {
+        for (const item of draft.files) this.sentImages.delete(item.id);
+      }
+    } catch (error) {
+      this.say(error instanceof Error ? error.message : tr("Could not send the request."));
+    } finally {
+      this.sending = false;
+      this.render(this.mode);
+      if (this.mode?.key === key) this.focus();
+    }
+  }
+}

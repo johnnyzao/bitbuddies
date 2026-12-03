@@ -1,0 +1,717 @@
+use crate::{
+    config::{self, Provider},
+    deliveries::{read_host_file, read_project_file},
+    host_docker,
+    host_files::private_dir,
+    host_hooks::home,
+    jobs::{self, Whisper},
+    messages::queue_codex,
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use reqwest::{Client, StatusCode, redirect::Policy};
+use serde_json::{Value, json};
+use std::{
+    fs::{File, OpenOptions, TryLockError},
+    io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+use tokio::sync::watch;
+use tokio::time::{Instant, sleep_until};
+
+const HELP: &str = "bitbuddies-backend bitbuddies-host-bridge [--port PORT] [--once | --workspace]";
+const SMALL_REPLY: usize = 256 * 1024;
+const POLL_INTERVAL: Duration = Duration::from_secs(2);
+const DISABLED_INTERVAL: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Copy)]
+enum Queue {
+    Codex,
+    Spawn,
+    Dictation,
+    File,
+}
+
+struct Lane {
+    path: &'static str,
+    query: &'static str,
+    key: &'static str,
+    reply_limit: usize,
+    wait: bool,
+}
+
+impl Queue {
+    fn lane(self) -> Lane {
+        let (path, query, key, reply_limit, wait) = match self {
+            Self::Codex => ("/api/codex/bridge", "", "messages", SMALL_REPLY, false),
+            Self::Spawn => ("/api/host/spawn", "?limit=1", "spawns", 8 * jobs::ATTACHMENT_BODY, false),
+            Self::Dictation => ("/api/host/dictation", "?wait=1&limit=1", "dictations", jobs::AUDIO_BODY, true),
+            Self::File => ("/api/host/files", "?wait=1", "files", SMALL_REPLY, true),
+        };
+        Lane { path, query, key, reply_limit, wait }
+    }
+}
+
+struct Claim {
+    id: String,
+    payload: Value,
+}
+
+struct Batch {
+    listed: usize,
+    malformed: bool,
+    claims: Vec<Claim>,
+}
+
+impl Batch {
+    fn read(mut value: Value, key: &str) -> Option<Self> {
+        let Value::Array(rows) = value.as_object_mut()?.remove(key)? else {
+            return None;
+        };
+        let listed = rows.len();
+        let mut malformed = false;
+        let claims = rows.into_iter().take(16).filter_map(|payload| {
+            let Some(id) = payload["id"].as_str().filter(|id| !id.is_empty() && id.len() <= 128) else {
+                malformed = true;
+                return None;
+            };
+            Some(Claim { id: id.to_owned(), payload })
+        }).collect();
+        Some(Self { listed, malformed, claims })
+    }
+}
+
+impl Claim {
+    fn receipt(self, result: Result<Value, &'static str>) -> (bool, Value) {
+        let ok = result.is_ok();
+        let mut receipt = result.unwrap_or_else(|error| json!({"error": error}));
+        receipt["id"] = json!(self.id);
+        receipt["ok"] = json!(ok);
+        (ok, json!({"results": [receipt]}))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Round {
+    Complete,
+    Failed,
+    Disabled,
+    Offline,
+}
+
+#[derive(Clone, Copy)]
+struct PollSchedule {
+    regular: Duration,
+    disabled: Duration,
+    when_available: Duration,
+}
+
+impl PollSchedule {
+    fn for_queue(queue: Queue) -> Self {
+        Self {
+            regular: POLL_INTERVAL,
+            disabled: DISABLED_INTERVAL,
+            when_available: if queue.lane().wait {
+                Duration::from_millis(500)
+            } else {
+                POLL_INTERVAL
+            },
+        }
+    }
+
+    fn next_start(self, started: Instant, state: Round) -> Instant {
+        started
+            + match state {
+                Round::Complete | Round::Failed => self.when_available,
+                Round::Disabled => self.disabled,
+                Round::Offline => self.regular,
+            }
+    }
+}
+
+struct Bridge {
+    client: Client,
+    base: String,
+    codex: Option<PathBuf>,
+    claude: Option<PathBuf>,
+    whisper: Option<Whisper>,
+    codex_profiles: Vec<PathBuf>,
+    claude_profiles: Vec<PathBuf>,
+    attachments: PathBuf,
+    audio_temp: PathBuf,
+    delivery_roots: Vec<PathBuf>,
+}
+
+impl Bridge {
+    fn load(port: u16) -> Result<Self, Box<dyn std::error::Error>> {
+        let home = home().ok_or_else(|| io::Error::other("Home directory unavailable."))?;
+        let state = home.join(".bitbuddies");
+        let attachments = config::setting_os("BITBUDDIES_ATTACHMENTS_DIR")
+            .filter(|path| !path.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| state.join("attachments"));
+        let profile_paths = config::profiles(&home);
+        let profiles = |provider| {
+            profile_paths
+                .iter()
+                .filter(|p| p.provider == provider)
+                .map(|p| p.path.clone())
+                .collect()
+        };
+        let mut delivery_roots = vec![std::env::temp_dir(), attachments.clone()];
+        #[cfg(unix)]
+        delivery_roots.extend(
+            [
+                "/tmp",
+                "/private/tmp",
+                "/var/folders",
+                "/private/var/folders",
+            ]
+            .map(PathBuf::from),
+        );
+        #[cfg(windows)]
+        delivery_roots.dedup();
+        Ok(Self {
+            client: Client::builder()
+                .no_proxy()
+                .redirect(Policy::none())
+                .build()?,
+            base: format!("http://127.0.0.1:{port}"),
+            codex: config::executable("BITBUDDIES_CODEX_BIN", "codex"),
+            claude: config::executable("BITBUDDIES_CLAUDE_BIN", "claude"),
+            whisper: Whisper::find(&home),
+            codex_profiles: profiles(Provider::Codex),
+            claude_profiles: profiles(Provider::Claude),
+            attachments,
+            audio_temp: state.join("dictation-temp"),
+            delivery_roots,
+        })
+    }
+
+    async fn execute(&self, queue: Queue, job: &Value) -> Result<Value, &'static str> {
+        match queue {
+            Queue::Codex => {
+                let bin = self.codex.as_deref().ok_or("Codex unavailable")?;
+                let profile = job["codexHome"]
+                    .as_str()
+                    .map(Path::new)
+                    .filter(|path| path.is_absolute())
+                    .and_then(|path| path.canonicalize().ok())
+                    .filter(|path| {
+                        self.codex_profiles.contains(path) && !path.join("projects").is_dir()
+                    })
+                    .ok_or("Codex profile unavailable on the host")?;
+                let thread = job["thread"].as_str().ok_or("Invalid Codex session")?;
+                let text = job["text"].as_str().ok_or("invalid message")?;
+                queue_codex(bin, &profile, thread, text).await?;
+                Ok(json!({}))
+            }
+            Queue::Spawn => jobs::launch_host(self.claude.as_deref(), &self.attachments, job).await,
+            Queue::Dictation => {
+                let whisper = self.whisper.as_ref().ok_or("Whisper unavailable")?;
+                jobs::transcribe_host(whisper, &self.audio_temp, job).await
+            }
+            Queue::File => {
+                let path = job["path"].as_str().ok_or("invalid file path")?.to_owned();
+                let roots = self.delivery_roots.clone();
+                let profiles = self.claude_profiles.clone();
+                let project = job["project"].as_str().map(str::to_owned);
+                tokio::task::spawn_blocking(move || {
+                    let bytes = if let Some(project) = project {
+                        let root = crate::project_association::local_root()
+                            .and_then(|root| {
+                                crate::project_association::project_folder(&root, &project)
+                            })
+                            .ok_or("project folder unavailable")?;
+                        read_project_file(&root, Path::new(&path))?
+                    } else {
+                        read_host_file(&path, &roots, &profiles)?
+                    };
+                    Ok(json!({"data": STANDARD.encode(bytes)}))
+                })
+                .await
+                .map_err(|_| "unreadable file")?
+            }
+        }
+    }
+
+    async fn claim(&self, lane: &Lane) -> Result<Batch, Round> {
+        let reply = self
+            .client
+            .post(format!("{}{}/poll{}", self.base, lane.path, lane.query))
+            .json(&json!({}))
+            .timeout(Duration::from_secs(if lane.wait { 30 } else { 5 }))
+            .send()
+            .await
+            .map_err(|_| Round::Offline)?;
+        match reply.status() {
+            StatusCode::OK => read_reply(reply, lane.reply_limit)
+                .await
+                .and_then(|value| Batch::read(value, lane.key))
+                .ok_or(Round::Failed),
+            StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => Err(Round::Disabled),
+            _ => Err(Round::Failed),
+        }
+    }
+
+    async fn acknowledge(&self, lane: &Lane, body: Value) -> bool {
+        self.client
+            .post(format!("{}{}/ack", self.base, lane.path))
+            .json(&body)
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+            .is_ok_and(|response| response.status().is_success())
+    }
+
+    async fn round(&self, queue: Queue) -> (Round, usize) {
+        let lane = queue.lane();
+        let Batch { listed, malformed, claims } = match self.claim(&lane).await {
+            Ok(batch) => batch,
+            Err(state) => return (state, 0),
+        };
+        let mut complete = !malformed;
+        for claim in claims {
+            let result = self.execute(queue, &claim.payload).await;
+            let (executed, receipt) = claim.receipt(result);
+            // Settle each claim before taking the next one through the host.
+            let acknowledged = self.acknowledge(&lane, receipt).await;
+            complete &= executed && acknowledged;
+        }
+        let state = if complete { Round::Complete } else { Round::Failed };
+        (state, listed)
+    }
+
+    async fn listen(&self, queue: Queue) {
+        let name = queue.lane().key;
+        let schedule = PollSchedule::for_queue(queue);
+        let mut previous = None;
+        loop {
+            let started = Instant::now();
+            let (round, _) = self.round(queue).await;
+            if previous != Some(round) {
+                let label = match round {
+                    Round::Complete => "enabled",
+                    Round::Disabled => "inactive on server",
+                    Round::Offline => "server unavailable",
+                    Round::Failed => "could not process requests",
+                };
+                eprintln!("[{name}] {label}");
+                previous = Some(round);
+            }
+            sleep_until(schedule.next_start(started, round)).await;
+        }
+    }
+
+    async fn listen_workspace(&self) {
+        use crate::codex_workspace::{BRIDGE_HEADER, skills};
+        let Some(bin) = self.codex.as_ref() else {
+            return;
+        };
+        let mut catalog = match workspace_catalog() {
+            Ok(catalog) => catalog,
+            Err(error) => {
+                eprintln!("Could not refresh the workspace catalog: {error}");
+                return;
+            }
+        };
+        if catalog.wait_for(Option::is_some).await.is_err() {
+            return;
+        }
+        let mut processes = std::sync::Arc::new(crate::codex_workspace::Processes::default());
+        let mut generation = String::new();
+        let bridge_id = crate::office::unique_id();
+        let prefix = format!("{}/api/host/bitbuddies-codex", self.base);
+        loop {
+            let projects = catalog.borrow().clone().unwrap_or_default();
+            if let Ok(response) = self
+                .client
+                .post(format!("{prefix}/poll"))
+                .header(BRIDGE_HEADER, &bridge_id)
+                .json(&json!({"projects":projects,"attachments":true,"skills":true}))
+                .timeout(Duration::from_secs(5))
+                .send()
+                .await
+                && response.status().is_success()
+                && let Some(mut payload) =
+                    read_reply(response, crate::codex_workspace::POLL_BYTES).await
+                && let Ok(batch) = serde_json::from_value::<Vec<crate::codex_workspace::Work>>(
+                    payload["work"].take(),
+                )
+            {
+                if let Some(id) = payload["generation"].as_str()
+                    && generation != id
+                {
+                    processes = std::sync::Arc::default();
+                    generation = id.to_owned();
+                }
+                let requests = serde_json::from_value::<Vec<skills::CatalogRequest>>(
+                    payload["skillRequests"].take(),
+                )
+                .unwrap_or_default();
+                for request in requests.into_iter().take(2) {
+                    let client = self.client.clone();
+                    let bin = bin.clone();
+                    let bridge_id = bridge_id.clone();
+                    let endpoint = format!("{prefix}/skills");
+                    tokio::spawn(async move {
+                        let skills = skills::catalog(Some(&bin), &request.project).await;
+                        let _ = client
+                            .post(endpoint)
+                            .header(BRIDGE_HEADER, bridge_id)
+                            .json(&skills::CatalogReply {
+                                id: request.id,
+                                skills,
+                            })
+                            .timeout(Duration::from_secs(3))
+                            .send()
+                            .await;
+                    });
+                }
+                for work in batch.into_iter().take(8) {
+                    let processes = processes.clone();
+                    let client = self.client.clone();
+                    let ack = format!("{prefix}/ack");
+                    let reporter = crate::codex_workspace::Reporter::Host(
+                        client.clone(),
+                        prefix.clone(),
+                        bridge_id.clone(),
+                    );
+                    let id = bridge_id.clone();
+                    let bin = bin.clone();
+                    tokio::spawn(async move {
+                        let completed = processes.execute(Some(&bin), work, reporter).await;
+                        for _ in 0..3 {
+                            if client
+                                .post(&ack)
+                                .header(BRIDGE_HEADER, &id)
+                                .json(&completed)
+                                .timeout(Duration::from_secs(5))
+                                .send()
+                                .await
+                                .is_ok_and(|response| response.status().is_success())
+                            {
+                                break;
+                            }
+                            tokio::time::sleep(Duration::from_secs(1)).await;
+                        }
+                    });
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(750)).await;
+        }
+    }
+
+    async fn report_claude_presence(&self) {
+        let endpoint = format!("{}/api/host/claude-presence", self.base);
+        loop {
+            let profiles = self.claude_profiles.clone();
+            if let Ok(sessions) = tokio::task::spawn_blocking(move || {
+                crate::sources::live_host_claude(&profiles).collect::<Vec<_>>()
+            })
+            .await
+            {
+                let _ = self
+                    .client
+                    .post(&endpoint)
+                    .header(crate::codex_workspace::BRIDGE_HEADER, "claude-presence")
+                    .json(&sessions)
+                    .timeout(Duration::from_secs(3))
+                    .send()
+                    .await;
+            }
+            tokio::time::sleep(POLL_INTERVAL).await;
+        }
+    }
+
+    async fn listen_workspace_queues(&self) {
+        tokio::join!(
+            crate::pty::bridge::connect(&self.client, &self.base),
+            self.report_claude_presence(),
+            self.listen_workspace(),
+            self.listen(Queue::File),
+            async {
+                if self.codex.is_some() {
+                    self.listen(Queue::Codex).await;
+                }
+            },
+            async {
+                if self.whisper.is_some() {
+                    self.listen(Queue::Dictation).await;
+                }
+            },
+        );
+    }
+}
+
+async fn read_reply(mut reply: reqwest::Response, limit: usize) -> Option<Value> {
+    if reply
+        .content_length()
+        .is_some_and(|size| size > limit as u64)
+    {
+        return None;
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = reply.chunk().await.ok()? {
+        if body.len() + chunk.len() > limit {
+            return None;
+        }
+        body.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&body).ok()
+}
+
+fn workspace_catalog() -> io::Result<watch::Receiver<Option<Vec<String>>>> {
+    let (sender, receiver) = watch::channel(None);
+    // Keep serving the last project list while filesystem discovery is in progress.
+    // The thread must not hold up the bridge when its container stops.
+    std::thread::Builder::new()
+        .name("bitbuddies-host-projects".into())
+        .spawn(move || {
+            while !sender.is_closed() {
+                let projects = crate::project_association::local_root()
+                    .as_deref()
+                    .map(crate::project_association::folders)
+                    .unwrap_or_default();
+                if sender.send(Some(projects)).is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_secs(10));
+            }
+        })?;
+    Ok(receiver)
+}
+
+fn lock_instance(directory: &Path, port: u16) -> io::Result<Option<File>> {
+    private_dir(directory)?;
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(directory.join(format!("{port}.lock")))?;
+    match lock.try_lock() {
+        Ok(()) => Ok(Some(lock)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error),
+    }
+}
+
+#[tokio::main]
+pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
+    let mut port = config::setting("BITBUDDIES_PORT")
+        .ok()
+        .and_then(|port| port.trim().parse().ok())
+        .filter(|&port| port != 0)
+        .unwrap_or(4747);
+    let mut once = false;
+    let mut workspace_only = false;
+    let mut container = None;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "-h" | "--help" => {
+                println!("{HELP}");
+                return Ok(());
+            }
+            "--port" => {
+                port = args
+                    .next()
+                    .and_then(|port| port.parse().ok())
+                    .filter(|&port| port != 0)
+                    .ok_or_else(|| io::Error::other("The port must be between 1 and 65535."))?;
+            }
+            "--once" => once = true,
+            "--workspace" => workspace_only = true,
+            "--docker-container" => {
+                container = Some(
+                    args.next()
+                        .filter(|id| host_docker::valid_container_id(id))
+                        .ok_or_else(|| io::Error::other("Invalid Docker container ID."))?,
+                );
+            }
+            _ => return Err(io::Error::other(HELP).into()),
+        }
+    }
+    let bridge = Bridge::load(port)?;
+    if let Some(id) = container.as_deref() {
+        if once || !workspace_only {
+            return Err(io::Error::other(HELP).into());
+        }
+        let directory = home()
+            .ok_or_else(|| io::Error::other("Home directory unavailable."))?
+            .join(".bitbuddies")
+            .join("bridge-locks");
+        let Some(_lock) = lock_instance(&directory, port)? else {
+            return Ok(());
+        };
+        let mut watcher = host_docker::watch_container(id)?;
+        tokio::select! {
+            result = watcher.wait() => {
+                if !result?.success() {
+                    return Err(io::Error::other("Could not watch the BitBuddies container.").into());
+                }
+            }
+            result = crate::shutdown_signal() => result?,
+            _ = bridge.listen_workspace_queues() => {},
+        }
+        return Ok(());
+    }
+    if workspace_only {
+        tokio::select! {
+            result = crate::shutdown_signal() => result?,
+            _ = bridge.listen_workspace_queues() => {},
+        }
+        return Ok(());
+    }
+    if once {
+        let (spawn, codex) = tokio::join!(
+            async {
+                // The server allows five jobs in flight. Fetch them individually to bound attachments in memory.
+                let mut pending = Round::Complete;
+                for _ in 0..5 {
+                    let (round, count) = bridge.round(Queue::Spawn).await;
+                    if round != Round::Complete {
+                        pending = round;
+                    }
+                    if count == 0 {
+                        break;
+                    }
+                }
+                pending
+            },
+            async {
+                if bridge.codex.is_some() {
+                    bridge.round(Queue::Codex).await.0
+                } else {
+                    Round::Disabled
+                }
+            }
+        );
+        if [spawn, codex].contains(&Round::Complete)
+            && [spawn, codex]
+                .iter()
+                .all(|round| matches!(round, Round::Complete | Round::Disabled))
+        {
+            return Ok(());
+        }
+        return Err(io::Error::other("The host helper did not complete its check.").into());
+    }
+    eprintln!("Rust host helper running. Server: {}.", bridge.base);
+    if bridge.codex.is_none() {
+        eprintln!(
+            "Message delivery is unavailable. Set BITBUDDIES_CODEX_BIN or add Codex to PATH."
+        );
+    }
+    if bridge.whisper.is_none() {
+        eprintln!(
+            "Dictation is unavailable. Configure Whisper, FFmpeg and a multilingual model on the host."
+        );
+    }
+    tokio::select! {
+        result = crate::shutdown_signal() => result?,
+        _ = async {
+            tokio::join!(bridge.listen(Queue::Spawn), bridge.listen(Queue::File), bridge.listen_workspace(), bridge.report_claude_presence(), crate::pty::bridge::connect(&bridge.client, &bridge.base), async {
+                if bridge.codex.is_some() { bridge.listen(Queue::Codex).await; }
+            }, async {
+                if bridge.whisper.is_some() { bridge.listen(Queue::Dictation).await; }
+            });
+        } => {}
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn polling_is_anchored_to_the_round_start_for_each_queue() {
+        let started = Instant::now();
+        for (queue, available_ms) in [
+            (Queue::Codex, 2_000),
+            (Queue::Spawn, 2_000),
+            (Queue::Dictation, 500),
+            (Queue::File, 500),
+        ] {
+            let policy = PollSchedule::for_queue(queue);
+            for (state, interval) in [
+                (Round::Complete, available_ms),
+                (Round::Failed, available_ms),
+                (Round::Offline, 2_000),
+                (Round::Disabled, 60_000),
+            ] {
+                assert_eq!(
+                    policy.next_start(started, state).duration_since(started),
+                    Duration::from_millis(interval)
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn file_lane_settles_successes_and_refusals_in_order() {
+        use axum::{Json, Router, routing::post};
+        use std::sync::{Arc, Mutex};
+
+        let fixture = crate::tests::Fixture::new();
+        let deliverable = fixture.root.join("report.pdf");
+        std::fs::write(&deliverable, b"%PDF-1.7 synthetic report").unwrap();
+
+        let receipts = Arc::new(Mutex::new(Vec::new()));
+        let observed = receipts.clone();
+        let app = Router::new()
+            .route("/api/host/files/poll", post(move |uri: axum::http::Uri| {
+                assert_eq!(uri.query(), Some("wait=1"));
+                let batch = json!({"files": [
+                    {"id":"good", "path":deliverable},
+                    {"path":deliverable},
+                    {"id":"missing", "path":deliverable.with_file_name("missing.pdf")},
+                    {"id":"final", "path":deliverable},
+                ]});
+                async move { Json(batch) }
+            }))
+            .route("/api/host/files/ack", post(move |Json(body): Json<Value>| {
+                let observed = observed.clone();
+                async move { observed.lock().unwrap().push(body); }
+            }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let bridge = Bridge {
+            client: Client::builder().no_proxy().redirect(Policy::none()).build().unwrap(),
+            base,
+            codex: None,
+            claude: None,
+            whisper: None,
+            codex_profiles: vec![],
+            claude_profiles: vec![],
+            attachments: fixture.root.join("attachments"),
+            audio_temp: fixture.root.join("audio"),
+            delivery_roots: vec![fixture.root.clone()],
+        };
+        let outcome = bridge.round(Queue::File).await;
+        server.abort();
+
+        assert_eq!(outcome, (Round::Failed, 4));
+        let receipts = receipts.lock().unwrap();
+        assert_eq!(receipts.len(), 3);
+        assert!(receipts.iter().all(|body| body["results"].as_array().unwrap().len() == 1));
+        let data = STANDARD.encode(b"%PDF-1.7 synthetic report");
+        assert_eq!(receipts[0]["results"][0], json!({"id":"good","ok":true,"data":data}));
+        assert_eq!(receipts[1]["results"][0]["id"], "missing");
+        assert_eq!(receipts[1]["results"][0]["ok"], false);
+        assert!(receipts[1]["results"][0]["error"].is_string());
+        assert_eq!(receipts[2]["results"][0], json!({"id":"final","ok":true,"data":data}));
+    }
+
+    #[test]
+    fn managed_bridge_lock_releases_on_exit_and_is_scoped_by_port() {
+        let directory = std::env::temp_dir().join(crate::office::unique_id());
+        let first = lock_instance(&directory, 4747).unwrap().unwrap();
+        assert!(lock_instance(&directory, 4747).unwrap().is_none());
+        let other_port = lock_instance(&directory, 4748).unwrap().unwrap();
+        drop(first);
+        assert!(lock_instance(&directory, 4747).unwrap().is_some());
+        drop(other_port);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+}

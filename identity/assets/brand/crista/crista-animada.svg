@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 32" width="104" height="32" role="img" aria-label="BitBuddies" id="inspecionar">
+  <view id="simbolo" viewBox="0 0 32 32"/>
+  <style>
+    :root { color-scheme: light dark; background: transparent; }
+    :root:has(#noite:target), :root[data-surface="dark"] { color-scheme: dark; }
+    :root:has(#dia:target), :root[data-surface="light"] { color-scheme: light; }
+    .lettering { fill: #26282d; }
+    @media (prefers-color-scheme: dark) { .lettering { fill: #f1f2f3; } }
+    #noite:target, :root[data-surface="dark"] .lettering { fill: #f1f2f3; }
+    #dia:target .lettering, :root[data-surface="light"] .lettering { fill: #26282d; }
+
+    .eyes { animation: 6000ms steps(1, end) infinite both; }
+    .eyes-open { animation-name: crista-open; }
+    .eyes-half { animation-name: crista-half; }
+    .eyes-closed { animation-name: crista-closed; }
+    :root:target .eyes { animation-iteration-count: 1; animation-play-state: paused; }
+
+    @keyframes crista-open {
+      0%, 9.666667%, 100% { opacity: 1; }
+      5.666667% { opacity: 0; }
+    }
+
+    @keyframes crista-half {
+      0%, 6.5%, 9.666667%, 100% { opacity: 0; }
+      5.666667%, 8.333333% { opacity: 1; }
+    }
+
+    @keyframes crista-closed {
+      0%, 8.333333%, 100% { opacity: 0; }
+      6.5% { opacity: 1; }
+    }
+
+  </style>
+  <g class="face" shape-rendering="crispEdges">
+    <path fill="#163244" d="M21 4H25V5H27V7H28V10H29V14H30V23H28V25H25V27H9V26H6V24H3V22H2V16H3V14H6V12H11V10H16V8H20V6H21Z"/>
+    <path fill="#4B8193" d="M22 6H25V7H26V8H27V11H28V22H26V24H23V25H9V24H7V22H4V16H6V14H11V12H16V10H20V8H22Z"/>
+    <path fill="#86B7C7" d="M22 6H25V7H26V8H23V9H20V11H16V13H11V15H7V17H4V16H6V14H11V12H16V10H20V8H22Z"/>
+    <path fill="#2A526A" d="M25 8H27V11H28V22H26V24H23V25H9V24H7V22H10V23H22V22H25V20H26V13H25Z"/>
+    <path fill="#244456" d="M23 10h2v1h-2zM5 19h2v1H5zM14 22h4v1h-4z"/>
+    <g class="eyes eyes-open">
+      <path fill="#254658" d="M8 14h5v1h1v5h-1v1H8v-1H7v-5h1zm11 0h5v1h1v5h-1v1h-5v-1h-1v-5h1z"/>
+      <path fill="#FFF1D8" d="M9 15h3v1h1v3h-1v1H9v-1H8v-3h1zm11 0h3v1h1v3h-1v1h-3v-1h-1v-3h1z"/>
+      <path fill="#132D3F" d="M10 16h2v3h-2zm11 0h2v3h-2z"/>
+      <path fill="#9DBCC4" d="M10 16h1v1h-1zm11 0h1v1h-1z"/>
+    </g>
+    <g class="eyes eyes-half" opacity="0">
+      <path fill="#254658" d="M8 16h5v1h1v2h-1v1H8v-1H7v-2h1zm11 0h5v1h1v2h-1v1h-5v-1h-1v-2h1z"/>
+      <path fill="#EBD9BA" d="M8 18h5v1H8zm11 0h5v1h-5z"/>
+      <path fill="#183445" d="M10 18h2v1h-2zm11 0h2v1h-2z"/>
+    </g>
+    <g class="eyes eyes-closed" opacity="0">
+      <path fill="#254658" d="M7 17h1v1h5v-1h1v2h-1v1H8v-1H7zm11 0h1v1h5v-1h1v2h-1v1h-5v-1h-1z"/>
+    </g>
+  </g>
+  <g id="dia"><path id="noite" class="lettering" d="M42.023 26.772V23.821H39.012V17.854H36V11.162H39.663V17.064H42.647V23.031H45.029V17.063H48.013V11.162H51.71V17.854H48.665V23.821H45.686V26.772ZM58.79 26.772V23.821H55.784V14.146H58.79V11.162H68.454V14.146H71.494V17.854H67.798V14.903H59.447V17.063H65.471V20.838H59.447V23.031H67.798V20.014H71.494V23.788H68.454V26.772ZM75.558 26.772V5.228H79.221V26.772ZM86.279 26.772V23.821H83.273V14.146H86.279V11.162H95.943V14.146H98.988V23.031H102V26.772H98.326V23.821H95.943V26.772ZM86.936 23.031H95.286V14.903H86.936Z"/></g>
+</svg>

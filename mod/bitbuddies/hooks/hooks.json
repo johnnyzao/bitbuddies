@@ -1,0 +1,4 @@
+{
+  "description": "Track plan usage, show session alerts below the prompt, and register /bitbuddies.",
+  "modules": ["./register.ts"]
+}

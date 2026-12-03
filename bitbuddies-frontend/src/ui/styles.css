@@ -1,0 +1,1031 @@
+@import "./terminal-controls.css";
+@import "./history.css";
+
+@import "./office-foundation.css";
+@import "./office-controls.css";
+@import "./spawn-project-picker.css";
+@import "./spawn-request.css";
+@import "./sound-settings.css";
+
+/* ----------------------------------------------------------------- parts: account chip, status, paper, progress */
+
+.ui-acc-chip {
+  --acc: #8b98b3;
+  --chip-size: 16px;
+  --chip-radius: 4px;
+  --chip-type: 10.5px;
+  --chip-ink: #12151d;
+  --chip-face: var(--acc);
+  --chip-bevel: inset 0 -2px rgb(0 0 0 / 22%), inset 0 1px rgb(255 255 255 / 35%);
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: var(--chip-size);
+  block-size: var(--chip-size);
+  border-radius: var(--chip-radius);
+  background-color: var(--chip-face);
+  color: var(--chip-ink);
+  font: 800 var(--chip-type)/1 var(--font-ui);
+  letter-spacing: 0;
+  box-shadow: var(--chip-bevel);
+}
+
+.ui-acc-chip--md {
+  --chip-size: 20px;
+  --chip-radius: 5px;
+  --chip-type: 12.5px;
+}
+
+/* Codex uses the account color for the rim and letter, not the tile face. */
+.ui-acc-chip[data-provider='codex'] {
+  --chip-radius: 0px;
+  --chip-ink: var(--acc);
+  --chip-face: #161b26;
+  --chip-bevel: inset 0 0 0 2px var(--chip-ink), inset 0 -4px rgb(0 0 0 / 30%);
+  clip-path: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px),
+    calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px);
+}
+
+/* Text stamp "Codex" next to the account name (system source: in Pixelify the "C" looks "O"). */
+.ui-prov {
+  --provider-size: 15px;
+  --provider-inset: 5px;
+  --provider-type: 9.5px;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  block-size: var(--provider-size);
+  padding-inline: var(--provider-inset);
+  border-radius: 3px;
+  background-color: rgb(255 255 255 / 7%);
+  box-shadow: inset 0 0 0 1px var(--ui-line-strong);
+  color: #d9def0;
+  font: 700 var(--provider-type)/1 var(--font-ui);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ui-prov[hidden] {
+  display: none;
+}
+
+.ui-prov--xs {
+  --provider-size: 13px;
+  --provider-inset: 4px;
+  --provider-type: 8.5px;
+}
+
+.ui-role {
+  --role-ink: #b9c7e4;
+  --role-face: rgb(139 152 179 / 16%);
+  --role-inset: 6px;
+  --role-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  block-size: 17px;
+  padding-inline: var(--role-inset);
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: var(--role-weight);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: var(--role-ink);
+  background-color: var(--role-face);
+}
+
+.ui-role--main {
+  --role-ink: var(--ui-faint);
+  --role-face: transparent;
+  --role-inset: 2px;
+  --role-weight: 500;
+}
+
+.ui-role--sub {
+  --role-ink: #d3c2ff;
+  --role-face: rgb(170 140 255 / 16%);
+}
+
+.ui-activity {
+  --activity-glyph: 16px;
+  display: flex;
+  align-items: center;
+  column-gap: 5px;
+  min-inline-size: 0;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+
+.ui-activity__icon {
+  flex: 0 0 var(--activity-glyph);
+  text-align: center;
+  font-size: inherit;
+}
+
+.ui-activity__text {
+  min-inline-size: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: clip;
+}
+
+.ui-activity.is-error .ui-activity__text {
+  color: #ff9b8f;
+}
+
+.ui-avatar {
+  --portrait-edge: 7px;
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  flex: 0 0 auto;
+  inline-size: var(--portrait-size, auto);
+  block-size: var(--portrait-size, auto);
+  overflow: hidden;
+  image-rendering: pixelated;
+  user-select: none;
+  border-radius: var(--portrait-edge);
+  background:
+    linear-gradient(180deg, transparent 55%, rgba(0, 0, 0, 0.18)),
+    color-mix(in srgb, var(--acc, #8b98b3) 26%, #1c2130);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+
+.ui-avatar img {
+  flex-shrink: 0;
+  -webkit-user-drag: none;
+}
+
+.ui-avatar--xs {
+  --portrait-size: 20px;
+  --portrait-edge: 5px;
+}
+
+.ui-avatar--sm {
+  --portrait-size: 30px;
+  --portrait-edge: 6px;
+}
+
+.ui-avatar--md {
+  --portrait-size: 36px;
+}
+
+.ui-avatar--lg {
+  --portrait-size: 76px;
+  --portrait-edge: 12px;
+}
+
+.ui-mono,
+.ui-mono-inline {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.ui-facts {
+  --fact-column-gap: 14px;
+  --fact-value-align: end;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--fact-column-gap);
+  row-gap: 5px;
+  font-size: 12px;
+}
+
+.ui-facts__pair:not([hidden]) {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.ui-facts dt {
+  color: var(--ui-muted);
+}
+
+.ui-facts dd {
+  min-inline-size: 0;
+  text-align: var(--fact-value-align);
+  word-break: normal;
+  overflow-wrap: anywhere;
+  font-feature-settings: 'tnum';
+}
+
+/* ------------------------------------------------------------------ barra superior */
+
+.ui-brand {
+  --brand-emblem: 32px;
+  --bar-caption: 10.5px;
+  display: flex;
+  align-items: center;
+  column-gap: 8px;
+  padding-inline-end: 2px;
+}
+
+.ui-brand__mark {
+  display: grid;
+  place-items: center;
+  inline-size: var(--brand-emblem);
+  block-size: var(--brand-emblem);
+}
+
+.ui-brand__mark img {
+  inline-size: 100%;
+  block-size: 100%;
+  image-rendering: pixelated;
+}
+
+.ui-brand__text {
+  display: grid;
+  justify-items: start;
+  row-gap: 4px;
+}
+
+/* Logo in pixels: 47×8 px of the brand plate, in full scale (3 ×) to stay clear. */
+.ui-brand__name {
+  display: block;
+  line-height: 0;
+}
+
+.ui-topbar__status {
+  display: flex;
+  place-items: center start;
+  column-gap: 6px;
+}
+
+.ui-pill {
+  --pill: var(--st-idle);
+  --pill-block: 18px;
+  --pill-insets: 6px 7px;
+  --pill-line: 1px solid color-mix(in srgb, var(--pill) 35%, transparent);
+  --pill-fill: color-mix(in srgb, var(--pill) 12%, transparent);
+  --pill-corner: 999px;
+  --pill-lamp: 7px;
+  display: inline-flex;
+  align-items: center;
+  column-gap: 5px;
+  block-size: var(--pill-block);
+  padding-inline: var(--pill-insets);
+  border-radius: var(--pill-corner);
+  border: var(--pill-line);
+  background-color: var(--pill-fill);
+  font-size: var(--bar-caption);
+  font-weight: 600;
+  color: color-mix(in srgb, var(--pill) 70%, #fff);
+  white-space: nowrap;
+}
+
+.ui-pill__dot {
+  inline-size: var(--pill-lamp);
+  block-size: var(--pill-lamp);
+  border-radius: 2px;
+  background: var(--pill);
+  box-shadow: 0 0 6px var(--pill);
+}
+
+.ui-pill.is-connecting .ui-pill__dot {
+  animation: ui-blink 1s steps(2, jump-none) infinite;
+}
+
+@keyframes ui-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.ui-demo-badge {
+  font-size: var(--bar-caption);
+  font-weight: 600;
+  padding-inline-start: 2px;
+}
+
+@media (min-width: 1201px) {
+  .ui-demo-actions .ui-icon-btn {
+    width: auto;
+    gap: 5px;
+    padding-inline: 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 1200px) {
+  .ui-demo-actions .ui-icon-btn span {
+    display: none;
+  }
+}
+
+/* Version in the upper bar: the number or, with the newest release in GitHub, the "New version" seal. */
+.ui-version {
+  --version-insets: 5px;
+  --version-ring: transparent;
+  --version-face: transparent;
+  --version-hover: rgb(255 255 255 / 6%);
+  --version-font: var(--font-mono);
+  display: inline-flex;
+  align-items: center;
+  column-gap: 4px;
+  block-size: 18px;
+  padding-inline: var(--version-insets);
+  border-radius: 999px;
+  border: 1px solid var(--version-ring);
+  background-color: var(--version-face);
+  font: 600 var(--bar-caption, 10.5px)/1 var(--version-font);
+  color: var(--ui-muted);
+  white-space: nowrap;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.ui-version:hover {
+  color: var(--ui-text);
+  --version-face: var(--version-hover);
+}
+
+.ui-version__icon {
+  display: none;
+}
+
+.ui-version__icon .ui-px-icon {
+  --version-glyph: 8px;
+  inline-size: var(--version-glyph);
+  block-size: var(--version-glyph);
+  display: block;
+  rotate: .5turn;
+}
+
+.ui-version.is-new {
+  --version-insets: 6px 7px;
+  --version-ring: color-mix(in srgb, var(--st-working) 45%, transparent);
+  --version-face: color-mix(in srgb, var(--st-working) 16%, transparent);
+  --version-hover: color-mix(in srgb, var(--st-working) 26%, transparent);
+  --version-font: var(--font-ui);
+}
+
+.ui-version.is-new:hover { --version-face: var(--version-hover); }
+
+.ui-version.is-new .ui-version__icon {
+  display: inline-grid;
+  animation: bb-upgrade-indicator 1200ms steps(1, end) infinite;
+}
+
+@keyframes bb-upgrade-indicator {
+  0%, 62% { translate: 0 0; opacity: 1; }
+  24% { translate: 0 -2px; opacity: .8; }
+}
+
+/* With the label "Demonstration" there is no room for the number (it continues in Settings › About). */
+.ui-topbar__status:has(.ui-demo-badge:not([hidden])) .ui-version:not(.is-new) {
+  display: none;
+}
+
+/*
+ * Tight bar (or with the "Demonstration" seal): the seal is only with the arrow; the tip, the warning and the
+ * point in the settings explain.
+ */
+.ui-topbar__status:has(.ui-demo-badge:not([hidden])) .ui-version.is-new {
+  --version-insets: 6px;
+}
+
+.ui-topbar__status:has(.ui-demo-badge:not([hidden])) .ui-version.is-new .ui-version__text {
+  display: none;
+}
+
+@media (max-width: 1500px) {
+  .ui-version.is-new {
+    --version-insets: 6px;
+  }
+
+  .ui-version.is-new .ui-version__text {
+    display: none;
+  }
+}
+
+/* Point on the settings button while there is new version (also apply on narrow screens). */
+.ui-icon-btn.has-update {
+  position: relative;
+}
+
+.ui-icon-btn.has-update::after {
+  --update-lamp: 7px;
+  content: '';
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: 3px;
+  inline-size: var(--update-lamp);
+  block-size: var(--update-lamp);
+  border-radius: 2px;
+  background: var(--st-working);
+  box-shadow:
+    0 0 0 2px #161a24,
+    0 0 6px var(--st-working);
+}
+
+/* Contadores */
+.ui-counter__icon {
+  display: none;
+  align-self: center;
+}
+
+.ui-counter__icon .ui-px-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.ui-counter__value {
+  font-family: var(--font-ui);
+  font-size: var(--counter-em, 18px);
+  font-weight: 750;
+  line-height: 1;
+  font-feature-settings: 'tnum';
+  letter-spacing: -0.01em;
+  color: var(--ui-text, #f3f6fc);
+}
+
+.ui-counter__label {
+  --counter-caption-size: 10.5px;
+  text-wrap: nowrap;
+  font-size: var(--counter-caption-size);
+}
+
+.ui-root :where(.ui-counter__label, .ui-pty__state, .ui-termact__msg) {
+  color: var(--ui-muted);
+}
+
+.ui-counter--waiting { transition: background-color 140ms var(--ease), box-shadow 200ms var(--ease); }
+.ui-counter--waiting:disabled { --waiting-number: var(--ui-faint); }
+.ui-counter--waiting .ui-counter__value { color: var(--waiting-number, currentColor); }
+
+.ui-counter--waiting.is-active {
+  --approval-glow: 255 181 71;
+  --approval-fill: 16%;
+  background-color: rgb(var(--approval-glow) / var(--approval-fill));
+  box-shadow: inset 0 0 0 1px rgb(var(--approval-glow) / 55%);
+  animation: office-approval-pulse 1600ms ease-in-out infinite;
+}
+.ui-counter--waiting.is-active:hover { --approval-fill: 26%; }
+.ui-counter--waiting.is-active > :is(.ui-counter__value, .ui-counter__label) { color: var(--st-waiting); }
+
+@keyframes office-approval-pulse {
+  50% { box-shadow: inset 0 0 0 1px rgb(var(--approval-glow) / 90%), 0 0 18px rgb(var(--approval-glow) / 35%); }
+}
+
+/* Uso por conta */
+.ui-facts--reading {
+  --fact-value-align: start;
+}
+
+.ui-usage-tip__setup {
+  margin-block-start: 10px;
+  border-block-start: 1px solid var(--ui-line);
+  padding-block-start: 8px;
+}
+
+.ui-usage-tip__setup-title {
+  margin-block-end: 6px;
+  font-weight: 650;
+  font-size: var(--quota-note-size, 11.5px);
+}
+
+/* Step by step to turn on the use (card tool and help). */
+.ui-usage-setup {
+  --step-size: 15px;
+  display: grid;
+  row-gap: 7px;
+  counter-reset: quota-step;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ui-muted);
+}
+
+.ui-usage-setup > li {
+  display: grid;
+  grid-template-columns: var(--step-size) minmax(0, 1fr);
+  gap: 2px 7px;
+  counter-increment: quota-step;
+}
+
+.ui-usage-setup > li > * { grid-column: 2; }
+
+.ui-usage-setup li:first-child {
+  --step-paper: var(--ui-accent-soft);
+  --step-ink: var(--ui-accent);
+}
+
+.ui-usage-setup > li::before {
+  content: counter(quota-step);
+  grid-area: 1 / 1 / span 2;
+  align-self: start;
+  margin-block-start: 1px;
+  display: grid;
+  place-items: center;
+  block-size: var(--step-size);
+  border-radius: 4px;
+  color: var(--step-ink, var(--ui-text));
+  background-color: var(--step-paper, rgb(255 255 255 / 8%));
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.ui-usage-setup__inline {
+  color: #c9d1e2;
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+  font-weight: 600;
+  line-height: 1;
+  text-wrap: nowrap;
+}
+
+.ui-usage-setup__cmd {
+  --command-surface: rgb(0 0 0 / 30%);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  padding-block: 1px;
+  padding-inline: 5px;
+  border-radius: 4px;
+  background-color: var(--command-surface);
+  border: 1px solid var(--ui-line);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--ui-text);
+}
+
+.ui-btn-group {
+  border: 1px solid var(--ui-line);
+  border-radius: 9px;
+}
+
+.ui-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  background: var(--ui-bg-soft);
+}
+.bb-row-arriving {
+  animation: bb-list-arrival 240ms var(--ease) backwards;
+}
+
+@keyframes bb-list-arrival {
+  from {
+    opacity: 0;
+    translate: 0 5px;
+  }
+}
+
+/* Shared entrance still used by notices outside the local details drawer. */
+@keyframes ui-alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Help: legend of the wait. */
+.ui-help__shell {
+  grid-column: 1 / -1;
+}
+
+.ui-shell-legend {
+  --legend-columns: 2;
+  --legend-icon: 20px;
+  display: grid;
+  grid-template-columns: repeat(var(--legend-columns), 1fr);
+  gap: 8px 18px;
+  font-size: 12.5px;
+}
+
+.ui-shell-legend li {
+  display: grid;
+  grid-template-columns: var(--legend-icon) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  color: #c9d1e2;
+}
+
+.ui-shell-legend .ui-icon-legend__icon {
+  font-size: 14px;
+}
+
+@media (max-width: 600px) {
+  .ui-shell-legend {
+    --legend-columns: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ responsivo */
+
+@media (max-width: 1200px) {
+  /* Zoom continues in the scroll of the mouse and in the shortcuts + / −. */
+  .ui-topbar__right .ui-btn-group:first-child .ui-icon-btn:not(:first-child) {
+    display: none;
+  }
+}
+
+@media (max-width: 1040px) {
+  .ui-brand__name,
+  .ui-pill__text,
+  .ui-demo-badge,
+  .ui-version {
+    display: none;
+  }
+
+  /* The connecting pill turns into a stamp in the corner of the logo. */
+  .ui-brand {
+    position: relative;
+  }
+
+  .ui-brand__text {
+    position: absolute;
+    inset: auto -4px -3px auto;
+  }
+
+  .ui-pill {
+    --pill-block: 12px;
+    --pill-insets: 0px;
+    --pill-corner: 4px;
+    --pill-line: 2px solid #161a24;
+    --pill-fill: #161a24;
+    --pill-lamp: 8px;
+    inline-size: var(--pill-block);
+    justify-content: center;
+  }
+
+}
+
+@media (max-width: 900px) {
+  .ui-root {
+    --side-w: min(340px, calc(100vw - var(--gap) * 2));
+    --drawer-w: min(400px, calc(100vw - var(--gap) * 2));
+  }
+
+}
+
+@media (max-width: 600px) {
+  .ui-root {
+    --top-h: var(--mobile-bar-height, 108px);
+    --gap: 8px;
+  }
+
+  .ui-brand__name {
+    font-size: 18px;
+  }
+
+  .ui-topbar {
+    --counter-em: 16px;
+  }
+
+  .ui-dialog__body {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Mobile with Delivery and New Agent: an icon more than on the computer does not fit in a line; the timelapse exits (L key). */
+@media (max-width: 480px) {
+  .ui-topbar:has(.ui-btn-deliv:not([hidden])):has(.ui-btn-spawn:not([hidden])) .ui-btn-timelapse {
+    display: none;
+  }
+}
+
+/* 320 px phones: with the 32 px buttons the first line (mark + 7 buttons) does not fit. */
+@media (max-width: 340px) {
+  .ui-topbar__right .ui-icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+/* History session: account chip before title and amber "historical" label. */
+.ui-term__who .ui-acc-chip {
+  margin-right: -1px;
+}
+
+.ui-term.is-session .ui-term__kind {
+  color: #ffcf8a;
+}
+
+.ui-term.is-session .ui-term__name {
+  font-weight: 600;
+}
+
+/* No request at the office, the list of alerts is read only: the tip of how to respond here. */
+.ui-ask__answer-hint {
+  margin-block-start: 8px;
+  font-size: var(--drawer-note-size, 11px);
+  opacity: 0.75;
+}
+
+/* Accountant "needs you" with request to answer around here: a discreet lock. */
+.ui-counter--waiting.has-answer .ui-counter__label::after {
+  content: ' · 🔐';
+}
+/* Between the phone and the tablet the top bar is pressed with the "My Day" button: the overview follows in the O shortcut. */
+@media (min-width: 601px) and (max-width: 760px) {
+  .ui-topbar__right .ui-btn-group:first-child {
+    display: none;
+  }
+}
+
+/* Agent Timeline: "Show More" / "Show Less" (15 items at a time). */
+.ui-timeline__more {
+  display: flex;
+  column-gap: 6px;
+  margin-block-start: 8px;
+}
+
+.ui-timeline__more:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ janelas furniture (ui/movable.ts) */
+
+.ui-move-handle,
+.ui-resize {
+  touch-action: none;
+}
+
+.ui-move-handle {
+  cursor: grab;
+  user-select: none;
+}
+
+.is-dragging,
+.is-dragging .ui-move-handle {
+  cursor: grabbing;
+}
+
+.ui-term.is-floating {
+  right: auto;
+  bottom: auto;
+  overflow: hidden;
+}
+
+.is-dragging {
+  opacity: 0.94;
+}
+
+/* Expanded terminal on the entire BitBuddies screen (button next to the close). */
+.ui-term.is-max {
+  --terminal-top: calc(var(--top-h) + var(--gap));
+  z-index: 46;
+  /* The expanded viewport takes precedence over Movable's saved inline box. */
+  inset-block: var(--terminal-top) var(--gap) !important;
+  inset-inline: var(--gap) !important;
+  inline-size: auto !important;
+  block-size: auto !important;
+  resize: none;
+}
+
+.ui-term.is-max,
+.ui-term.is-floating { transition: none; animation: none; }
+
+.ui-term.is-max .ui-move-handle {
+  cursor: default;
+}
+
+/* Resize handles on the edges and quinas of the mobile windows ( ui/movable.ts ). */
+.ui-resize {
+  --grip-inset: 10px;
+  --grip-thickness: 6px;
+  --grip-outset: -2px;
+  position: absolute;
+  z-index: 5;
+  inset: var(--grip-top, auto) var(--grip-right, auto) var(--grip-bottom, auto) var(--grip-left, auto);
+}
+
+.ui-resize--n,
+.ui-resize--s {
+  inset-inline: var(--grip-inset);
+  block-size: var(--grip-thickness);
+  cursor: ns-resize;
+}
+
+.ui-resize--e,
+.ui-resize--w {
+  inset-block: var(--grip-inset);
+  inline-size: var(--grip-thickness);
+  cursor: ew-resize;
+}
+
+.ui-resize:is(.ui-resize--n, .ui-resize--ne, .ui-resize--nw) {
+  --grip-top: var(--grip-outset);
+}
+
+.ui-resize:is(.ui-resize--s, .ui-resize--se, .ui-resize--sw) {
+  --grip-bottom: var(--grip-outset);
+}
+
+.ui-resize:is(.ui-resize--e, .ui-resize--ne, .ui-resize--se) {
+  --grip-right: var(--grip-outset);
+}
+
+.ui-resize:is(.ui-resize--w, .ui-resize--nw, .ui-resize--sw) {
+  --grip-left: var(--grip-outset);
+}
+
+.ui-resize:is(.ui-resize--ne, .ui-resize--nw, .ui-resize--se, .ui-resize--sw) {
+  inline-size: 14px;
+  aspect-ratio: 1;
+}
+
+.ui-resize--ne,
+.ui-resize--sw {
+  cursor: nesw-resize;
+}
+
+.ui-resize--nw,
+.ui-resize--se {
+  cursor: nwse-resize;
+}
+
+/* Expanded, in narrow or closed screen: without handles. */
+.is-max > .ui-resize,
+.is-narrow .ui-resize {
+  display: none;
+}
+
+.is-resizing,
+.is-resizing * {
+  user-select: none;
+}
+/* Field dimensions shared by room aliases and manual spawn fields. */
+.ui-rename__input {
+  inline-size: 100%;
+  box-sizing: border-box;
+  padding-block: 6px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-line-strong);
+  background-color: var(--ui-bg-soft);
+  color: var(--ui-text);
+  font: inherit;
+}
+
+.ui-dictate[data-capture='recording'] {
+  color: var(--ui-danger);
+  border-color: currentColor;
+}
+
+.ui-dictate[data-capture='recording'] .ui-dictate__icon {
+  animation: bb-capture-beat 1050ms steps(1, end) infinite;
+}
+
+.ui-dictate[data-capture='working'] { opacity: .75; }
+
+@keyframes bb-capture-beat {
+  25% { opacity: .68; scale: .85; }
+  58% { opacity: 1; scale: 1.1; }
+}
+
+/*
+ * Cellular: The iPhone Safari zooms in by focusing a field with a lower letter than 16 px; with 16 px it does
+ * not give (and the clamp to zoom continues to work). It goes for all fields in the app.
+ */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+  html {
+    touch-action: manipulation;
+  }
+}
+
+.ui-rename__input:focus {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: -1px;
+}
+
+.ui-rename__hint {
+  margin-block: 6px 0;
+  margin-inline: 0;
+  font-size: var(--drawer-note-size, 11px);
+  color: var(--ui-faint);
+}
+
+.ui-rename__hint.is-error {
+  color: #ff9a8a;
+}
+
+.ui-room-start-error {
+  margin-block: 0;
+  margin-inline: 0;
+}
+
+.ui-room-start-error,
+.ui-pty__state,
+.ui-termact__msg {
+  font-size: var(--terminal-note-size, 12px);
+}
+
+.ui-btn.is-confirm {
+  --action-surface: rgb(255 181 71 / 18%);
+  --action-edge: var(--st-waiting);
+  --action-label: #ffd79a;
+}
+
+.ui-pty {
+  --pty-surface: #0a0c12;
+  --pty-indicator: var(--st-working);
+  z-index: 31;
+}
+
+.ui-pty__live {
+  flex: 0 0 auto;
+  padding-block: 2px;
+  padding-inline: 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--pty-indicator) 75%, white);
+  background-color: color-mix(in srgb, var(--pty-indicator) 16%, transparent);
+}
+
+.ui-pty__state {
+  flex: 0 0 auto;
+}
+
+.ui-pty > :is(.ui-pty__body, .ui-pty__away) {
+  flex: 1;
+  background-color: var(--pty-surface);
+}
+.ui-pty__body {
+  position: relative;
+  min-block-size: 0;
+  padding-block: 6px 4px;
+  padding-inline: 10px 4px;
+}
+
+.ui-pty__screen {
+  --pty-caret: #ffb547;
+  --pty-highlight: #3a4a6b;
+  inline-size: 100%;
+  block-size: 100%;
+  color: var(--term-fg);
+  background-color: var(--pty-surface);
+  font: 13px/1 'Cascadia Mono', Consolas, Menlo, monospace;
+}
+
+/* Top window buttons (Get out of here, close). */
+.ui-termact {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: center;
+  column-gap: 6px;
+  flex: 0 0 auto;
+}
+
+.ui-termact__msg {
+  max-inline-size: 220px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ui-room-start-error,
+.ui-termact__msg.is-error {
+  color: #ff8a80;
+}
+
+/* Cellular: Keyboard shortcuts are useless; the message box is always handy on the bottom of the drawer. */
+@media (pointer: coarse) {
+  .ui-kbd {
+    display: none !important;
+  }
+}
+
+.ui-btn.is-danger {
+  --action-edge: color-mix(in srgb, var(--lv-crit) 55%, transparent);
+  --action-surface: color-mix(in srgb, var(--lv-crit) 14%, transparent);
+  --action-label: color-mix(in srgb, var(--lv-crit) 55%, #fff);
+}
+
+.ui-btn:is(.is-confirm, .is-danger) {
+  background-color: var(--action-surface);
+  border-color: var(--action-edge);
+  color: var(--action-label);
+}
+
+.ui-btn[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.ui-btn[aria-busy='true']::after {
+  content: '';
+  flex: 0 0 6px;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: office-button-pending 720ms linear infinite;
+}
+
+@keyframes office-button-pending { to { rotate: 1turn; } }

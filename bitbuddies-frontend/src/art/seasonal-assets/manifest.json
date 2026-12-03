@@ -1,0 +1,84 @@
+{
+  "frameWidth": 40,
+  "frameHeight": 64,
+  "frames": 8,
+  "frameMs": 220,
+  "anchor": {
+    "x": 20,
+    "y": 60
+  },
+  "pieces": {
+    "tree": {
+      "name": "Christmas tree",
+      "material": "Three green canvas tiers on a wooden mast, with glass floats and a brass star.",
+      "motion": "Small lights turn on in sequence along the spars.",
+      "surface": "floor",
+      "mount": null,
+      "sheets": {
+        "day": "tree-day.png",
+        "night": "tree-night.png"
+      }
+    },
+    "gift": {
+      "name": "Gift",
+      "material": "A box wrapped in blue canvas with a hemp cord and paper tag.",
+      "motion": "The tag swings at the end of the bow.",
+      "surface": "floor",
+      "mount": null,
+      "sheets": {
+        "day": "gift-day.png",
+        "night": "gift-night.png"
+      }
+    },
+    "pumpkin": {
+      "name": "Pumpkin",
+      "material": "A ribbed amber glass lantern with a wire handle and a sheet-metal face.",
+      "motion": "The flame flickers behind the cutouts for the eyes and mouth.",
+      "surface": "floor",
+      "mount": null,
+      "sheets": {
+        "day": "pumpkin-day.png",
+        "night": "pumpkin-night.png"
+      }
+    },
+    "ghost": {
+      "name": "Ghost",
+      "material": "An unbleached cloth hangs from a wooden support on an iron base.",
+      "motion": "The hem sways beneath the cord.",
+      "surface": "floor",
+      "mount": null,
+      "sheets": {
+        "day": "ghost-day.png",
+        "night": "ghost-night.png"
+      }
+    },
+    "wreath": {
+      "name": "Wreath",
+      "material": "A braided rope ring with foliage, glass floats and a brass bell.",
+      "motion": "The ribbon ends and bell sway below the ring.",
+      "surface": "wall",
+      "mount": {
+        "x": 20,
+        "y": 34
+      },
+      "sheets": {
+        "day": "wreath-day.png",
+        "night": "wreath-night.png"
+      }
+    },
+    "bat": {
+      "name": "Bat",
+      "material": "Enameled metal wings with brass rivets hang from two cords.",
+      "motion": "The wings open and fold against the body.",
+      "surface": "wall",
+      "mount": {
+        "x": 20,
+        "y": 39
+      },
+      "sheets": {
+        "day": "bat-day.png",
+        "night": "bat-night.png"
+      }
+    }
+  }
+}

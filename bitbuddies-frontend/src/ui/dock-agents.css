@@ -1,0 +1,124 @@
+/* The dock uses the same slot for the status indicator and its terminal shortcut. */
+.ui-agent {
+  --dock-row-fill: transparent;
+  --dock-row-edge: transparent;
+  --dock-row-approval: 255 181 71;
+  --acc: #8b98b3;
+  display: grid;
+  position: relative;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  place-items: center stretch;
+  gap: 9px;
+  inline-size: 100%;
+  padding-block: 5px;
+  padding-inline: 6px 8px;
+  border-radius: 8px;
+  background-color: var(--dock-row-fill);
+  transition: background-color 150ms, opacity 300ms;
+}
+
+.ui-agent:hover { --dock-row-fill: var(--ui-bg-hover); }
+.ui-agent.is-selected {
+  --dock-row-fill: var(--ui-accent-soft);
+  --dock-row-edge: var(--ui-accent);
+  box-shadow: inset 2px 0 var(--dock-row-edge);
+}
+.ui-agent:is(.is-offline, .is-done) { opacity: .58; }
+.ui-agent.is-waiting { --dock-row-fill: rgb(var(--dock-row-approval) / 8%); }
+.ui-agent.is-waiting.is-selected {
+  --dock-row-fill: rgb(var(--dock-row-approval) / 16%);
+  --dock-row-edge: var(--st-waiting);
+}
+.ui-agent.is-waiting:is(:hover, :focus-visible) {
+  --dock-row-fill: color-mix(in srgb, var(--st-waiting) 26%, transparent);
+}
+
+.ui-agent__main,
+.ui-agent__top { display: flex; min-inline-size: 0; }
+.ui-agent__main { flex-flow: column; row-gap: 1px; }
+.ui-agent__top { align-items: center; column-gap: 6px; }
+
+.ui-agent :is(.ui-agent__name, .ui-agent__task, .ui-role) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-agent__name {
+  flex: none;
+  max-inline-size: 62%;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
+}
+.ui-agent__task {
+  display: block;
+  margin-block-start: 1px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ui-text);
+  white-space: nowrap;
+}
+.ui-agent__since,
+.ui-agent .ui-role { margin-inline-start: auto; }
+.ui-agent__since {
+  flex: none;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--ui-muted);
+}
+.ui-agent .ui-role { display: block; min-inline-size: 0; line-height: 17px; }
+.ui-agent .ui-status-dot { margin-inline: 2px; }
+
+.ui-node__head { position: relative; }
+
+/* A single slot switches from presence to the terminal action. Keep its hit area on touch. */
+.ui-node__head:is(:hover, :has(> .ui-node__term:is(:focus-visible, .is-on))) {
+  --dock-terminal-opacity: 1;
+  --dock-terminal-scale: 1;
+  --dock-presence-visibility: hidden;
+}
+.ui-node__head > .ui-agent > .ui-status-dot { visibility: var(--dock-presence-visibility, inherit); }
+
+.ui-node__term {
+  position: absolute;
+  inset: 50% 4px auto auto;
+  inline-size: 26px;
+  block-size: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background-color: var(--dock-terminal-fill, var(--ui-bg-solid));
+  color: var(--ui-muted);
+  opacity: var(--dock-terminal-opacity, 0);
+  transform: translateY(-50%) scale(var(--dock-terminal-scale, .9));
+  cursor: pointer;
+  transition: opacity 120ms, transform 120ms, background-color 120ms;
+}
+.ui-node__term svg { inline-size: 15px; block-size: 15px; }
+.ui-node__term:hover {
+  --dock-terminal-fill: color-mix(in srgb, var(--ui-accent) 24%, var(--ui-bg-solid));
+  color: #fff;
+}
+.ui-node__term.is-live { color: color-mix(in srgb, var(--st-working) 80%, #fff); }
+.ui-node__term.is-on {
+  --dock-terminal-fill: color-mix(in srgb, var(--ui-accent) 32%, var(--ui-bg-solid));
+  color: #fff;
+  box-shadow: inset 0 0 0 1px var(--ui-accent);
+}
+
+/* The planner can mark a gap before or after a room or agent. */
+.ui-node__head { --dock-drop-inset: 6px; --dock-drop-offset: -1px; }
+.ui-room__head { --dock-drop-inset: 4px; --dock-drop-offset: -2px; }
+:is(.ui-node__head, .ui-room__head).is-dragging { opacity: .45; }
+:is(.ui-node__head, .ui-room__head).is-drop-before::before,
+:is(.ui-node__head, .ui-room__head).is-drop-after::after {
+  content: '';
+  position: absolute;
+  inset-inline: var(--dock-drop-inset);
+  block-size: 2px;
+  border-radius: 1px;
+  background-color: var(--ui-accent);
+  z-index: 1;
+}
+:is(.ui-node__head, .ui-room__head).is-drop-before::before { inset-block-start: var(--dock-drop-offset); }
+:is(.ui-node__head, .ui-room__head).is-drop-after::after { inset-block-end: var(--dock-drop-offset); }

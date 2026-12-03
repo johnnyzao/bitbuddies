@@ -1,0 +1,590 @@
+use crate::{
+    config::{Config, Provider, setting_os},
+    host_hooks::home,
+    office::{atomic_json, display_path, unique_id},
+    quota::quota_time,
+    sources::{Session, Transcript, now, read_json},
+};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::{self, Read},
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
+
+pub(crate) const ACCOUNT: &str = ".antigravity";
+const PRESENCE_MS: u64 = 15 * 60_000;
+const LEASE_MS: u64 = 45_000;
+const QUOTA_MS: u64 = 7 * 24 * 60 * 60_000;
+const RECORD_BYTES: u64 = 8_192;
+const QUOTA_FILE: &str = "quota.json";
+
+#[derive(Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct Presence {
+    id: String,
+    cwd: String,
+    state: AgentState,
+    model: Option<String>,
+    started_at: u64,
+    changed_at: u64,
+    #[serde(default)]
+    managed: bool,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum AgentState {
+    Idle,
+    Working,
+    Waiting,
+}
+
+impl AgentState {
+    fn status(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Working => "working",
+            Self::Waiting => "waiting",
+        }
+    }
+
+    fn read(value: &Value) -> Option<Self> {
+        Some(match value["agent_state"].as_str()? {
+            "working" | "tool_use" => Self::Working,
+            "reviewing" | "idle" | "error" => Self::Idle,
+            _ => return None,
+        })
+        .map(|state| {
+            if value["tool_confirmation_pending"] == true {
+                Self::Waiting
+            } else {
+                state
+            }
+        })
+    }
+}
+
+fn usage_dir(data: Option<&Path>) -> Option<PathBuf> {
+    let configured = if data.is_some() {
+        setting_os("BITBUDDIES_USAGE_DIR")
+    } else {
+        // The CLI can run from any project, so do not read that project's dotenv.
+        std::env::var_os("BITBUDDIES_USAGE_DIR")
+    };
+    configured
+        .map(PathBuf::from)
+        .or_else(|| home().map(|home| home.join(".bitbuddies/usage")))
+        .or_else(|| data.map(|data| data.join("usage")))
+        .map(|root| root.join("antigravity"))
+}
+
+fn windows_status_command(exe: &str) -> String {
+    // The Antigravity Windows wrapper passes embedded quotes through cmd as escaped literals.
+    if exe
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'\\' | b'/' | b'.' | b'_' | b'-'))
+    {
+        return format!("{exe} antigravity statusline");
+    }
+    let exe = exe.replace('\'', "''");
+    let command = format!(
+        "$data = [Console]::In.ReadToEnd(); $OutputEncoding = [Text.UTF8Encoding]::new($false); $data | & '{exe}' antigravity statusline"
+    );
+    let utf16: Vec<u8> = command.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    format!(
+        "powershell.exe -NoProfile -NonInteractive -EncodedCommand {}",
+        STANDARD.encode(utf16),
+    )
+}
+
+fn text(value: &Value, max: usize) -> Option<String> {
+    let value = value.as_str()?;
+    (!value.is_empty() && value.len() <= max && !value.chars().any(char::is_control))
+        .then(|| value.to_owned())
+}
+
+fn valid_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= 128
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn absolute_cwd(cwd: &str) -> bool {
+    let b = cwd.as_bytes();
+    cwd.starts_with('/')
+        || cwd.starts_with("\\\\")
+        || matches!(b, [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
+}
+
+fn quota(input: &Value) -> Option<Value> {
+    let mut result = json!({"via":"tap"});
+    let mut found = false;
+    for (key, window) in [("gemini-weekly", "sevenDay"), ("gemini-5h", "fiveHour")] {
+        let bucket = &input["quota"][key];
+        let Some(fraction) = bucket["remaining_fraction"]
+            .as_f64()
+            .filter(|v| (0.0..=1.0).contains(v))
+        else {
+            continue;
+        };
+        if bucket["disabled"] == true {
+            continue;
+        }
+        let mut reading = json!({"utilization":(1.0 - fraction) * 100.0});
+        if let Some(reset) = quota_time(&bucket["reset_time"]) {
+            reading["resetsAt"] = json!(reset);
+        }
+        result[window] = reading;
+        found = true;
+    }
+    found.then_some(result)
+}
+
+fn report(dir: &Path, input: &Value, at: u64, launcher: Option<&str>) -> io::Result<()> {
+    if input["product"] != "antigravity" {
+        return Ok(());
+    }
+    if let Some(usage) = quota(input) {
+        let path = dir.join(QUOTA_FILE);
+        let next = json!({"plan":text(&input["plan_tier"], 60),"usage":usage});
+        if read_json(&path, RECORD_BYTES).as_ref() != Some(&next)
+            || modified(&path).is_none_or(|last| at.saturating_sub(last) >= 60_000)
+        {
+            atomic_json(&path, &next)?;
+        }
+    }
+    let key = launcher.filter(|id| valid_key(id));
+    let Some(id) = input["conversation_id"].as_str().filter(|id| valid_key(id)) else {
+        if let Some(key) = key
+            && input["agent_state"] == "idle"
+        {
+            let _ = fs::remove_file(dir.join(format!("session-{key}.json")));
+        }
+        return Ok(());
+    };
+    let Some(state) = AgentState::read(input) else {
+        return Ok(());
+    };
+    let Some(cwd) = text(&input["workspace"]["current_dir"], 4_096)
+        .or_else(|| text(&input["cwd"], 4_096))
+        .filter(|cwd| absolute_cwd(cwd))
+    else {
+        return Ok(());
+    };
+    let path = dir.join(format!("session-{}.json", key.unwrap_or(id)));
+    let previous = read_json(&path, RECORD_BYTES)
+        .and_then(|value| serde_json::from_value::<Presence>(value).ok())
+        .filter(|value| {
+            value.id == id
+                && (key.is_some()
+                    || modified(&path).is_some_and(|last| at.saturating_sub(last) < PRESENCE_MS))
+        });
+    let next = Presence {
+        id: id.into(),
+        cwd,
+        state,
+        model: text(&input["model"]["display_name"], 100)
+            .or_else(|| text(&input["model"]["id"], 100)),
+        started_at: previous.as_ref().map_or(at, |row| row.started_at),
+        changed_at: previous
+            .as_ref()
+            .filter(|row| row.state == state)
+            .map_or(at, |row| row.changed_at),
+        managed: key.is_some(),
+    };
+    if previous.as_ref() != Some(&next)
+        || modified(&path).is_none_or(|last| at.saturating_sub(last) >= 30_000)
+    {
+        atomic_json(&path, &json!(next))?;
+        if previous.is_none() {
+            prune(&dir, at);
+        }
+    }
+    Ok(())
+}
+
+fn modified(path: &Path) -> Option<u64> {
+    let metadata = fs::symlink_metadata(path).ok()?;
+    if !metadata.file_type().is_file() || metadata.len() > RECORD_BYTES {
+        return None;
+    }
+    Some(
+        metadata
+            .modified()
+            .ok()?
+            .duration_since(UNIX_EPOCH)
+            .ok()?
+            .as_millis() as u64,
+    )
+}
+
+pub(crate) fn sessions(config: &Config, at: u64) -> Vec<Session> {
+    let Some(dir) = usage_dir(Some(&config.data)) else {
+        return vec![];
+    };
+    read_sessions(&dir, at)
+}
+
+fn session_key(path: &Path) -> Option<&str> {
+    path.file_name()?
+        .to_str()?
+        .strip_prefix("session-")?
+        .strip_suffix(".json")
+        .filter(|key| valid_key(key))
+}
+
+fn prune(dir: &Path, at: u64) {
+    for entry in fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+    {
+        let path = entry.path();
+        if session_key(&path).is_some_and(|key| {
+            modified(&lease(dir, key)).is_none_or(|last| at.saturating_sub(last) >= LEASE_MS)
+        }) && modified(&path).is_some_and(|last| at.saturating_sub(last) >= QUOTA_MS)
+        {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+fn lease(dir: &Path, key: &str) -> PathBuf {
+    dir.join(format!("lease-{key}"))
+}
+
+pub(crate) struct ManagedPresence {
+    done: Option<std::sync::mpsc::Sender<()>>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+
+impl ManagedPresence {
+    pub(crate) fn start(key: String) -> Self {
+        let Some(dir) = usage_dir(None) else {
+            return Self {
+                done: None,
+                worker: None,
+            };
+        };
+        let (done, stop) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let lease = lease(&dir, &key);
+            let _ = fs::create_dir_all(&dir);
+            loop {
+                let _ = fs::write(&lease, b"1");
+                if stop.recv_timeout(std::time::Duration::from_secs(12))
+                    != Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                {
+                    break;
+                }
+            }
+            let _ = fs::remove_file(lease);
+            let _ = fs::remove_file(dir.join(format!("session-{key}.json")));
+        });
+        Self {
+            done: Some(done),
+            worker: Some(worker),
+        }
+    }
+}
+
+impl Drop for ManagedPresence {
+    fn drop(&mut self) {
+        self.done.take();
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+pub(crate) fn managed_agent(config: &Config, key: &str, at: u64) -> Option<String> {
+    if !valid_key(key) {
+        return None;
+    }
+    let dir = usage_dir(Some(&config.data))?;
+    if at.saturating_sub(modified(&lease(&dir, key))?) >= LEASE_MS {
+        return None;
+    }
+    let row: Presence = serde_json::from_value(read_json(
+        &dir.join(format!("session-{key}.json")),
+        RECORD_BYTES,
+    )?)
+    .ok()?;
+    (row.managed && valid_key(&row.id)).then(|| format!("{ACCOUNT}:{}", row.id))
+}
+
+fn read_sessions(dir: &Path, at: u64) -> Vec<Session> {
+    let mut current = std::collections::BTreeMap::new();
+    for entry in fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+    {
+        let path = entry.path();
+        let Some(key) = session_key(&path) else {
+            continue;
+        };
+        let Some(last) = modified(&path) else {
+            continue;
+        };
+        let Some(row) = read_json(&path, RECORD_BYTES)
+            .and_then(|value| serde_json::from_value::<Presence>(value).ok())
+            .filter(|row| valid_key(&row.id) && row.cwd.len() <= 4_096 && absolute_cwd(&row.cwd))
+        else {
+            continue;
+        };
+        let active = if row.managed {
+            modified(&lease(dir, key))
+                .is_some_and(|at_lease| at.saturating_sub(at_lease) < LEASE_MS)
+        } else {
+            at.saturating_sub(last) < PRESENCE_MS
+        };
+        if !active {
+            continue;
+        }
+        if current.get(&row.id).is_none_or(|(seen, _)| last >= *seen) {
+            current.insert(row.id.clone(), (last, row));
+        }
+    }
+    current
+        .into_values()
+        .map(|(last, row)| {
+            let mut data = Transcript::default();
+            data.cwd = row.cwd;
+            data.status = row.state.status();
+            data.start = row.started_at.min(last);
+            data.status_since = row.changed_at.min(last);
+            // A repeated status-line invocation is a presence refresh, not agent work.
+            data.last = data.status_since;
+            data.model = row.model;
+            Session {
+                account: ACCOUNT.into(),
+                provider: Provider::Antigravity,
+                agent: Some(format!("{ACCOUNT}:{}", row.id)),
+                id: row.id,
+                file: None,
+                size: 0,
+                data,
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn account(config: &Config, sessions: usize, at: u64) -> Option<Value> {
+    let dir = usage_dir(Some(&config.data))?;
+    let path = dir.join(QUOTA_FILE);
+    let record = modified(&path)
+        .filter(|last| at.saturating_sub(*last) < QUOTA_MS)
+        .and_then(|last| read_json(&path, RECORD_BYTES).map(|row| (last, row)));
+    if sessions == 0 && record.is_none() {
+        return None;
+    }
+    let mut account = json!({
+        "id":ACCOUNT,"provider":Provider::Antigravity.name(),"short":"G","name":"Antigravity",
+        "color":crate::account_palette::antigravity(),"configDir":"","sessions":sessions,"usageStatus":"disabled"
+    });
+    if let Some((last, row)) = record {
+        if let Some(plan) = text(&row["plan"], 60) {
+            account["plan"] = json!(plan);
+        }
+        if let Some(mut usage) = row["usage"].as_object().cloned() {
+            usage.retain(|_, window| window["resetsAt"].as_u64().is_none_or(|reset| reset > at));
+            if usage.contains_key("fiveHour") || usage.contains_key("sevenDay") {
+                usage.insert("fetchedAt".into(), json!(last.min(at)));
+                account["usageStatus"] = json!(if at.saturating_sub(last) > 30 * 60_000 {
+                    "stale"
+                } else {
+                    "ok"
+                });
+                account["usage"] = json!(usage);
+            }
+        }
+    }
+    Some(account)
+}
+
+pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = args;
+    match args.next().as_deref() {
+        Some("statusline") => {
+            let mut input = Vec::new();
+            if io::stdin()
+                .lock()
+                .take(256 * 1024)
+                .read_to_end(&mut input)
+                .is_ok()
+                && let Ok(value) = serde_json::from_slice::<Value>(&input)
+                && let Some(dir) = usage_dir(None)
+            {
+                let key = std::env::var("BITBUDDIES_ANTIGRAVITY_LAUNCH").ok();
+                let _ = report(&dir, &value, now(), key.as_deref());
+            }
+            Ok(())
+        }
+        Some("launch") => {
+            let cli = args
+                .next()
+                .ok_or("Pass the Antigravity CLI executable after launch.")?;
+            let key = unique_id();
+            let dir = usage_dir(None);
+            let lease_file = dir.as_ref().map(|dir| lease(dir, &key));
+            let touch = move || {
+                if let Some(file) = &lease_file {
+                    if let Some(dir) = file.parent() {
+                        let _ = fs::create_dir_all(dir);
+                    }
+                    let _ = fs::write(file, b"1");
+                }
+            };
+            touch();
+            let status = std::thread::scope(|scope| {
+                let (done, stop) = std::sync::mpsc::channel::<()>();
+                scope.spawn(move || {
+                    while stop.recv_timeout(std::time::Duration::from_secs(12))
+                        == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                    {
+                        touch();
+                    }
+                });
+                let status = std::process::Command::new(cli)
+                    .args(args)
+                    .env("BITBUDDIES_ANTIGRAVITY_LAUNCH", &key)
+                    .status();
+                drop(done);
+                status
+            });
+            if let Some(dir) = dir {
+                let _ = fs::remove_file(lease(&dir, &key));
+                let _ = fs::remove_file(dir.join(format!("session-{key}.json")));
+            }
+            std::process::exit(status?.code().unwrap_or(1));
+        }
+        Some("install") => {
+            let home = home().ok_or("Could not find the user home directory.")?;
+            let settings = home.join(".gemini/antigravity-cli/settings.json");
+            let exe = display_path(&std::env::current_exe()?);
+            let prefix = if cfg!(windows) {
+                windows_status_command(&exe)
+            } else {
+                format!("{} antigravity statusline", shell_words::quote(&exe))
+            };
+            let mut config = match fs::read(&settings) {
+                Ok(bytes) => serde_json::from_slice::<Value>(&bytes)?,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => json!({}),
+                Err(error) => return Err(error.into()),
+            };
+            if !config.is_object() {
+                return Err("Antigravity settings must be a JSON object.".into());
+            }
+            let line = &config["statusLine"];
+            if line["command"].as_str() == Some(&prefix) && line["enabled"] != false {
+                println!("BitBuddies is already connected to Antigravity CLI.");
+                return Ok(());
+            }
+            let old_windows = format!("call \"{exe}\" antigravity statusline");
+            if line["command"]
+                .as_str()
+                .is_some_and(|command| command != prefix && command != old_windows)
+            {
+                return Err("Antigravity has a custom status-line command. Keep it or remove it before installing BitBuddies.".into());
+            }
+            if settings.is_file() {
+                fs::copy(
+                    &settings,
+                    settings.with_extension(format!("json.{}.bak", unique_id())),
+                )?;
+            }
+            config["statusLine"] =
+                json!({"type":"command","command":prefix,"enabled":true,"stack_with_default":true});
+            atomic_json(&settings, &config)?;
+            println!("BitBuddies status line installed. Restart Antigravity CLI to connect.");
+            Ok(())
+        }
+        _ => Err("Usage: bitbuddies-backend antigravity install | statusline | launch".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_reporter_command_avoids_literal_quotes() {
+        assert_eq!(
+            windows_status_command(r"C:\Tools\bitbuddies-backend.exe"),
+            r"C:\Tools\bitbuddies-backend.exe antigravity statusline"
+        );
+        let command = windows_status_command(r"C:\My Tools\bitbuddies-backend.exe");
+        assert!(command.starts_with("powershell.exe -NoProfile -NonInteractive -EncodedCommand "));
+        assert!(!command.contains('"'));
+    }
+
+    #[test]
+    fn reports_only_session_metadata_and_tracks_a_managed_session_until_its_lease_ends() {
+        let dir = std::env::temp_dir().join(format!("bitbuddies-antigravity-{}", unique_id()));
+        fs::create_dir(&dir).unwrap();
+        let result = std::panic::catch_unwind(|| {
+            let at = now();
+            let mut input = json!({
+                "product":"antigravity","conversation_id":"first-session","cwd":"C:/Projects/bitbuddies",
+                "agent_state":"working","model":{"display_name":"Gemini"},
+                "email":"personal@example.test","conversation_title":"private prompt",
+                "transcript_path":"C:/private/conversation.jsonl"
+            });
+            let key = "test-launch";
+            let path = dir.join("session-test-launch.json");
+            let pulse = lease(&dir, key);
+            fs::write(&pulse, b"1").unwrap();
+            report(&dir, &input, at, Some(key)).unwrap();
+            let stored = fs::read_to_string(&path).unwrap();
+            assert!(!stored.contains("private") && !stored.contains("example.test"));
+            let working = read_sessions(&dir, at).pop().unwrap();
+            assert_eq!(working.provider, Provider::Antigravity);
+            assert_eq!(working.data.cwd, "C:/Projects/bitbuddies");
+            assert_eq!(working.data.status, "working");
+            assert!(working.file.is_none());
+            input["tool_confirmation_pending"] = json!(true);
+            report(&dir, &input, now(), Some(key)).unwrap();
+            assert_eq!(read_sessions(&dir, now())[0].data.status, "waiting");
+            input["agent_state"] = json!("idle");
+            input["tool_confirmation_pending"] = json!(false);
+            input["conversation_id"] = json!("second-session");
+            report(&dir, &input, now(), Some(key)).unwrap();
+            let idle = read_sessions(&dir, now());
+            assert_eq!(idle.len(), 1);
+            assert_eq!(idle[0].id, "second-session");
+            assert_eq!(idle[0].data.status, "idle");
+            fs::remove_file(pulse).unwrap();
+            assert!(read_sessions(&dir, now()).is_empty());
+        });
+        fs::remove_file(dir.join("session-test-launch.json")).unwrap();
+        fs::remove_dir(dir).unwrap();
+        if let Err(failure) = result {
+            std::panic::resume_unwind(failure)
+        }
+    }
+
+    #[test]
+    fn only_reports_known_fractional_gemini_quota_windows() {
+        let input = json!({"quota":{
+            "gemini-weekly":{"remaining_fraction":0.75,"reset_time":"2026-12-05T00:00:00Z"},
+            "gemini-5h":{"remaining_fraction":0.1,"disabled":true},
+            "claude":{"remaining_fraction":0.2},
+            "credits":{"remaining_amount":20}
+        }});
+        let usage = quota(&input).unwrap();
+        assert_eq!(usage["sevenDay"]["utilization"], 25.0);
+        assert_eq!(
+            usage["sevenDay"]["resetsAt"],
+            quota_time(&input["quota"]["gemini-weekly"]["reset_time"]).unwrap()
+        );
+        assert!(usage["fiveHour"].is_null());
+        assert!(quota(&json!({"quota":{"gemini-weekly":{"remaining_fraction":1.1}}})).is_none());
+    }
+}

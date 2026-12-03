@@ -1,0 +1,166 @@
+// Connects the office's message field and dictation to a per-conversation outbox.
+import { MESSAGE_MAX } from '../../../shared/messages';
+import type { AgentInfo, Provider } from '../../../shared/types';
+import {
+  canSend,
+  composerMode,
+  type ComposerMode,
+} from './composer-model';
+import { ComposerFieldBinding, composerKey, fitComposer } from './composer-field';
+import { ComposerOutbox } from './composer-outbox';
+import type { UiContext } from './context';
+import { DictationButton, DictationNotice, dictationAvailable, insertDictation, writeDictation } from './dictation';
+import { composerControls, composerDictationStatus, mountComposerSurface, type ComposerVariant } from './composer-surface';
+import { access } from '../net/access';
+
+export type { ComposerVariant } from './composer-surface';
+
+export interface ComposerOptions {
+  /** Esc inside the box: where the focus goes (default: only comes out of the box). */
+  onEscape?: () => void;
+}
+
+export class MessageComposer {
+  readonly el: HTMLElement;
+  /** Box agent (or the key to the conversation in the history terminal). */
+  private agentId = '';
+  private mode: ComposerMode = { kind: 'off', text: '' };
+  private readonly delivery: ComposerOutbox;
+  /** Box agent tool. */
+  private provider: Provider = 'claude';
+  private readonly fieldBinding = new ComposerFieldBinding();
+
+  private readonly surface: ReturnType<typeof mountComposerSurface>;
+  private get box(): HTMLTextAreaElement { return this.surface.field; }
+  private readonly dictate: DictationButton;
+  private canDictate = false;
+
+  constructor(
+    private ctx: UiContext,
+    private variant: ComposerVariant,
+    private opts: ComposerOptions = {},
+  ) {
+    this.delivery = new ComposerOutbox({
+      clock: () => Date.now(),
+      later: (delay, run) => { setTimeout(run, delay); },
+      send: (agent, text) => ctx.store.sendMessage(agent, text),
+      state: id => ctx.store.messageStatus(id),
+    }, agent => {
+      if (agent === this.agentId) this.syncButton();
+      ctx.invalidate();
+    });
+    const dictationStatus = composerDictationStatus();
+    const notice = new DictationNotice(dictationStatus);
+    this.dictate = new DictationButton(
+      (result, key) => { if (key !== undefined) this.insertDictated(key, result.text); },
+      (text, error) => notice.show(text, error),
+      { compact: true, draftKey: () => this.agentId },
+    );
+    this.dictate.el.classList.add('ui-msg__mic');
+    this.dictate.el.hidden = true;
+    this.surface = mountComposerSurface(variant, this.dictate.el, dictationStatus, () => { void this.send(); });
+    this.el = this.surface.element;
+
+    const field = this.surface.field;
+    field.addEventListener('keydown', event => this.onKey(event));
+    field.addEventListener('focus', () => this.resize());
+    field.addEventListener('input', () => {
+      this.delivery.edit(this.agentId, field.value);
+      this.resize();
+      this.syncButton();
+    });
+  }
+
+  render(recipient: AgentInfo | undefined, draft = recipient?.id ?? ''): ComposerMode['kind'] {
+    const { store } = this.ctx;
+    this.mode = composerMode(recipient, {
+      enabled: store.mock || Boolean(store.snapshot?.meta.messages),
+      local: store.mock || access().messages,
+      replaying: store.replaying,
+    });
+    this.provider = recipient?.provider === 'codex' ? 'codex' : 'claude';
+    const available = this.mode.kind === 'ready';
+
+    this.showDraft(draft, available);
+    this.checkDictation();
+    this.surface.show(composerControls(this.variant, this.mode, recipient?.name, this.provider),
+      this.canDictate && (available || this.dictate.busy));
+    this.syncButton();
+    const receipt = this.delivery.receipt(draft);
+    this.surface.showReceipt(receipt.status, Date.now(), receipt.provider ?? this.provider);
+    return this.mode.kind;
+  }
+
+  private showDraft(key: string, available: boolean): void {
+    if (!this.fieldBinding.switchTo(key, available)) return;
+    this.dictate.cancel();
+    this.agentId = key;
+    this.box.value = available ? this.delivery.draft(key) : '';
+    this.box.style.removeProperty('height');
+    if (available) requestAnimationFrame(() => this.resize());
+  }
+
+  private checkDictation(): void {
+    void dictationAvailable().then(available => {
+      if (available !== this.canDictate) {
+        this.canDictate = available;
+        this.ctx.invalidate();
+      }
+    });
+  }
+
+  focus(): void {
+    if (!this.box.disabled) this.box.focus();
+  }
+
+  // ---------------------------------------------------------------- internos
+
+  private onKey(e: KeyboardEvent): void {
+    const key=composerKey(e);
+    if(key.isolate)e.stopPropagation();
+    if(key.action==='input')return;
+    e.preventDefault();
+    if(key.action==='submit')void this.send();
+    else (this.opts.onEscape ?? (()=>this.box.blur()))();
+  }
+
+  /**
+   * Text dictated: on the cursor, if the box is still the one of the one who dictated it; otherwise, at the end of
+   * that agent's draft.
+   */
+  private insertDictated(key: string, text: string): void {
+    if (key === this.agentId && !this.box.disabled) {
+      const box = this.box;
+      const caret = writeDictation(box, text, MESSAGE_MAX);
+      this.delivery.edit(key, box.value);
+      this.resize();
+      this.syncButton();
+      box.focus({ preventScroll: true });
+      box.setSelectionRange(caret, caret);
+    } else {
+      const cur = this.delivery.draft(key);
+      this.delivery.edit(key, insertDictation(cur, cur.length, cur.length, text).value.slice(0, MESSAGE_MAX));
+    }
+  }
+
+  private syncButton(): void {
+    this.surface.submit.disabled = this.mode.kind !== 'ready' || !canSend(this.box.value) || this.delivery.receipt(this.agentId).status?.phase === 'sending';
+  }
+
+  /** Grows with text up to the limit of CSS (~ 6 lines; then rolls). Hidden, measures when it appears. */
+  private resize(): void {
+    fitComposer(this.box);
+  }
+
+  private async send(): Promise<void> {
+    const store = this.ctx.store;
+    if (this.mode.kind !== 'ready' || (!store.mock && (!access().messages || store.replaying))) return;
+    const agent = this.agentId;
+    const raw = this.box.value;
+    await this.delivery.submit(agent, raw, this.provider, () => {
+      if (this.agentId !== agent || this.box.value !== raw) return;
+      this.box.value = '';
+      this.resize();
+    });
+  }
+}

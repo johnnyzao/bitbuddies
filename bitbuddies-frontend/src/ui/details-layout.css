@@ -1,0 +1,189 @@
+.ui-drawer {
+  --drawer-opening: 340ms var(--ease);
+  --detail-gutter: 1rem;
+  position: fixed;
+  z-index: 20;
+  inset: calc(var(--top-h) + var(--gap)) var(--gap) var(--gap) auto;
+  width: var(--drawer-w);
+  display: grid;
+  grid-template-rows: max-content minmax(0, 1fr);
+  transform: translateX(calc(100% + 2 * var(--gap)));
+  visibility: hidden;
+  transition: transform var(--drawer-opening), visibility 0s 340ms;
+}
+
+.ui-drawer.is-open {
+  transform: none;
+  visibility: visible;
+  transition: transform var(--drawer-opening);
+}
+
+/* During the canvas double-activate window, the sheet must not intercept the second press. */
+#ui > .ui-drawer.is-opening { pointer-events: none; }
+
+@media (width <= 900px) {
+  .ui-drawer { z-index: 41; }
+}
+
+@media (width <= 600px) {
+  .ui-drawer {
+    inset: auto var(--gap) calc(var(--gap) + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-height: calc(100vh - var(--top-h) - 2 * var(--gap));
+    height: 58vh;
+    transform: translateY(calc(100% + 2 * var(--gap)));
+  }
+
+  .ui-drawer .ui-sec--msg {
+    position: sticky;
+    inset-block-end: -20px;
+    z-index: 2;
+    margin-inline: calc(-1 * var(--detail-gutter));
+    padding: 14px var(--detail-gutter);
+    background-color: var(--ui-bg-solid);
+    border-block-start: 1px solid var(--ui-line);
+    box-shadow: 0 -12px 24px rgb(5 7 12 / 35%);
+  }
+}
+
+.ui-drawer.is-floating {
+  right: auto;
+  bottom: auto;
+  z-index: 25;
+  overflow: hidden;
+  transform: none;
+  transition: none;
+  animation: none;
+  box-shadow: 0 24px 60px rgb(5 7 12 / 55%);
+}
+
+.ui-drawer.is-floating:not(.is-open) { visibility: hidden; }
+
+.ui-drawer__bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: .5rem;
+  min-block-size: 40px;
+  padding-inline: var(--detail-gutter) .375rem;
+  border-block-end: 1px solid var(--ui-line);
+}
+.ui-drawer__kind { color: var(--ui-muted); font: 550 .8rem/1.1 var(--font-px); }
+.ui-drawer__body {
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: var(--detail-gutter) var(--detail-gutter) 1.25rem;
+  scrollbar-color: var(--ui-line-strong) transparent;
+}
+.ui-drawer__view.is-gone :is(.ui-hero, .ui-status) { opacity: .63; }
+
+:is(.ui-hero, .ui-room-hero) {
+  display: grid;
+  align-items: center;
+  grid-template-columns: min-content minmax(0, 1fr);
+  gap: .75rem;
+}
+.ui-hero__text { display: grid; min-inline-size: 0; gap: .3rem; }
+.ui-hero__line,
+.ui-hero__acc,
+.ui-hero__where,
+.ui-room-hero__title {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  gap: .4rem;
+}
+.ui-hero__line { flex-wrap: wrap; }
+.ui-hero__name { min-inline-size: 0; overflow-wrap: anywhere; font: 720 1.3rem/1.13 var(--font-ui); }
+.ui-hero__acc,
+.ui-hero__where { font-size: .79rem; }
+.ui-hero__acc-name { font-weight: 650; }
+.ui-hero__acc-email,
+.ui-copy-row > span:first-child,
+.ui-tl__text {
+  overflow: hidden;
+  min-inline-size: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-hero__acc-email { color: var(--ui-muted); }
+.ui-room-link { color: var(--ui-accent); font-weight: 650; text-underline-offset: .2em; }
+.ui-room-link:is(:hover, :focus-visible) { text-decoration: underline; }
+
+.ui-hero__title,
+.ui-gone {
+  margin-block-start: .65rem;
+  padding: .5rem .65rem;
+  border-radius: var(--radius-sm, 6px);
+  color: var(--ui-muted);
+  font-size: .79rem;
+  overflow-wrap: anywhere;
+}
+.ui-hero__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  background-color: var(--ui-bg-soft);
+  border-inline-start: 2px solid var(--ui-line-strong);
+}
+.ui-gone { background-color: var(--ui-bg-hover); }
+
+.ui-status,
+.ui-status__label,
+.ui-status__actions,
+.ui-copy-row,
+.ui-acc-item {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+}
+.ui-status { justify-content: space-between; flex-wrap: wrap; row-gap: .625rem; margin-block-start: .85rem; }
+.ui-status__label { font-weight: 650; font-size: .82rem; }
+.ui-status__since { font-weight: 400; font-size: .75rem; color: var(--ui-muted); }
+
+.ui-tasks,
+.ui-team,
+.ui-timeline { display: grid; gap: .15rem; }
+.ui-tasks { margin-block-start: .55rem; }
+.ui-team { margin-inline: -.35rem; }
+.ui-task,
+.ui-tl { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr) auto; align-items: center; gap: .4rem; }
+.ui-task { font-size: .78rem; min-block-size: 1.45rem; }
+.ui-task__text { overflow-wrap: anywhere; }
+.ui-task__mark,
+.ui-tl__icon { text-align: center; }
+.ui-task__mark,
+.ui-task__owner,
+.ui-tl__time { color: var(--ui-muted); }
+.ui-task__owner { font-size: .7rem; }
+.ui-task.is-completed :is(.ui-task__text, .ui-task__mark) { color: var(--ui-muted); }
+.ui-task.is-completed .ui-task__mark { color: var(--st-working); }
+.ui-task.is-in_progress .ui-task__mark { color: var(--st-waiting); }
+.ui-task.is-in_progress .ui-task__text { font-weight: 650; }
+
+.ui-tl { min-block-size: 24px; font-size: .75rem; }
+.ui-tl + .ui-tl { border-block-start: 1px solid color-mix(in srgb, var(--ui-line-strong) 42%, transparent); }
+.ui-tl.is-error .ui-tl__text { color: var(--ui-danger, #ff9b8f); }
+.ui-tl__time { white-space: nowrap; font-size: .7rem; }
+
+.ui-stats dd { font-weight: 550; }
+.ui-lines { display: inline-flex; gap: .45rem; }
+.ui-plus { color: var(--st-working); }
+.ui-minus { color: var(--ui-danger, #ff8f8f); }
+.ui-copy-row { min-inline-size: 0; max-inline-size: 100%; justify-content: flex-end; }
+.ui-room-hero .ui-copy-row { justify-content: flex-start; }
+.ui-room-hero__swatch {
+  --room: var(--ui-accent);
+  width: 44px;
+  aspect-ratio: 1;
+  border-radius: var(--radius-sm, 6px);
+  background-color: var(--room);
+  box-shadow: inset 0 2px rgb(255 255 255 / .19), inset 0 -4px rgb(0 0 0 / .2);
+}
+.ui-room-hero__rename { flex: 0 0 auto; }
+.ui-room-hero__path { color: var(--ui-muted); font: .72rem/1.2 var(--font-mono); }
+.ui-acc-list { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .7rem; }
+.ui-acc-item { font-size: .75rem; color: var(--ui-text); }

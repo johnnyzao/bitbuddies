@@ -1,0 +1,66 @@
+.ui-session-plot {
+  --plot-work: #437e57;
+  --plot-wait: #ae7128;
+  --plot-shell: #458a94;
+  --plot-idle: #697590;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--radius-sm, 6px);
+  padding: 8px;
+  background: var(--ui-bg-soft);
+  min-width: 0;
+}
+[data-theme='noite'] .ui-session-plot, [data-theme='dark'] .ui-session-plot {
+  --plot-work: #86c899;
+  --plot-wait: #efb769;
+  --plot-shell: #80bfc7;
+  --plot-idle: #939fba;
+}
+.ui-session-plot :is(.is-working,.is-waiting,.is-shell,.is-idle) { --plot-color: var(--plot-idle); }
+.ui-session-plot .is-working { --plot-color: var(--plot-work); }
+.ui-session-plot .is-waiting { --plot-color: var(--plot-wait); }
+.ui-session-plot .is-shell { --plot-color: var(--plot-shell); }
+.ui-session-plot__heading { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+.ui-session-plot__heading strong { font: 600 1rem/1.1 var(--font-px); }
+.ui-session-plot__scope { font-size: .72rem; color: var(--ui-muted); }
+.ui-session-plot__dial { display: grid; grid-template-columns: minmax(84px, 112px) minmax(0, 1fr); align-items: center; gap: 5px; margin-block: 4px; }
+.ui-session-plot__ring { display: grid; isolation: isolate; aspect-ratio: 1; }
+.ui-session-plot__ring > * { grid-area: 1/1; }
+.ui-session-plot__ring svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ui-session-plot__track { stroke: var(--ui-line-strong, var(--ui-line)); opacity: .8; }
+.ui-session-plot__arc { stroke: var(--plot-color); cursor: pointer; }
+.ui-session-plot__spark { opacity: 0; fill: var(--bitbuddies-color-action); pointer-events: none; }
+.ui-session-plot__hub { display: grid; place-content: center; justify-self: center; max-width: 74%; text-align: center; pointer-events: none; transform: translateY(var(--lift, 0)); }
+.ui-session-plot__hub strong { font: 650 .93rem/1 var(--font-px); }
+.ui-session-plot__hub span { color: var(--ui-muted); font: .64rem/1.15 var(--font-ui, system-ui); }
+.ui-session-plot__legend { display: grid; min-width: 0; gap: 2px; }
+.ui-session-plot__legend-item { display: grid; grid-template-columns: 7px minmax(0,1fr) auto; align-items: center; gap: 4px; width: 100%; min-height: 26px; padding: 3px; border: 1px solid transparent; border-radius: 4px; color: inherit; background: transparent; text-align: start; font: .72rem/1.15 var(--font-ui, system-ui); }
+.ui-session-plot__legend-item:not(:disabled) { cursor: pointer; }
+.ui-session-plot__legend-item:disabled { color: var(--ui-muted); }
+.ui-session-plot__legend-item b { font-size: .68rem; white-space: nowrap; }
+.ui-session-plot__legend-item i { width: 7px; height: 7px; background: var(--plot-color); border-radius: 1px; }
+.ui-session-plot__legend-item:is(:hover,[aria-pressed='true']):not(:disabled) { border-color: var(--ui-line); background: var(--ui-bg-hover); }
+.ui-session-plot :is(.ui-session-plot__legend-item,.ui-session-plot__hour,.ui-session-plot__reset)[aria-pressed='true'] { border-color: var(--bitbuddies-color-focus); }
+.ui-session-plot__reset.ui-btn { min-height: 25px; padding: 3px 6px; font-size: .68rem; }
+.ui-session-plot__histogram { display: grid; grid-template-columns: 26px minmax(0,1fr); margin-top: 4px; }
+.ui-session-plot__axis { display: flex; flex-direction: column; justify-content: space-between; height: 67px; padding-block: 1px; color: var(--ui-muted); font: .58rem/1 var(--font-mono,monospace); }
+.ui-session-plot__hours { display: grid; grid-auto-columns: minmax(38px, 1fr); grid-auto-flow: column; gap: 3px; overflow-x: auto; overflow-y: hidden; }
+.ui-session-plot__hour { display: grid; grid-template-rows: 67px auto; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--ui-muted); font: .72rem/1 var(--font-px); cursor: pointer; }
+.ui-session-plot__hour:is(:hover,[aria-pressed='true']) { background: var(--ui-bg-hover); color: var(--ui-text); }
+.ui-session-plot :is(.ui-session-plot__legend-item,.ui-session-plot__hour):focus-visible { outline: 2px solid var(--bitbuddies-color-focus); outline-offset: -2px; }
+.ui-session-plot__hour-title { padding: 3px 0; white-space: nowrap; }
+.ui-session-plot__well { display: grid; place-items: end center; isolation: isolate; width: 100%; height: 100%; box-sizing: border-box; border-block: 1px solid var(--ui-line); background: linear-gradient(180deg,transparent 49%,var(--ui-line) 50%,transparent 51%); }
+.ui-session-plot__stack, .ui-session-plot__hour-accent { grid-area: 1/1; pointer-events: none; }
+.ui-session-plot__stack { width: clamp(13px,34%,29px); height: 100%; display: flex; flex-direction: column-reverse; transform: scaleY(var(--growth, 0)); transform-origin: bottom; }
+.ui-session-plot__stack i { display: block; flex: 0 0 var(--height, 0%); background: var(--plot-color); }
+.ui-session-plot__hour-accent { width: 100%; height: 100%; opacity: var(--accent, 0); background: color-mix(in srgb,var(--bitbuddies-color-action) 22%,transparent); }
+.ui-session-plot__caption { min-height: 1.1em; margin: 4px 0 0; color: var(--ui-muted); font-size: .68rem; }
+.ui-agent-readings { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; margin-block: 5px; }
+.ui-agent-readings > div { display: grid; align-content: space-between; gap: 3px; padding: 5px; background: var(--ui-bg-soft); border: 1px solid var(--ui-line); border-radius: 4px; }
+.ui-agent-readings span { color: var(--ui-muted); font-size: .67rem; line-height: 1.16; }
+.ui-agent-readings strong { font: 650 .96rem/1 var(--font-px); overflow-wrap: anywhere; }
+.ui-agent-view .ui-term-cta__why { margin: 0; color: var(--ui-muted); }
+.ui-agent-stat-details > summary { cursor: pointer; color: var(--ui-muted); }
+@media (width <= 600px) {
+  .ui-session-plot__dial { grid-template-columns: minmax(80px, 103px) minmax(0, 1fr); }
+  .ui-session-plot__hub strong { font-size: .86rem; }
+}

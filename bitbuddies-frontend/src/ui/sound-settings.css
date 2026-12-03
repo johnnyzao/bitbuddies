@@ -1,0 +1,65 @@
+.ui-snd__details {
+  transition: opacity 200ms;
+}
+
+.ui-snd__details:has(.ui-snd__range:disabled) {
+  opacity: .45;
+}
+
+.ui-snd__vol {
+  column-gap: 10px;
+}
+
+.ui-snd__vol > :is(.ui-set__label, .ui-snd__value) {
+  flex: none;
+}
+
+/* The native track and thumb are styled by the shared office range control. */
+.ui-snd__range {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 22px;
+  margin: 0;
+}
+
+.ui-snd__value {
+  inline-size: 34px;
+  text-align: end;
+  color: var(--ui-muted);
+  font: 500 12px/1 var(--font-mono);
+}
+
+.ui-snd__chips {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  column-gap: 4px;
+}
+
+.ui-snd__chip {
+  --sound-chip-edge: var(--ui-line);
+  --sound-chip-fill: #0003;
+  --sound-chip-label: var(--ui-muted);
+  block-size: 26px;
+  border: 1px solid var(--sound-chip-edge);
+  border-radius: 6px;
+  background-color: var(--sound-chip-fill);
+  color: var(--sound-chip-label);
+  font-size: 12px;
+  transition: background-color 150ms, color 150ms, border-color 150ms;
+}
+
+.ui-snd__chip[aria-pressed="true"] {
+  --sound-chip-edge: rgb(124 200 255 / 35%);
+  --sound-chip-fill: var(--ui-accent-soft);
+  --sound-chip-label: var(--ui-accent);
+  font-weight: 600;
+}
+
+.ui-snd__chip:enabled:hover {
+  --sound-chip-label: var(--ui-text);
+}
+
+.ui-snd__chip:disabled {
+  cursor: default;
+}

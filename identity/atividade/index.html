@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en" data-palette="farol" data-theme="noite">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Office activity · BitBuddies</title>
+  <link rel="icon" href="../assets/brand/crista/crista-fixa.svg#simbolo">
+  <link rel="stylesheet" href="../assets/brand/fonts/typography.css">
+  <link rel="stylesheet" href="../paleta/farol-atlantico.css">
+  <link rel="stylesheet" href="atividade.css">
+  <script src="../icones/pixels.js" defer></script>
+  <script src="../icones/animation.js" defer></script>
+  <script type="module" src="preview.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <a href="../" aria-label="BitBuddies Identity"><img src="../assets/brand/crista/crista-animada.svg#noite" width="81" height="27" alt="BitBuddies"></a>
+      <h1>Office activity</h1>
+    </div>
+    <div class="segmented" role="group" aria-label="Theme">
+      <button type="button" data-theme-choice="dia" aria-pressed="false">Day</button>
+      <button type="button" data-theme-choice="noite" aria-pressed="true">Night</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="preview-bar">
+      <div class="segmented" role="group" aria-label="Proposal for an activity">
+        <button type="button" data-variant="diario" aria-pressed="true">Activity log</button>
+        <button type="button" data-variant="mesa" aria-pressed="false">Signals desk</button>
+      </div>
+      <fieldset class="accounts">
+        <legend>Contas</legend>
+        <label><input type="checkbox" value="Codex" checked> Codex</label>
+        <label><input type="checkbox" value="Claude" checked> Claude</label>
+      </fieldset>
+    </div>
+
+    <div class="office" id="office" data-variant="diario" data-open="true">
+      <div class="map" aria-label="Demo office map" role="region">
+        <div class="map-art" id="map-art"></div>
+      </div>
+      <div class="map-tools">
+        <button type="button" id="centre" aria-label="Center map" title="Center map"><canvas data-icone="centrar" width="16" height="16" aria-hidden="true"></canvas></button>
+      </div>
+      <p id="map-selection" class="map-selection" role="status" hidden></p>
+
+      <section id="feed" class="feed" aria-label="Recent activity">
+        <h2 class="feed-heading">
+          <button type="button" class="feed-toggle" id="feed-toggle" aria-expanded="true" aria-controls="feed-body">
+            <span class="feed-emblem"><canvas data-icone="atividade" width="16" height="16" aria-hidden="true"></canvas></span>
+            <span id="feed-title">Activity log</span>
+            <span id="ticker" class="ticker"></span>
+            <span class="chevron" aria-hidden="true"></span>
+          </button>
+        </h2>
+        <div id="feed-body" class="feed-body">
+          <div class="feed-content">
+            <div class="signal" id="signal" hidden>
+              <small>Last action</small>
+              <canvas class="signal-face" id="signal-face" width="32" height="32" aria-hidden="true"></canvas>
+              <strong id="signal-text"></strong>
+              <span id="signal-agent"></span>
+            </div>
+            <div class="feed-log">
+              <div class="event-columns" aria-hidden="true"><span>Time</span><span>Agent</span><span>Project</span><span>Action</span></div>
+              <div class="feed-scroll" id="feed-scroll" tabindex="0" role="region" aria-label="Office history">
+                <ol class="events" id="events" aria-label="Eventos recentes"></ol>
+                <p class="empty" id="empty" hidden></p>
+              </div>
+            </div>
+          </div>
+          <footer class="feed-footer">
+            <span class="follow-state" id="follow-state">Tracking</span>
+            <button class="new-events" id="resume" type="button" hidden></button>
+          </footer>
+        </div>
+      </section>
+    </div>
+
+    <div class="demo-controls" aria-label="Demonstration controls" role="group">
+      <span>Eventos simulados</span>
+      <button id="emit" type="button">Simular evento</button>
+      <button id="play" type="button" aria-pressed="false">Play</button>
+      <button id="reset" type="button">Repor</button>
+    </div>
+  </main>
+
+  <template id="event-template">
+    <li class="event">
+      <button type="button" class="event-button">
+        <time></time>
+        <span class="event-marker" aria-hidden="true"></span>
+        <span class="event-agent">
+          <canvas class="event-face" width="24" height="24" aria-hidden="true"></canvas>
+          <span class="event-author"><strong class="event-name"></strong><small class="event-account"></small></span>
+        </span>
+        <span class="event-project">
+          <canvas class="project-icon" data-icone="escritorio" width="16" height="16" aria-hidden="true"></canvas>
+          <span class="project-name"></span>
+        </span>
+        <span class="event-action">
+          <canvas class="event-icon" width="16" height="16" aria-hidden="true"></canvas>
+          <span class="event-copy"><strong class="action-type"></strong><span class="action-detail"></span></span>
+        </span>
+      </button>
+    </li>
+  </template>
+</body>
+</html>

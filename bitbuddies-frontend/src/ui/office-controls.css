@@ -1,0 +1,81 @@
+/* Controls share labels and paper tokens. The compact and primary families select their own dimensions. */
+.ui-px-icon { display: block; flex: none; }
+
+.ui-icon-btn {
+  --office-icon-box: 32px;
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--office-icon-box);
+  block-size: var(--office-icon-box);
+  border-radius: var(--radius-sm);
+  color: var(--ui-muted);
+  transition: background-color 150ms, color 150ms;
+}
+.ui-icon-btn:hover { background-color: var(--ui-bg-hover); color: var(--ui-text); }
+.ui-icon-btn:is([aria-pressed='true'], [aria-expanded='true']) {
+  color: var(--ui-accent);
+  background-color: var(--ui-accent-soft);
+}
+.ui-icon-btn--sm { --office-icon-box: 26px; }
+.ui-icon-btn.is-done { color: var(--st-working); }
+
+.ui-btn {
+  --office-button-height: 28px;
+  --office-button-inset: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  block-size: var(--office-button-height);
+  padding-inline: var(--office-button-inset);
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ui-text);
+  background-color: var(--ui-bg-soft);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 150ms, border-color 150ms, color 150ms;
+}
+.ui-btn:hover { background-color: var(--ui-bg-hover); border-color: rgb(160 176 210 / 36%); }
+.ui-btn.is-on {
+  border-color: rgb(124 200 255 / 55%);
+  background-color: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+.ui-btn .ui-px-icon { color: var(--ui-muted); }
+.ui-btn.is-on .ui-px-icon { color: var(--ui-accent); }
+:is(.ui-btn, .ui-icon-btn--sm) .ui-px-icon { inline-size: 14px; block-size: 14px; }
+.ui-btn--primary {
+  --office-button-height: 36px;
+  --office-button-inset: 18px;
+  font-family: var(--font-px);
+  font-size: 15px;
+  letter-spacing: .02em;
+  background-color: #2f7fd1;
+  border-color: #58a6f2;
+  color: #fff;
+  box-shadow: inset 0 -3px rgb(0 0 0 / 22%), 0 6px 18px rgb(47 127 209 / 35%);
+}
+.ui-btn--primary:hover { background-color: #3a8ee3; }
+.ui-btn--sm { --office-button-height: 26px; }
+.ui-link-btn {
+  color: var(--ui-accent);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ui-kbd {
+  --office-keycap: 20px;
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: var(--office-keycap);
+  block-size: var(--office-keycap);
+  padding-inline: 5px;
+  border: 1px solid var(--ui-line-strong);
+  border-block-end-width: 2px;
+  border-radius: 5px;
+  background-color: rgb(255 255 255 / 4%);
+  color: var(--ui-muted);
+  font: 600 11px/1 var(--font-mono);
+}

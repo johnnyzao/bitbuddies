@@ -1,0 +1,364 @@
+// Office world: connects simulation, rendering, camera and input,
+// and implements the WorldApi contract consumed by UI.
+import type { Rect } from '../art/api';
+import { getCircuitPlayerAppearance, subscribeCircuitPlayerAppearance } from '../art/character/circuit-player';
+import { officeArt } from '../art/office-art';
+import type { OfficeStore } from '../net/store';
+import { DEFAULT_WORLD_OPTIONS, seasonalThemeFor, type SocialEvent, type SoundCue, type WorldApi, type WorldOptions, type WorldPlayback } from './api';
+import { loadWorldAssets } from './assets';
+import { Camera } from './camera';
+import { canvasPointer } from './canvas-pointer';
+import type { WorldDebug } from './debug';
+import { PLANNING_ID, REVIEW_ID } from './layout/meeting';
+import { officePatioSeed } from './layout/patios';
+import { attachInput, attachPlayerMovement, type Hit } from './input';
+import type { OfficeSnapshot } from '../../../shared/types';
+import { snapshotAtWorldTime } from './playback';
+import { OfficeCameraDirector } from './office-camera-director';
+import { OfficeFrameClock } from './office-frame-clock';
+import { OfficeFrameLoop } from './office-frame-loop';
+import { OfficeInteraction } from './office-interaction';
+import { OfficeScene } from './office-scene';
+import { OfficeCanvasViewport, officeHit, officeMenuRoom, officeRoomAt, putCamera, visibleOfficeHead, visibleSurface } from './office-viewport';
+import { VISITOR_ID, visitorInfo } from './sim/visitor';
+import type { ReviewDelivery } from './social/gathering';
+import { browserStorage } from './social/wallet';
+
+export * from './api';
+export type { WorldDebug } from './debug';
+
+export interface CreateWorldOptions {
+  /** Receives the night level of the painted frame. */
+  onDaylight?: (night: number) => void;
+}
+
+export interface MeetingBoardWorld {
+  onPosition(listener: (rect: Rect | null) => void): void;
+  approach(target: { x: number; y: number }, duration: number): (duration: number) => void;
+}
+
+export interface ReviewScreenWorld extends MeetingBoardWorld {
+  setDeliveries(deliveries: readonly ReviewDelivery[]): void;
+  activeDelivery(): string | undefined;
+}
+
+type OfficePlayer = { name: string; onReceptionExit(): void };
+
+export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: CreateWorldOptions = {}): WorldApi & {
+  debug: WorldDebug;
+  meetingBoard: MeetingBoardWorld;
+  reviewScreen: ReviewScreenWorld;
+  setOfficePlayer(player: OfficePlayer | null): void;
+} {
+  let options: WorldOptions = { ...DEFAULT_WORLD_OPTIONS };
+  const demoSeed = store.mock ? Number(new URLSearchParams(globalThis.location?.search).get('patioSeed')) >>> 0 : 0;
+  const patioSeed = store.mock ? demoSeed : officePatioSeed(browserStorage());
+  const camera = new Camera();
+  const scene = new OfficeScene(canvas, camera, officeArt, () => options, patioSeed, () => { lens.moved = true; });
+  let current = scene.selectTimeline(null);
+  const lens = new OfficeCameraDirector(camera, () => current.sim);
+  /** The replay clock replaces the live simulation clock only while replay is active. */
+  let playback: WorldPlayback | null = null;
+  let officePlayer: OfficePlayer | null = null;
+  const clock = new OfficeFrameClock();
+  const socialCbs = new Set<(e: SocialEvent) => void>();
+  const soundCbs = new Set<(c: SoundCue) => void>();
+  const roomMenuCbs = new Set<(roomId: string, at: { x: number; y: number }) => void>();
+  /** Rendering and pointer updates pause while the canvas is covered by another scene. */
+  let suspended = false;
+  const surfacePositions = new Map<string, (rect: Rect | null) => void>();
+  let reviewPending = false;
+  const abort = new AbortController();
+
+  const projectSurface = (areaId: string, listener: (rect: Rect | null) => void) => {
+    listener(suspended ? null : visibleSurface(camera, current.renderer.whiteboardFrameRect(areaId)));
+  };
+
+  // ------------------------------------------------------------------ viewport size and pixel ratio
+
+  const viewport = new OfficeCanvasViewport(canvas, camera, () => lens.bounds());
+  const resize = () => viewport.refresh();
+
+  const noticeCbs = new Set<(agentId: string) => void>();
+  const pick = (sx: number, sy: number): Hit => {
+    const notice = current.overlay.hitAgentNotice(sx, sy);
+    return notice ? { type: 'agent', id: notice, notice: true }
+      : officeHit(camera.screenToWorld(sx, sy), camera.zoom, current.overlay.hitAgentLabel(sx, sy), current.renderer.heads, current.sim.rooms.values());
+  };
+  const interaction = new OfficeInteraction({
+    hit: pick,
+    follow: id => { camera.follow = id; },
+    followEnabled: () => options.followSelected,
+    focus: target => {
+      if (target.type === 'agent') lens.focusAgent(target.id, { follow: options.followSelected });
+      else lens.focusRoom(target.id);
+    },
+    exists: target => target.type === 'agent' ? current.sim.chars.has(target.id) : current.sim.rooms.has(target.id),
+    cursor: id => { canvas.style.cursor = id ? 'pointer' : 'grab'; },
+  });
+
+  const followVisitor = () => {
+    if (!current.sim.visitor) return;
+    lens.moved = true;
+    camera.follow = VISITOR_ID;
+  };
+
+  const resetPlayerMovement = attachPlayerMovement(
+    () => !suspended && !playback && !!current.sim.visitor,
+    intent => { current.sim.visitorIntent = intent; },
+    abort.signal,
+  );
+
+  const syncOfficePlayer = () => {
+    resetPlayerMovement();
+    const now = Date.now();
+    const appearance = getCircuitPlayerAppearance();
+    const info = !officePlayer || playback ? null : visitorInfo({ name: officePlayer.name, look: appearance.look }, now, '');
+    const player = current.sim.setVisitor(info, now, appearance);
+    current.renderer.heads.delete(VISITOR_ID);
+    if (player) lens.focusAgent(player.id, { follow: true });
+    else if (camera.follow === VISITOR_ID) lens.beginManualMotion();
+  };
+  const offPlayerAppearance = subscribeCircuitPlayerAppearance(() => {
+    if (officePlayer !== null) syncOfficePlayer();
+  });
+
+  const detachInput = attachInput(canvas, camera, {
+    pick,
+    click: hit => {
+      if (hit?.type === 'agent' && hit.notice) {
+        interaction.select({ type: 'agent', id: hit.id });
+        if (!playback) for (const listener of noticeCbs) listener(hit.id);
+      } else interaction.select(hit);
+    },
+    doubleClick: (hit) => {
+      if (hit?.type === 'agent') {
+        interaction.select(hit);
+        lens.focusAgent(hit.id, { follow: true });
+      } else if (hit?.type === 'room') lens.focusRoom(hit.id);
+    },
+    hover: (sx, sy, inside) => interaction.move(sx, sy, inside),
+    interact: () => lens.beginManualMotion(),
+    overview: () => lens.frame(false),
+    zoomStep: (steps, x, y) => lens.zoomSteps(steps, x, y),
+    active: () => !suspended,
+  });
+
+  // ------------------------------------------------------------------ dados
+
+  let pendingSnapshot: OfficeSnapshot | null = null;
+  const applySnapshot = (snap: OfficeSnapshot) => {
+    try {
+      // In the timelapse, snapshot times go to the world clock (world/playback.ts ).
+      const at = playback ? clock.replayAt : Date.now();
+      current.sim.applySnapshot(playback ? snapshotAtWorldTime(snap, at) : snap, at);
+    } catch (err) {
+      console.error('[world] Ignoring invalid snapshot', err);
+    }
+  };
+  const onSnapshot = () => {
+    const snap = store.snapshot;
+    if (!snap) return;
+    if (suspended) {
+      pendingSnapshot = snap;
+      return;
+    }
+    applySnapshot(snap);
+  };
+  const offSnapshot = store.on('snapshot', onSnapshot);
+  if (store.snapshot) onSnapshot();
+
+  void loadWorldAssets(abort.signal).then((a) => {
+    if (a) scene.setAssets(a);
+  });
+
+  // cached text measurements: redo when some source finishes loading
+  document.fonts?.addEventListener?.('loadingdone', () => current.overlay.resetCaches(), { signal: abort.signal });
+
+  // -----------------------------------------------------------------
+
+  const paint = (ts: number) => {
+    const real = Date.now();
+    const { realDt, dt, now } = clock.sample(ts, real, playback?.scale());
+    try {
+      viewport.refresh(false);
+      current.sim.update(dt, now);
+      if (officePlayer && current.sim.officePlayerAtReceptionExit) {
+        officePlayer.onReceptionExit();
+        if (suspended) return;
+      }
+      // games and bets resolved: for the feed (timelapse ones are staged from the past: stay out)
+      const events = current.sim.social.events;
+      if (events.length) {
+        if (!playback) for (const e of events) for (const cb of socialCbs) cb(e);
+        events.length = 0;
+      }
+      current.renderer.sync(seasonalThemeFor(options.theme, new Date()));
+      lens.refreshLayout();
+      const { visitor, visitorIntent } = current.sim;
+      if (visitor && (visitorIntent.dx || visitorIntent.dy) && camera.follow !== VISITOR_ID) followVisitor();
+      lens.advance(real, realDt);
+      for (const [areaId, listener] of surfacePositions) projectSurface(areaId, listener);
+      current.renderer.reviewPending = reviewPending && !playback;
+      current.renderer.frame(now, dt, options);
+      interaction.scanPointer();
+      o.onDaylight?.(current.renderer.night);
+      current.overlay.draw(now, options, interaction.marks());
+      current.renderer.pruneHeads();
+      // Playback never sends positional sound cues.
+      if (soundCbs.size && !playback) current.cues.update(now, (c) => soundCbs.forEach((cb) => cb(c)));
+      interaction.prune();
+    } catch (err) {
+      console.error('[world] frame error', err);
+    }
+  };
+
+  const onVisibility = () => {
+    if (suspended) return;
+    const at = Date.now();
+    if (document.hidden) {
+      resetPlayerMovement();
+      clock.hidden(at);
+    }
+    else if (clock.shown(at)) current.sim.fastForward(playback ? clock.replayAt : at);
+  };
+
+  const openRoomMenu = (event: MouseEvent) => {
+    if (roomMenuCbs.size === 0) return;
+    const { x, y } = canvasPointer(canvas, event);
+    const room = officeMenuRoom(pick(x, y),
+      () => officeRoomAt(current.sim.rooms.values(), camera.screenToWorld(x, y)),
+      id => current.sim.chars.get(id)?.roomId);
+    if (!room || !current.sim.rooms.has(room)) return;
+    event.preventDefault();
+    for (const showMenu of roomMenuCbs) {
+      showMenu(room, { x: event.clientX, y: event.clientY });
+    }
+  };
+  const lifecycle = { signal: abort.signal };
+  canvas.addEventListener('contextmenu', openRoomMenu, lifecycle);
+  canvas.ownerDocument.addEventListener('visibilitychange', onVisibility, lifecycle);
+  (canvas.ownerDocument.defaultView ?? window).addEventListener('resize', resize, lifecycle);
+  const frames = new OfficeFrameLoop({
+    request: callback => requestAnimationFrame(callback),
+    cancel: handle => cancelAnimationFrame(handle),
+  }, paint);
+  resize();
+  frames.play();
+
+  const selectTimeline = (next: WorldPlayback | null) => {
+    playback = next;
+    clock.replayAt = next?.clock() ?? 0;
+    pendingSnapshot = null;
+    current = scene.selectTimeline(next);
+    lens.resetScene();
+    interaction.resetHover(false);
+    if (officePlayer !== null) syncOfficePlayer();
+  };
+
+  const boardSurface = (areaId: string): MeetingBoardWorld => ({
+      onPosition(listener) {
+        surfacePositions.set(areaId, listener);
+        projectSurface(areaId, listener);
+      },
+      approach(target, duration) {
+        const board = current.renderer.whiteboardFrameRect(areaId);
+        if (!board) return () => {};
+        const previous = { x: camera.x, y: camera.y, zoom: camera.zoom, follow: camera.follow, moved: lens.moved };
+        const zoom = Math.min(6, Math.max(camera.zoom * 1.32, camera.viewH / 218, 2));
+        const x = board.x + board.w / 2 - (target.x - camera.viewW / 2) / zoom;
+        const y = board.y + board.h / 2 - (target.y - camera.viewH / 2) / zoom;
+        lens.moved = true;
+        camera.follow = null;
+        putCamera(camera, { x, y, zoom }, Date.now(), duration);
+        return ms => {
+          putCamera(camera, previous, Date.now(), ms);
+          camera.follow = previous.follow;
+          lens.moved = previous.moved;
+        };
+      },
+  });
+
+  return {
+    select: (sel, opts) => interaction.select(sel, !!opts?.focus),
+    getSelection: () => interaction.selection,
+    onSelect: cb => interaction.onSelect(cb),
+    onHover: cb => interaction.onHover(cb),
+    onAgentNotice: cb => { noticeCbs.add(cb); return () => void noticeCbs.delete(cb); },
+    focusAgent: (id, opts) => lens.focusAgent(id, opts),
+    focusRoom: id => lens.focusRoom(id),
+    overview: () => lens.restoreOverview(),
+    zoomBy: factor => lens.zoomBy(factor),
+    getOptions: () => ({ ...options }),
+    setOptions: (o) => {
+      options = { ...options, ...o };
+      if (o.followSelected !== undefined) camera.follow = o.followSelected ? interaction.agent : null;
+    },
+    setViewInsets: ins => lens.insets(ins),
+    screenPositionOf: id => visibleOfficeHead(camera, current.renderer.heads.get(id)),
+    social: (id) => current.sim.social.info(id),
+    onRoomContextMenu: (cb) => {
+      roomMenuCbs.add(cb);
+      return () => void roomMenuCbs.delete(cb);
+    },
+    onSocialEvent: (cb) => {
+      socialCbs.add(cb);
+      return () => void socialCbs.delete(cb);
+    },
+    setPlayback: selectTimeline,
+    setOfficePlayer: player => {
+      if (player === officePlayer) return;
+      officePlayer = player;
+      syncOfficePlayer();
+    },
+    onSound: (cb) => {
+      soundCbs.add(cb);
+      return () => void soundCbs.delete(cb);
+    },
+    setSuspended: (on) => {
+      if (on === suspended) return;
+      suspended = on;
+      if (on) {
+        resetPlayerMovement();
+        frames.pause();
+        for (const listener of surfacePositions.values()) listener(null);
+        clock.suspend(Date.now());
+        interaction.resetHover(true);
+        return;
+      }
+      const at = Date.now();
+      if (clock.resume(at)) current.sim.fastForward(playback ? clock.replayAt : at);
+      if (pendingSnapshot) {
+        const snap = pendingSnapshot;
+        pendingSnapshot = null;
+        applySnapshot(snap);
+      }
+      frames.play();
+    },
+    destroy: () => {
+      frames.dispose();
+      abort.abort();
+      offPlayerAppearance();
+      offSnapshot();
+      detachInput();
+      interaction.detach();
+      socialCbs.clear();
+      soundCbs.clear();
+      noticeCbs.clear();
+      for (const listener of surfacePositions.values()) listener(null);
+      surfacePositions.clear();
+    },
+    get debug() {
+      return current.debug;
+    },
+    meetingBoard: boardSurface(PLANNING_ID),
+    reviewScreen: {
+      ...boardSurface(REVIEW_ID),
+      setDeliveries(deliveries) {
+        reviewPending = deliveries.length > 0;
+        if (!playback) current.sim.social.setReviewDeliveries(deliveries, Date.now());
+      },
+      activeDelivery() { return current.sim.social.reviewScreen()?.delivery.id; },
+    },
+  };
+}

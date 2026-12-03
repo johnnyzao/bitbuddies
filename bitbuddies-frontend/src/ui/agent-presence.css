@@ -1,0 +1,25 @@
+.ui-status-dot {
+  --st: var(--presence-ink, var(--presence-parent-ink, var(--st-idle)));
+  --presence-edge: color-mix(in srgb, var(--st) 22%, transparent);
+  --presence-light: color-mix(in srgb, var(--st) 55%, transparent);
+  --presence-idle-edge: color-mix(in srgb, var(--st) 18%, transparent);
+  --presence-edge-peak: color-mix(in srgb, var(--st) 30%, transparent);
+  --presence-light-peak: color-mix(in srgb, var(--st) 80%, transparent);
+  --dot-size: 9px;
+  display: inline-block;
+  flex: 0 0 auto;
+  inline-size: var(--dot-size);
+  block-size: var(--dot-size);
+  border-radius: 2px;
+  background-color: var(--st);
+  box-shadow: var(--presence-ring, 0 0 0 2px var(--presence-edge), 0 0 8px var(--presence-light));
+  animation: var(--presence-animation, none);
+}
+
+.is-working > .ui-status-dot { --presence-parent-ink: var(--st-working); }
+
+@keyframes bb-presence-ping {
+  50% {
+    box-shadow: 0 0 0 4px var(--presence-edge-peak), 0 0 14px var(--presence-light-peak);
+  }
+}

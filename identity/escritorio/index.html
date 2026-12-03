@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="description" content="Three navigable proposals for the BitBuddies agent office.">
+  <title>Office · BitBuddies</title>
+  <link rel="icon" href="../assets/brand/crista/crista-fixa.svg#simbolo">
+  <link rel="stylesheet" href="../assets/brand/fonts/typography.css">
+  <link rel="stylesheet" href="office.css">
+  <script src="office.js" type="module"></script>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="?vista=mapa" aria-label="BitBuddies · Office map">
+      <img src="../assets/brand/crista/crista-animada.svg#noite" width="102" height="33" alt="BitBuddies">
+    </a>
+    <nav class="views" aria-label="Office views">
+      <a href="?vista=mapa" data-view="mapa" aria-current="page"><span class="icon icon-map" aria-hidden="true"></span>Mapa</a>
+      <a href="?vista=equipa" data-view="equipa"><span class="icon icon-team" aria-hidden="true"></span>Equipa</a>
+      <a href="?vista=atividade" data-view="atividade"><span class="icon icon-log" aria-hidden="true"></span>Activity</a>
+    </nav>
+    <div class="bar-end"><span class="demo">Simulation</span></div>
+  </header>
+
+  <main class="workspace" data-layout="mapa">
+    <header class="workspace-head">
+      <div>
+        <p class="eyebrow" id="section-label">Your workspace</p>
+        <h1 id="view-title">Office</h1>
+      </div>
+      <ul class="summary" aria-label="General status of the team" id="summary"></ul>
+    </header>
+
+    <div class="layout">
+      <section class="map panel" aria-labelledby="map-title">
+        <header class="panel-bar">
+          <div class="panel-heading">
+            <span class="icon icon-map" aria-hidden="true"></span>
+            <h2 id="map-title">Office plant</h2>
+          </div>
+          <button class="tool lighting" type="button" aria-label="Night mode" aria-pressed="false" id="lighting"><span aria-hidden="true">☀</span><span id="lighting-label">Day</span></button>
+        </header>
+        <div class="viewport" id="viewport">
+          <div class="scene" id="scene">
+            <img class="floorplan" src="../assets/workspace/concept/escritorio-bitbuddies-tilemap.png" alt="" width="1586" height="992" draggable="false">
+            <div class="night-light" aria-hidden="true"></div>
+            <div class="room-labels" aria-hidden="true">
+              <span style="--x:36%;--y:17%">Operations</span>
+              <span style="--x:65%;--y:17%">Oficina</span>
+              <span style="--x:26%;--y:60%">Reception</span>
+              <span style="--x:49%;--y:60%">Review</span>
+              <span style="--x:66%;--y:60%">Recarga</span>
+            </div>
+            <div id="markers"></div>
+          </div>
+          <div class="camera-tools" aria-label="Controlos do mapa">
+            <button class="tool" id="zoom-out" type="button" aria-label="Zoom Out Map">−</button>
+            <button class="tool zoom-value" id="zoom-reset" type="button" aria-label="Repor enquadramento do mapa">100%</button>
+            <button class="tool" id="zoom-in" type="button" aria-label="Ampliar mapa">+</button>
+          </div>
+        </div>
+        <footer class="map-foot">
+          <span><span class="legend-point" aria-hidden="true"></span>Select an agent to view the session</span>
+          <span class="map-hint">Ground floor</span>
+        </footer>
+      </section>
+
+      <section class="roster panel" aria-labelledby="roster-title">
+        <header class="panel-bar">
+          <h2 id="roster-title">Equipa</h2>
+          <span class="panel-meta">6 agents</span>
+        </header>
+        <ul class="agent-list" id="agent-list"></ul>
+      </section>
+
+      <section class="activity panel" aria-labelledby="activity-title">
+        <header class="panel-bar">
+          <h2 id="activity-title">Last Events</h2>
+          <span class="panel-meta">Today</span>
+        </header>
+        <ol class="events" id="events"></ol>
+      </section>
+
+      <section class="detail panel" aria-labelledby="detail-title">
+        <header class="panel-bar">
+          <h2 id="detail-title" tabindex="-1">Selected session</h2>
+          <span id="detail-room" class="panel-meta"></span>
+        </header>
+        <div class="detail-body">
+          <div class="session-hero">
+            <div class="portrait"><img id="detail-image" alt="" width="72" height="72"></div>
+            <div>
+              <span class="state" id="detail-state"></span>
+              <h3 id="detail-name"></h3>
+              <p id="detail-task"></p>
+            </div>
+          </div>
+          <div class="session-note" id="detail-note"></div>
+          <div class="session-actions">
+            <button id="locate" class="tool" type="button"><span class="icon icon-map" aria-hidden="true"></span>Localizar no mapa</button>
+            <button id="acknowledge" class="review" type="button" hidden>Marcar como visto</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <div class="sr-only" role="status" id="announcement"></div>
+  <noscript>Enable JavaScript to explore the three views of the office.</noscript>
+</body>
+</html>

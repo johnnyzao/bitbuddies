@@ -1,0 +1,232 @@
+.plan-chapter {
+  --plan-still: url("plano.webp?v=3");
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 34%);
+  align-items: center;
+  min-block-size: var(--hero-height, 100svh);
+  padding: 76px clamp(24px, 5.2vw, 86px) 44px;
+  background: #d6b79b var(--plan-still, none) center / cover no-repeat;
+  color: #252d2c;
+}
+.plan-chapter::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(270deg, #f7eee2 0%, #f6ebdef5 17%, #f5e8d9d4 28%, #f1e1cf78 37%, transparent 48%);
+  pointer-events: none;
+}
+.plan-chapter .plan-copy { grid-column: 2; grid-row: 1; z-index: 2; }
+.plan-chapter .chapter-label { color: #674020; }
+.plan-chapter .plan-copy h2 {
+  margin: 0;
+  font: 500 clamp(46px, 5.1vw, 91px)/.93 var(--bitbuddies-font-primary);
+  font-variant-ligatures: none;
+  letter-spacing: -.048em;
+}
+.plan-chapter .plan-copy > p:not(.chapter-label) {
+  margin: clamp(15px, 2.2svh, 24px) 0;
+  color: #41382e;
+  font: 400 clamp(16px, 1.4vw, 22px)/1.43 system-ui, sans-serif;
+  max-width: 31em;
+}
+.plan-chapter .plan-options { display: flex; gap: 8px; align-items: center; }
+
+.plan-chapter .plan-panels {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: center;
+  display: grid;
+  gap: 13px;
+  width: min(88%, 342px);
+  color: #142d42;
+}
+.plan-chapter .plan-steps, .plan-chapter .plan-decision {
+  min-width: 0;
+  border: 1px solid;
+  border-radius: 8px;
+  box-shadow: 0 3px 0 #463e3642, 0 13px 23px -13px #29251ea3;
+}
+.plan-chapter .plan-steps {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: start;
+  padding: 10px 12px;
+  background: linear-gradient(135deg, #fff9ec, #e8ece2);
+  border-color: #efedda;
+}
+.plan-chapter .plan-kicker, .plan-chapter .plan-count {
+  margin: 0;
+  font: 600 11px/1.2 ui-monospace, monospace;
+}
+.plan-chapter .plan-count { color: #39586a; }
+.plan-chapter .plan-steps ol {
+  display: grid;
+  gap: 4px;
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 450 12px/1.22 system-ui, sans-serif;
+}
+.plan-chapter .plan-steps ol::before {
+  content: "";
+  display: block;
+  grid-column: 1 / -1;
+  height: 3px;
+  margin: 5px 0 2px;
+  background: linear-gradient(to right, #356887 var(--plan-finished, 75%), #cfdbd9 0);
+}
+.plan-chapter .plan-steps li { display: flex; align-items: center; gap: 6px; }
+.plan-chapter .plan-steps li::before {
+  flex: 0 0 14px;
+  display: inline-grid;
+  place-items: center;
+  height: 14px;
+  border: 1px solid #7e908f;
+  border-radius: 3px;
+  color: #39586a;
+  content: attr(data-mark);
+  font: 600 10px/1 system-ui, sans-serif;
+}
+.plan-chapter li[data-step-state="done"]::before { background: #d7e8dc; color: #264c38; border-color: #88a290; }
+.plan-chapter li[data-step-state="current"] { font-weight: 650; }
+.plan-chapter li[data-step-state="current"]::before { color: #352713; border-color: #b58743; background: #ffd16d; }
+
+.plan-chapter .plan-decision {
+  display: grid;
+  gap: 5px;
+  align-content: center;
+  padding: 11px 13px;
+  background: linear-gradient(140deg, #294453, #172d3c 85%);
+  border-color: #628493;
+  color: #fff5e8;
+}
+.plan-chapter .plan-status {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: #ffd16d;
+}
+.plan-chapter .plan-status::before { content: ""; width: 6px; height: 6px; background: currentColor; }
+.plan-chapter[data-plan-state="approve"] .plan-status { color: #a2dfb5; }
+.plan-chapter .plan-decision h3 {
+  margin: 0;
+  font: 500 21px/1 var(--bitbuddies-font-primary);
+  font-variant-ligatures: none;
+  letter-spacing: -.035em;
+}
+.plan-chapter .plan-decision > p:not(.plan-kicker) { margin: 0; font: 400 12px/1.28 system-ui, sans-serif; }
+.plan-chapter .plan-options { gap: 6px; margin-block: 2px; }
+.plan-chapter .plan-options button {
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid #8faeba;
+  border-radius: 3px;
+  background: #2a4656;
+  color: #edf5f5;
+  font: 400 16px/1 var(--bitbuddies-font-secondary);
+  cursor: pointer;
+}
+.plan-chapter .plan-options [data-plan-choice="approve"] { color: #352713; background: #ffd16d; border-color: #ffe5ab; }
+.plan-chapter .plan-options button:enabled:hover { filter: brightness(1.12); }
+.plan-chapter .plan-options button:disabled { opacity: .63; cursor: default; }
+.plan-chapter .plan-decision .plan-result { color: #c4d6dc; font-size: 10.5px; }
+.plan-chapter .plan-options button:focus-visible { outline: 2px solid #a9defe; outline-offset: 2px; }
+
+.story[data-travel] .plan-chapter {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  background: none;
+  pointer-events: none;
+}
+.story[data-travel] .plan-chapter::before { opacity: var(--plan-wash, 0); }
+.story[data-travel] .plan-chapter .plan-copy {
+  opacity: var(--plan-copy, 0);
+  transform: translateX(calc((1 - var(--plan-copy, 0)) * 20px));
+}
+.story[data-travel] .plan-chapter:not([inert]) :is(a, button:enabled) { pointer-events: auto; }
+
+@media (min-width: 901px), (min-width: 701px) and (orientation: landscape) {
+  .story[data-travel] .plan-chapter .plan-panels {
+    display: block;
+    position: absolute;
+    inset: 0;
+    grid-area: auto;
+    justify-self: stretch;
+    width: auto;
+    clip-path: inset(var(--window-view-top, 0px) 0 0);
+  }
+  .story[data-travel] .plan-chapter [data-window] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: var(--window-width);
+    height: var(--window-height);
+    opacity: var(--window-opacity, 0);
+    transform: var(--window-matrix, none);
+    transform-origin: 0 0;
+    box-shadow: none;
+  }
+  .story[data-travel] .plan-chapter .plan-decision h3 { font-size: 20px; }
+}
+
+@media (max-width: 700px), (max-width: 900px) and (orientation: portrait) {
+  .plan-chapter {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: stretch;
+    gap: 15px;
+    padding: clamp(64px, 8svh, 80px) clamp(15px, 5.1vw, 28px) max(16px, env(safe-area-inset-bottom));
+  }
+  .plan-chapter::before {
+    background: linear-gradient(#f6ecdf 0%, #f6ecdfeb 18%, #f3e5d2ad 31%, transparent 46%, transparent 61%, #d1b69b6e 100%);
+  }
+  .plan-chapter .plan-copy { max-width: 435px; }
+  .plan-chapter .chapter-label { margin: 0 0 6px; font-size: 19px; }
+  .plan-chapter .plan-copy h2 { font-size: clamp(36px, 8.9vw, 56px); }
+  .plan-chapter .plan-copy > p:not(.chapter-label) { margin: 9px 0 10px; font-size: 15px; line-height: 1.35; }
+  .plan-chapter .plan-panels {
+    align-self: flex-end;
+    width: min(100%, 360px);
+    gap: 6px;
+  }
+  .plan-chapter .plan-steps { padding: 8px 10px; }
+  .plan-chapter .plan-steps ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plan-chapter .plan-decision { gap: 4px; padding: 9px 11px; }
+  .plan-chapter .plan-options button { min-height: 44px; padding-inline: 12px; font-size: 18px; }
+  .plan-chapter .plan-decision h3 { font-size: 22px; }
+  .story[data-travel] .plan-chapter .plan-copy {
+    transform: translateY(calc((1 - var(--plan-copy, 0)) * 15px));
+  }
+  .story[data-travel] .plan-chapter {
+    padding-block-end: calc(max(16px, env(safe-area-inset-bottom)) + max(0px, var(--hero-height) - 100svh));
+  }
+  .story[data-travel] .plan-chapter [data-window] {
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: auto;
+    transform: translateY(calc((1 - var(--panel-entry, 0)) * 18px));
+    opacity: var(--panel-entry, 0);
+  }
+  .story[data-travel] .plan-chapter .plan-steps { --panel-entry: var(--plan-steps); }
+  .story[data-travel] .plan-chapter .plan-decision { --panel-entry: var(--plan-decision); }
+}
+
+@media (max-width: 700px) {
+  .plan-chapter { --plan-still: url("plano-mobile.webp"); }
+}
+
+@media (min-width: 480px) and (max-width: 700px) and (max-height: 510px) {
+  .plan-chapter { display: grid; grid-template-columns: minmax(0, .91fr) minmax(0, 1fr); align-content: start; padding-top: 58px; }
+  .plan-chapter .plan-copy { grid-column: 1; align-self: start; }
+  .plan-chapter .plan-panels { grid-column: 2; }
+  .plan-chapter .plan-copy h2 { font-size: 31px; }
+  .plan-chapter .plan-copy > p:not(.chapter-label) { font-size: 13px; }
+  .plan-chapter .plan-steps ol { font-size: 11px; }
+  .plan-chapter .plan-options button { padding-inline: 7px; }
+}

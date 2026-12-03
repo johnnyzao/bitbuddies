@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Selection Rings · BitBuddies</title>
+  <link rel="icon" href="../../assets/brand/crista/crista-fixa.svg#simbolo">
+  <link rel="stylesheet" href="../../assets/brand/fonts/typography.css">
+  <link rel="stylesheet" href="preview.css">
+  <script src="preview.js" type="module"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <a href="../../index.html" aria-label="BitBuddies Identity"><img src="../../assets/brand/crista/crista-animada.svg#noite" width="104" height="32" alt="BitBuddies"></a>
+      <a class="back" href="../">Office Studies</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="intro">
+      <h1>Selection rings</h1>
+      <p id="intro-copy">The crest&#x27;s beak and fin in five selection orbits.</p>
+      <nav class="preview-sets" aria-label="Effects Sets">
+        <a href="?formas=portuguesas">Portuguese Reasons</a>
+        <a href="?formas=silhuetas" aria-current="page">Crista e barbatana</a>
+        <a href="?formas=arcos">Arcos anteriores</a>
+      </nav>
+    </div>
+
+    <div class="controls" role="group" aria-label="Preview controls">
+      <div class="playback">
+        <button type="button" id="playback">Pausar</button>
+        <button type="button" id="step">Passo</button>
+      </div>
+      <label>Scenery
+        <select id="scene">
+          <option value="redacao">Tide Writing</option>
+          <option value="arquivo">Tape Archive</option>
+          <option value="central">Clock Center</option>
+        </select>
+      </label>
+      <label>Agente
+        <select id="robot"></select>
+      </label>
+      <label>Vista
+        <select id="direction">
+          <option value="sul">Frente</option>
+          <option value="norte">Costas</option>
+          <option value="oeste">Left</option>
+          <option value="este">Right</option>
+        </select>
+      </label>
+      <label>Escala
+        <select id="scale">
+          <option value="auto">Auto</option>
+          <option value="1">1×</option>
+          <option value="2">2×</option>
+          <option value="3">3×</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="gallery">
+      <article id="ambar" style="--signal: #c3c7cd">
+        <div class="stage"><canvas width="104" height="56" role="img" aria-labelledby="title-ambar" aria-describedby="copy-ambar"></canvas></div>
+        <div class="caption"><h2 id="title-ambar">Bico da Crista</h2><p id="copy-ambar">The tip on steps of the crest leans in the curve and scratches the silver floor.</p></div>
+      </article>
+      <article id="dois-arcos" style="--signal: #5fbbbd">
+        <div class="stage"><canvas width="104" height="56" role="img" aria-labelledby="title-arcos" aria-describedby="copy-arcos"></canvas></div>
+        <div class="caption"><h2 id="title-arcos">Barbatana</h2><p id="copy-arcos">A shark fin turns around and leaves a short mat.</p></div>
+      </article>
+      <article id="pontilhado" style="--signal: #5fbbbd">
+        <div class="stage"><canvas width="104" height="56" role="img" aria-labelledby="title-pontos" aria-describedby="copy-pontos"></canvas></div>
+        <div class="caption"><h2 id="title-pontos">Duas barbatanas</h2><p id="copy-pontos">Two small fins pass alternately ahead and behind the agent.</p></div>
+      </article>
+      <article id="cometa" style="--signal: #c3c7cd">
+        <div class="stage"><canvas width="104" height="56" role="img" aria-labelledby="title-cometa" aria-describedby="copy-cometa"></canvas></div>
+        <div class="caption"><h2 id="title-cometa">Crist with trail</h2><p id="copy-cometa">The beak opens a golden trail that bursts into sparks.</p></div>
+      </article>
+      <article id="orbita-dupla" style="--signal: #aff2df">
+        <div class="stage"><canvas width="104" height="56" role="img" aria-labelledby="title-dupla" aria-describedby="copy-dupla"></canvas></div>
+        <div class="caption"><h2 id="title-dupla">Barbatana e Crista</h2><p id="copy-dupla">The fin and beak rotate in opposite directions.</p></div>
+      </article>
+      <article id="velas-originais" style="--signal: #e1c6a0" hidden>
+        <div class="stage"><canvas width="104" height="56" role="img" aria-labelledby="title-velas-originais" aria-describedby="copy-velas-originais"></canvas></div>
+        <div class="caption"><h2 id="title-velas-originais">Duas velas latinas · original</h2><p id="copy-velas-originais">The first version, with a single-line treadmill.</p></div>
+      </article>
+    </div>
+
+    <noscript>Enable JavaScript to play orbits.</noscript>
+  </main>
+</body>
+</html>

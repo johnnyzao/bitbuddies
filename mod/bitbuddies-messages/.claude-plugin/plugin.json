@@ -1,0 +1,11 @@
+{
+  "name": "bitbuddies-messages",
+  "displayName": "BitBuddies Messages",
+  "version": "1.0.2",
+  "description": "Send messages from the agent panel or terminal in BitBuddies to the corresponding Claude Code session.",
+  "author": { "name": "johnnyzao", "url": "https://github.com/johnnyzao" },
+  "homepage": "https://github.com/johnnyzao/bitbuddies#readme",
+  "repository": "https://github.com/johnnyzao/bitbuddies",
+  "license": "MIT",
+  "keywords": ["bitbuddies", "office", "messages", "prompt"]
+}

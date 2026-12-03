@@ -1,0 +1,72 @@
+/* Keep the product colors in the pixel portraits, not the office surfaces. */
+.ui-usage-card[data-provider] {
+  --usage-face: var(--bitbuddies-color-field);
+  --usage-text: var(--bitbuddies-color-text);
+  --usage-border: var(--ui-line-strong);
+  --usage-accent: var(--bitbuddies-color-focus);
+  --usage-portrait: transparent;
+}
+
+.ui-usage-card[data-provider] {
+  background: var(--usage-face);
+  border-color: var(--usage-border);
+  border-radius: 6px;
+  color: var(--usage-text);
+}
+
+.ui-usage-card[data-provider]:is(:hover, :focus-within) {
+  border-color: var(--usage-accent);
+}
+
+.ui-usage-card__portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: var(--usage-portrait);
+}
+
+.ui-usage-card__portrait canvas {
+  display: block;
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+}
+
+.ui-usage-card__portrait img {
+  display: block;
+  width: 48px;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 6px;
+  image-rendering: pixelated;
+}
+
+.ui-usage:has(> [data-provider='claude'] ~ [data-provider='claude']) > [data-provider='claude'] .ui-usage-card__portrait::after,
+.ui-usage:has(> [data-provider='codex'] ~ [data-provider='codex']) > [data-provider='codex'] .ui-usage-card__portrait::after {
+  content: attr(data-account-key);
+  position: absolute;
+  bottom: 1px;
+  right: 1px;
+  border-radius: 2px;
+  padding-inline: 2px;
+  background: var(--usage-face);
+  color: var(--usage-text);
+  font: 700 9px/12px var(--font-ui);
+}
+
+:root[data-theme='dia'] .ui-usage-card[data-provider] {
+  --lv-warn: #835813;
+  --lv-crit: #a2213d;
+}
+
+@media (min-width: 601px) and (max-width: 1700px) {
+  .ui-topbar:has(.ui-usage-card:nth-child(4)) .ui-usage-card__portrait canvas {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+@media (max-width: 600px) {
+  .ui-usage-card__portrait canvas { width: 24px; height: 24px; }
+}

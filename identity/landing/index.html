@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="description" content="Three moving studies for the entry of BitBuddies, the agent office in pixel art.">
+    <title>BitBuddies · Entry studies</title>
+    <link rel="icon" href="../assets/brand/bitbuddies/icon-32.png" type="image/png">
+    <link rel="stylesheet" href="../assets/brand/fonts/typography.css">
+    <link rel="stylesheet" href="../assets/brand/bitbuddies/brand.css">
+    <link rel="stylesheet" href="entrada.css">
+    <script src="entrada.js" defer></script>
+  </head>
+  <body data-concept="oficina">
+    <header class="site-header">
+      <span class="brand bitbuddies-lockup"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/brand/bitbuddies/icon-32.png"><img class="bitbuddies-mark" src="../assets/brand/bitbuddies/animated.png" alt="" width="32" height="32"></picture>BitBuddies</span>
+      <nav class="preview-nav" aria-label="Compare concepts">
+        <a href="?cena=oficina" data-go="oficina" aria-current="page"><span class="nav-full">Turn on the office lights</span><span class="nav-short" aria-hidden="true">Office</span></a>
+        <a href="?cena=mascote" data-go="mascote"><span class="nav-full">Eye in eye</span><span class="nav-short" aria-hidden="true">Mascot</span></a>
+        <a href="?cena=equipa" data-go="equipa"><span class="nav-full">Pass the play</span><span class="nav-short" aria-hidden="true">Team</span></a>
+      </nav>
+    </header>
+
+    <main id="entrada">
+      <section class="hero office" data-scene="oficina" data-light="on" aria-labelledby="titulo-oficina">
+        <div class="hero-copy office-copy">
+          <h1 id="titulo-oficina">From bits<br> to buddies<span>.</span></h1>
+          <p>The pixel art office to keep up with your agents&#x27; work.</p>
+          <button class="scene-action" type="button" data-action disabled>
+            <span data-label>Lights on</span><i class="action-icon light-icon" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="office-scene" aria-hidden="true">
+          <div class="office-art">
+            <img class="office-image" src="oficina.png" alt="" width="1672" height="941" fetchpriority="high">
+            <span class="office-light light-reception"></span>
+            <span class="office-light light-desks"></span>
+            <span class="office-light light-bench"></span>
+            <span class="office-agent at-door">
+              <img src="../assets/agents/concept/elenco-bitbuddies/bitbuddies.png" alt="" width="1254" height="1254">
+            </span>
+            <span class="office-agent at-desks">
+              <img src="../assets/agents/concept/elenco-bitbuddies/latina.png" alt="" width="1254" height="1254">
+            </span>
+            <span class="office-agent at-bench">
+              <img src="../assets/agents/concept/elenco-bitbuddies/arco.png" alt="" width="1254" height="1254">
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section class="hero mascot" data-scene="mascote" aria-labelledby="titulo-mascote" hidden>
+        <div class="hero-copy mascot-copy">
+          <h1 id="titulo-mascote">Hello, I am.<br>do BitBuddies<span>.</span></h1>
+          <p>I&#x27;m one of the officers at the office.</p>
+          <button class="scene-action" type="button" data-action disabled>
+            <span data-label>Greet</span><i class="action-icon hello-icon" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="portrait" aria-hidden="true">
+          <div class="portrait-frame"></div>
+          <div class="portrait-floor"></div>
+          <div class="portrait-figure">
+            <img class="portrait-body" src="../assets/agents/concept/elenco-bitbuddies/bitbuddies.png" alt="" width="1254" height="1254">
+            <img class="portrait-head" src="../assets/agents/concept/elenco-bitbuddies/bitbuddies.png" alt="" width="1254" height="1254">
+          </div>
+        </div>
+      </section>
+
+      <section class="hero team" data-scene="equipa" data-station="1" aria-labelledby="titulo-equipa" hidden>
+        <div class="hero-copy team-copy">
+          <h1 id="titulo-equipa">The work passes<br> from hand to hand<span>.</span></h1>
+          <div class="team-summary">
+            <p>Three agents, one bench, see how the task goes from one post to the next.</p>
+            <button class="scene-action" type="button" data-action disabled>
+              <span data-label>Pass the play</span><i class="action-icon pass-icon" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <div class="team-scene" aria-hidden="true">
+          <div class="team-floor"></div>
+          <div class="station station-one">
+            <img src="../assets/agents/concept/elenco-bitbuddies/bitbuddies.png" alt="" width="1254" height="1254">
+          </div>
+          <div class="station station-two">
+            <img src="../assets/agents/concept/elenco-bitbuddies/latina.png" alt="" width="1254" height="1254">
+          </div>
+          <div class="station station-three">
+            <img src="../assets/agents/concept/elenco-bitbuddies/arco.png" alt="" width="1254" height="1254">
+          </div>
+          <div class="workbench"><i></i><i></i><i></i></div>
+          <div class="piece-track"></div>
+          <div class="piece-socket"></div>
+          <div class="workpiece"><i></i></div>
+          <div class="station-names"><span>BitBuddies</span><span>Latina</span><span>Arco</span></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>Entry studies</span>
+      <span class="scene-status" role="status"><i aria-hidden="true"></i><span data-status></span></span>
+    </footer>
+  </body>
+</html>

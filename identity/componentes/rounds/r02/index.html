@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pt-PT" data-palette="bitbuddies" data-theme="dia">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BitBuddies · Da procura ao resultado</title>
+  <link rel="icon" href="assets/icon-32.png">
+  <link rel="stylesheet" href="assets/typography.css">
+  <link rel="stylesheet" href="assets/palette.css">
+  <link rel="stylesheet" href="assets/brand.css">
+  <link rel="stylesheet" href="preview.css">
+  <link rel="stylesheet" href="choice-motion.css">
+  <script defer src="model.js"></script>
+  <script defer src="choice-motion.js"></script>
+  <script defer src="preview.js"></script>
+</head>
+<body>
+  <main class="page" id="inicio">
+    <header class="top">
+      <a class="bitbuddies-lockup" href="#inicio"><img class="bitbuddies-mark" src="assets/icon-32.png" alt="" width="32" height="32">BitBuddies</a>
+      <div class="top__mark"><span>Identidade / Componentes</span><strong>R02</strong></div>
+    </header>
+
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow">Prévia interativa · 04–06</p>
+        <h1 id="page-title">Da procura<br>ao resultado.</h1>
+        <p>Escrever, escolher e esperar na Central de Projetos.</p>
+      </div>
+      <div class="environment">
+        <p class="eyebrow">Ambiente de teste</p>
+        <div class="segmented" role="group" aria-label="Tema"><button type="button" data-theme-choice="dia" aria-pressed="true">Dia</button><button type="button" data-theme-choice="noite" aria-pressed="false">Noite</button></div>
+      </div>
+    </section>
+
+    <div class="workbench">
+      <section class="panel" aria-labelledby="central-title">
+        <header class="panel__head"><div><p class="eyebrow">Experimentar</p><h2 id="central-title">Central de Projetos</h2></div><span class="tag">Dados fictícios</span></header>
+        <div class="central">
+          <div class="filters">
+            <label class="field" for="query">Pesquisar projeto<span class="field__box"><input type="search" id="query" placeholder="Ex. Marés" autocomplete="off" spellcheck="false"></span></label>
+            <button type="button" class="control clear" id="clear" aria-label="Limpar pesquisa" disabled>Limpar</button>
+            <div class="field"><span>Estado do projeto</span><div id="filter-slot"></div></div>
+          </div>
+
+          <div class="result-top"><span id="result-title">Projetos</span><button type="button" class="control control--small" id="refresh">Atualizar lista</button></div>
+          <p class="result-status" id="result-status" role="status">3 projetos disponíveis.</p>
+          <div class="results" id="results" role="region" aria-labelledby="result-title" aria-busy="false">
+            <div class="results__rows" id="project-list"></div>
+            <div class="results__rows placeholder" id="skeleton" aria-hidden="true" hidden>
+              <div class="project-card" aria-hidden="true"><i></i><div><i></i><i></i></div><i></i></div>
+              <div class="project-card" aria-hidden="true"><i></i><div><i></i><i></i></div><i></i></div>
+              <div class="project-card" aria-hidden="true"><i></i><div><i></i><i></i></div><i></i></div>
+            </div>
+            <div class="result-message" id="spinner" aria-hidden="true" hidden><span class="spinner" aria-hidden="true"></span><p>A carregar projetos…</p></div>
+            <div class="result-message" id="message" hidden>
+              <span class="message__icon" id="message-icon" aria-hidden="true"></span><strong id="message-title"></strong><p id="message-detail"></p><button class="control" id="recovery" type="button" hidden></button>
+            </div>
+          </div>
+
+          <form class="reference" id="reference-form" novalidate>
+            <div><p class="eyebrow">04 · Estados de campo</p><h3>Referência de projeto</h3></div>
+            <div class="reference__inputs">
+              <label class="field" for="reference-id">Código<span class="field__box"><input id="reference-id" aria-describedby="reference-feedback" placeholder="BB-042" autocomplete="off" spellcheck="false"></span></label>
+              <button type="submit" class="control control--action" id="validate">Validar</button>
+              <button type="button" class="control" id="lock" aria-pressed="false">Desativar campos</button>
+            </div>
+            <p class="reference__feedback" id="reference-feedback" role="status">Formato de exemplo: BB-042.</p>
+          </form>
+        </div>
+      </section>
+
+      <section class="panel bench" aria-labelledby="bench-title">
+        <header class="panel__head"><div><p class="eyebrow">Inspecionar</p><h2 id="bench-title">Bancada de estados</h2></div><span class="tag tag--mono">R02</span></header>
+        <div class="bench__body">
+          <div class="bench__controls">
+            <p class="eyebrow">05–06 · Escolha e espera</p>
+            <div class="bench__options">
+              <label class="field" for="outcome">Resposta simulada<span class="field__box"><select id="outcome"><option value="success">Sucesso</option><option value="empty">Lista vazia</option><option value="error">Falha</option></select></span></label>
+              <label class="field" for="latency">Latência<span class="field__box"><select id="latency"><option value="0">Imediata</option><option value="480">480 ms</option><option value="1200" selected>1,2 s</option></select></span></label>
+            </div>
+            <div class="bench__actions"><div class="segmented" role="group" aria-label="Indicador de carregamento"><button type="button" data-indicator="skeleton" aria-pressed="true">Esqueleto</button><button type="button" data-indicator="spinner" aria-pressed="false">Spinner</button></div><button type="button" class="control control--action" id="simulate">Simular abertura</button></div>
+            <p class="help">«Simular abertura» parte de uma lista vazia. «Atualizar lista» mantém os projetos anteriores durante a espera. A latência escolhida é só da demonstração.</p>
+          </div>
+
+          <div class="timeline">
+            <div class="timeline__label"><label for="seek">Linha de tempo</label><output id="time" for="seek" aria-live="off">0 / 1200 ms</output></div>
+            <div class="specimen" id="specimen" data-stage="waiting" aria-hidden="true">
+              <div class="specimen__row" id="specimen-row"><i></i><span><b>Arquivo das Marés</b><small>Projeto de exemplo</small></span></div>
+              <span class="specimen__spinner spinner" aria-hidden="true"></span>
+              <span class="specimen__message" id="specimen-message">Pedido iniciado</span>
+              <span class="specimen__stamp">BB / 06</span>
+            </div>
+            <input id="seek" type="range" min="0" max="1200" value="0" step="1">
+            <div class="timeline__steps" role="group" aria-label="Fases do carregamento"><button type="button" class="control control--small" data-phase="start">Início</button><button type="button" class="control control--small" data-phase="indicator">Indicador</button><button type="button" class="control control--small" data-phase="result">Resultado</button></div>
+            <div class="transport"><button type="button" class="control control--action" id="play">Reproduzir</button><button type="button" class="control" id="replay">Repetir</button><label for="speed">Velocidade <select id="speed"><option value="1">1×</option><option value="0.5">0,5×</option><option value="0.25">0,25×</option></select></label></div>
+            <p class="phase-note" id="phase-note"><strong>Pedido iniciado</strong><span>Uma resposta rápida não precisa de mostrar um indicador.</span></p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="foot"><p><strong>R02 · Aprovada.</strong> Nenhuma ação abre projetos ou altera o escritório.</p><p>Filtro da R01 · Movimento sempre ativo.</p></footer>
+    <noscript><p>Ativa o JavaScript para testar as interações.</p></noscript>
+  </main>
+</body>
+</html>

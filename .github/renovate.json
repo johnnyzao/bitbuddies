@@ -1,0 +1,35 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["helpers:pinGitHubActionDigests"],
+  "enabledManagers": ["npm", "dockerfile", "github-actions"],
+  "dependencyDashboard": { "enabled": false },
+  "automerge": false,
+  "vulnerabilityAlerts": { "enabled": false },
+  "branchPrefix": "bitbuddiesbot/",
+  "commitMessagePrefix": "bitbot:",
+  "prHourlyLimit": 0,
+  "packageRules": [
+    {
+      "description": "Keep Node types aligned with the oldest supported runtime. Change the major together with engines and CI.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["@types/node"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "Move the Node base image to a new LTS major manually. Keep digest updates enabled.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["node", "library/node", "docker.io/library/node"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "CI must test the minimum Node version declared in package.json. The setup-node action itself can still update.",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["uses-with"],
+      "matchDepNames": ["node"],
+      "matchFileNames": [".github/workflows/ci.yml"],
+      "enabled": false
+    }
+  ]
+}

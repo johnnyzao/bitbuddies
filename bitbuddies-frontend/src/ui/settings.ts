@@ -1,0 +1,210 @@
+// Settings window: office options, warnings, demo mode and version information.
+import { access, remoteLogout } from '../net/access';
+import { attachScrollbar, ChoiceMenu } from './component-motion';
+import type { UiComponent, UiContext } from './context';
+import { h, iconButton, setHidden } from './dom';
+import { ICONS } from './icons';
+import { notificationState, type Notifier } from './notify';
+import { PopupShell } from './popup-shell';
+import { mountSettingsFields } from './settings-fields';
+import { SettingsActions, writeLanguagePreference } from './settings-actions';
+import { SoundSettingsGroup } from './settings-sound';
+import type { SoundControl } from './sound';
+import { AboutGroup } from './version';
+import { getLocale, getLocalePreference, LOCALES, tr } from '../../../shared/i18n';
+
+/** Saves the choice and reloads the interface in the selected language. */
+function pickLanguage(value: string, menu: ChoiceMenu): void {
+  const previous = getLocalePreference();
+  const result = writeLanguagePreference(value, previous, () => localStorage);
+  if (result === 'denied') menu.setValue(previous ?? 'auto');
+  else if (result === 'stored') location.reload();
+}
+
+export class SettingsDialog implements UiComponent {
+  readonly el: HTMLDialogElement;
+  private readonly shell: PopupShell;
+  private readonly fields: ReturnType<typeof mountSettingsFields>;
+  private soundGroup: SoundSettingsGroup;
+  private demoGroup: HTMLElement;
+  /** Only on the mobile page (remote door with login): leave this device. */
+  private remoteGroup: HTMLElement;
+  private logoutBtn: HTMLButtonElement;
+  private about: AboutGroup;
+  private readonly actions: SettingsActions;
+  private anchor: HTMLElement | null = null;
+
+  constructor(
+    private ctx: UiContext,
+    notifier: Notifier,
+    sound: SoundControl,
+  ) {
+    this.actions = new SettingsActions({
+      demoAllowed: () => !ctx.store.mock && !access().remote,
+      demoActive: () => !!ctx.store.liveSnapshot?.meta.demo,
+      putDemo: on => ctx.store.setDemo(on),
+      notificationsOn: () => ctx.prefs.browserNotifications,
+      requestNotifications: () => notifier.enableBrowserNotifications(),
+      setNotifications: browserNotifications => ctx.updatePrefs({ browserNotifications }),
+      remote: () => access().remote,
+      signOut: () => remoteLogout(),
+      refresh: () => ctx.invalidate(),
+    });
+    this.fields = mountSettingsFields({
+      read: () => ctx.prefs,
+      change: patch => ctx.updatePrefs(patch),
+    }, {
+      demo: () => void this.toggleDemo(),
+      notifications: () => void this.toggleNotifications(),
+    });
+    this.soundGroup = new SoundSettingsGroup(ctx, sound);
+
+    const languagePreference = getLocalePreference();
+    const language = new ChoiceMenu(
+      'ui-language-menu',
+      tr("Language"),
+      [
+        { value: 'auto', label: tr("Browser language") },
+        ...LOCALES.map(({ id, name }) => ({ value: id, label: name })),
+      ],
+      (value) => pickLanguage(value, language),
+    );
+    language.trigger.id = 'ui-language';
+    if (!languagePreference) language.trigger.setAttribute('aria-describedby', 'ui-language-hint');
+    language.setValue(languagePreference ?? 'auto');
+    const languageName = LOCALES.find(({ id }) => id === getLocale())?.name ?? getLocale();
+    const languageGroup = h(
+      'div',
+      { class: 'ui-set-group' },
+      h('h3', {}, h('label', { text: tr("Language"), attrs: { for: language.trigger.id } })),
+      h(
+        'div',
+        { class: 'ui-set ui-set--stack' },
+        language.el,
+        languagePreference ? null : h('span', {
+          class: 'ui-set__hint',
+          text: tr("Current language: {0}", [languageName]),
+          attrs: { id: 'ui-language-hint' },
+        }),
+      ),
+    );
+
+    this.demoGroup = h(
+      'div',
+      { class: 'ui-set-group' },
+      h('h3', { text: tr("Data") }),
+      this.fields.demo,
+      h('a', { class: 'ui-link-btn', text: tr("Open interactive demo"), attrs: { href: '?mock=1', target: '_blank', rel: 'noopener' } }),
+    );
+
+    this.logoutBtn = h('button', { class: 'ui-btn', type: 'button', text: tr("Sign out"), on: { click: () => void this.logout() } }) as HTMLButtonElement;
+    this.remoteGroup = h(
+      'div',
+      { class: 'ui-set-group', hidden: true },
+      h('h3', { text: tr("Phone access") }),
+      h(
+        'div',
+        { class: 'ui-set' },
+        h(
+          'div',
+          { class: 'ui-set__text' },
+          h('span', { class: 'ui-set__label', text: tr("Sign out of this device") }),
+          h('span', { class: 'ui-set__hint', text: tr("Signing out revokes this login, including copies of its session cookie. Sign in again to return.") }),
+        ),
+        this.logoutBtn,
+      ),
+    );
+
+    this.about = new AboutGroup(ctx);
+
+    const close = iconButton(ICONS.close, tr("Close settings"), () => this.hide(), 'ui-icon-btn--sm');
+    const body = h(
+      'div',
+      { class: 'ui-settings__body', attrs: { id: 'ui-settings-body' } },
+      h('div', { class: 'ui-set-group' }, h('h3', { text: tr("Appearance") }), this.fields.theme),
+      h(
+        'div',
+        { class: 'ui-set-group' },
+        h('h3', { text: tr("Office") }),
+        ...this.fields.office,
+      ),
+      h(
+        'div',
+        { class: 'ui-set-group' },
+        h('h3', { text: tr("Alerts") }),
+        this.fields.alerts,
+      ),
+      this.soundGroup.el,
+      languageGroup,
+      this.demoGroup,
+      this.remoteGroup,
+      this.about.el,
+    );
+    const scroll = attachScrollbar(body, tr("Settings"));
+    this.el = h(
+      'dialog',
+      { class: 'ui-dialog ui-settings', attrs: { 'aria-labelledby': 'ui-settings-title', id: 'ui-settings' } },
+      h('div', { class: 'ui-dialog__head' }, h('h2', { text: tr("Settings"), attrs: { id: 'ui-settings-title' } }), close),
+      scroll.el,
+    );
+    this.shell = new PopupShell(this.el, () => this.hide());
+    this.el.addEventListener('close', () => {
+      language.close(false, true);
+      if (!this.isOpen) this.anchor?.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  get isOpen(): boolean {
+    return this.el.open;
+  }
+
+  toggle(anchor: HTMLElement): void {
+    if (this.isOpen) return this.hide();
+    this.anchor = anchor;
+    this.shell.show();
+    anchor.setAttribute('aria-expanded', 'true');
+    this.render();
+  }
+
+  /** Opens (if closed) and leads to the "About" section. */
+  showAbout(anchor: HTMLElement): void {
+    if (!this.isOpen) this.toggle(anchor);
+    this.render();
+    requestAnimationFrame(() => this.about.highlight());
+  }
+
+  hide(immediate = false): void {
+    this.shell.close(immediate);
+  }
+
+  private async logout(): Promise<void> {
+    if (await this.actions.logout() === false) this.ctx.announce(tr("The server didn't confirm sign-out. Try again."));
+  }
+
+  render(): void {
+    const remote = access().remote;
+    this.fields.render({
+      demo: Boolean(this.ctx.store.liveSnapshot?.meta.demo),
+      demoPending: this.actions.demoPending,
+      notifications: notificationState(),
+      notificationPending: this.actions.notificationPending,
+    });
+    this.soundGroup.render();
+    setHidden(this.demoGroup, this.ctx.store.mock || remote);
+    setHidden(this.remoteGroup, !remote);
+    this.logoutBtn.disabled = this.actions.logoutPending;
+    this.about.render();
+  }
+
+  private async toggleNotifications(): Promise<void> {
+    if (await this.actions.toggleNotifications() === 'denied') this.ctx.announce(tr("Notifications blocked by the browser."));
+  }
+
+  private async toggleDemo(): Promise<void> {
+    const result = await this.actions.toggleDemo();
+    if (result === 'enabled') this.ctx.announce(tr("Demo mode on."));
+    else if (result === 'disabled') this.ctx.announce(tr("Demo mode off."));
+    else if (result === 'rejected') this.ctx.announce(tr("Couldn't change demo mode."));
+    else if (result === 'offline') this.ctx.announce(tr("Couldn't reach the server."));
+  }
+}

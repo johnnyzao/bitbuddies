@@ -1,0 +1,158 @@
+# Servidor Rust do BitBuddies
+
+A [nota de proveniência](PROVENIENCIA.md) documenta a base usada e os avisos que acompanham a distribuição.
+
+## Arranque
+
+O projeto está separado em `bitbuddies-backend/` (Cargo e Rust), `bitbuddies-frontend/` (TypeScript e Vite) e `shared/` (contratos e código partilhado). O `Cargo.toml` da raiz coordena o workspace Rust. O `package.json` da raiz coordena o build do frontend, os testes TypeScript e as ferramentas herdadas.
+
+O backend, os hooks de comando, o statusline, os instaladores de integração, o Docker Compose, a bridge do host e a configuração HTTPS/mDNS usam o binário Rust. O Node é usado no build e nos testes do frontend e nas ferramentas de desenvolvimento. Os mods de acompanhamento e mensagens correm no ambiente de plugins do Claude Code.
+
+```sh
+npm ci
+npm run build:client
+cargo run --locked
+```
+
+No Windows com a toolchain `x86_64-pc-windows-gnu`, usa o `dlltool.exe` e o `as.exe` da mesma distribuição GNU Binutils, com as DLLs dessa distribuição no `PATH`. Confirma a configuração com `dlltool --version`, `as --version` e `cargo test --locked --workspace`. Se já compilaste dependências com outra ferramenta de ligação, testa num `CARGO_TARGET_DIR` novo para regenerar as bibliotecas de importação.
+
+
+Abra `http://127.0.0.1:4747/`. O executável Rust usa o cliente compilado em `bitbuddies-frontend/dist`. `BITBUDDIES_CLIENT_DIR` aceita um caminho alternativo. A aplicação guarda o estado em `~/.bitbuddies-backend`. `BITBUDDIES_DATA_DIR` permite selecionar, por exemplo, uma cópia dos dados da versão 1.0.3.
+
+Para desenvolver, execute `cargo run --locked` numa consola e `npm run dev` noutra. O Vite encaminha `/api` para o Rust. Use o mesmo `BITBUDDIES_PORT` nas duas consolas para escolher outra porta do backend.
+
+O servidor lê os perfis locais em modo de leitura. Use `BITBUDDIES_CLAUDE_DIRS` e `BITBUDDIES_CODEX_DIRS` para escolher pastas explícitas. `BITBUDDIES_DEMO=1` ativa a demonstração do servidor e `?mock=1` abre a demonstração do cliente. Aponte a configuração dos hooks para a porta que pretende testar.
+
+O escritório lê as sessões e o histórico do Codex mesmo sem instalar os hooks. Para conferir o destino dos eventos e dos pedidos de permissão, use `npm run codex:status`. A porta em `~/.bitbuddies/codex-hook.json` é a que o hook usa quando os servidores Node e Rust estão em execução em paralelo.
+
+O terminal de consulta acompanha os transcripts locais. Para abrir um Claude Code com terminal interativo ou usar «Novo agente», configure `BITBUDDIES_PTY=1`. O servidor procura `claude.exe` no Windows e `claude` nos demais sistemas. `BITBUDDIES_CLAUDE_BIN` seleciona um caminho absoluto. A entrega direta ao Codex usa `BITBUDDIES_CODEX_BIN` ou `codex` no PATH. O ditado local requer Whisper, um modelo multilíngue e FFmpeg. Os nomes de configuração do projeto original continuam disponíveis para estes caminhos.
+
+O build, o arranque e os testes usam apenas o código deste repositório.
+
+## Hooks de comando e statusline em Rust
+
+### Antigravity CLI
+
+Instala o [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli) e autentica-te no `agy` com a conta Google. Executa `bitbuddies-backend antigravity install` com um binário BitBuddies do host num caminho estável e volta a abrir o Antigravity. O instalador mantém a barra original da CLI e recusa substituir um comando de barra personalizado.
+
+A integração acompanha as sessões interativas, o modelo e as janelas de quota Gemini disponibilizadas pela CLI. Só guarda metadados em `~/.bitbuddies/usage/antigravity/`, ou no diretório de utilização configurado. No Docker, mantém a montagem de utilização existente. O BitBuddies não lê a conversa, o e-mail ou as credenciais e não envia a presença para o World.
+
+Se a quota deixar de atualizar, confirma que o comando BitBuddies na [barra de estado do Antigravity](https://antigravity.google/docs/cli/commands/statusline/) está ativo (`/statusline on`), abre uma nova sessão interativa e corre [`/usage`](https://antigravity.google/docs/cli/commands/usage) para pedir uma leitura ao Google. O Antigravity mostra a percentagem restante e o BitBuddies mostra a percentagem usada. Em Docker, usa o arranque documentado em vez de executar apenas o Compose base, que não monta os dados de utilização do host em `/usage`.
+
+Para acompanhar também o fecho de uma janela externa, usa `bitbuddies-backend antigravity launch <caminho-do-agy>` no perfil de terminal. Quando abres a CLI diretamente, a presença expira após 15 minutos sem uma atualização.
+
+No escritório local servido pelo Docker com a ponte do host ativa, escolhe um projeto na Central de Projetos e carrega em «Nova sessão Antigravity». A ponte executa o `agy` instalado e autenticado no host, na pasta desse projeto. Se necessário, define `BITBUDDIES_ANTIGRAVITY_BIN` no host com o caminho absoluto para o executável. Escreve e responde a pedidos de aprovação no próprio terminal. Usa `/resume` no terminal para selecionar uma conversa guardada. O BitBuddies não assume nem encerra terminais externos. Fechar apenas a janela do BitBuddies mantém o processo aberto, que pode ser reaberto na Central de Projetos ou na ficha do agente. Se a ponte parar, o terminal termina e pode ser aberto de novo com `/resume`.
+
+Compile com `cargo build --locked` ou execute os comandos abaixo através de Cargo. Os atalhos npm também iniciam o binário Rust. Os instaladores registam o caminho do executável que os invocou. Para selecionar outro caminho estável, defina `BITBUDDIES_INTEGRATION_BIN`.
+
+- Na pasta do projeto BitBuddies, `npm run codex:install` migra os hooks do Codex. Confirme os novos comandos em `/hooks` no Codex, pois a confiança está associada ao comando instalado.
+- `bitbuddies-backend hooks install` migra o hook de permissões direto do Claude Code no `settings.json`.
+- `bitbuddies-backend mod install` instala ou atualiza o marketplace e os plugins do Claude Code. O plugin de permissões invoca o binário Rust. A instalação remove o hook direto e o tap de quotas quando os plugins correspondentes assumem essas funções.
+- O [guia de distribuição dos plugins](CLAUDE-CODE-PLUGINS.md) descreve a instalação por Git, a migração de um catálogo local e a validação isolada.
+- `npm run usage:install` migra o tap do statusline do Claude Code e preserva o comando anterior. Use-o para contas que recolhem quotas com o statusline. O mod `bitbuddies` tem a sua própria captura dentro do Claude Code.
+
+Os comandos de instalação aceitam `--dry-run` e fazem cópias de segurança antes de reescrever os ficheiros dos perfis. Use `uninstall` para restaurar o statusline original ou retirar os hooks do BitBuddies. Se mover o binário, execute novamente os instaladores.
+
+## Integrações opcionais
+
+Usa as variáveis `BITBUDDIES_*`, os hooks `bitbuddies-*` e as pastas de dados do BitBuddies. Para reutilizar uma cache ou certificados de outra instalação, configura explicitamente as pastas em `BITBUDDIES_USAGE_DIR` ou `BITBUDDIES_REMOTE_TLS_DIR`.
+
+O botão «Central de Projetos» abre o painel no próprio escritório em `/`. A Central usa `BITBUDDIES_PROJECTS_DIR` quando definido e, por omissão, a pasta `Projects` do utilizador quando disponível. As preferências e o Diário de bordo vivem em `bitbuddies-office/` dentro de `BITBUDDIES_DATA_DIR`. `BITBUDDIES_STATE_DIR` pode indicar uma pasta independente. Os perfis Codex e Claude Code seguem a configuração do servidor, com os overrides `BITBUDDIES_CODEX_HOME`, `BITBUDDIES_CODEX_HOMES`, `BITBUDDIES_CLAUDE_HOME` e `BITBUDDIES_CLAUDE_HOMES` disponíveis para os registos do escritório local.
+
+A ação «Nova sessão Codex» abre um separador na Central de Projetos, com a pasta já selecionada. Enviar o primeiro pedido inicia o Codex nessa pasta e cria o transcript habitual do Codex. No Docker, a bridge deteta o Codex e a pasta de projetos no host. O contentor recebe a lista de projetos e os eventos da conversa. As pastas de trabalho ficam no host.
+
+Para sessões Codex abertas na raiz `Projects`, o BitBuddies usa alterações a ficheiros para inferir a sala. Com alterações em vários projetos, a sessão fica na sala da raiz e apresenta os projetos detetados. Os caminhos do transcript e a pasta de trabalho do Codex conservam os seus valores.
+
+Para transferir uma instalação do BitBuddies anterior, copiar `activity-journal.json` e, se existir, `hidden-projects.json` do antigo `.runtime/app` para a pasta de estado do Prédio antigo antes da primeira abertura. Conservar uma cópia e confirmar os eventos e as escolhas ao abrir. Os endpoints do Prédio antigo exigem uma ligação de loopback.
+
+No escritório local, abre o Diário de bordo e carrega em «Replay da sessão». Escolhe a sessão e usa os botões ou a barra para percorrer os eventos disponíveis. A reprodução avança um evento de cada vez e mostra a respetiva data e hora. O replay combina o arquivo de até 500 eventos com a atividade recente, respeita a visibilidade dos projetos e destaca intervenções confirmadas quando o arquivo as identifica. As sessões mais antigas só aparecem enquanto tiverem eventos disponíveis.
+
+A leitura reconhece perguntas em mensagens do Codex com `AgentMessage.questions`, comandos locais do Claude Code em `system/local_command` e recusas em `tool_result` com texto simples ou blocos de texto. O Diário regista o tipo de ação e a hora. O conteúdo das perguntas, dos comandos e dos resultados fica nos registos do fornecedor.
+
+- `npm run docker:up` prepara as montagens de leitura, inicia o BitBuddies no contentor `bitbuddies` e mostra o endereço local. A porta publicada é `4747` por omissão e pode ser escolhida em `BITBUDDIES_PORT` no `.env`. No Docker Desktop, veja a coluna **Port(s)** do contentor `bitbuddies`. No terminal, `docker port bitbuddies 4747/tcp` mostra o endereço e a porta do host. Use `npm run docker:down` para parar o serviço, `npm run docker:logs` para acompanhar o registo e `cargo run --locked -- docker config` para gerar e validar a configuração.
+- No Windows, abra [start-bitbuddies.cmd](../start-bitbuddies.cmd) com um duplo clique para arrancar uma instalação Docker já configurada. O script inicia o Docker Desktop se necessário, arranca o contentor existente e a ponte local, e abre o escritório no navegador. A consola fecha quando o arranque termina. Se o contentor ainda não existir, crie-o primeiro com `npm run docker:up`.
+- Ao migrar de um contentor anterior do BitBuddies, confirme o nome do volume montado em `/data` e defina `BITBUDDIES_DOCKER_DATA_VOLUME` no `.env` antes do primeiro arranque com o novo nome. Pare o contentor anterior para libertar a porta. O Compose monta esse volume existente como externo.
+- `BITBUDDIES_DOCKER_CI_VOLUME` monta um volume externo em modo de leitura para a credencial do GitHub Actions. O auxiliar Docker gera a montagem em `/run/bitbuddies-ci`.
+- Para ligar a bridge no host manualmente, use `npm run codex:bridge -- --port 4747` com a porta publicada. A bridge entrega mensagens ao Codex, inicia agentes, lê ficheiros de entregas e usa o Whisper e o FFmpeg quando estão instalados.
+- O contentor pode ser iniciado e parado no Docker Desktop. Volta a arrancar quando o Docker reinicia, exceto se tiver sido parado manualmente (`unless-stopped`). No Windows, `npm run docker:up` instala também o assistente nativo do BitBuddies para a conta atual. Se o contentor já tiver sido criado, pode instalar o assistente sem o reconstruir com `npm run docker:autostart`.
+- O assistente arranca ao iniciar sessão no Windows e fica à escuta do Docker, sem consola nem script PowerShell em execução. Não arranca o Docker nem o contentor por si. Quando o contentor do BitBuddies começa a funcionar, o assistente liga a ponte local em segundo plano, incluindo arranques pelo botão Start no Docker Desktop. A porta tem de estar publicada em `127.0.0.1`. A ponte termina quando o contentor para. Para remover o arranque automático, use `npm run docker:autostart:off`. O duplo clique em `start-bitbuddies.cmd` e `npm run docker:start` continuam a funcionar sem o assistente.
+- Para o listener remoto HTTPS, configure `BITBUDDIES_REMOTE_USER` e `BITBUDDIES_REMOTE_PASSWORD_HASH` no ambiente ou no `.env` do projeto. `BITBUDDIES_REMOTE_TLS_DIR` aponta para a pasta dos certificados do servidor (`server.crt`, `server.key` e, opcionalmente, `ca.crt`). A porta predefinida é 4748. `BITBUDDIES_REMOTE_ALLOW` aceita `permissions` (por omissão), `terminal`, `messages`, `spawn` e `none` (só consulta). O Docker publica o listener remoto com HTTPS e usa `BITBUDDIES_REMOTE_BIND` para escolher a interface do host. Fora do Docker, o modo HTTP explícito exige um listener de loopback.
+- `bitbuddies-backend remote setup` prepara o acesso HTTPS com o OpenSSL disponível no host. Reinicie o servidor depois de alterar a configuração. Em macOS e Linux, o comando instala o serviço Rust que anuncia o nome `.local`. Esse serviço usa `dns-sd` ou `avahi-publish`, respetivamente. `remote setup --no-service` configura apenas HTTPS, e `remote setup --off` remove a configuração remota e preserva a CA local.
+- O BitBuddies Circuit usa a sua própria conta e o seu próprio serviço.
+- A consulta de atualizações fica desativada até ser configurado um repositório de distribuição. Use `BITBUDDIES_UPDATE_REPO=dono/repositorio` para indicar esse repositório ou `BITBUDDIES_UPDATE_CHECK=0` para desligar a consulta.
+- Para o canal interno do BitBuddies, o repositório de distribuição é `johnnyzao/bitbuddies`. Defina `BITBUDDIES_UPDATE_TOKEN_FILE` com o caminho de um ficheiro fora do repositório, legível pelo servidor, com um token GitHub limitado a esse repositório e à permissão `Contents: read`. O comando `npm run docker:up` monta o ficheiro só para leitura. As notas abrem no GitHub com a conta do utilizador.
+- A primeira release no GitHub Releases privado fica para quando o [roadmap](../ROADMAP.md) estiver completo. Nessa altura, ative a consulta com a credencial de leitura e confirme, numa instalação com uma versão anterior, que o aviso aparece uma vez por versão e abre as notas.
+
+## Estado da paridade
+
+| Fluxo | Implementação e verificação |
+| --- | --- |
+| Interface, mapas, câmara, temas, línguas, animação e interações sociais locais | Cliente original. Escritório Rust aberto no Chrome com demonstração e Canvas. |
+| Sessões locais, salas, feed, quotas, histórico e terminal de consulta | A comparação funcional usa os mesmos transcripts, perfis e amostras de quota nos dois servidores. Cobre statusline, cache, janelas do Codex, scripts compostos, MCP, Bash e Monitor. |
+| Demonstração | `?mock=1` executa a simulação do browser. A demonstração do servidor Rust tem um ciclo determinístico com pedidos, delegação, saída e reabertura de sessões, shells em primeiro e segundo planos, alterações de quota e seis eventos GitHub. Os dois servidores apresentam agentes reais e simulados em simultâneo e mantêm as estatísticas separadas. |
+| Nomes, aparência e estado do escritório | A leitura de aliases e personagens do formato Node, a validação do editor, a reposição e a persistência após reinício são exercitadas no mesmo cenário HTTP nos dois servidores. |
+| Pedidos de intervenção | Registo, decisão explícita, espera, proteção de origem e recusa de nova decisão testados. Um transcript controlado do Claude Code cobre a decisão tardia do navegador. Os testes Codex cobrem pedidos de subagentes e desempate pelo perfil. No Windows, em Rust e Node, uma sessão ativa do Codex 0.172.0 recebeu a aprovação do Chrome pelo hook e executou o comando de teste. O Claude Code 2.1.322 recebeu a aprovação do Chrome pelo plugin e escreveu o ficheiro de teste com um gateway de modelo local. |
+| Mensagens | Fila e entrega ordenada por bridge Codex testadas. No Windows, o servidor Rust entregou uma mensagem através do `codex queue` instalado a um thread real num perfil isolado. O CLI do Claude Code validou os três plugins e passou os 34 testes dos plugins de mensagens e acompanhamento. Em Rust e Node, uma mensagem do Chrome chegou ao CLI real pelo plugin, foi confirmada como entregue e entrou num turno com o gateway de modelo local. |
+| Terminal interativo | No Windows, Rust e Node recusaram com HTTP 409 o encerramento e a retoma quando o registo deixou de corresponder ao processo real do Claude Code. Com o registo válido, ambos encerraram o processo e retomaram o mesmo histórico em ConPTY com novo input. Em ambas as ações, os modos de entrada da consola PowerShell partilhada foram repostos. Em Linux, o Rust usa descritores de PID e verifica o instante exato de criação do processo quando o registo inclui `procStart`. O Claude Code 2.1.322 confirmou a recusa de ambas as ações com HTTP 409 ao alterar apenas esse campo. Com o registo válido, o encerramento terminou o processo e a retoma abriu o mesmo histórico em PTY e recebeu novo input. A retoma externa em macOS continua por implementar. |
+| Replay e Meu dia | A comparação cobre índices e gravações históricas, gzip em ficheiros pequenos, retenção de sete dias, deltas ao vivo e totais num fuso IANA. Os testes Rust exercitam a redução da frequência de gravação, o limite de tamanho e os marcadores de fim. |
+| Novo agente, anexos e ditado | Ditado WebM/Opus gravado pelo Chrome com áudio sintético e inserido no campo de texto. A API do contentor Rust encaminhou uma gravação AAC/MP4 para a bridge no Windows. Whisper.cpp, `ggml-base.bin` e FFmpeg devolveram a mesma transcrição que o Node 1.0.3. O pedido de arranque do contentor chegou ao executável de teste no host. A abertura pelo Claude Code e pela aplicação Claude fica para um ensaio com os clientes reais. |
+| Entregas e ficheiros | Os mesmos cenários nos dois servidores cobrem turnos concluídos, títulos, resumos, edições e respostas entregues pelo Codex em code mode. Os testes Rust cobrem a leitura de anexos, ficheiros ainda inexistentes, ligações codificadas, ficheiros protegidos e capturas. O Rust também lista ligações válidas com caminhos Windows. |
+| Atualizações e Docker com serviços no host | Build via `npm run docker:up` e contentor saudável em Docker Desktop com WSL 2. Chrome abriu o escritório pela porta de loopback. O utilizador Linux 1000 leu os perfis de ensaio do Claude Code e Codex nas montagens só de leitura, sem acesso aos ficheiros de credenciais. A bridge Rust recebeu mensagens e pedidos de arranque com executáveis de teste, transcreveu áudio e leu entregas de projetos do Windows. Ficheiros protegidos e caminhos fora do projeto ficaram excluídos. O World esteve desligado. |
+| Telemóvel com HTTPS, utilizadores remotos e permissões por capacidade | Cadeia TLS, redirecionamento HTTP, login, permissões por capacidade, logout e revogação de cookie verificados localmente. O formulário, o Canvas e o logout pelo menu foram exercitados no Chrome com perfil Pixel 7. A CA de teste foi instalada no emulador Android. Numa VM Linux, o supervisor Rust selecionou o IPv4, entregou os argumentos a um publicador mDNS de teste e encerrou-o ao receber SIGTERM. Falta a validação num dispositivo Android e na rede local. |
+
+
+A validação Linux decorreu em Alpine 3.24 com kernel 6.18, num perfil isolado. Pela API local do Rust, o Claude Code recebeu uma aprovação e executou a escrita, recebeu uma mensagem do escritório e confirmou a entrega. A inferência usou um gateway de teste local.
+
+O critério de conclusão é percorrer esta matriz com o binário Rust e o cliente compilado usando as mesmas operações e formatos de dados do servidor de referência. A disponibilidade de cada função conta pela resposta observada no browser, no fornecedor ou no sistema de ficheiros, conforme o fluxo.
+
+As verificações do histórico cobrem 135 sessões encerradas na janela recente, a abertura direta de uma sessão mais antiga, o primeiro pedido no histórico do Codex, o último no Claude Code e o histórico completo do agente. O terminal de consulta preserva o diff e assinala o corte após 120 linhas de saída. Quando a janela de 500 entradas avança, o fluxo envia apenas as novas entradas.
+
+A consulta de atualizações Rust respeita o prazo da cache ao reiniciar, envia `If-None-Match` quando conhece o `ETag` e conserva a release em cache quando recebe HTTP 304. Uma falha agenda uma nova tentativa dentro de uma hora.
+
+## Teste funcional do servidor Rust
+
+O script cria perfis Claude Code e Codex sintéticos, lança o executável Rust numa porta local e verifica os cenários sem acesso ao World ou à API de atualizações. Compile o cliente e o servidor antes de o executar.
+
+```sh
+npm run build:client
+cargo build --locked
+npm run test:rust-smoke
+```
+
+Passe o caminho de outro executável Rust após `--` se necessário.
+
+### Resultados históricos da comparação inicial
+
+| Cenário | Node 1.0.3 | Rust |
+| --- | --- | --- |
+| Claude Code associa o statusline à pasta do perfil, identifica a origem mod e omite janelas expiradas | Passou | Passou |
+| Codex lê o plano, classifica janelas pela duração e ignora limites de modelos individuais | Passou | Passou |
+| Replay lê JSONL histórico, serve gzip e retém o dia atual mais os seis dias anteriores | Passou | Passou |
+| Meu dia lê totais, esperas e 24 horas do histórico no fuso Asia/Tokyo | Passou | Passou |
+| Personalização lê o alias migrado, valida o nome, altera e repõe a aparência | Passou | Passou |
+| GitHub reconhece PR, push e release em scripts compostos e MCP, e ignora uma release em rascunho | Passou | Passou |
+| GitHub reconhece CI num comando do Codex encapsulado em Bash e ignora checks pendentes | Passou | Passou |
+| Bash e Monitor aparecem em segundo plano com os IDs das tarefas | Passou | Passou |
+| O fim por ID remove os dois processos, gera uma atividade para o Bash e acende o alarme de CI | Passou | Passou |
+| Um CI verde resolve o alarme e inicia a festa | Passou | Passou |
+| O replay grava ao vivo a mudança de nome da sala e de aparência do agente | Passou | Passou |
+| Claude Code recorre à cache quando o statusline desaparece e o Codex publica o estado sem quota | Passou | Passou |
+| Meu dia conta ao vivo prompts, conclusão de tarefas, tokens sem duplicações e custo | Passou | Passou |
+| A demonstração convive com sessões reais e oferece um histórico de estatísticas separado | Passou | Passou |
+| O reinício preserva o alias e o personagem escolhidos pelo utilizador | Passou | Passou |
+
+No Chrome, o escritório Rust ligou-se ao fluxo de eventos, apresentou os indicadores de quota, abriu o painel Meu dia, reproduziu uma gravação e regressou ao modo ao vivo. Os testes Rust percorrem também um ciclo completo da demonstração com relógio controlado. A comparação de GitHub, quotas e shells usou registos sintéticos.
+
+## Verificação local
+
+```sh
+cargo fmt --check
+cargo check --locked --workspace
+cargo test --locked
+npm run build:client
+npm run typecheck
+```
+
+Os testes TypeScript cobrem o cliente e os contratos partilhados. O teste funcional do servidor usa o binário Rust local.
+
+O listener Rust usa loopback. Os pedidos API verificam Host e origem. Os terminais interativos exigem ativação explícita. As rotas de sessão usam o índice local de perfis, e as permissões continuam sujeitas à decisão explícita da pessoa.

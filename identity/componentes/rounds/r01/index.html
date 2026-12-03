@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pt-PT" data-palette="bitbuddies" data-theme="dia">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BitBuddies · Componentes em movimento</title>
+  <link rel="icon" href="assets/icon-32.png">
+  <link rel="stylesheet" href="assets/typography.css">
+  <link rel="stylesheet" href="assets/palette.css">
+  <link rel="stylesheet" href="assets/brand.css">
+  <link rel="stylesheet" href="preview.css">
+  <script defer src="motion-model.js"></script>
+  <script defer src="preview.js"></script>
+</head>
+<body>
+  <main class="page">
+    <header class="masthead">
+      <a class="bitbuddies-lockup masthead__brand" href="#inicio"><img class="bitbuddies-mark" src="assets/icon-32.png" alt="" width="32" height="32">BitBuddies</a>
+      <span class="masthead__edition">Identidade / Componentes <b>R01</b></span>
+    </header>
+
+    <section class="intro" id="inicio" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow"><span aria-hidden="true"></span> Prévia interativa · 01–03</p>
+        <h1 id="page-title">Componentes<br>em movimento.</h1>
+        <p>Três gestos da Doca. A barra responde à mão, o menu abre junto do botão e cada pressão tem uma resposta curta.</p>
+      </div>
+      <div class="mode-card">
+        <div class="mode-card__header"><span>Ambiente de teste</span><span class="signal" aria-hidden="true"><i></i><i></i><i></i></span></div>
+        <div class="mode-card__row"><span id="theme-label">Tema</span><div class="segmented" role="group" aria-labelledby="theme-label"><button type="button" data-theme-choice="dia" aria-pressed="true">Dia</button><button type="button" data-theme-choice="noite" aria-pressed="false">Noite</button></div></div>
+        <div class="mode-card__row"><span>Movimento</span><strong class="mode-card__fixed">Sempre ativo</strong></div>
+      </div>
+    </section>
+
+    <div class="workbench">
+      <section class="station dock" aria-labelledby="dock-title">
+        <header class="station__head">
+          <div><p class="eyebrow"><span aria-hidden="true"></span> Experimentar</p><h2 id="dock-title">Doca</h2></div>
+          <span class="tag">Dados fictícios</span>
+        </header>
+        <div class="dock__tools">
+          <div class="filter-anchor" id="filter-anchor">
+            <button type="button" class="control control--filter" id="filter-trigger" aria-haspopup="menu" aria-controls="session-filter" aria-expanded="false"><span><small>Filtrar sessões</small><span id="filter-label">Todas</span></span><i class="chevron" aria-hidden="true"></i></button>
+            <div class="drop-menu" id="session-filter" role="menu" aria-label="Filtrar sessões" hidden>
+              <button type="button" role="menuitemradio" aria-checked="true" tabindex="-1" data-filter="all"><span>Todas</span><span class="count">11</span></button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-filter="working"><span>A trabalhar</span><span class="count">4</span></button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-filter="waiting"><span>À espera de resposta</span><span class="count">2</span></button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" disabled><span>Arquivadas</span><span class="count">0</span></button>
+            </div>
+          </div>
+          <button type="button" class="control pin" id="pin-toggle" aria-pressed="false"><span class="pin__slot" aria-hidden="true"><i></i></span> Fixar Doca</button>
+        </div>
+
+        <div class="scroll-frame" id="scroll-frame">
+          <div class="scroll-viewport" id="dock-viewport" tabindex="0" role="region" aria-label="Lista de sessões de exemplo">
+            <div class="dock-list" id="dock-list"></div>
+          </div>
+          <div class="scroll-rail" id="dock-rail" hidden>
+            <div class="scroll-thumb" id="dock-thumb" role="scrollbar" aria-label="Posição da lista de sessões" aria-controls="dock-viewport" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"><div class="scroll-thumb__face" aria-hidden="true"><i></i></div></div>
+          </div>
+        </div>
+
+        <footer class="dock__foot">
+          <div class="notice"><span class="notice__mark" id="notice-mark" aria-hidden="true">!</span><p><strong id="notice-title">Aviso por ler</strong><small>Pedido de resposta da sessão Lume</small></p></div>
+          <button type="button" class="control control--primary" id="notice-action">Marcar como lido</button>
+        </footer>
+        <p class="dock__status" id="dock-status" role="status">11 sessões de exemplo. A Doca não está fixada.</p>
+      </section>
+
+      <section class="station lab" aria-labelledby="lab-title">
+        <header class="station__head">
+          <div><p class="eyebrow"><span aria-hidden="true"></span> Inspecionar</p><h2 id="lab-title">Mesa de motion</h2></div>
+          <span class="tag tag--mono" id="specimen-id">01 / 03</span>
+        </header>
+        <div class="lab__body">
+          <div class="specimen-switch" role="group" aria-label="Componente a inspecionar">
+            <button type="button" data-study="scroll" aria-pressed="true"><small>01</small> Barra de scroll</button>
+            <button type="button" data-study="menu" aria-pressed="false"><small>02</small> Dropdown</button>
+            <button type="button" data-study="press" aria-pressed="false"><small>03</small> Botão e toggle</button>
+          </div>
+
+          <div class="lab__stage" id="lab-stage" aria-hidden="true">
+            <div class="specimen specimen--scroll" data-specimen="scroll">
+              <div class="mini-list"><div class="mini-list__rows"><span>01 · Arquivo</span><span>02 · Revisão</span><span>03 · Oficina</span><span>04 · Inventário</span><span>05 · Equipa</span><span>06 · Sessões</span></div></div>
+              <div class="mini-rail"><div class="mini-thumb"><div class="scroll-thumb__face"><i></i></div></div></div>
+            </div>
+            <div class="specimen specimen--menu" data-specimen="menu" hidden>
+              <div class="mini-trigger"><span id="mini-trigger-value">Todas as sessões</span><i class="chevron"></i></div>
+              <div class="mini-menu" id="mini-menu"><span>Todas as sessões</span><span>À espera de resposta</span></div>
+            </div>
+            <div class="specimen specimen--press" data-specimen="press" hidden>
+              <div class="mini-button" id="mini-button">Marcar como lido</div>
+              <div class="mini-toggle" id="mini-toggle"><span class="pin__slot"><i></i></span><span id="mini-toggle-value">Por fixar</span></div>
+            </div>
+            <span class="lab__datum">BB / <span id="datum-id">01</span></span>
+          </div>
+
+          <div class="timeline">
+            <div class="timeline__label"><label for="seek">Linha de tempo</label><output id="time" for="seek" aria-live="off">0 / 1000 ms</output></div>
+            <input id="seek" type="range" min="0" max="1000" value="0" step="1">
+            <div class="phase-steps" id="phase-steps" aria-label="Saltar para uma fase" role="group"></div>
+          </div>
+          <div class="transport">
+            <button type="button" class="control control--primary" id="play">Reproduzir</button>
+            <button type="button" class="control" id="replay">Repetir</button>
+            <label class="speed">Velocidade <select id="speed"><option value="1">1×</option><option value="0.5">0,5×</option><option value="0.25">0,25×</option></select></label>
+          </div>
+          <p class="phase-note" id="phase-note"><strong>Repouso</strong><span>A pega mostra a posição real da lista.</span></p>
+        </div>
+      </section>
+    </div>
+
+    <footer class="page-footer">
+      <p><strong>R01 · Aprovada.</strong> Esta prévia não executa ações no escritório nem altera dados.</p>
+      <p>Composição própria do BitBuddies. Paleta, tipografia e símbolo da identidade aprovada.</p>
+    </footer>
+    <noscript><p class="no-script">Ativa o JavaScript para experimentar os controlos e a linha de tempo.</p></noscript>
+  </main>
+</body>
+</html>

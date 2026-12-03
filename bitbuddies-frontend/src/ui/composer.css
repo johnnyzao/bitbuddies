@@ -1,0 +1,136 @@
+/* Two hosts share the same writing surface, but only the terminal has a prompt. */
+.ui-msg {
+  --composer-gap: 6px;
+  --composer-lines: 6;
+  --composer-stroke: var(--ui-line-strong);
+  --composer-ring: color-mix(in srgb, var(--ui-accent) 68%, transparent);
+  min-inline-size: 0;
+}
+
+.ui-msg__row:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, max-content);
+  align-items: end;
+  gap: var(--composer-gap);
+}
+
+.ui-msg__field {
+  grid-column: 1;
+}
+
+.ui-msg__mic { grid-column: 2; }
+.ui-msg__send { grid-column: 3; }
+
+.ui-msg__input {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  margin: 0;
+  color: var(--ui-text);
+  resize: none;
+  overflow: hidden auto;
+}
+
+.ui-msg__input::placeholder {
+  color: var(--ui-muted);
+  opacity: 1;
+}
+
+.ui-msg--drawer .ui-msg__input {
+  min-block-size: 34px;
+  /* The line-height caps the expansion regardless of font substitution. */
+  max-block-size: calc(1lh * var(--composer-lines) + 1rem);
+  padding: .375rem .625rem;
+  font: .8rem/1.4 var(--font-ui);
+}
+
+.ui-msg--drawer :is(.ui-msg__send, .ui-msg__mic) {
+  min-block-size: 34px;
+  align-self: end;
+}
+
+.ui-msg--drawer .ui-msg__send:enabled {
+  background-color: var(--ui-accent-soft);
+  border-color: var(--composer-ring);
+  color: var(--ui-text);
+}
+
+.ui-msg__send:disabled { opacity: .48; }
+
+.ui-msg__mic {
+  justify-content: center;
+  min-inline-size: 2rem;
+  padding-inline: .35rem;
+  column-gap: .25rem;
+  touch-action: manipulation;
+}
+
+.ui-msg__mic .ui-dictate__label:empty { display: none; }
+
+.ui-msg--terminal .ui-term__prompt {
+  grid-template-columns: [prompt] 2ch [edit] minmax(0, 1fr) [mic] max-content [send] max-content;
+  align-items: start;
+  min-block-size: 34px;
+  padding: .375rem .375rem .375rem .625rem;
+  background: color-mix(in srgb, #000 25%, transparent);
+  border: 1px solid var(--composer-stroke);
+  border-radius: var(--radius-sm, 6px);
+  cursor: text;
+}
+
+.ui-msg--terminal .ui-term__prompt:focus-within { border-color: var(--composer-ring); }
+.ui-msg--terminal .ui-term__prompt.is-disabled { cursor: default; }
+.ui-term__caret { grid-column: prompt; color: var(--term-dim); }
+.ui-term__prompt:focus-within .ui-term__caret { color: var(--ui-accent); }
+
+.ui-msg--terminal .ui-term__input {
+  grid-column: edit;
+  max-block-size: calc(1lh * var(--composer-lines));
+  padding: 0;
+  font: inherit;
+  background: transparent;
+  border: none;
+  outline: none;
+}
+
+.ui-msg--terminal .ui-term__input:disabled {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ui-muted);
+  cursor: default;
+}
+
+.ui-msg--terminal .ui-msg__mic { grid-column: mic; }
+.ui-msg--terminal .ui-msg__send { grid-column: send; }
+.ui-msg--terminal :is(.ui-msg__mic, .ui-msg__send) {
+  align-self: end;
+  min-inline-size: 1.65rem;
+  min-block-size: 1.35rem;
+  padding: .125rem .3rem;
+  border: 1px solid var(--composer-stroke);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted);
+  font: .75rem/1 var(--font-mono);
+}
+
+.ui-msg--terminal :is(.ui-msg__mic, .ui-msg__send):hover:enabled {
+  border-color: var(--composer-ring);
+  color: var(--ui-text);
+}
+
+.ui-msg--terminal .ui-msg__mic .ui-px-icon { inline-size: 14px; block-size: 14px; }
+
+.ui-msg :is(.ui-msg__hint, .ui-msg__status, .ui-msg__tip) {
+  margin-block: .375rem 0;
+  font-size: .75rem;
+  overflow-wrap: anywhere;
+  color: var(--ui-muted);
+}
+
+.ui-msg__hint, .ui-msg--terminal .ui-msg__status { font-family: var(--font-mono); }
+.ui-msg--terminal .ui-msg__status { line-height: 1.4; padding-inline: .25rem; }
+.ui-msg .ui-msg__status.is-ok { color: var(--ui-success, #b9f2d2); }
+.ui-msg .ui-msg__status.is-error { color: var(--ui-danger, #ffb3aa); }

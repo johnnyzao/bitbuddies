@@ -1,0 +1,195 @@
+.tools-chapter {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: center;
+  min-height: var(--hero-height, 100svh);
+  padding: clamp(76px, 11svh, 120px) clamp(18px, 5.2vw, 86px) clamp(24px, 6svh, 74px);
+  overflow: clip;
+  background: #bd9a7c url("trabalho.webp?v=4") center / cover no-repeat;
+  color: #142d42;
+}
+
+.tools-chapter .tools-veil {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 49% 44%, #fff5e9f5 10%, #f6e8d9d6 51%, #dfc7aea8 100%),
+    linear-gradient(135deg, #d1e0e73d, transparent 58%);
+  pointer-events: none;
+}
+.tools-chapter .tools-veil::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, #5a91a69c 1px, transparent 1.7px) center / 24px 24px;
+  mask-image: radial-gradient(ellipse at 50% 46%, #0006, #000 48%, #0008 73%, transparent 100%);
+  opacity: .52;
+}
+
+.tools-chapter .tools-panel {
+  width: min(100%, 960px);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  text-align: center;
+}
+
+.tools-chapter :is(.tools-title, .tools-lead, .tools-grid) { grid-column: 1 / -1; }
+
+.tools-chapter .tools-title {
+  width: min(100%, 9.8em);
+  margin: 0 auto;
+  font: 500 clamp(52px, min(6.6vw, 10.5svh), 106px)/.91 var(--bitbuddies-font-primary);
+  letter-spacing: -.048em;
+  font-variant-ligatures: none;
+  text-wrap: balance;
+}
+
+.tools-chapter .tools-word { display: inline-block; white-space: nowrap; perspective: 640px; }
+.tools-chapter .tools-glyph { display: inline-block; }
+.tools-chapter .tools-word:last-child .tools-glyph:last-child { color: #8b4c22; }
+
+.tools-chapter .tools-lead {
+  margin: clamp(13px, 2.4svh, 24px) auto clamp(20px, 4.3svh, 48px);
+  color: #263c4d;
+  font: 400 clamp(21px, 2.05vw, 30px)/1.12 var(--bitbuddies-font-secondary);
+  text-wrap: balance;
+}
+
+.tools-chapter .tools-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(7px, 1vw, 14px);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  perspective: 920px;
+}
+
+.tools-chapter .tools-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 1.2svh, 12px);
+  min-width: 0;
+  min-height: clamp(78px, 11.4svh, 116px);
+  padding: 9px 5px 10px;
+  border: 1px solid #a7aba1;
+  border-bottom-color: #76898b;
+  border-radius: 8px;
+  background: linear-gradient(150deg, #fffbf3 14%, #f3ede2 78%, #e7e5db);
+  box-shadow: inset 0 2px #fffdf8, inset 0 -3px #ddd9cd, 0 2px 0 #657f875e, 0 6px 9px -7px #3b3b33a6;
+  color: #142d42;
+  font: 500 clamp(14px, 1.18vw, 18px)/1.1 var(--bitbuddies-font-primary);
+  font-variant-ligatures: none;
+  text-wrap: balance;
+}
+
+.tools-chapter .tools-card img {
+  display: block;
+  width: clamp(24px, 2.25vw, 33px);
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+
+.tools-chapter .tools-note {
+  margin: clamp(14px, 2.7svh, 30px) 15px 0 0;
+  text-align: left;
+  color: #344a55;
+  font: 400 clamp(12px, 1.02vw, 15px)/1.35 system-ui, sans-serif;
+}
+
+.tools-chapter .tools-actions { margin-top: clamp(14px, 2.7svh, 30px); }
+
+.story[data-travel] .tools-chapter {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: none;
+  opacity: var(--tools-chapter-opacity, 1);
+  pointer-events: none;
+}
+.story[data-travel] .tools-chapter .tools-actions :is(a, button) { pointer-events: var(--tools-controls, none); }
+.story[data-travel] .tools-chapter[inert] .tools-actions :is(a, button) { pointer-events: none; }
+.story[data-travel] .tools-chapter .tools-veil { opacity: var(--tools-veil, 0); }
+.story[data-travel] .tools-chapter .tools-veil::after { opacity: var(--tools-signal, 0); }
+.story[data-travel] .tools-chapter:not([data-tools-motion]) .tools-panel { visibility: hidden; }
+
+.story[data-travel] .tools-chapter .tools-glyph {
+  opacity: clamp(0, calc((1 - var(--ink-flight, 1)) * 2.8), 1);
+  transform-origin: 50% 64%;
+  transform: translate3d(calc(var(--glyph-x) * var(--ink-flight)), calc(var(--glyph-y) * var(--ink-flight)), 0)
+             rotateX(calc(var(--glyph-turn) * var(--ink-flight)));
+}
+.story[data-travel] .tools-chapter .tools-lead {
+  opacity: var(--tools-lead, 0);
+  transform: translateY(calc((1 - var(--tools-lead, 0)) * 18px));
+}
+.story[data-travel] .tools-chapter :is(.tools-note, .tools-actions) {
+  opacity: var(--tools-footer, 0);
+  transform: translateY(calc((1 - var(--tools-footer, 0)) * 11px));
+}
+
+.tools-chapter .tools-card:nth-child(6n + 1) { --slot: -2.5; }
+.tools-chapter .tools-card:nth-child(6n + 2) { --slot: -1.5; }
+.tools-chapter .tools-card:nth-child(6n + 3) { --slot: -.5; }
+.tools-chapter .tools-card:nth-child(6n + 4) { --slot: .5; }
+.tools-chapter .tools-card:nth-child(6n + 5) { --slot: 1.5; }
+.tools-chapter .tools-card:nth-child(6n) { --slot: 2.5; }
+
+.story[data-travel] .tools-chapter .tools-card {
+  --approach-x: calc(var(--slot) * 56%);
+  --approach-y: -54px;
+  --yaw: 0deg;
+  --roll: 0deg;
+  opacity: clamp(0, calc((1 - var(--tool-flight, 1)) * 2.65), 1);
+  transform:
+    translate3d(calc(var(--approach-x) * var(--tool-flight)), calc(var(--approach-y) * var(--tool-flight)), calc(-210px * var(--tool-flight)))
+    rotateY(calc(var(--yaw) * var(--tool-flight))) rotateZ(calc(var(--roll) * var(--tool-flight)));
+}
+.story[data-travel] .tools-chapter .tools-card:nth-child(n + 7) {
+  --approach-x: calc(var(--slot) * 43%);
+  --approach-y: -37px;
+  --yaw: calc(var(--slot) * 17deg);
+  --roll: calc(var(--slot) * 15deg + 9deg);
+}
+
+@media (max-width: 700px) {
+  .tools-chapter { background-image: url("trabalho-mobile.webp?v=4"); }
+  .tools-chapter .tools-title { font-size: clamp(38px, 8.8vw, 57px); }
+  .tools-chapter .tools-lead { max-width: 25em; font-size: 21px; }
+  .tools-chapter .tools-card { font-size: 14px; }
+}
+
+@media (max-width: 620px) {
+  .tools-chapter {
+    padding: 64px clamp(12px, 4.5vw, 22px) 20px;
+  }
+  .tools-chapter .tools-panel { max-width: 430px; }
+  .tools-chapter .tools-lead { margin: 12px 0 20px; }
+  .tools-chapter .tools-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .tools-chapter .tools-card { min-height: clamp(62px, 8.5svh, 83px); padding: 6px 3px 8px; gap: 4px; }
+  .tools-chapter .tools-card img { width: 22px; }
+  .tools-chapter .tools-card:nth-child(3n + 1) { --slot: -1; }
+  .tools-chapter .tools-card:nth-child(3n + 2) { --slot: 0; }
+  .tools-chapter .tools-card:nth-child(3n) { --slot: 1; }
+}
+
+@media (max-height: 560px) and (min-width: 510px) {
+  .tools-chapter {
+    align-content: start;
+    padding: 58px 18px 12px;
+  }
+  .tools-chapter .tools-panel { width: min(100%, 860px); max-width: none; }
+  .tools-chapter .tools-title { width: 100%; font-size: clamp(26px, 5.6vw, 48px); }
+  .tools-chapter .tools-lead { max-width: none; margin: 6px auto 12px; font-size: 19px; }
+  .tools-chapter .tools-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .tools-chapter .tools-card { min-height: 56px; gap: 3px; padding: 5px 2px 7px; font-size: 13px; }
+  .tools-chapter .tools-card img { width: 18px; }
+  .tools-chapter :is(.tools-note, .tools-actions) { margin-top: 8px; }
+}

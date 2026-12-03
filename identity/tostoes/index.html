@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en" data-palette="farol" data-theme="dia">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coins · BitBuddies Identity</title>
+  <link rel="icon" href="../assets/brand/crista/crista-fixa.svg#simbolo">
+  <link rel="stylesheet" href="../assets/brand/fonts/typography.css">
+  <link rel="stylesheet" href="../paleta/farol-atlantico.css">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="motion.js"></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <a href="../"><img id="marca" src="../assets/brand/crista/crista-animada.svg#dia" width="104" height="32" alt="BitBuddies"> <span>Identity</span></a>
+      <div class="segmented" role="group" aria-label="Theme">
+        <button type="button" data-theme="dia" aria-pressed="true">Day</button>
+        <button type="button" data-theme="noite" aria-pressed="false">Night</button>
+      </div>
+    </header>
+    <div class="heading">
+      <div><h1>Coins</h1><p>BitBuddies currency and reward animations.</p></div>
+      <div class="heading-meta">
+        <a class="comparison-link" href="adaptacao/">Compare Coins</a>
+        <span class="demo-label">Demonstration wallet</span>
+      </div>
+    </div>
+    <section aria-label="Reward Animations">
+      <div class="choices">
+        <div class="segmented" role="group" aria-label="Animation">
+          <button type="button" data-select="3" aria-pressed="true">Envelope</button>
+          <button type="button" data-select="1" aria-pressed="false">Salto</button>
+          <button type="button" data-select="2" aria-pressed="false">Voo</button>
+          <button type="button" data-select="4" aria-pressed="false">Signal Warning</button>
+        </div>
+        <div class="segmented" role="group" aria-label="Recompensa simulada">
+          <button type="button" data-event="salary" aria-pressed="true">Ordenado <b>+2 000</b></button>
+          <button type="button" data-event="activity" aria-pressed="false">Atividade <b>+50</b></button>
+        </div>
+      </div>
+      <div class="workbench">
+        <div class="stage-column">
+          <div class="viewport" id="context-stage"></div>
+          <div class="transport">
+            <div class="playback">
+              <button id="replay" class="primary" type="button">Repetir</button>
+              <button id="play" type="button">Play</button>
+              <select id="speed" aria-label="Animation speed">
+                <option value="0.35">0,35×</option><option value="0.5">0,5×</option>
+                <option value="1" selected>1×</option><option value="1.5">1,5×</option>
+              </select>
+            </div>
+            <div class="timeline-wrap">
+              <label for="timeline">Timeline <output id="time-output" for="timeline"></output></label>
+              <input id="timeline" type="range" min="0" max="5200" value="1600" step="10">
+              <div class="phases" aria-label="Moments of animation">
+                <button type="button" data-phase="0">Preparation</button>
+                <button type="button" data-phase="1">Impacto</button>
+                <button type="button" data-phase="2">Revelation</button>
+                <button type="button" data-phase="3">Wallet</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <aside class="inspector">
+          <h2 id="selected-title">The pay has arrived.</h2>
+          <p id="effect-copy">The envelope compresses, opens and reveals the coin. The light marks the opening and the coins follow for the wallet.</p>
+          <fieldset id="layers">
+            <legend>Camadas</legend>
+            <label><input type="checkbox" data-effect="anticipation" checked> Anticipation</label>
+            <label><input type="checkbox" data-effect="particles" checked> Stars and dust</label>
+            <label><input type="checkbox" data-effect="flight" checked> Flight to wallet</label>
+          </fieldset>
+          <div class="preferences">
+            <label><input type="checkbox" id="loop"> Continuous repetition</label>
+            <label><input type="checkbox" id="reduced"> Reduced movement</label>
+            <label><input type="checkbox" id="sound"> Som de recompensa</label>
+          </div>
+        </aside>
+      </div>
+    </section>
+    <section class="coin-reference" aria-labelledby="coin-title">
+      <img class="coin" src="tostao.png" width="64" height="64" alt="Tonto cream with blue flower tile">
+      <div><h2 id="coin-title">The penny</h2><p>Lighthouse with Crista. The coin accompanies the wallet and rewards.</p></div>
+      <div class="coin-samples">
+        <span><img class="coin" src="tostao.png" width="15" height="15" alt=""> 15 px</span>
+        <span><img class="coin" src="tostao.png" width="24" height="24" alt=""> 24 px</span>
+        <span><img class="coin" src="tostao.png" width="32" height="32" alt=""> 32 px</span>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

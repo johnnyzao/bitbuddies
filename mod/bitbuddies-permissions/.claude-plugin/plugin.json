@@ -1,0 +1,11 @@
+{
+  "name": "bitbuddies-permissions",
+  "displayName": "BitBuddies Permissions",
+  "version": "1.0.6",
+  "description": "Connect Claude Code's permission hook to the BitBuddies desktop bridge, so the office can handle approvals and questions.",
+  "author": { "name": "johnnyzao", "url": "https://github.com/johnnyzao" },
+  "homepage": "https://github.com/johnnyzao/bitbuddies#readme",
+  "repository": "https://github.com/johnnyzao/bitbuddies",
+  "license": "MIT",
+  "keywords": ["bitbuddies", "permissions", "hooks"]
+}

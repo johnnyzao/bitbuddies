@@ -1,0 +1,872 @@
+[
+  {
+    "id": "balcao-rececao",
+    "title": "Reception counter",
+    "family": "mesas",
+    "design": "A repurposed door with two recessed panels, a brass lock, and two drawer units underneath.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "64x22",
+    "file": "png/balcao-rececao-64x22.png",
+    "width": 72,
+    "height": 30,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      64,
+      22
+    ],
+    "placements": [
+      [
+        76,
+        260
+      ]
+    ]
+  },
+  {
+    "id": "secretaria-cavaletes",
+    "title": "Trestle desk",
+    "family": "mesas",
+    "design": "The pine top rests on open trestles. The monitor, keyboard, paper, and mug occupy distinct areas.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "63x22",
+    "file": "png/secretaria-cavaletes-63x22.png",
+    "width": 71,
+    "height": 30,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      63,
+      22
+    ],
+    "placements": [
+      [
+        91,
+        100
+      ],
+      [
+        234,
+        100
+      ]
+    ]
+  },
+  {
+    "id": "mesa-revisao",
+    "title": "Review table",
+    "family": "mesas",
+    "design": "An unfolded floor plan shows walls and creases. A wooden ruler lies across the drawing.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "110x30",
+    "file": "png/mesa-revisao-110x30.png",
+    "width": 118,
+    "height": 38,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      110,
+      30
+    ],
+    "placements": [
+      [
+        431,
+        102
+      ]
+    ]
+  },
+  {
+    "id": "mesa-apoio",
+    "title": "Side table",
+    "family": "mesas",
+    "design": "Clipped corners, two visible feet, and a low stretcher. A green magazine gives the tabletop scale.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "22x15",
+    "file": "png/mesa-apoio-22x15.png",
+    "width": 30,
+    "height": 23,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      22,
+      15
+    ],
+    "placements": [
+      [
+        269,
+        280
+      ]
+    ]
+  },
+  {
+    "id": "mesa-copa",
+    "title": "Kitchen table",
+    "family": "mesas",
+    "design": "An oval pine top, wedged stretcher, and metal tray with two cups.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "71x25",
+    "file": "png/mesa-copa-71x25.png",
+    "width": 79,
+    "height": 33,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      71,
+      25
+    ],
+    "placements": [
+      [
+        396,
+        267
+      ]
+    ]
+  },
+  {
+    "id": "banco-estofado",
+    "title": "Upholstered seat",
+    "family": "assentos",
+    "design": "Blue-gray cushions with light stitching, curved pine arms, and visible feet.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "45x15",
+    "file": "png/banco-estofado-45x15.png",
+    "width": 53,
+    "height": 23,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      45,
+      15
+    ],
+    "placements": [
+      [
+        552,
+        151
+      ]
+    ]
+  },
+  {
+    "id": "banco-estofado",
+    "title": "Upholstered seat",
+    "family": "assentos",
+    "design": "Blue-gray cushions with light stitching, curved pine arms, and visible feet.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "58x15",
+    "file": "png/banco-estofado-58x15.png",
+    "width": 66,
+    "height": 23,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      58,
+      15
+    ],
+    "placements": [
+      [
+        251,
+        252
+      ]
+    ]
+  },
+  {
+    "id": "banco-baixo",
+    "title": "Low bench",
+    "family": "assentos",
+    "design": "Upholstered seat of rounded corners, seam in sight and short wooden legs.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "13x11",
+    "file": "png/banco-baixo-13x11.png",
+    "width": 21,
+    "height": 19,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      13,
+      11
+    ],
+    "placements": [
+      [
+        117,
+        134
+      ],
+      [
+        259,
+        134
+      ],
+      [
+        440,
+        83
+      ],
+      [
+        510,
+        83
+      ],
+      [
+        440,
+        138
+      ],
+      [
+        510,
+        138
+      ],
+      [
+        420,
+        299
+      ],
+      [
+        445,
+        299
+      ]
+    ]
+  },
+  {
+    "id": "gaveteira",
+    "title": "Gaveteira de oficina",
+    "family": "arrumacao",
+    "design": "Three fronts with short handles and paper label in the top drawer.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "15x35",
+    "file": "png/gaveteira-15x35.png",
+    "width": 23,
+    "height": 43,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      15,
+      35
+    ],
+    "placements": [
+      [
+        64,
+        113
+      ]
+    ]
+  },
+  {
+    "id": "gaveteira",
+    "title": "Gaveteira de oficina",
+    "family": "arrumacao",
+    "design": "Three fronts with short handles and paper label in the top drawer.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "17x31",
+    "file": "png/gaveteira-17x31.png",
+    "width": 25,
+    "height": 39,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      17,
+      31
+    ],
+    "placements": [
+      [
+        572,
+        104
+      ]
+    ]
+  },
+  {
+    "id": "gaveteira",
+    "title": "Gaveteira de oficina",
+    "family": "arrumacao",
+    "design": "Three fronts with short handles and paper label in the top drawer.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "25x20",
+    "file": "png/gaveteira-25x20.png",
+    "width": 33,
+    "height": 28,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      25,
+      20
+    ],
+    "placements": [
+      [
+        72,
+        296
+      ]
+    ]
+  },
+  {
+    "id": "estante",
+    "title": "Estante de parede",
+    "family": "arrumacao",
+    "design": "Notebooks, leaning books, and folders rest on a pine shelf with exposed brackets.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "75x20",
+    "file": "png/estante-75x20.png",
+    "width": 83,
+    "height": 28,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      75,
+      20
+    ],
+    "placements": [
+      [
+        64,
+        50
+      ]
+    ]
+  },
+  {
+    "id": "estante",
+    "title": "Estante de parede",
+    "family": "arrumacao",
+    "design": "Notebooks, leaning books, and folders rest on a pine shelf with exposed brackets.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "46x20",
+    "file": "png/estante-46x20.png",
+    "width": 54,
+    "height": 28,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      46,
+      20
+    ],
+    "placements": [
+      [
+        562,
+        50
+      ]
+    ]
+  },
+  {
+    "id": "estante",
+    "title": "Estante de parede",
+    "family": "arrumacao",
+    "design": "Notebooks, leaning books, and folders rest on a pine shelf with exposed brackets.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "61x13",
+    "file": "png/estante-61x13.png",
+    "width": 69,
+    "height": 21,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      61,
+      13
+    ],
+    "placements": [
+      [
+        241,
+        313
+      ]
+    ]
+  },
+  {
+    "id": "estante",
+    "title": "Estante de parede",
+    "family": "arrumacao",
+    "design": "Notebooks, leaning books, and folders rest on a pine shelf with exposed brackets.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "43x16",
+    "file": "png/estante-43x16.png",
+    "width": 51,
+    "height": 24,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      43,
+      16
+    ],
+    "placements": [
+      [
+        512,
+        239
+      ]
+    ]
+  },
+  {
+    "id": "estante",
+    "title": "Estante de parede",
+    "family": "arrumacao",
+    "design": "Notebooks, leaning books, and folders rest on a pine shelf with exposed brackets.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "47x16",
+    "file": "png/estante-47x16.png",
+    "width": 55,
+    "height": 24,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      47,
+      16
+    ],
+    "placements": [
+      [
+        497,
+        310
+      ]
+    ]
+  },
+  {
+    "id": "mostruario",
+    "title": "Material display",
+    "family": "arrumacao",
+    "design": "Pine, glazed tile, glass, and wool fabric in a shallow lined box.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "88x19",
+    "file": "png/mostruario-88x19.png",
+    "width": 96,
+    "height": 27,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      88,
+      19
+    ],
+    "placements": [
+      [
+        168,
+        49
+      ]
+    ]
+  },
+  {
+    "id": "mostruario",
+    "title": "Material display",
+    "family": "arrumacao",
+    "design": "Pine, glazed tile, glass, and wool fabric in a shallow lined box.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "83x18",
+    "file": "png/mostruario-83x18.png",
+    "width": 91,
+    "height": 26,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      83,
+      18
+    ],
+    "placements": [
+      [
+        453,
+        48
+      ]
+    ]
+  },
+  {
+    "id": "quadro-amostras",
+    "title": "Quadro de amostras",
+    "family": "arrumacao",
+    "design": "Three workshop documents showing an elevation, fabric samples, and an arch drawing.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "58x15",
+    "file": "png/quadro-amostras-58x15.png",
+    "width": 66,
+    "height": 23,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      58,
+      15
+    ],
+    "placements": [
+      [
+        367,
+        47
+      ]
+    ]
+  },
+  {
+    "id": "armario-copa",
+    "title": "Kitchen cabinet",
+    "family": "arrumacao",
+    "design": "Cups, saucers, and a jar of tea on a pine shelf with a tiled back.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "64x18",
+    "file": "png/armario-copa-64x18.png",
+    "width": 72,
+    "height": 26,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      64,
+      18
+    ],
+    "placements": [
+      [
+        353,
+        239
+      ]
+    ]
+  },
+  {
+    "id": "impressora",
+    "title": "Impressora",
+    "family": "equipamento",
+    "design": "Raised paper feeder, gray housing, and a printed sheet in the output tray.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "28x19",
+    "file": "png/impressora-28x19.png",
+    "width": 36,
+    "height": 27,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      28,
+      19
+    ],
+    "placements": [
+      [
+        277,
+        52
+      ]
+    ]
+  },
+  {
+    "id": "bancada-copa",
+    "title": "Kitchen counter",
+    "family": "equipamento",
+    "design": "A deep stone sink, angled faucet, and ribbed drainboard. Tile protects the backsplash.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "37x77",
+    "file": "png/bancada-copa-37x77.png",
+    "width": 45,
+    "height": 85,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      37,
+      77
+    ],
+    "placements": [
+      [
+        570,
+        249
+      ]
+    ]
+  },
+  {
+    "id": "vaso",
+    "title": "Vaso de barro",
+    "family": "plantas",
+    "design": "A cast-iron plant with broad leaves and visible stems in a terracotta pot.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "12x15",
+    "file": "png/vaso-12x15.png",
+    "width": 20,
+    "height": 23,
+    "origin": [
+      4,
+      4
+    ],
+    "footprint": [
+      4,
+      4,
+      12,
+      15
+    ],
+    "placements": [
+      [
+        306,
+        142
+      ],
+      [
+        351,
+        143
+      ],
+      [
+        315,
+        311
+      ],
+      [
+        58,
+        313
+      ],
+      [
+        350,
+        310
+      ],
+      [
+        65,
+        193
+      ],
+      [
+        603,
+        183
+      ]
+    ]
+  },
+  {
+    "id": "soalho",
+    "title": "Pine flooring",
+    "family": "revestimentos",
+    "design": "Long boards with occasional knots, staggered joints, and low-contrast grain.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "80x36",
+    "file": "png/soalho-80x36.png",
+    "width": 80,
+    "height": 36,
+    "origin": [
+      0,
+      0
+    ],
+    "footprint": null
+  },
+  {
+    "id": "calcario",
+    "title": "Corridor limestone",
+    "family": "revestimentos",
+    "design": "18 × 11 px slabs with staggered joints, small chips, and mineral strata.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "72x33",
+    "file": "png/calcario-72x33.png",
+    "width": 72,
+    "height": 33,
+    "origin": [
+      0,
+      0
+    ],
+    "footprint": null
+  },
+  {
+    "id": "calcario-rececao",
+    "title": "Reception limestone",
+    "family": "revestimentos",
+    "design": "12 × 9 px pink lioz limestone slabs with small shell marks.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "60x36",
+    "file": "png/calcario-rececao-60x36.png",
+    "width": 60,
+    "height": 36,
+    "origin": [
+      0,
+      0
+    ],
+    "footprint": null
+  },
+  {
+    "id": "ceramica",
+    "title": "Kitchen tiles",
+    "family": "revestimentos",
+    "design": "Matte green 12 × 10 px tiles with highlighted edges and occasional wear.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "60x40",
+    "file": "png/ceramica-60x40.png",
+    "width": 60,
+    "height": 40,
+    "origin": [
+      0,
+      0
+    ],
+    "footprint": null
+  },
+  {
+    "id": "azulejo",
+    "title": "Faixa de azulejo",
+    "family": "revestimentos",
+    "design": "A repeating green motif on a light background, used at reception and on the kitchen backsplash.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "50x12",
+    "file": "png/azulejo-50x12.png",
+    "width": 50,
+    "height": 12,
+    "origin": [
+      0,
+      0
+    ],
+    "footprint": null
+  },
+  {
+    "id": "tapete",
+    "title": "Tapete de oficina",
+    "family": "revestimentos",
+    "design": "Terracotta fabric with an embroidered border. The plain center keeps furniture and characters easy to see.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "95x66",
+    "file": "png/tapete-95x66.png",
+    "width": 95,
+    "height": 66,
+    "origin": [
+      0,
+      0
+    ],
+    "footprint": null
+  },
+  {
+    "id": "passeio",
+    "title": "Sidewalk paving",
+    "family": "revestimentos",
+    "design": "15 × 8 px slabs with worn edges at the building entrance.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "75x32",
+    "file": "png/passeio-75x32.png",
+    "width": 75,
+    "height": 32,
+    "origin": [
+      0,
+      0
+    ],
+    "footprint": null
+  },
+  {
+    "id": "parede-de-cal",
+    "title": "Parede de cal",
+    "family": "arquitetura",
+    "design": "Warm limewash between a dark cornice and stone-colored skirting.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "72x25",
+    "file": "png/parede-de-cal-72x25.png",
+    "width": 72,
+    "height": 25,
+    "origin": [
+      0,
+      0
+    ],
+    "footprint": null
+  },
+  {
+    "id": "janela-com-portadas",
+    "title": "Shuttered window",
+    "family": "arquitetura",
+    "design": "Recessed framing, green shutters, and a light sill.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "52x16",
+    "file": "png/janela-com-portadas-52x16.png",
+    "width": 52,
+    "height": 16,
+    "origin": [
+      0,
+      0
+    ],
+    "footprint": null
+  },
+  {
+    "id": "soleira",
+    "title": "Threshold and doormat",
+    "family": "arquitetura",
+    "design": "Two jambs and a limestone threshold frame the doorway. A green doormat marks the street side.",
+    "revised": true,
+    "artist": "GPT-6.2 Astra",
+    "size": "48x17",
+    "file": "png/soleira-48x17.png",
+    "width": 48,
+    "height": 17,
+    "origin": [
+      0,
+      0
+    ],
+    "footprint": null
+  }
+]

@@ -1,0 +1,45 @@
+# Proveniência e avisos do BitBuddies
+
+Este relatório descreve o conteúdo e os avisos da distribuição atual. As versões anteriores conservam os avisos com que foram arquivadas.
+
+## Decisão por artefacto
+
+| Artefacto | Licenças e avisos |
+| --- | --- |
+| Código-fonte | MIT dos contribuidores do BitBuddies, com os avisos próprios dos recursos e das dependências incluídas. |
+| Escritório e Circuit | Licença MIT do BitBuddies nas duas entradas. As fontes, o xterm e os auxiliares do bundle conservam os avisos próprios. |
+| Docker | Licença da aplicação, do frontend e do executável, mais o inventário de licenças Rust. A variante `with-gallery` inclui também os avisos dos recursos da galeria. |
+| Executável Rust | `--license` imprime a licença MIT do BitBuddies. |
+| Plugins Claude | Cada pacote inclui a sua licença MIT e o manifesto do respetivo plugin. |
+| Galeria | Avisos próprios das fontes, Three.js e Simple Icons. [Proveniência da galeria](proveniencia-galeria.md) |
+| Prévia R09 | Avisos próprios dos recursos. A prévia conserva-se no arquivo de fontes e não integra a galeria publicada. [Auditoria da prévia](../identity/circuit/r09-proposta-ui/PROVENIENCIA.md) |
+
+O arquivo de fontes é comparado com a árvore do Git. O inventário do frontend regista os módulos e ficheiros emitidos. As imagens Docker são verificadas por camada para confirmar quais os binários, ficheiros estáticos e avisos que distribuem. [Verificação do arquivo de fontes](SOURCE-ARCHIVE.md)
+
+## Verificação da entrada do escritório e da demonstração
+
+O escritório, a demonstração e a reprodução usam a mesma entrada do navegador. Os ensaios usam sessões sintéticas para verificar ambiente, agentes, pedidos e regresso à vista em direto.
+
+## Simulação e convívio com paridade
+
+A simulação conserva os percursos, reservas, estados e regras dos jogos. Os dados gravados continuam legíveis e as falas atuais fazem parte dos catálogos do BitBuddies.
+
+## Base visual do escritório e controlos de reprodução
+
+Os controlos usam o tema do BitBuddies. A reprodução lê o formato v1 e reconstrói os estados gravados usando o relógio do cenário.
+
+## Compatibilidade de gravações, permissões e entregas
+
+A cobertura verifica a leitura de gravações, o encaminhamento de decisões e o acesso a entregas e anexos. Os formatos usados pelos clientes e pelas gravações anteriores continuam suportados.
+
+## Seletor de projeto para novas sessões
+
+O formulário distingue projetos recentes de pastas escolhidas manualmente e mantém a seleção entre alterações à lista.
+
+## Pedido e anexos de novas sessões
+
+O pedido, os anexos e o ditado são tratados no mesmo formulário, com validação antes de enviar à ponte local.
+
+## Controlos das definições de som
+
+Os controlos permitem ajustar o volume e as categorias de sons sem alterar o motor de áudio.

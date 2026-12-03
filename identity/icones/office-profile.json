@@ -1,0 +1,101 @@
+{
+  "id": "portrait",
+  "colorsDay": {
+    "k": "#151C1F",
+    "h": "#394A52",
+    "g": "#53626A",
+    "f": "#E8B188",
+    "s": "#BD8164",
+    "c": "#397383",
+    "a": "#A9E9E9"
+  },
+  "colorsNight": {
+    "k": "#172023",
+    "h": "#465862",
+    "g": "#687E88",
+    "f": "#F4C39F",
+    "s": "#CE9275",
+    "c": "#4A8494",
+    "a": "#A9E9E9"
+  },
+  "durations": [
+    1450,
+    340,
+    95,
+    140
+  ],
+  "frames": [
+    [
+      "................",
+      "......kkkk......",
+      "....kkghhhkk....",
+      "...khggghhhhk...",
+      "...khhhhhhfhk...",
+      "...khhffhfffk...",
+      "...kfsfffffsk...",
+      "...ksfkffkfsk...",
+      "....kffffffk....",
+      ".....ksffsk.....",
+      "......kssk......",
+      "....kkasfakk....",
+      "...kcccaaccck...",
+      "..kcccckccccck..",
+      "..kkkkkkkkkkkk..",
+      "................"
+    ],
+    [
+      "................",
+      "......kkkk......",
+      "....kkghhhkk....",
+      "...khggghhhhk...",
+      "...khhhhhhfhk...",
+      "...khhffhfffk...",
+      "...kfsfffffsk...",
+      "...ksffkffksk...",
+      "....kffffffk....",
+      ".....ksffsk.....",
+      "......kssk......",
+      "....kkasfakk....",
+      "...kcccaaccck...",
+      "..kcccckccccck..",
+      "..kkkkkkkkkkkk..",
+      "................"
+    ],
+    [
+      "................",
+      "......kkkk......",
+      "....kkghhhkk....",
+      "...khggghhhhk...",
+      "...khhhhhhfhk...",
+      "...khhffhfffk...",
+      "...kfsfffffsk...",
+      "...kssfssffsk...",
+      "....kffffffk....",
+      ".....ksffsk.....",
+      "......kssk......",
+      "....kkasfakk....",
+      "...kcccaaccck...",
+      "..kcccckccccck..",
+      "..kkkkkkkkkkkk..",
+      "................"
+    ],
+    [
+      "................",
+      "......kkkk......",
+      "....kkghhhkk....",
+      "...khggghhhhk...",
+      "...khhhhhhfhk...",
+      "...khhffhfffk...",
+      "...kfsfffffsk...",
+      "...ksfkffkfsk...",
+      "....kffffssk....",
+      ".....ksffsk.....",
+      "......kssk......",
+      "....kkasfakk....",
+      "...kcccaaccck...",
+      "..kcccckccccck..",
+      "..kkkkkkkkkkkk..",
+      "................"
+    ]
+  ]
+}

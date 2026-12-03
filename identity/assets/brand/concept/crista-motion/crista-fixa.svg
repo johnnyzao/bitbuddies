@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 32" width="104" height="32" role="img" aria-label="BitBuddies">
+  <view id="simbolo" viewBox="0 0 32 32"/>
+  <style>
+    :root { color-scheme: light dark; background: transparent; }
+    :root:has(#noite:target) { color-scheme: dark; }
+    :root:has(#dia:target) { color-scheme: light; }
+    .lettering { fill: #26282d; }
+    @media (prefers-color-scheme: dark) { .lettering { fill: #f1f2f3; } }
+    #noite:target, :root[data-surface="dark"] .lettering { fill: #f1f2f3; }
+    #dia:target .lettering, :root[data-surface="light"] .lettering { fill: #26282d; }
+  </style>
+  <g class="face" shape-rendering="crispEdges">
+    <path fill="#191a1d" d="M24 3h3v2h1v6h1v3h1v9h-2v2h-3v2H9v-1H6v-2H3v-2H2v-6h1v-2h3v-2h5v-2h5V8h4V6h4z"/>
+    <path fill="#777a7f" d="M24 5h2v6h1v3h1v8h-2v2h-3v1H9v-1H7v-2H4v-6h2v-2h5v-2h5v-2h4V8h4z"/>
+    <path fill="#a1a4aa" d="M24 5h2v2h-2v2h-4v2h-4v2h-5v2H7v2H4v-1h2v-2h5v-2h5v-2h4V8h4z"/>
+    <path fill="#55585e" d="M26 9h1v5h1v8h-2v2h-3v1H9v-1H7v-2h3v1h12v-1h3v-2h1z"/>
+    <path fill="#3d4045" d="M23 10h2v1h-2zM5 19h2v1H5zM14 22h4v1h-4z"/>
+    <g class="eyes eyes-open">
+      <path fill="#323439" d="M8 14h5v1h1v5h-1v1H8v-1H7v-5h1zm11 0h5v1h1v5h-1v1h-5v-1h-1v-5h1z"/>
+      <path fill="#eceeef" d="M9 15h3v1h1v3h-1v1H9v-1H8v-3h1zm11 0h3v1h1v3h-1v1h-3v-1h-1v-3h1z"/>
+      <path fill="#24262a" d="M10 16h2v3h-2zm11 0h2v3h-2z"/>
+      <path fill="#aeb1b5" d="M10 16h1v1h-1zm11 0h1v1h-1z"/>
+    </g>
+  </g>
+  <g id="dia"><path id="noite" class="lettering" d="M40.8 23.2H39.2V21.6H37.6V10.4H42.4V20H44V21.6H47.2V20H48.8V10.4H53.6V21.6H52V23.2H50.4V24.8H48.8V26.4H47.2V28H44V26.4H42.4V24.8H40.8ZM58.4 24.8H56.8V13.6H58.4V12H60V10.4H69.6V12H71.2V13.6H72.8V21.6H61.6V23.2H72.8V24.8H71.2V26.4H69.6V28H60V26.4H58.4ZM61.6 18.4H68V15.2H61.6ZM76 4H80.8V28H76ZM84 20H85.6V18.4H87.2V16.8H95.2V15.2H84V13.6H85.6V12H87.2V10.4H96.8V12H98.4V13.6H100V28H95.2V26.4H93.6V28H87.2V26.4H85.6V24.8H84ZM88.8 23.2H95.2V20H88.8Z"/></g>
+</svg>

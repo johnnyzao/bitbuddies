@@ -1,0 +1,18 @@
+{
+  "description": "Start the native BitBuddies permission bridge. When it cannot handle a request, Claude Code keeps its regular terminal prompt.",
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${BITBUDDIES_INTEGRATION_BIN:-bitbuddies-backend}\" bitbuddies-claude-permission-hook",
+            "timeout": 86430,
+            "statusMessage": "Waiting for a response in BitBuddies"
+          }
+        ]
+      }
+    ]
+  }
+}

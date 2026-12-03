@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.json",
+  "include": ["src", "office-world", "../shared"],
+  "compilerOptions": {
+    "types": ["vite/client"]
+  }
+}

@@ -1,0 +1,146 @@
+// Account quota badges and their 5-hour and weekly details. Never present unknown usage as zero.
+import type { AccountInfo } from '../../../shared/types';
+import type { UiContext } from './context';
+import { h, iconButton, KeyedList, setAttr, setHidden, setStyleVar, setText, setTitle, setVariant } from './dom';
+import { factPair } from './fact-pair';
+import { readUsageCard } from './usage-card-model';
+import { UsageCircuit } from './usage-circuit';
+import { ICONS } from './icons';
+import { updateUsagePortrait } from './usage-portrait';
+import { tr } from '../../../shared/i18n';
+import './usage-cards.css';
+import './usage-circuit.css';
+
+export { cardState, codexUsageNote, showsUsageAge, sourceLabel, SOURCE_LABEL, usageMessage, usageSubtitle } from './usage-card-model';
+export type { CardState } from './usage-card-model';
+
+// Ordered by the preferred way to connect a Claude Code quota feed.
+export const USAGE_SETUP_STEPS: readonly [string, string][] = [
+  [
+    'npm run mod:install',
+    tr("Recommended: installs the BitBuddies mod in Claude Code (2.1.287 or newer), which streams 5 h and weekly usage live. Run it in the BitBuddies folder, on the computer where Claude Code runs; in sessions already open, `/reload-plugins`."),
+  ],
+  [
+    'npm run usage:install',
+    tr("For Claude Code before 2.1.287, use the status-line setup to receive usage updates while agents are active."),
+  ],
+  ['/usage', tr("For a one-off reading, run `/usage` in Claude Code on this account. The card keeps that reading until you ask for another.")],
+];
+
+/** Text with `assim` snippets as code. */
+export function richText(text: string): Node[] {
+  return text.split('`').map((part, i) => (i % 2 ? h('code', { class: 'ui-usage-setup__inline', text: part }) : document.createTextNode(part)));
+}
+
+interface CardRefs {
+  chip: HTMLElement;
+  tip: HTMLElement;
+  tipChip: HTMLElement;
+  circuit: UsageCircuit;
+  summary: HTMLButtonElement;
+  tipTitle: HTMLElement;
+  tipSubtitle: HTMLElement;
+  tipRows: HTMLElement;
+  tipNote: HTMLElement;
+  tipSetup: HTMLElement;
+}
+
+let tipSeq = 0;
+type QuotaTick = { account: AccountInfo; time: number };
+
+function syncRows(dl: HTMLElement, rows: [string, string][]): void {
+  while (dl.children.length > rows.length) dl.lastElementChild!.remove();
+  for (const [position, [label, value]] of rows.entries()) {
+    let row = dl.children[position];
+    if (!row) {
+      row = factPair().row;
+      dl.append(row);
+    }
+    setText(row.children[0], label);
+    setText(row.children[1], value);
+  }
+}
+
+export function createUsageSetup(): HTMLElement {
+  const steps = h('ol', { class: 'ui-usage-setup' });
+  for (const [command, description] of USAGE_SETUP_STEPS) {
+    const example = h('code', { class: 'ui-usage-setup__cmd', text: command });
+    const caption = h('span');
+    caption.append(...richText(description));
+    steps.append(h('li', {}, example, caption));
+  }
+  return steps;
+}
+
+export class UsageCards {
+  readonly el = h('div', { class: 'ui-usage on-call-usage is-empty', role: 'group', attrs: { 'aria-label': tr("Usage by account") } });
+  private readonly refs = new WeakMap<HTMLElement, CardRefs>();
+  private readonly cards = new KeyedList<QuotaTick>(this.el, {
+    key: ({ account }) => account.id,
+    create: () => this.createCard(),
+    update: (element, tick) => this.updateCard(element, tick),
+  });
+
+  constructor(private readonly ctx: UiContext) {}
+
+  render(): void {
+    const time = this.ctx.now();
+    const batch = this.ctx.store.snapshot?.accounts?.map(account => ({ account, time })) ?? [];
+    this.cards.sync(batch);
+    const count = batch.length;
+    this.el.classList.toggle('is-empty', !count);
+    setStyleVar(this.el, '--count', String(count));
+  }
+
+  private createCard(): HTMLElement {
+    const tipId = `ui-usage-tip-${++tipSeq}`;
+    const chip = h('span', { class: 'ui-usage-card__portrait', attrs: { 'aria-hidden': 'true' } });
+    const tipChip = h('span', { class: 'ui-usage-card__portrait ui-quota-card__icon', attrs: { 'aria-hidden': 'true' } });
+    const tipTitle = h('div', { class: 'ui-usage-tip__title', attrs: { id: `${tipId}-title` } });
+    const tipSubtitle = h('p', { class: 'ui-quota-card__subtitle' });
+    const tipRows = h('dl', { class: 'ui-facts ui-facts--reading' });
+    const tipNote = h('p', { class: 'ui-usage-tip__note' });
+    const tipSetup = h('div', { class: 'ui-usage-tip__setup' }, h('p', { class: 'ui-usage-tip__setup-title', text: tr("How to get live usage") }), createUsageSetup());
+    const details = h('details', { class: 'ui-quota-card__details' }, h('summary', { text: tr('Details') }), tipRows, tipSetup);
+    const circuit = new UsageCircuit();
+    const summary = h('button', {
+      class: 'ui-usage-card__summary', type: 'button', attrs: { popovertarget: tipId, 'aria-controls': tipId, 'aria-expanded': 'false' },
+    });
+    const close = iconButton(ICONS.close, tr('Close'), () => {
+      tip.hidePopover();
+      summary.focus({ preventScroll: true });
+    }, 'ui-quota-card__close');
+    const head = h('div', { class: 'ui-quota-card__head' }, tipChip, h('div', {}, tipTitle, tipSubtitle), close);
+    const tip = h('div', { class: 'ui-usage-tip ui-quota-card', role: 'region', attrs: { id: tipId, popover: 'auto', 'aria-labelledby': tipTitle.id } }, head, circuit.el, tipNote, details);
+    tip.addEventListener('beforetoggle', (event) => {
+      if ((event as ToggleEvent).newState === 'open') {
+        details.open = false;
+        circuit.open(tip);
+      } else circuit.close();
+    });
+    tip.addEventListener('toggle', () => setAttr(summary, 'aria-expanded', String(tip.matches(':popover-open'))));
+    const card = h('div', { class: 'ui-usage-card' }, chip, tip, summary);
+    this.refs.set(card, { chip, tip, tipChip, circuit, summary, tipTitle, tipSubtitle, tipRows, tipNote, tipSetup });
+    return card;
+  }
+
+  private updateCard(card: HTMLElement, { account, time }: QuotaTick): void {
+    const elements = this.refs.get(card)!;
+    const quota = readUsageCard(account, time);
+    setAttr(card, 'data-provider', quota.provider);
+    setAttr(elements.chip, 'data-account-key', account.short);
+    setVariant(card, 'is-', quota.state);
+    updateUsagePortrait(card, elements.chip, quota.provider);
+    updateUsagePortrait(elements.tip, elements.tipChip, quota.provider);
+
+    setAttr(elements.summary, 'aria-label', quota.label);
+    setTitle(elements.summary, quota.title);
+    setText(elements.tipTitle, quota.name);
+    setText(elements.tipSubtitle, quota.subtitle);
+    syncRows(elements.tipRows, quota.facts);
+    setText(elements.tipNote, quota.note);
+    setHidden(elements.tipNote, quota.note === '');
+    setHidden(elements.tipSetup, !quota.showSetup);
+    elements.circuit.update(quota.five.view, quota.week.view, quota.five.resetLabel, quota.week.resetLabel);
+  }
+}

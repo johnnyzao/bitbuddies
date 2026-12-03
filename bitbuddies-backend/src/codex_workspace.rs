@@ -1,0 +1,1620 @@
+//! Codex conversations in the Project Center. The process runs on the project host.
+
+pub(crate) mod skills;
+pub(crate) mod files;
+
+use crate::{
+    api::{ApiError, ApiResult, App, bad_input, error, not_found},
+    config::Config,
+    office::{display_path, unique_id},
+    project_association,
+    sources::now,
+    bitbuddies_office::CommandSignal,
+};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::{HeaderMap, StatusCode, header},
+};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    fs,
+    io::{self, Write},
+    path::{Path as FsPath, PathBuf},
+    process::Stdio,
+    sync::{Arc, Weak},
+    time::Duration,
+};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
+    process::{Child, ChildStdin, ChildStdout, Command},
+    sync::{Mutex, oneshot},
+};
+
+const MAX_PROMPT: usize = 8_000;
+const MAX_WAITING: usize = 3;
+const MAX_FILES: usize = 8;
+const MAX_FILE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_SESSION_FILE_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const REQUEST_BYTES: usize = 6 * 1024 * 1024;
+pub(crate) const POLL_BYTES: usize = 2 * REQUEST_BYTES;
+const MAX_REPLY: usize = 48_000;
+const TURN_TIMEOUT: Duration = Duration::from_secs(300);
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(90);
+pub(crate) const BRIDGE_HEADER: &str = "x-bitbuddies-bridge";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{Fixture, PORT, json_body, request};
+    use axum::{
+        Extension, Router, body::Body, extract::ConnectInfo, http::{Method, Request}, response::Response,
+    };
+    use std::net::SocketAddr;
+    use tower::ServiceExt;
+
+    fn local(router: Router) -> Router {
+        router.layer(Extension(ConnectInfo("127.0.0.1:5000".parse::<SocketAddr>().unwrap())))
+    }
+
+    async fn decision(router: &Router, path: &str, body: &Value) -> Response {
+        router.clone().oneshot(Request::post(path)
+            .header(header::HOST, format!("127.0.0.1:{PORT}"))
+            .header(header::ORIGIN, format!("http://127.0.0.1:{PORT}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string())).unwrap()).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn workspace_overview_has_revisions_without_transcripts() {
+        let fixture = Fixture::new();
+        let (app, router) = fixture.app();
+        let router = local(router);
+        let mut tab = Tab {
+            id: "sample".into(), project: "Project".into(), thread: None,
+            messages: Vec::new(), messages_revision: 0, status: "idle", error: None,
+            intervention: None, decision: None, queued: VecDeque::new(), running: None,
+        };
+        queue(&mut tab, "sample".into(), Some(Prompt {
+            text: "Sample conversation".into(), attachments: Vec::new(), skills: Vec::new(),
+        }), false);
+        app.codex_workspace.lock().unwrap().tabs.insert(tab.id.clone(), tab);
+        let base = "/api/bitbuddies/codex";
+        let list = json_body(request(&router, Method::GET, &format!("{base}/overview"), None).await).await;
+        let summary = &list["tabs"][0];
+        assert!(summary.get("messages").is_none());
+        assert_eq!(summary["status"], "working");
+        let detail = json_body(request(&router, Method::GET, &format!("{base}/sample/conversation"), None).await).await;
+        assert_eq!(detail["revision"], summary["revision"]);
+        assert_eq!(detail["messages"][0]["text"], "Sample conversation");
+        let legacy = json_body(request(&router, Method::GET, base, None).await).await;
+        assert_eq!(legacy["tabs"][0]["messages"], detail["messages"]);
+    }
+
+    #[tokio::test]
+    async fn user_decision_is_recorded_once_and_remains_after_restart() {
+        let fixture = Fixture::new();
+        let (app, router) = fixture.app();
+        let router = local(router);
+        let thread = "b159489a-9c2c-4c4a-af67-371dc8fe3dff";
+        let (send, receive) = oneshot::channel();
+        let tab = Tab {
+            id: "sample".into(), project: "Project".into(), thread: Some(thread.into()),
+            messages: Vec::new(), messages_revision: 0, status: "waiting", error: None,
+            intervention: Some(Intervention {
+                id: "decision".into(), title: "Approve this command?".into(),
+                detail: "private and excluded from the journal".into(), questions: Vec::new(),
+            }),
+            decision: Some(send), queued: VecDeque::new(), running: None,
+        };
+        app.codex_workspace.lock().unwrap().tabs.insert(tab.id.clone(), tab);
+        let path = "/api/bitbuddies/codex/sample/decision";
+        let body = json!({"id":"decision","accept":true});
+        assert_eq!(decision(&router, path, &body).await.status(), StatusCode::OK);
+        assert!(receive.await.unwrap().accept);
+        assert_eq!(decision(&router, path, &body).await.status(), StatusCode::CONFLICT);
+        let reloaded = crate::bitbuddies_office::Office::new(&fixture.config);
+        let approvals = reloaded.approvals();
+        assert_eq!(approvals.len(), 1);
+        assert!(approvals[0].allowed);
+        assert_eq!(approvals[0].thread, thread);
+    }
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub(crate) struct Work {
+    id: String,
+    tab: String,
+    project: String,
+    prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<Attachment>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    skills: Vec<skills::SkillId>,
+    thread: Option<String>,
+    queued_at: u64,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+pub(crate) struct ResultData {
+    thread: Option<String>,
+    reply: Option<String>,
+    error: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Completion {
+    id: String,
+    tab: String,
+    result: ResultData,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Started {
+    work: String,
+    tab: String,
+    thread: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ShellReport {
+    tab: String,
+    work: String,
+    thread: String,
+    signal: CommandSignal,
+}
+
+#[derive(Serialize)]
+struct Message {
+    id: String,
+    role: &'static str,
+    text: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<AttachmentLabel>,
+    queued: bool,
+    failed: bool,
+}
+
+#[derive(Serialize)]
+struct Tab {
+    id: String,
+    project: String,
+    thread: Option<String>,
+    messages: Vec<Message>,
+    #[serde(skip)]
+    messages_revision: u64,
+    status: &'static str,
+    error: Option<String>,
+    intervention: Option<Intervention>,
+    #[serde(skip)]
+    decision: Option<oneshot::Sender<Decision>>,
+    #[serde(skip)]
+    queued: VecDeque<Work>,
+    #[serde(skip)]
+    running: Option<(String, u64)>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub(crate) struct Intervention {
+    id: String,
+    title: String,
+    detail: String,
+    questions: Vec<Question>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct Question {
+    id: String,
+    label: String,
+    options: Vec<String>,
+    other: bool,
+    secret: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Decision {
+    id: String,
+    accept: bool,
+    #[serde(default)]
+    answers: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct InterventionRequest {
+    tab: String,
+    work: String,
+    #[serde(default)]
+    thread: Option<String>,
+    intervention: Intervention,
+}
+
+pub(crate) struct Workspace {
+    tabs: BTreeMap<String, Tab>,
+    host_seen: u64,
+    host_id: String,
+    generation: String,
+    host_projects: Vec<String>,
+    host_attachments: bool,
+    host_skills: bool,
+    skill_requests: skills::Requests,
+}
+
+impl Default for Workspace {
+    fn default() -> Self {
+        Self {
+            tabs: BTreeMap::new(),
+            host_seen: 0,
+            host_id: String::new(),
+            generation: unique_id(),
+            host_projects: Vec::new(),
+            host_attachments: false,
+            host_skills: false,
+            skill_requests: skills::Requests::default(),
+        }
+    }
+}
+
+impl Workspace {
+    pub(crate) fn catalog(&self, config: &Config) -> (Option<String>, Vec<String>) {
+        if config.docker {
+            let folders = if self.host_seen == 0 {
+                project_association::configured_folders()
+            } else {
+                self.host_projects.clone()
+            };
+            return (project_association::observed_root(), folders);
+        }
+        let root = project_association::local_root();
+        (
+            root.as_deref().map(display_path),
+            root.as_deref()
+                .map(project_association::folders)
+                .unwrap_or_default(),
+        )
+    }
+
+    fn ready(&self, app: &App) -> bool {
+        app.config.messages
+            && if app.config.docker {
+                self.host_seen != 0 && now().saturating_sub(self.host_seen) < 10_000
+            } else {
+                app.config.codex_bin.is_some()
+            }
+    }
+
+    fn accepts_attachments(&self, app: &App) -> bool {
+        self.ready(app) && (!app.config.docker || self.host_attachments)
+    }
+
+    fn accepts_skills(&self, app: &App) -> bool {
+        self.ready(app) && (!app.config.docker || self.host_skills)
+    }
+
+    fn expire(&mut self) {
+        let at = now();
+        self.tabs.retain(|_, tab| {
+            if tab
+                .queued
+                .front()
+                .filter(|_| tab.running.is_none())
+                .is_some_and(|work| at.saturating_sub(work.queued_at) > 15_000)
+            {
+                if tab.status == "closing" {
+                    return false;
+                }
+                tab.fail_queue();
+                tab.status = "idle";
+                tab.error = Some("The Codex helper did not receive the request.".into());
+            }
+            if let Some((_, since)) = &tab.running
+                && at.saturating_sub(*since) > TURN_TIMEOUT.as_millis() as u64 + 15_000
+            {
+                if tab.status == "closing" {
+                    return false;
+                }
+                if let Some((id, _)) = tab.running.take()
+                    && let Some(message) = tab.messages.iter_mut().find(|message| message.id == id)
+                {
+                    message.failed = true;
+                }
+                tab.fail_queue();
+                tab.intervention = None;
+                tab.decision = None;
+                tab.status = "idle";
+                tab.error = Some("Codex did not respond in time.".into());
+            }
+            true
+        });
+    }
+
+    fn take(tab: &mut Tab) -> Option<Work> {
+        if tab.running.is_some() {
+            return None;
+        }
+        let mut work = tab.queued.pop_front()?;
+        work.thread.clone_from(&tab.thread);
+        if let Some(message) = tab
+            .messages
+            .iter_mut()
+            .find(|message| message.id == work.id)
+        {
+            message.queued = false;
+            tab.messages_revision += 1;
+        }
+        tab.running = Some((work.id.clone(), now()));
+        if work.prompt.is_some() {
+            tab.status = "working";
+        }
+        Some(work)
+    }
+
+    fn started(&mut self, body: Started) {
+        if valid_thread(&body.thread)
+            && let Some(tab) = self.tabs.get_mut(&body.tab)
+            && tab.running.as_ref().is_some_and(|(id, _)| id == &body.work)
+        {
+            tab.thread = Some(body.thread);
+        }
+    }
+
+    fn complete(&mut self, completion: Completion, docker: bool) -> Option<Work> {
+        let Some(tab) = self.tabs.get_mut(&completion.tab).filter(|tab| {
+            tab.running
+                .as_ref()
+                .is_some_and(|(id, _)| *id == completion.id)
+        }) else {
+            return None;
+        };
+        if tab.status == "closing" {
+            self.tabs.remove(&completion.tab);
+            return None;
+        }
+        tab.running = None;
+        tab.intervention = None;
+        tab.decision = None;
+        tab.status = "idle";
+        let result = completion.result;
+        if let Some(thread) = result.thread.filter(|thread| valid_thread(thread)) {
+            tab.thread = Some(thread);
+        }
+        if let Some(text) = result.reply.filter(|text| !text.is_empty()) {
+            tab.messages_revision += 1;
+            let position = tab
+                .messages
+                .iter()
+                .position(|message| message.queued)
+                .unwrap_or(tab.messages.len());
+            tab.messages.insert(
+                position,
+                Message {
+                    id: unique_id(),
+                    role: "assistant",
+                    text: bounded(text, MAX_REPLY),
+                    attachments: Vec::new(),
+                    queued: false,
+                    failed: false,
+                },
+            );
+        }
+        tab.error = result.error.map(|text| bounded(text, 512));
+        if tab.error.is_some() {
+            if let Some(message) = tab
+                .messages
+                .iter_mut()
+                .find(|message| message.id == completion.id)
+            {
+                message.failed = true;
+            }
+            tab.fail_queue();
+            return None;
+        }
+        if let Some(next) = tab.queued.front_mut() {
+            next.queued_at = now();
+            tab.status = "queued";
+        }
+        if docker { None } else { Self::take(tab) }
+    }
+}
+
+impl Tab {
+    fn fail_queue(&mut self) {
+        self.messages_revision += 1;
+        self.queued.clear();
+        for message in self.messages.iter_mut().filter(|message| message.queued) {
+            message.queued = false;
+            message.failed = true;
+        }
+    }
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct AttachmentLabel {
+    id: String,
+    name: String,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct Attachment {
+    #[serde(flatten)]
+    label: AttachmentLabel,
+    data: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Start {
+    project: String,
+    text: Option<String>,
+    #[serde(default)]
+    attachments: Vec<Attachment>,
+    #[serde(default)]
+    skills: Vec<skills::SkillId>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Prompt {
+    text: String,
+    #[serde(default)]
+    attachments: Vec<Attachment>,
+    #[serde(default)]
+    skills: Vec<skills::SkillId>,
+}
+
+fn known_project(app: &App, workspace: &Workspace, project: &str) -> bool {
+    if !project_association::valid_project(project) {
+        return false;
+    }
+    if app.config.docker {
+        workspace.host_projects.iter().any(|name| name == project)
+    } else {
+        let (_, projects) = workspace.catalog(&app.config);
+        projects.iter().any(|name| name == project)
+    }
+}
+
+pub(crate) async fn list(State(app): State<Arc<App>>) -> ApiResult {
+    let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+    workspace.expire();
+    let (root, mut projects) = workspace.catalog(&app.config);
+    projects.retain(|name| !name.contains('/'));
+    Ok(Json(
+        json!({"root":root, "projects":projects, "ready":workspace.ready(&app), "attachments":workspace.accepts_attachments(&app),
+            "tabs":workspace.tabs.values().collect::<Vec<_>>()}),
+    ))
+}
+
+pub(crate) async fn overview(State(app): State<Arc<App>>) -> ApiResult {
+    let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+    workspace.expire();
+    let (root, mut projects) = workspace.catalog(&app.config);
+    projects.retain(|name| !name.contains('/'));
+    let tabs: Vec<_> = workspace.tabs.values().map(|tab| json!({
+        "id": tab.id,
+        "project": tab.project,
+        "thread": tab.thread,
+        "status": tab.status,
+        "error": tab.error,
+        "intervention": tab.intervention,
+        "revision": tab.messages_revision,
+        "attachmentIds": tab.messages.iter().flat_map(|message| {
+            message.attachments.iter().map(|attachment| &attachment.id)
+        }).collect::<Vec<_>>(),
+    })).collect();
+    Ok(Json(json!({"root": root, "projects": projects, "ready": workspace.ready(&app),
+        "attachments": workspace.accepts_attachments(&app), "tabs": tabs})))
+}
+
+pub(crate) async fn conversation(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult {
+    let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+    workspace.expire();
+    let tab = workspace.tabs.get(&id).ok_or_else(not_found)?;
+    Ok(Json(json!({"revision": tab.messages_revision, "messages": tab.messages})))
+}
+
+pub(crate) async fn start(State(app): State<Arc<App>>, Json(body): Json<Start>) -> ApiResult {
+    let prompt = if body.text.is_some() || !body.attachments.is_empty() || !body.skills.is_empty() {
+        Some(valid_prompt(
+            body.text.as_deref().unwrap_or_default(),
+            body.attachments,
+            body.skills,
+        )?)
+    } else {
+        None
+    };
+    let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+    workspace.expire();
+    if !workspace.ready(&app) {
+        return Err(unavailable());
+    }
+    if prompt
+        .as_ref()
+        .is_some_and(|prompt| !prompt.attachments.is_empty())
+        && !workspace.accepts_attachments(&app)
+    {
+        return Err(attachments_unavailable());
+    }
+    if prompt
+        .as_ref()
+        .is_some_and(|prompt| !prompt.skills.is_empty())
+        && !workspace.accepts_skills(&app)
+    {
+        return Err(skills::unavailable());
+    }
+    if !known_project(&app, &workspace, &body.project) {
+        return Err(not_found());
+    }
+    let id = unique_id();
+    let mut tab = Tab {
+        id: id.clone(),
+        project: body.project,
+        thread: None,
+        messages: Vec::new(),
+        messages_revision: 0,
+        status: "idle",
+        error: None,
+        queued: VecDeque::new(),
+        running: None,
+        intervention: None,
+        decision: None,
+    };
+    let work =
+        prompt.and_then(|prompt| queue(&mut tab, id.clone(), Some(prompt), app.config.docker));
+    workspace.tabs.insert(id.clone(), tab);
+    drop(workspace);
+    run_local(app, work);
+    Ok(Json(json!({"id": id})))
+}
+
+pub(crate) async fn send(
+    State(app): State<Arc<App>>,
+    Path(tab): Path<String>,
+    Json(body): Json<Prompt>,
+) -> ApiResult {
+    dispatch(
+        app,
+        tab,
+        Some(valid_prompt(&body.text, body.attachments, body.skills)?),
+    )
+}
+
+fn valid_prompt(
+    text: &str,
+    attachments: Vec<Attachment>,
+    skills: Vec<skills::SkillId>,
+) -> Result<Prompt, ApiError> {
+    let text = text.trim();
+    if (text.is_empty() && attachments.is_empty())
+        || text.len() > MAX_PROMPT
+        || text.contains('\0')
+        || attachments.len() > MAX_FILES
+        || !skills::valid_selection(&skills)
+    {
+        return Err(bad_input());
+    }
+    let mut bytes = 0;
+    for attachment in &attachments {
+        let label = &attachment.label;
+        if !valid_thread(&label.id)
+            || label.name.trim().is_empty()
+            || label.name.len() > 255
+            || label.name.chars().any(char::is_control)
+            || label.name.contains(['/', '\\'])
+            || attachment.data.len() > MAX_FILE_BYTES.div_ceil(3) * 4
+        {
+            return Err(bad_input());
+        }
+        bytes += STANDARD
+            .decode(&attachment.data)
+            .map_err(|_| bad_input())?
+            .len();
+        if bytes > MAX_FILE_BYTES {
+            return Err(error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "Attachments exceed the 4 MB total limit.",
+            ));
+        }
+    }
+    Ok(Prompt {
+        text: text.to_owned(),
+        attachments,
+        skills,
+    })
+}
+
+pub(crate) async fn close(State(app): State<Arc<App>>, Path(tab): Path<String>) -> ApiResult {
+    dispatch(app, tab, None)
+}
+
+pub(crate) async fn decide(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    Json(body): Json<Decision>,
+) -> ApiResult {
+    let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+    let tab = workspace.tabs.get_mut(&id).ok_or_else(not_found)?;
+    let request = tab
+        .intervention
+        .as_ref()
+        .filter(|request| request.id == body.id)
+        .ok_or_else(|| {
+            error(
+                StatusCode::CONFLICT,
+                "This request was already answered or has expired.",
+            )
+        })?;
+    if body.accept
+        && (body.answers.len() != request.questions.len()
+            || request.questions.iter().any(|question| {
+                !body.answers.get(&question.id).is_some_and(|answer| {
+                    !answer.trim().is_empty()
+                        && answer.len() <= 4000
+                        && (question.other
+                            || question.options.is_empty()
+                            || question.options.contains(answer))
+                })
+            }))
+    {
+        return Err(bad_input());
+    }
+    let decision = tab.decision.take().ok_or_else(not_found)?;
+    let journal_kind = match (request.title.as_str() == "Codex asked a question", body.accept) {
+        (false, true) => "Approval confirmed",
+        (false, false) => "Denial confirmed",
+        (true, true) => "Response received",
+        (true, false) => "Question dismissed",
+    };
+    let journal_entry = tab.thread.as_ref().map(|thread| {
+        (thread.clone(), tab.project.clone(), body.id.clone(), now())
+    });
+    tab.intervention = None;
+    tab.status = "working";
+    decision
+        .send(body)
+        .map_err(|_| error(StatusCode::CONFLICT, "This request has expired."))?;
+    drop(workspace);
+    if let Some((thread, project, request, at)) = journal_entry {
+        app.bitbuddies_office().record_codex_decision(&thread, project, request, journal_kind, at);
+    }
+    Ok(Json(json!({"ok": true})))
+}
+
+fn unavailable() -> ApiError {
+    error(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Codex is not available on this computer yet.",
+    )
+}
+
+fn attachments_unavailable() -> ApiError {
+    error(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "The Codex helper does not support attachments yet.",
+    )
+}
+
+fn dispatch(app: Arc<App>, id: String, prompt: Option<Prompt>) -> ApiResult {
+    let local = {
+        let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+        workspace.expire();
+        let ready = workspace.ready(&app);
+        let attachments = workspace.accepts_attachments(&app);
+        let skills_available = workspace.accepts_skills(&app);
+        let tab = workspace.tabs.get_mut(&id).ok_or_else(not_found)?;
+        if tab.status == "closing" || (prompt.is_none() && tab.status != "idle") {
+            return Err(error(
+                StatusCode::CONFLICT,
+                "This tab is still processing a request.",
+            ));
+        }
+        if prompt.is_none() && tab.thread.is_none() && tab.messages.is_empty() {
+            workspace.tabs.remove(&id);
+            return Ok(Json(json!({"ok":true})));
+        }
+        if !ready {
+            return Err(unavailable());
+        }
+        if prompt
+            .as_ref()
+            .is_some_and(|prompt| !prompt.attachments.is_empty())
+            && !attachments
+        {
+            return Err(attachments_unavailable());
+        }
+        if prompt
+            .as_ref()
+            .is_some_and(|prompt| !prompt.skills.is_empty())
+            && !skills_available
+        {
+            return Err(skills::unavailable());
+        }
+        if tab.queued.len() >= MAX_WAITING {
+            return Err(error(
+                StatusCode::TOO_MANY_REQUESTS,
+                "The queue for this session is full.",
+            ));
+        }
+        queue(tab, id, prompt, app.config.docker)
+    };
+    run_local(app, local);
+    Ok(Json(json!({"ok":true})))
+}
+
+fn queue(tab: &mut Tab, id: String, prompt: Option<Prompt>, docker: bool) -> Option<Work> {
+    if tab.status == "idle" {
+        tab.status = if prompt.is_some() {
+            "queued"
+        } else {
+            "closing"
+        };
+        tab.error = None;
+    }
+    let work_id = unique_id();
+    if let Some(prompt) = &prompt {
+        tab.messages_revision += 1;
+        if tab.messages.len() >= 60 {
+            tab.messages.drain(..2);
+        }
+        tab.messages.push(Message {
+            id: work_id.clone(),
+            role: "user",
+            text: prompt.text.clone(),
+            attachments: prompt
+                .attachments
+                .iter()
+                .map(|attachment| attachment.label.clone())
+                .collect(),
+            queued: true,
+            failed: false,
+        });
+    }
+    let (prompt, attachments, skills) = prompt.map_or((None, Vec::new(), Vec::new()), |prompt| {
+        (Some(prompt.text), prompt.attachments, prompt.skills)
+    });
+    tab.queued.push_back(Work {
+        id: work_id,
+        tab: id,
+        project: tab.project.clone(),
+        prompt,
+        attachments,
+        skills,
+        thread: tab.thread.clone(),
+        queued_at: now(),
+    });
+    if docker { None } else { Workspace::take(tab) }
+}
+
+fn run_local(app: Arc<App>, local: Option<Work>) {
+    if local.is_some() {
+        tokio::spawn(async move {
+            let mut next = local;
+            while let Some(work) = next {
+                let reporter = Reporter::Local(Arc::downgrade(&app));
+                let completion = app
+                    .codex_processes
+                    .execute(app.config.codex_bin.as_deref(), work, reporter)
+                    .await;
+                next = app
+                    .codex_workspace
+                    .lock()
+                    .expect("codex workspace")
+                    .complete(completion, false);
+            }
+        });
+    }
+}
+
+fn bridge_id<'a>(app: &App, headers: &'a HeaderMap) -> Result<&'a str, ApiError> {
+    if app.config.docker
+        && app.config.messages
+        && !headers.contains_key(header::ORIGIN)
+        && !headers.contains_key("sec-fetch-site")
+        && let Some(id) = headers
+            .get(BRIDGE_HEADER)
+            .and_then(|header| header.to_str().ok())
+            .filter(|id| !id.is_empty() && id.len() <= 128)
+    {
+        Ok(id)
+    } else {
+        Err(error(
+            StatusCode::FORBIDDEN,
+            "Access is restricted to the host helper.",
+        ))
+    }
+}
+
+fn bridge_conflict() -> ApiError {
+    error(StatusCode::CONFLICT, "Another Codex helper is already connected.")
+}
+
+#[derive(Deserialize)]
+pub(crate) struct HostProjects {
+    projects: Vec<String>,
+    #[serde(default)]
+    attachments: bool,
+    #[serde(default)]
+    skills: bool,
+}
+
+pub(crate) async fn poll(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Json(data): Json<HostProjects>,
+) -> ApiResult {
+    let id = bridge_id(&app, &headers)?;
+    let mut projects: Vec<_> = data
+        .projects
+        .into_iter()
+        .take(2048)
+        .filter(|project| project_association::valid_project(project))
+        .collect();
+    projects.sort_unstable();
+    projects.dedup();
+    let (reply, changed) = {
+        let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+        workspace.expire();
+        if workspace.ready(&app) && workspace.host_id != id {
+            return Err(bridge_conflict());
+        }
+        workspace.host_id = id.to_owned();
+        workspace.host_attachments = data.attachments;
+        workspace.host_skills = data.skills;
+        let changed = workspace.host_seen == 0 || workspace.host_projects != projects;
+        if changed {
+            workspace.host_projects = projects.clone();
+        }
+        workspace.host_seen = now();
+        let work: Vec<_> = workspace
+            .tabs
+            .values_mut()
+            .filter_map(Workspace::take)
+            .take(2)
+            .collect();
+        let skill_requests = workspace.skill_requests.take_batch();
+        (
+            json!({"work":work, "generation":workspace.generation, "skillRequests":skill_requests}),
+            changed,
+        )
+    };
+    if changed {
+        app.bitbuddies_office().update_projects(projects);
+    }
+    Ok(Json(reply))
+}
+
+pub(crate) async fn ack(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Json(body): Json<Completion>,
+) -> ApiResult {
+    let id = bridge_id(&app, &headers)?;
+    let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+    if workspace.host_id != id {
+        return Err(bridge_conflict());
+    }
+    workspace.complete(body, true);
+    Ok(Json(json!({"ok":true})))
+}
+
+pub(crate) async fn started_host(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Json(body): Json<Started>,
+) -> ApiResult {
+    let id = bridge_id(&app, &headers)?;
+    let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+    if workspace.host_id != id {
+        return Err(bridge_conflict());
+    }
+    workspace.started(body);
+    Ok(Json(json!({"ok":true})))
+}
+
+pub(crate) async fn ask_host(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Json(body): Json<InterventionRequest>,
+) -> ApiResult {
+    let id = bridge_id(&app, &headers)?;
+    if app.codex_workspace.lock().expect("codex workspace").host_id != id {
+        return Err(bridge_conflict());
+    }
+    Ok(Json(json!(receive_decision(&app, body).await)))
+}
+
+pub(crate) async fn shell_host(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Json(body): Json<ShellReport>,
+) -> ApiResult {
+    let id = bridge_id(&app, &headers)?;
+    receive_shell(&app, body, Some(id))?;
+    Ok(Json(json!({"ok":true})))
+}
+
+fn receive_shell(app: &App, body: ShellReport, host: Option<&str>) -> Result<(), ApiError> {
+    if !valid_thread(&body.thread) || !body.signal.valid() {
+        return Err(bad_input());
+    }
+    let workspace = app.codex_workspace.lock().expect("codex workspace");
+    if host.is_some_and(|id| workspace.host_id != id) {
+        return Err(bridge_conflict());
+    }
+    let tab = workspace.tabs.get(&body.tab).filter(|tab| {
+        tab.thread.as_deref() == Some(body.thread.as_str())
+            && tab.running.as_ref().is_some_and(|(id, _)| id == &body.work)
+    });
+    if tab.is_none() {
+        return Err(not_found());
+    }
+    drop(workspace);
+    app.bitbuddies_office().codex_signal(body.thread, body.signal);
+    Ok(())
+}
+
+async fn receive_decision(app: &App, body: InterventionRequest) -> Option<Decision> {
+    let request_id = body.intervention.id.clone();
+    let response = {
+        let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+        let tab = workspace.tabs.get_mut(&body.tab).filter(|tab| {
+            tab.status == "working" && tab.running.as_ref().is_some_and(|(id, _)| *id == body.work)
+        })?;
+        let (send, receive) = oneshot::channel();
+        if let Some(thread) = body.thread.filter(|thread| valid_thread(thread)) {
+            if tab.thread.as_ref().is_some_and(|known| known != &thread) {
+                return None;
+            }
+            tab.thread = Some(thread);
+        }
+        tab.status = "waiting";
+        tab.intervention = Some(body.intervention);
+        tab.decision = Some(send);
+        receive
+    };
+    let answer = tokio::time::timeout(ANSWER_TIMEOUT, response)
+        .await
+        .ok()
+        .and_then(Result::ok);
+    let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+    if let Some(tab) = workspace.tabs.get_mut(&body.tab).filter(|tab| {
+        tab.intervention
+            .as_ref()
+            .is_some_and(|request| request.id == request_id)
+    }) {
+        tab.intervention = None;
+        tab.decision = None;
+        tab.status = "working";
+    }
+    answer
+}
+
+pub(crate) enum Reporter {
+    Local(Weak<App>),
+    Host(reqwest::Client, String, String),
+}
+
+impl Reporter {
+    async fn shell(&self, work: &Work, thread: &str, signal: CommandSignal) {
+        let body = ShellReport {
+            tab: work.tab.clone(),
+            work: work.id.clone(),
+            thread: thread.to_owned(),
+            signal,
+        };
+        match self {
+            Self::Local(app) => {
+                if let Some(app) = app.upgrade() {
+                    let _ = receive_shell(&app, body, None);
+                }
+            }
+            Self::Host(client, prefix, id) => {
+                let _ = client
+                    .post(format!("{prefix}/shell"))
+                    .header(BRIDGE_HEADER, id)
+                    .json(&body)
+                    .timeout(Duration::from_secs(2))
+                    .send()
+                    .await;
+            }
+        }
+    }
+
+    async fn started(&self, work: &Work, thread: &str) {
+        let body = Started {
+            tab: work.tab.clone(),
+            work: work.id.clone(),
+            thread: thread.to_owned(),
+        };
+        match self {
+            Self::Local(app) => {
+                if let Some(app) = app.upgrade() {
+                    app.codex_workspace
+                        .lock()
+                        .expect("codex workspace")
+                        .started(body);
+                }
+            }
+            Self::Host(client, prefix, id) => {
+                let _ = client
+                    .post(format!("{prefix}/started"))
+                    .header(BRIDGE_HEADER, id)
+                    .json(&body)
+                    .timeout(Duration::from_secs(2))
+                    .send()
+                    .await;
+            }
+        }
+    }
+
+    async fn ask(&self, work: &Work, thread: &str, intervention: Intervention) -> Option<Decision> {
+        let request = InterventionRequest {
+            tab: work.tab.clone(),
+            work: work.id.clone(),
+            thread: Some(thread.into()),
+            intervention,
+        };
+        match self {
+            Self::Local(app) => receive_decision(app.upgrade()?.as_ref(), request).await,
+            Self::Host(client, prefix, id) => client
+                .post(format!("{prefix}/intervention"))
+                .header(BRIDGE_HEADER, id)
+                .json(&request)
+                .timeout(ANSWER_TIMEOUT + Duration::from_secs(5))
+                .send()
+                .await
+                .ok()?
+                .error_for_status()
+                .ok()?
+                .json()
+                .await
+                .ok()?,
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Processes {
+    sessions: Mutex<BTreeMap<String, Arc<Mutex<SessionProcess>>>>,
+}
+
+#[derive(Default)]
+struct SessionProcess {
+    engine: Option<Engine>,
+    files: Option<AttachmentFolder>,
+}
+
+struct AttachmentFolder {
+    path: PathBuf,
+    files: Vec<PathBuf>,
+    bytes: usize,
+}
+
+impl AttachmentFolder {
+    fn new() -> io::Result<Self> {
+        let path = std::env::temp_dir().join(format!("bitbuddies-codex-{}", unique_id()));
+        #[cfg(unix)]
+        {
+            let mut builder = fs::DirBuilder::new();
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+            builder.create(&path)?;
+        }
+        #[cfg(not(unix))]
+        fs::create_dir(&path)?;
+        Ok(Self {
+            path,
+            files: Vec::new(),
+            bytes: 0,
+        })
+    }
+
+    fn input(&mut self, text: &str, files: &[Attachment]) -> io::Result<Vec<Value>> {
+        let mut images = Vec::new();
+        let mut references = String::new();
+        let mut written = Vec::new();
+        let result = (|| {
+            let mut bytes = self.bytes;
+            for attachment in files {
+                let name = &attachment.label.name;
+                let data = STANDARD
+                    .decode(&attachment.data)
+                    .map_err(io::Error::other)?;
+                bytes += data.len();
+                if bytes > MAX_SESSION_FILE_BYTES {
+                    return Err(io::Error::other("too many attachments in the session"));
+                }
+                let image = image_extension(&data);
+                let extension = image.or_else(|| {
+                    name.rsplit_once('.').map(|(_, ext)| ext).filter(|ext| {
+                        !ext.is_empty()
+                            && ext.len() <= 10
+                            && ext.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                    })
+                });
+                let filename = format!("{}-{}", unique_id(), self.files.len() + written.len());
+                let path = self.path.join(match extension {
+                    Some(ext) => format!("{filename}.{ext}"),
+                    None => filename,
+                });
+                let mut options = fs::OpenOptions::new();
+                options.write(true).create_new(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    options.mode(0o600);
+                }
+                let mut file = options.open(&path)?;
+                written.push(path.clone());
+                file.write_all(&data)?;
+                let path = display_path(&path);
+                if image.is_some() {
+                    images.push(json!({"type":"localImage","path":path}));
+                } else {
+                    references.push_str(&format!("\n- {}: {}", json!(name), json!(path)));
+                }
+            }
+            self.bytes = bytes;
+            Ok(())
+        })();
+        if let Err(error) = result {
+            for path in written {
+                let _ = fs::remove_file(path);
+            }
+            return Err(error);
+        }
+        self.files.extend(written);
+        let text = if text.is_empty() {
+            "Review the attached files."
+        } else {
+            text
+        };
+        let text = if references.is_empty() {
+            text.to_owned()
+        } else {
+            format!(
+                "{text}\n\nFiles provided by the user (name and location):{references}"
+            )
+        };
+        let mut input = vec![text_input(&text)];
+        input.extend(images);
+        Ok(input)
+    }
+}
+
+impl Drop for AttachmentFolder {
+    fn drop(&mut self) {
+        for path in &self.files {
+            let _ = fs::remove_file(path);
+        }
+        let _ = fs::remove_dir(&self.path);
+    }
+}
+
+fn image_extension(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("png")
+    } else if bytes.starts_with(b"\xff\xd8\xff") {
+        Some("jpg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("gif")
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        Some("webp")
+    } else {
+        None
+    }
+}
+
+fn text_input(text: &str) -> Value {
+    json!({"type":"text","text":text,"text_elements":[]})
+}
+
+impl Processes {
+    pub(crate) async fn execute(
+        &self,
+        bin: Option<&FsPath>,
+        work: Work,
+        reporter: Reporter,
+    ) -> Completion {
+        let result = match work.prompt.as_deref() {
+            Some(prompt) => self.turn(bin, &work, prompt, &reporter).await,
+            None => {
+                let slot = self.sessions.lock().await.remove(&work.tab);
+                if let Some(slot) = slot
+                    && let Some(engine) = slot.lock().await.engine.take()
+                {
+                    let _ = tokio::time::timeout(Duration::from_secs(8), engine.shutdown()).await;
+                }
+                ResultData::default()
+            }
+        };
+        Completion {
+            id: work.id,
+            tab: work.tab,
+            result,
+        }
+    }
+
+    async fn turn(
+        &self,
+        bin: Option<&FsPath>,
+        work: &Work,
+        prompt: &str,
+        reporter: &Reporter,
+    ) -> ResultData {
+        let Some((bin, folder)) = bin.zip(
+            project_association::local_root()
+                .and_then(|root| project_association::project_folder(&root, &work.project)),
+        ) else {
+            return failure(None, "Codex or project folder is not available.");
+        };
+        let slot = self
+            .sessions
+            .lock()
+            .await
+            .entry(work.tab.clone())
+            .or_default()
+            .clone();
+        let mut session = slot.lock().await;
+        if session.engine.is_none() {
+            match tokio::time::timeout(
+                Duration::from_secs(25),
+                Engine::open(bin, &folder, work.thread.as_deref()),
+            )
+            .await
+            {
+                Ok(Ok(opened)) => session.engine = Some(opened),
+                _ => return failure(None, "Could not open a session in Codex."),
+            }
+        }
+        let mut input = if work.attachments.is_empty() {
+            vec![text_input(prompt)]
+        } else {
+            let result = (|| {
+                if session.files.is_none() {
+                    session.files = Some(AttachmentFolder::new()?);
+                }
+                session
+                    .files
+                    .as_mut()
+                    .expect("attachments folder")
+                    .input(prompt, &work.attachments)
+            })();
+            match result {
+                Ok(input) => input,
+                Err(_) => {
+                    return failure(
+                        session.engine.as_ref().map(|engine| engine.thread.clone()),
+                        "Could not prepare the attachments. Use up to 64 MB per session.",
+                    );
+                }
+            }
+        };
+        let opened = session.engine.as_mut().expect("codex process");
+        let thread = Some(opened.thread.clone());
+        if work.thread.as_deref() != Some(&opened.thread) {
+            reporter.started(work, &opened.thread).await;
+        }
+        if !work.skills.is_empty() {
+            match tokio::time::timeout(
+                skills::TIMEOUT,
+                skills::resolve(opened, &folder, &work.skills),
+            )
+            .await
+            {
+                Ok(Ok(items)) => input.extend(items),
+                Ok(Err(reason)) => return failure(thread, reason),
+                Err(_) => return failure(thread, skills::UNAVAILABLE),
+            }
+        }
+        match tokio::time::timeout(
+            TURN_TIMEOUT - Duration::from_secs(30),
+            opened.turn(input, work, reporter),
+        )
+        .await
+        {
+            Ok(Ok(reply)) => ResultData {
+                thread,
+                reply: Some(reply),
+                error: None,
+            },
+            Ok(Err(reason)) => {
+                reporter.shell(work, &opened.thread, CommandSignal::TurnEnded { completed: false }).await;
+                if reason == PIPE_ERROR {
+                    session.engine = None;
+                }
+                failure(thread, reason)
+            }
+            Err(_) => {
+                let _ = opened.child.start_kill();
+                reporter.shell(work, &opened.thread, CommandSignal::TurnEnded { completed: false }).await;
+                session.engine = None;
+                failure(thread, "Codex did not respond in time.")
+            }
+        }
+    }
+}
+
+fn failure(thread: Option<String>, message: &str) -> ResultData {
+    ResultData {
+        thread,
+        reply: None,
+        error: Some(message.into()),
+    }
+}
+
+fn bounded(mut text: String, bytes: usize) -> String {
+    if text.len() > bytes {
+        let end = (0..=bytes)
+            .rev()
+            .find(|byte| text.is_char_boundary(*byte))
+            .unwrap_or(0);
+        text.truncate(end);
+    }
+    text
+}
+
+fn valid_thread(id: &str) -> bool {
+    id.len() == 36
+        && id
+            .bytes()
+            .all(|byte| byte == b'-' || byte.is_ascii_hexdigit())
+}
+
+struct Engine {
+    child: Child,
+    input: ChildStdin,
+    output: Lines<BufReader<ChildStdout>>,
+    request: u64,
+    thread: String,
+}
+
+type EngineResult<T> = Result<T, &'static str>;
+const PIPE_ERROR: &str = "The connection to Codex ended.";
+
+impl Engine {
+    async fn connect(bin: &FsPath, folder: &FsPath) -> EngineResult<Self> {
+        let mut cmd = Command::new(bin);
+        cmd.args(["app-server", "--stdio"])
+            .current_dir(folder)
+            .env_remove("CODEX_THREAD_ID")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        cmd.creation_flags(0x08000000);
+        let mut child = cmd.spawn().map_err(|_| PIPE_ERROR)?;
+        let input = child.stdin.take().ok_or(PIPE_ERROR)?;
+        let output = BufReader::new(child.stdout.take().ok_or(PIPE_ERROR)?).lines();
+        let mut app = Self {
+            child,
+            input,
+            output,
+            request: 0,
+            thread: String::new(),
+        };
+        app.call("initialize", json!({"clientInfo":{"name":"bitbuddies","title":"BitBuddies","version":env!("CARGO_PKG_VERSION")}})).await?;
+        app.write(json!({"method":"initialized","params":{}}))
+            .await?;
+        Ok(app)
+    }
+
+    async fn open(bin: &FsPath, folder: &FsPath, resume: Option<&str>) -> EngineResult<Self> {
+        let mut app = Self::connect(bin, folder).await?;
+        let cwd = display_path(folder);
+        let reply = match resume {
+            Some(id) if valid_thread(id) => {
+                app.call("thread/resume", json!({"threadId":id,"cwd":cwd}))
+                    .await?
+            }
+            Some(_) => return Err("Invalid Codex session."),
+            None => app.call("thread/start", json!({"cwd":cwd})).await?,
+        };
+        let thread = reply["thread"]["id"]
+            .as_str()
+            .filter(|id| valid_thread(id))
+            .ok_or(PIPE_ERROR)?;
+        if !reply["thread"]["cwd"]
+            .as_str()
+            .is_some_and(|cwd| project_association::path_eq(cwd, &display_path(folder)))
+        {
+            return Err("Codex opened a different folder from the one chosen.");
+        }
+        app.thread = thread.to_owned();
+        Ok(app)
+    }
+
+    async fn write(&mut self, msg: Value) -> EngineResult<()> {
+        self.input
+            .write_all(format!("{msg}\n").as_bytes())
+            .await
+            .map_err(|_| PIPE_ERROR)
+    }
+
+    async fn shutdown(mut self) {
+        let params = json!({"threadId": self.thread});
+        let _ = tokio::time::timeout(
+            Duration::from_secs(4),
+            self.call("thread/unsubscribe", params),
+        )
+        .await;
+        drop(self.input);
+        let _ = self.child.wait().await;
+    }
+
+    async fn read(&mut self) -> EngineResult<Value> {
+        loop {
+            let line = self
+                .output
+                .next_line()
+                .await
+                .map_err(|_| PIPE_ERROR)?
+                .ok_or(PIPE_ERROR)?;
+            if let Ok(msg) = serde_json::from_str(&line) {
+                return Ok(msg);
+            }
+        }
+    }
+
+    async fn call(&mut self, method: &str, params: Value) -> EngineResult<Value> {
+        self.request += 1;
+        let id = self.request;
+        self.write(json!({"id":id,"method":method,"params":params}))
+            .await?;
+        loop {
+            let mut message = self.read().await?;
+            if message["id"] == id && message.get("method").is_none() {
+                return if message.get("error").is_some() {
+                    Err("Codex refused the request.")
+                } else {
+                    Ok(message["result"].take())
+                };
+            }
+            self.decline_request(&message).await?;
+        }
+    }
+
+    async fn decline_request(&mut self, message: &Value) -> EngineResult<bool> {
+        let (Some(id), Some(method)) = (message.get("id"), message["method"].as_str()) else {
+            return Ok(false);
+        };
+        let response = match method {
+            "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => {
+                json!({"id":id,"result":{"decision":"decline"}})
+            }
+            "item/permissions/requestApproval" => {
+                json!({"id":id,"result":{"permissions":{},"scope":"turn"}})
+            }
+            _ => {
+                json!({"id":id,"error":{"code":-32601,"message":"Interaction unavailable in this client"}})
+            }
+        };
+        self.write(response).await?;
+        Ok(true)
+    }
+
+    async fn intervene(
+        &mut self,
+        message: &Value,
+        work: &Work,
+        reporter: &Reporter,
+    ) -> EngineResult<()> {
+        let (Some(id), Some(method)) = (message.get("id"), message["method"].as_str()) else {
+            return Ok(());
+        };
+        let params = &message["params"];
+        let detail =
+            |field: &str| bounded(params[field].as_str().unwrap_or_default().to_owned(), 4000);
+        let question = method == "item/tool/requestUserInput";
+        let questions = if question {
+            params["questions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .take(10)
+                .filter_map(|item| {
+                    Some(Question {
+                        id: item["id"].as_str()?.to_owned(),
+                        label: bounded(item["question"].as_str()?.to_owned(), 1000),
+                        options: item["options"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .take(12)
+                            .filter_map(|option| option["label"].as_str().map(str::to_owned))
+                            .collect(),
+                        other: item["isOther"] == true,
+                        secret: item["isSecret"] == true,
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let (title, detail) = match method {
+            "item/commandExecution/requestApproval" if params["command"].is_string() => (
+                "Approve this command?",
+                [detail("command"), detail("cwd"), detail("reason")].join("\n"),
+            ),
+            "item/fileChange/requestApproval" => (
+                "Approve these file changes?",
+                [detail("grantRoot"), detail("reason")].join("\n"),
+            ),
+            "item/tool/requestUserInput" => ("Codex asked a question", String::new()),
+            _ => {
+                self.decline_request(message).await?;
+                return Ok(());
+            }
+        };
+        let request = Intervention {
+            id: unique_id(),
+            title: title.into(),
+            detail,
+            questions,
+        };
+        let decision = reporter
+            .ask(work, &self.thread, request)
+            .await
+            .filter(|decision| decision.accept);
+        let result = if question {
+            let answers = decision
+                .into_iter()
+                .flat_map(|decision| decision.answers)
+                .map(|(id, answer)| (id, json!({"answers":[answer]})))
+                .collect::<serde_json::Map<_, _>>();
+            json!({"answers": answers})
+        } else {
+            json!({"decision": if decision.is_some() { "accept" } else { "decline" }})
+        };
+        self.write(json!({"id":id,"result":result})).await
+    }
+
+    async fn turn(
+        &mut self,
+        input: Vec<Value>,
+        work: &Work,
+        reporter: &Reporter,
+    ) -> EngineResult<String> {
+        let started = self
+            .call("turn/start", json!({"threadId":self.thread,"input":input}))
+            .await?;
+        let turn = started["turn"]["id"].as_str().ok_or(PIPE_ERROR)?;
+        let mut reply = String::new();
+        loop {
+            let message = self.read().await?;
+            self.intervene(&message, work, reporter).await?;
+            let params = &message["params"];
+            if params["threadId"] != self.thread {
+                continue;
+            }
+            if (message["method"] != "turn/completed" || params["turn"]["id"] == turn)
+                && let Some(signal) = CommandSignal::from_codex(&message)
+            {
+                reporter.shell(work, &self.thread, signal).await;
+            }
+            match message["method"].as_str() {
+                Some("item/completed")
+                    if params["turnId"] == turn && params["item"]["type"] == "agentMessage" =>
+                {
+                    if let Some(text) = params["item"]["text"].as_str() {
+                        if !reply.is_empty() {
+                            reply.push_str("\n\n");
+                        }
+                        reply.push_str(text);
+                        reply = bounded(reply, MAX_REPLY);
+                    }
+                }
+                Some("turn/completed") if params["turn"]["id"] == turn => {
+                    return if params["turn"]["status"] == "completed" {
+                        Ok(reply)
+                    } else {
+                        Err("Codex ended the request before completing it.")
+                    };
+                }
+                _ => {}
+            }
+        }
+    }
+}

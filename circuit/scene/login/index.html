@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-PT" data-palette="bitbuddies" data-theme="dia" data-mode="day" data-account-mode="login">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar no BitBuddies Circuit</title>
+  <link rel="icon" href="../assets/icon-32.png">
+  <link rel="stylesheet" href="../account.css">
+  <link rel="stylesheet" href="../return-office.css">
+  <script type="module" src="../return-office.js"></script>
+  <script defer src="../map-art.js"></script>
+  <script defer src="../layout.js"></script>
+  <script defer src="../environment-layout.js"></script>
+  <script defer src="../blocks-layout.js"></script>
+  <script defer src="../extension-art.js"></script>
+  <script defer src="../blocks-art.js"></script>
+  <script defer src="../landscape-art.js"></script>
+  <script defer src="../street-art.js"></script>
+  <script defer src="../blocks-world.js"></script>
+  <script defer src="../ambience.js"></script>
+  <script defer src="../actors.js"></script>
+  <script defer src="../motion.js"></script>
+  <script defer src="../account-stage.js"></script>
+  <script defer src="../account.js"></script>
+  <script defer src="../account-page.js"></script>
+</head>
+<body>
+  <div class="circuit-shell">
+    <aside class="street-stage" aria-label="Palco vivo da rua BitBuddies Circuit">
+      <canvas id="street-canvas" aria-hidden="true"></canvas>
+      <div class="stage-vignette" aria-hidden="true"></div>
+    </aside>
+
+    <main class="account-column">
+      <header class="account-topbar">
+        <div class="brand-lockup">
+          <div class="brand-mark-wrap">
+            <img class="brand-mark" src="../assets/animated.png" width="32" height="32" alt="">
+          </div>
+          <div class="brand-copy">
+            <p class="brand-name">BitBuddies</p>
+            <p class="brand-tagline">Dois bits, um beat.</p>
+          </div>
+        </div>
+
+        <div class="theme-toggle" role="group" aria-label="Alternar tema Dia e Noite">
+          <button type="button" id="theme-day" class="theme-btn" aria-pressed="true">Dia</button>
+          <button type="button" id="theme-night" class="theme-btn" aria-pressed="false">Noite</button>
+        </div>
+      </header>
+
+      <div class="account-main">
+        <section class="account-card" id="circuit-account" aria-labelledby="account-title" aria-describedby="account-description">
+          <div class="card-meta-row">
+            <span id="account-mode-tag" class="mode-tag">Login</span>
+            <span id="account-step-indicator" class="step-indicator">Passo 1 de 2 · E-mail</span>
+          </div>
+
+          <div class="card-header">
+            <h1 id="account-title" class="account-title">Entrar no Circuit</h1>
+            <p id="account-description" class="account-description">A verificar a sessão…</p>
+          </div>
+
+          <div id="account-switch-wrap" class="card-footer-switch">
+            <span id="account-switch-prompt">Primeira vez na rua?</span>
+            <a id="account-switch" class="switch-link" href="/circuit/register/">Criar conta</a>
+          </div>
+          <a class="account-office-link" href="/">
+            <span class="account-office-link__scene" aria-hidden="true"><canvas width="64" height="36"></canvas></span>
+            <span>Voltar ao escritório</span>
+          </a>
+        </section>
+      </div>
+
+      <footer class="account-footnote">
+        <span>BitBuddies Circuit</span>
+        <span>Acesso seguro por código ou Google</span>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

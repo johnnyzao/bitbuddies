@@ -1,0 +1,52 @@
+/* Spawn and deliveries share the anchor shell. Settings uses the modal shell. */
+.ui-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 20.625rem;
+  max-width: calc(100dvw - 2 * var(--gap));
+  max-height: calc(100dvh - var(--top-h) - 2 * var(--gap));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding-block-end: .375rem;
+  color: var(--ui-text);
+  font: .8125rem/1.4 var(--font-ui);
+}
+
+.ui-popover:not(:popover-open, .is-open) { display: none; }
+.ui-popover:focus { outline: none; }
+
+.ui-popover__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: .5rem;
+  padding: .75rem .625rem .375rem 1rem;
+}
+.ui-popover__head h2 { overflow-wrap: anywhere; font: 700 .94rem/1.25 var(--font-ui); }
+
+.ui-set-group { padding: .375rem 1rem .5rem; }
+.ui-set-group + .ui-set-group {
+  border-block-start: 1px solid var(--ui-line);
+  padding-block-start: .625rem;
+}
+.ui-set-group h3 {
+  margin-block-end: .25rem;
+  color: var(--ui-muted);
+  font: 550 .8rem/1.2 var(--font-px);
+}
+.ui-set {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding-block: .4rem;
+}
+.ui-set--stack { display: grid; align-items: stretch; justify-content: stretch; gap: .375rem; }
+.ui-set__text { display: grid; min-inline-size: 0; gap: .125rem; }
+.ui-set__label { font-size: .82rem; font-weight: 650; }
+.ui-set__hint { color: var(--ui-muted); font-size: .73rem; overflow-wrap: anywhere; }
+
+@media (width <= 600px) {
+  .ui-popover { left: var(--gap) !important; right: var(--gap) !important; width: auto; }
+}

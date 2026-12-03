@@ -1,0 +1,11 @@
+{
+  "name": "bitbuddies",
+  "displayName": "BitBuddies",
+  "version": "1.0.2",
+  "description": "Connect the session to BitBuddies, share five-hour and weekly usage, show attention alerts below the prompt, and add /bitbuddies.",
+  "author": { "name": "johnnyzao", "url": "https://github.com/johnnyzao" },
+  "homepage": "https://github.com/johnnyzao/bitbuddies#readme",
+  "repository": "https://github.com/johnnyzao/bitbuddies",
+  "license": "MIT",
+  "keywords": ["bitbuddies", "office", "usage", "rate-limits", "status"]
+}

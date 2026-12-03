@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" data-palette="farol" data-theme="noite">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Newsletter · BitBuddies</title>
+  <link rel="icon" href="../assets/brand/crista/crista-fixa.svg#simbolo">
+  <link rel="stylesheet" href="../assets/brand/fonts/typography.css">
+  <link rel="stylesheet" href="../paleta/farol-atlantico.css">
+  <link rel="stylesheet" href="boletim.css">
+  <script src="../icones/pixels.js" defer></script>
+  <script src="../icones/animation.js" defer></script>
+  <script type="module" src="preview.mjs"></script>
+</head>
+<body>
+  <header class="preview-header">
+    <div class="title">
+      <a href="../" aria-label="BitBuddies Identity">
+        <img src="../assets/brand/crista/crista-animada.svg#noite" width="86" height="29" alt="BitBuddies">
+      </a>
+      <h1>Boletim</h1>
+    </div>
+    <form class="sample" id="sample" aria-label="Eventos simulados">
+      <select name="notice" aria-label="Type of warning to simulate">
+        <option value="info">Information</option>
+        <option value="success" selected>Done</option>
+        <option value="warn">Bloqueado</option>
+        <option value="alert">Waiting</option>
+        <option value="permission">New request</option>
+        <option value="review">In revision</option>
+      </select>
+      <button type="submit">Simulate warning</button>
+      <button type="button" id="resolve" aria-label="Solve Latina request" disabled>Solve request</button>
+    </form>
+    <div class="choices" role="group" aria-label="Theme">
+      <button type="button" data-theme-choice="dia" aria-pressed="false">Day</button>
+      <button type="button" data-theme-choice="noite" aria-pressed="true">Night</button>
+    </div>
+  </header>
+
+  <main class="office" aria-label="Demonstration notices on the office map">
+    <ul class="notices" id="notices" aria-label="Office Newsletters"></ul>
+  </main>
+
+  <footer class="playback" aria-label="Previous reproduction">
+    <div class="transport">
+      <button type="button" id="play" class="primary">Play</button>
+      <button type="button" id="replay">Repetir</button>
+      <select id="speed" aria-label="Play speed">
+        <option value="1">1×</option>
+        <option value="0.5">0,5×</option>
+        <option value="0.25">0,25×</option>
+      </select>
+    </div>
+    <div class="timeline">
+      <input type="range" id="timeline" aria-label="Timeline" min="0" max="12000" step="1" value="0">
+      <span id="time" aria-hidden="true">0,0 s</span>
+    </div>
+  </footer>
+
+  <template id="notice-template">
+    <li class="slot">
+      <article class="notice">
+        <canvas class="avatar" width="32" height="32" aria-hidden="true"></canvas>
+        <canvas class="status-icon" width="16" height="16" aria-hidden="true"></canvas>
+        <span class="status-label"></span>
+        <p class="message"><strong></strong><span class="message-text"></span></p>
+        <span class="count" hidden></span>
+        <button class="close" type="button" aria-label="Dismiss notice"></button>
+        <div class="countdown" aria-hidden="true"><div class="countdown-fill"></div></div>
+      </article>
+    </li>
+  </template>
+</body>
+</html>

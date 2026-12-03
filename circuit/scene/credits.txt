@@ -1,0 +1,34 @@
+BitBuddies Circuit · R09
+
+O ensaio local reutiliza a arte e a geometria deste estudo. O serviço partilhado substitui os transeuntes de demonstração e os interiores não fazem parte do ensaio.
+
+Mapa de demonstração e interiores fictícios. Não usa contas nem dados de sessões.
+
+Exterior em pixel art procedural. A planta e a arte da Rua-oficina foram desenvolvidas para BitBuddies Circuit com GPT-6.2 Astra, a partir da direção escolhida: três escritórios sob um viaduto, passeio pedonal contínuo e um vão a céu aberto para encontros. Nenhuma arte ou mapa do Vela foi usado.
+
+A R03 mantém esse exterior intacto. A passagem, os volumes do segundo troço e a vista geral foram desenhados para verificar a expansão e o percurso antes de fechar a direção de arte do novo troço.
+
+A R04 desenha um nível de detalhe próprio para a vista afastada e reaproveita-o no minimapa. A arte frontal, a geometria e os percursos da R03 permanecem intactos. Os jardins da vista distante não são novas zonas caminháveis.
+
+A R05 usa GPT-6.2 Astra para dar à rua de baixo o detalhe do exterior original, preservando a porta do Rui, a passagem, o passeio e as regras Dia/Noite. A vista geral, o minimapa e a primeira rua não foram redesenhados.
+
+A R06 acrescenta dez blocos originais de pixel art com GPT-6.2 Astra. O pedido de arte foi variar silhueta e elementos de referência para ruas, pátios, curvas e cruzamentos. Todos os blocos conservam portas legíveis, encaixes com 64 px de largura, fundo de jardim e modos Dia/Noite. As fontes são blocks-art.js, blocks-layout.js e blocks-world.js.
+
+A R07 usa GPT-6.2 Astra para individualizar os edifícios por lote, aprofundar os jardins, desenhar a margem e reunir as duas linguagens de pavimento na junção. O prompt pede manter as 38 moradas, a perspetiva frontal, a paleta BitBuddies e as ruas caminháveis, com volumes, janelas, coberturas e materiais diferentes em cada lote. Fontes: blocks-art.js e landscape-art.js.
+
+A R08 usa GPT-6.2 Astra para aplicar às fachadas dos dez blocos o nível de acabamento da Rua-oficina e da Oficina do Rui. As referências foram map-art.js, extension-art.js e as capturas da R07 fornecidas pelo utilizador, em especial a montra da Nina e o mapa geral. A mesma composição é usada de perto e de longe. O desenho do pavimento é contínuo e mantém os encaixes sem novos obstáculos. Fontes: blocks-art.js, street-art.js e blocks-world.js.
+
+A R09 estuda o aparecimento de dois troços com a skill gaming-motion. A partir da R08, o pedido aprovado foi sinalizar o encaixe, fazer avançar o pavimento e revelar as fachadas em sequência, mantendo o controlo da câmara e do avatar. Os novos lotes reutilizam as famílias de desenho procedural da R08. Fontes: growth.js, blocks-layout.js, blocks-art.js e blocks-world.js.
+
+Ambiente procedural com as skills gaming-motion e pixel-sprite-animation. As gaivotas usam seis poses com o mesmo ponto de ancoragem, criadas para esta prévia. Transparência das asas, fase da corrente e luz local são calculadas por código. ambience.js e environment-layout.js contêm as trajetórias e as posições. street-light.ts calcula o ciclo Dia/Noite próprio da rua.
+
+O enquadramento panorâmico prolonga a margem original com clareiras, bosquetes, seixos e juncos em pixel art procedural. A referência é a captura da vista geral do Circuit fornecida pelo utilizador, na qual o rio e o terreno acabavam nas margens da área jogável. Fontes: landscape-art.js, environment-layout.js, blocks-world.js e ambience.js.
+
+O remate poente da Rua-oficina é pixel art procedural de GPT-6.2 Astra. A captura da fachada e do pavimento cortados no jardim orientou o desenho da cantaria, da curva do lancil e do canteiro. Map-art.js usa os materiais Dia/Noite da rua original. Blocks-world.js conserva o desenho na vista geral.
+
+A prévia «À porta» aprovou um sinal na própria entrada. A revisão com GPT-6.2 Astra inventariou as 38 moradas e propôs uma folha frontal e uma dobradiça fixa, mantendo os aros, as soleiras e os materiais originais. Hinged-door.js e door-art.js projetam as folhas em sete poses e fazem as lâminas dos cinco estores passarem por baixo das vergas. A madeira, o metal esmaltado e o aço foram desenhados em Canvas sobre a grelha nativa da R09. O estado de visita continua independente da arte.
+
+Símbolo, paleta e avatares reutilizam a identidade aprovada do BitBuddies. Na rua e no escritório nativo, o jogador usa a mesma aparência e as mesmas poses do desenhador humano BitBuddies. A câmara, os controlos, os percursos e a interpolação da presença são implementação própria do Circuit. A licença MIT do BitBuddies acompanha esta cena em assets/BITBUDDIES-LICENSE.txt.
+
+Pixelify Sans e Jersey 15 são distribuídas sob a SIL Open Font License. Vê assets/pixelifysans-OFL.txt e assets/jersey15-OFL.txt.
+

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="../../crista/crista-fixa.svg#simbolo" />
+    <link rel="stylesheet" href="../../fonts/typography.css" />
+    <link rel="stylesheet" href="study.css" />
+    <title>Crest · BitBuddies brand and motion</title>
+  </head>
+  <body>
+    <main>
+      <header class="study-heading">
+        <h1>Crista</h1>
+        <p>The face of BitBuddies in two signatures to the portal.</p>
+      </header>
+
+      <section aria-labelledby="logo-heading">
+        <h2 id="logo-heading" class="sr-only">Logotipos</h2>
+        <div class="logos">
+          <article class="logo-card">
+            <header><h3>Fixa</h3><a href="../../crista/crista-fixa.svg" download>Fixed SVG</a></header>
+            <div class="stage">
+              <img src="../../crista/crista-fixa.svg#dia" alt="BitBuddies, fixed logo" width="104" height="32" />
+            </div>
+          </article>
+          <article class="logo-card">
+            <header><h3>Animada</h3><a href="../../crista/crista-animada.svg" download>SVG animado</a></header>
+            <div class="stage">
+              <object data-source="../../crista/crista-animada.svg#inspecionar" data-timeline type="image/svg+xml" aria-label="BitBuddies, logotipo animado">
+                <img src="../../crista/crista-fixa.svg#dia" alt="BitBuddies" width="104" height="32" />
+              </object>
+            </div>
+          </article>
+        </div>
+
+        <div class="controls">
+          <div class="playback">
+            <button type="button" id="play" disabled>Play</button>
+            <button type="button" id="replay" disabled>Restart</button>
+            <label for="speed">Velocidade
+              <select id="speed" disabled>
+                <option value="1">1×</option>
+                <option value="0.5">0,5×</option>
+                <option value="0.25">0,25×</option>
+              </select>
+            </label>
+          </div>
+          <div class="seek">
+            <label for="timeline">Tempo</label>
+            <input id="timeline" type="range" min="0" max="1000" step="1" value="0" disabled />
+            <output id="time" for="timeline">0,00 s / 1,00 s</output>
+          </div>
+        </div>
+
+        <div class="portal-sample">
+          <div class="portal dark">
+            <object data-source="../../crista/crista-animada.svg#inspecionar" data-timeline type="image/svg+xml" aria-label="BitBuddies logo on the portal at 32 pixels">
+              <img src="../../crista/crista-fixa.svg#noite" alt="BitBuddies" width="104" height="32" />
+            </object>
+            <span>Office</span>
+            <span>Agentes</span>
+          </div>
+          <p>Animated application in the portal bar · 32 px symbol</p>
+        </div>
+      </section>
+
+      <section class="typography" aria-labelledby="type-heading">
+        <h2 id="type-heading">Tipografia</h2>
+        <div class="specimens">
+          <article>
+            <h3>Pixelify Sans</h3>
+            <p class="font-note">BitBuddies interface typeface</p>
+            <div class="sample pixelify">
+              <p>bitbuddies</p>
+              <span>Office · Review 05</span>
+            </div>
+          </article>
+          <article>
+            <h3>Jersey 15</h3>
+            <p class="font-note">BitBuddies secondary source</p>
+            <div class="sample jersey">
+              <p>bitbuddies</p>
+              <span>Office · Review 05</span>
+            </div>
+          </article>
+          <article>
+            <h3>Tiny5</h3>
+            <p class="font-note">Compact · thicker steps</p>
+            <div class="sample tiny">
+              <p>bitbuddies</p>
+              <span>Office · Review 05</span>
+            </div>
+          </article>
+          <article>
+            <h3>Bytesized</h3>
+            <p class="font-note">Monospaced · square curves</p>
+            <div class="sample bytesized">
+              <p>bitbuddies</p>
+              <span>Office · Review 05</span>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="preview.mjs"></script>
+  </body>
+</html>

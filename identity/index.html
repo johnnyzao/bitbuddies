@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en" data-palette="bitbuddies" data-theme="dia">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/png" href="./assets/brand/bitbuddies/icon-32.png" />
+    <link rel="stylesheet" href="./assets/brand/fonts/typography.css" />
+    <link rel="stylesheet" href="./assets/brand/bitbuddies/palette.css" />
+    <link rel="stylesheet" href="./assets/brand/bitbuddies/brand.css" />
+    <link rel="stylesheet" href="./identity-board.css" />
+    <script defer src="./identity-board.js"></script>
+    <title>BitBuddies · Identidade</title>
+    <style>
+      :root { color-scheme: light; color: var(--bitbuddies-color-text); background: var(--bitbuddies-color-background); font: 16px/1.5 system-ui, sans-serif; }
+      :root[data-theme='noite'] { color-scheme: dark; }
+      *, *::before, *::after { box-sizing: border-box; }
+      body, h1, h2, h3, p { margin: 0; }
+      main { width: min(92%, 1100px); margin: auto; padding: clamp(2rem, 6vw, 4.5rem) 0; }
+      h1, h2 { font-family: var(--bitbuddies-font-primary); font-variant-ligatures: no-common-ligatures; font-weight: 500; line-height: 1.07; }
+      h1 { font-size: clamp(2.5rem, 6.5vw, 4.8rem); }
+      h2 { font-size: clamp(1.8rem, 4.5vw, 2.7rem); margin-bottom: .8rem; }
+      h3 { font: 400 1.25rem/1.1 var(--bitbuddies-font-secondary); }
+      header p { margin-top: .65rem; color: var(--bitbuddies-color-text-muted); }
+      nav, .links { display: flex; flex-wrap: wrap; gap: .45rem 1.1rem; }
+      nav { margin-top: 1rem; }
+      a { color: var(--bitbuddies-color-focus); text-underline-offset: .2em; }
+      a:focus-visible { outline: 2px solid var(--bitbuddies-color-focus); outline-offset: 3px; }
+      section { margin-top: 2.65rem; }
+      .pair { display: grid; gap: .7rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .card { background: var(--bitbuddies-color-field); border: 1px solid var(--bitbuddies-color-portrait); padding: .8rem; min-width: 0; }
+      .stage { display: grid; place-items: center; min-height: 7.5rem; margin-bottom: .65rem; color: var(--bitbuddies-ink); background: var(--bitbuddies-light); }
+      .stage.dark { color-scheme: dark; color: var(--bitbuddies-light); background: var(--bitbuddies-ink); }
+      .stage img, .stage object { display: block; width: min(85%, 208px); aspect-ratio: 104 / 32; height: auto; }
+      .stage .bitbuddies-mark { width: 64px; height: 64px; aspect-ratio: 1; }
+      .stage.dark .bitbuddies-lockup { color: var(--bitbuddies-light); }
+      .slogans { margin: .8rem 0; }
+      .slogans [lang] { color: var(--bitbuddies-color-text-muted); margin-left: .55rem; }
+      .palette { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: .55rem; padding: 0; list-style: none; }
+      .palette li { padding: .6rem; border: 1px solid var(--bitbuddies-color-portrait); background: var(--bitbuddies-color-field); font-size: .85rem; }
+      .palette li::before { content: ''; display: block; height: 1.5rem; margin-bottom: .35rem; background: var(--swatch); }
+      .card .links { margin-top: .45rem; font-size: .88rem; }
+      .links + .links { margin-top: .5rem; }
+      .type-sample { font: 400 clamp(1.4rem, 5vw, 2.4rem)/1 var(--bitbuddies-font-secondary); overflow-wrap: anywhere; }
+      .type-sample.primary { font-family: var(--bitbuddies-font-primary); font-variant-ligatures: no-common-ligatures; }
+      .type-card .stage { min-height: 5rem; padding: .65rem; text-align: center; }
+      @media (max-width: 460px) {
+        .pair { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="identity-board" lang="pt-PT">
+        <div class="identity-board__bar">
+          <a class="identity-board__home" href="/">
+            <img class="bitbuddies-mark" src="./assets/brand/bitbuddies/icon-16.png" alt="" width="16" height="16" />
+            Escritório <span aria-hidden="true">↗</span>
+          </a>
+          <nav class="identity-board__nav" aria-label="Identidade">
+            <a href="#cores-interface">Cores</a>
+            <a href="#marca">Marca</a>
+            <a href="#tipografia">Tipografia</a>
+            <a href="componentes/rounds/index.html">Componentes</a>
+            <a href="#estudos">Estudos</a>
+          </nav>
+        </div>
+
+        <div class="identity-board__spread">
+          <div class="identity-cover">
+            <p class="identity-kicker"><span>01</span> Identidade do escritório</p>
+            <h1>BitBuddies</h1>
+            <p class="identity-cover__slogan">Dois bits, um beat.</p>
+            <div class="identity-cover__mark">
+              <img class="bitbuddies-mark" src="./assets/brand/bitbuddies/icon-32.png" alt="O 0 e o 1 batem os punhos" width="128" height="128" />
+            </div>
+            <p class="identity-cover__caption"><span>0 · Gelo</span><span>1 · INKEDJAPAN++</span></p>
+          </div>
+
+          <figure class="identity-dock" aria-labelledby="dock-title" aria-describedby="dock-caption">
+            <div class="identity-dock__heading">
+              <div>
+                <p class="identity-kicker">Interface em contexto</p>
+                <h2 id="dock-title">Circuito de bits</h2>
+              </div>
+              <div class="identity-theme" role="group" aria-label="Tema da galeria" hidden>
+                <button type="button" data-gallery-theme="dia" aria-pressed="true">Dia</button>
+                <button type="button" data-gallery-theme="noite" aria-pressed="false">Noite</button>
+              </div>
+            </div>
+
+            <div class="identity-dock__panel">
+              <div class="identity-dock__project">
+                <span class="identity-dock__project-mark" aria-hidden="true"></span>
+                <div><h3>Arquivo das Marés</h3><span class="identity-dock__meta">Projeto de exemplo</span></div>
+                <span class="identity-dock__badge">3 de 5 tarefas</span>
+              </div>
+              <div class="identity-dock__progress" role="img" aria-label="3 tarefas concluídas, 1 em curso e 1 por iniciar">
+                <span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <ul class="identity-dock__sessions" aria-label="Sessões de exemplo">
+                <li>
+                  <div class="identity-dock__session">
+                    <span class="identity-dock__initial" aria-hidden="true">AR</span>
+                    <div class="identity-dock__name"><strong>Arco</strong><span>A organizar o inventário</span></div>
+                    <span class="identity-dock__state identity-dock__state--running">A trabalhar</span>
+                  </div>
+                  <ul aria-label="Subagentes de Arco">
+                    <li class="identity-dock__session">
+                      <span class="identity-dock__initial" aria-hidden="true">LU</span>
+                      <div class="identity-dock__name"><strong>Lume</strong><span>Subagente · Revisão</span></div>
+                      <span class="identity-dock__state identity-dock__state--waiting">Precisa de uma resposta</span>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+              <div class="identity-dock__foot"><span>Exemplo com dados fictícios</span><a href="DESIGN.md#exemplo--circuito-de-bits">Regras do Circuito de bits <span aria-hidden="true">↗</span></a></div>
+            </div>
+            <figcaption id="dock-caption">A hierarquia mantém o subagente junto da sessão principal. O estado lê-se no rótulo, mesmo sem cor.</figcaption>
+          </figure>
+        </div>
+      </header>
+
+      <section class="identity-palette" id="cores-interface" lang="pt-PT" aria-labelledby="ui-colors-title">
+        <div class="identity-section-heading">
+          <div><p class="identity-kicker"><span>02</span> Paleta da interface</p><h2 id="ui-colors-title">Cada cor tem um papel.</h2></div>
+          <p>O fundo e as superfícies mudam com o tema. O Gelo mantém-se na ação e o foco tem o seu próprio valor. <a href="#paleta">Ver as cores do símbolo</a>.</p>
+        </div>
+        <ul class="identity-tokens">
+          <li data-token="background" style="--sample:var(--bitbuddies-color-background)"><span>Fundo</span><code></code></li>
+          <li data-token="surface" style="--sample:var(--bitbuddies-color-surface)"><span>Superfície</span><code></code></li>
+          <li data-token="field" style="--sample:var(--bitbuddies-color-field)"><span>Campo</span><code></code></li>
+          <li data-token="text" style="--sample:var(--bitbuddies-color-text)"><span>Texto</span><code></code></li>
+          <li data-token="action" style="--sample:var(--bitbuddies-color-action)"><span>Ação</span><code></code></li>
+          <li data-token="focus" style="--sample:var(--bitbuddies-color-focus)"><span>Foco</span><code></code></li>
+        </ul>
+      </section>
+
+      <section class="identity-rules" id="regras" lang="pt-PT" aria-labelledby="use-title">
+        <div class="identity-section-heading">
+          <div><p class="identity-kicker"><span>03</span> Regras de uso</p><h2 id="use-title">Da marca ao ecrã.</h2></div>
+          <a href="DESIGN.md">Ler o guia de design <span aria-hidden="true">↗</span></a>
+        </div>
+        <dl class="identity-rule-list">
+          <div><dt>Usar</dt><dd><strong>Pixelify Sans</strong> nos títulos e <strong>Jersey 15</strong> nos rótulos curtos. Manter a fonte de leitura do cliente nos campos e nas descrições.</dd></div>
+          <div><dt>Evitar</dt><dd>Mostrar um estado só com a cor ou trazer os amarelos do estudo Farol atlântico para um ecrã novo. Usar os papéis da interface em Dia e Noite.</dd></div>
+        </dl>
+      </section>
+
+      <section id="estudos" aria-labelledby="studies-title">
+        <h2 id="studies-title" lang="pt-PT">Estudos e exemplos</h2>
+        <nav class="links" aria-label="Studies and examples">
+          <a href="selo-01/" lang="pt-PT">Seleção, passagem do rato e Tostões · selo 01</a>
+          <a href="icones/index.html">Approved icons</a>
+          <a href="escritorio/central-projetos/">Project icon</a>
+          <a href="componentes/rounds/index.html" lang="pt-PT">Componentes partilhados</a>
+          <a href="assets/workspace/concept/catalogo/">Interior catalog</a>
+          <a href="assets/workspace/concept/catalogo/mobiliario/">Furniture collection</a>
+          <a href="#creditos">Credits</a>
+        </nav>
+      </section>
+
+      <section id="marca" aria-labelledby="marca-titulo">
+        <h2 id="marca-titulo">BitBuddies</h2>
+        <p class="slogans">From bits to buddies. <span lang="pt-PT">Dois bits, um beat.</span></p>
+        <div class="pair">
+          <article class="card">
+            <div class="stage">
+              <span class="bitbuddies-lockup"><img class="bitbuddies-mark" src="./assets/brand/bitbuddies/icon-32.png" alt="" width="64" height="64" />BitBuddies</span>
+            </div>
+            <h3>Fixa</h3>
+            <div class="links">
+              <a href="./assets/brand/bitbuddies/icon-16.png" download>PNG de 16 px</a>
+              <a href="./assets/brand/bitbuddies/icon-32.png" download>PNG de 32 px</a>
+            </div>
+          </article>
+          <article class="card">
+            <div class="stage dark">
+              <span class="bitbuddies-lockup">
+                <picture>
+                  <source media="(prefers-reduced-motion: reduce)" srcset="./assets/brand/bitbuddies/icon-32.png" />
+                  <img class="bitbuddies-mark" src="./assets/brand/bitbuddies/animated.png" alt="" width="64" height="64" />
+                </picture>BitBuddies
+              </span>
+            </div>
+            <h3>Bit Rotation</h3>
+            <div class="links">
+              <a href="./assets/brand/bitbuddies/animated.png" download>PNG animado</a>
+              <a href="./assets/brand/bitbuddies/frames.png" download>Frame sheet</a>
+              <a href="./assets/brand/bitbuddies/design.json" download>Grids and palette</a>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section id="paleta" aria-labelledby="paleta-titulo">
+        <h2 id="paleta-titulo">Paleta da marca</h2>
+        <ul class="palette">
+          <li style="--swatch:#A9E9E9">Gelo <code>#A9E9E9</code></li>
+          <li style="--swatch:#57929C">Sombra do gelo <code>#57929C</code></li>
+          <li style="--swatch:#151C1F">INKEDJAPAN++ <code>#151C1F</code></li>
+          <li style="--swatch:#25333D">Handle face <code>#25333D</code></li>
+          <li style="--swatch:#3B4D58">Reflexo do topo <code>#3B4D58</code></li>
+          <li style="--swatch:#4B6071">Aresta do 1 <code>#4B6071</code></li>
+          <li style="--swatch:#687EAA">Contorno <code>#687EAA</code></li>
+          <li style="--swatch:#F2FBFF">Brilho <code>#F2FBFF</code></li>
+        </ul>
+      </section>
+
+      <section id="tipografia" aria-labelledby="tipografia-titulo">
+        <h2 id="tipografia-titulo">Tipografia</h2>
+        <div class="pair">
+          <article class="card type-card">
+            <div class="stage"><p class="type-sample primary">BitBuddies</p></div>
+            <h3>Pixelify Sans · Principal</h3>
+            <div class="links"><a href="./assets/brand/fonts/pixelifysans.ttf" download>Fonte</a><a href="./assets/brand/fonts/pixelifysans-OFL.txt">OFL License</a></div>
+          </article>
+          <article class="card type-card">
+            <div class="stage"><p class="type-sample">BitBuddies</p></div>
+            <h3>Jersey 15 · Secondary</h3>
+            <div class="links"><a href="./assets/brand/fonts/jersey15.ttf" download>Fonte</a><a href="./assets/brand/fonts/jersey15-OFL.txt">OFL License</a></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="creditos" aria-labelledby="creditos-titulo">
+        <h2 id="creditos-titulo">Credits</h2>
+        <h3 id="creditos-humanos">Human cast credits</h3>
+        <p>The current examples use human agents. The gallery's human sprites are drawn independently of the application renderer. The original robot sprites are kept in historical studies only.</p>
+        <p>Universal LPC was a movement reference for walking, running, and sitting. The BitBuddies renderer draws the cast frames.</p>
+        <div class="links">
+          <a href="https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator">Universal LPC movement reference</a>
+          <a href="./assets/brand/fonts/pixelifysans-OFL.txt">Pixelify Sans License</a>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

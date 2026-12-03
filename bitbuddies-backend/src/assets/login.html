@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>BitBuddies · Sign in</title>
+<link rel="icon" href="/assets/brand/bitbuddies/icon-32.png">
+<link rel="stylesheet" href="/assets/brand/fonts/typography.css">
+<link rel="stylesheet" href="/assets/brand/bitbuddies/brand.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/assets/brand/bitbuddies/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BitBuddies">
+<meta name="theme-color" content="#151C1F">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+  html {
+    color-scheme: dark;
+    background: var(--bitbuddies-ink);
+    color: var(--bitbuddies-light);
+    font: 16px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  body { margin: 0; }
+  main {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-block-size: 100vh;
+    padding: 1rem;
+  }
+  .signin {
+    --signin-muted: #bbcfdb;
+    --signin-control-radius: 3px;
+    box-sizing: border-box;
+    inline-size: min(100%, 22.5rem);
+    background: #25333d;
+    border: 1px solid #4b6071;
+    border-radius: 4px;
+    padding: 1.5rem;
+  }
+  .signin h1 { margin: 0 0 6px; }
+  .signin p { margin: 0; color: var(--signin-muted); font-size: .8125rem; }
+  .signin .slogan { color: var(--bitbuddies-ice); margin-block-end: 1rem; }
+  .signin .slogan, .signin button { font: 1.125rem/1.2 var(--bitbuddies-font-secondary); }
+  .signin .instructions { margin-block-end: 1.25rem; }
+  .signin label {
+    display: grid;
+    gap: 6px;
+    margin-block-start: 12px;
+    color: var(--signin-muted);
+    font: 1rem/1.2 var(--bitbuddies-font-secondary);
+  }
+  .signin input, .signin button {
+    box-sizing: border-box;
+    inline-size: 100%;
+    padding: .75rem;
+    border-radius: var(--signin-control-radius);
+  }
+  .signin input {
+    background: #1b2c39;
+    border: 1px solid #4a697a;
+    color: var(--bitbuddies-light);
+    font: 1rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .signin button {
+    margin-block-start: 1.25rem;
+    background: var(--bitbuddies-ice);
+    color: var(--bitbuddies-ink);
+    border: none;
+    cursor: pointer;
+  }
+  .signin button:disabled { cursor: wait; opacity: .6; }
+  .signin [role="alert"] { min-block-size: 20px; margin-block-start: 12px; color: #f19595; font-size: .8125rem; }
+  .signin .ca { margin-block-start: 1.25rem; }
+  .signin a { color: var(--bitbuddies-ice); }
+  .signin :focus-visible { outline: 2px solid var(--bitbuddies-ice); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+<form class="signin" name="remote-signin" method="post" action="/api/remote/login" autocomplete="on">
+  <h1 class="bitbuddies-lockup"><picture><source media="(prefers-reduced-motion: reduce)" srcset="/assets/brand/bitbuddies/icon-32.png"><img class="bitbuddies-mark" src="/assets/brand/bitbuddies/animated.png" width="32" height="32" alt=""></picture>BitBuddies</h1>
+  <p class="slogan">From bits to buddies.</p>
+  <p class="instructions">Sign in with the username and password you chose when setting up remote access.</p>
+  <label>Username
+    <input name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+  </label>
+  <label>Password
+    <input name="password" type="password" autocomplete="current-password" required>
+  </label>
+  <button type="submit">Sign in</button>
+  <div role="alert"></div>
+  <p class="ca">First time using this device? <a href="/remote/ca.crt" download="bitbuddies-ca.crt">Install the local certificate</a> and verify the fingerprint shown during setup.</p>
+</form>
+</main>
+<script>
+  const signIn = document.forms.namedItem('remote-signin');
+  const submit = signIn.querySelector('button');
+  const notice = signIn.querySelector('[role="alert"]');
+
+  async function rejectionMessage(response) {
+    const result = await response.json().catch(() => null);
+    return typeof result?.error === 'string' && result.error
+      ? result.error
+      : 'Could not sign in.';
+  }
+
+  async function authenticate(credentials) {
+    let response;
+    try {
+      response = await fetch(signIn.action, {
+        method: signIn.method,
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(credentials),
+      });
+    } catch {
+      return 'Could not connect to BitBuddies.';
+    }
+    return response.ok ? null : rejectionMessage(response);
+  }
+
+  signIn.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const fields = new FormData(signIn);
+    submit.disabled = true;
+    notice.textContent = '';
+    const message = await authenticate({ user: fields.get('username'), password: fields.get('password') });
+    if (message === null) {
+      window.location.replace('/');
+    } else {
+      notice.textContent = message;
+      submit.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

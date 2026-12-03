@@ -1,0 +1,174 @@
+/* The read-only transcript and the preview blocks shared with permission cards. */
+.ui-term__body {
+  --transcript-main: #f0f3fa;
+  --transcript-result: #b7c1d3;
+  --transcript-error: #ff9b8f;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0,1fr);
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+.ui-term__scroll {
+  grid-row: 2;
+  position: relative;
+  min-block-size: 0;
+  overflow: hidden auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  padding: 14px 16px 18px;
+  font: 12.5px/1.55 var(--font-mono);
+  scrollbar-width: thin;
+  scrollbar-color: #a0b0d240 transparent;
+}
+.ui-root .ui-term__scroll:focus-visible { outline-offset: -2px; border-radius: 0; }
+.ui-term__list { display: grid; align-content: start; gap: 12px; }
+
+.ui-term__row, .ui-term__result, .ui-term__in--command {
+  display: grid;
+  align-items: start;
+  grid-template-columns: var(--transcript-rail, 2ch) minmax(0,1fr);
+  gap: 0 var(--transcript-gap,1ch);
+}
+.ui-term__row--user {
+  margin-inline: -8px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background-color: #ffffff10;
+  color: var(--transcript-main);
+}
+.ui-term__result {
+  --transcript-rail: 3ch;
+  --transcript-gap: 0;
+  margin-block-start: 2px;
+  color: var(--transcript-result);
+}
+.ui-term__row--orphan .ui-term__result { margin-block-start: 0; }
+.ui-term__result.is-error { color: var(--transcript-error); }
+.ui-term__in--command { --transcript-rail: max-content; }
+.ui-term__in--command .ui-term__more { grid-column: 2; }
+
+.ui-term__mark, .ui-term__elbow, .ui-term__dollar { user-select: none; }
+.ui-term__elbow, .ui-term__mark, .ui-term__dots { color: var(--term-dim); }
+.ui-term__elbow { padding-inline-start: .5ch; }
+.ui-term__dot {
+  font: inherit;
+  font-family: var(--font-mono), 'Apple Symbols', 'Segoe UI Symbol', 'Noto Sans Symbols 2', sans-serif;
+  font-variant-emoji: text;
+}
+.ui-term__row--assistant .ui-term__dot { color: var(--transcript-main); }
+.ui-term__row--tool .ui-term__dot, .ui-term__dollar { color: var(--st-working); }
+.ui-term__row--tool.is-pending .ui-term__dot { color: var(--term-dim); opacity: .62; }
+.ui-term__row--tool.is-error .ui-term__dot { color: var(--lv-crit); }
+
+.ui-term__col, .ui-term__out { min-inline-size: 0; overflow-wrap: anywhere; }
+.ui-term__pre, .ui-term__sys-detail, .ui-term__sys-text, .ui-term__think-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ui-term__in {
+  --transcript-pad: 9px;
+  margin-block-start: 4px;
+  padding: 5px var(--transcript-pad);
+  color: #c3cbdc;
+  background: #0005;
+  border: 1px solid var(--ui-line);
+  border-radius: 5px;
+}
+.ui-term__title { color: #c9d1e2; }
+.ui-term__title strong { color: #f3f6fc; font-weight: 700; }
+.ui-term__in:is(.ui-term__in--json,.ui-term__in--text) { color: var(--term-dim); }
+.ui-term__in--diff { padding-inline: 0; padding-block: 4px; }
+.ui-term__in--diff .ui-term__more { margin-inline-start: var(--transcript-pad); }
+.ui-term__dl {
+  display: block;
+  padding-inline: var(--transcript-pad);
+  color: var(--line-text,inherit);
+  background: var(--line-paper,transparent);
+}
+.ui-term__dl.is-add { --line-text: #a6ecc4; --line-paper: #4fd18b21; }
+.ui-term__dl.is-del { --line-text: #ffb3aa; --line-paper: #ff6b6b21; }
+.ui-term__dl.is-hunk { --line-text: #8fb8ff; }
+
+.ui-term__more {
+  display: block;
+  margin-block-start: 2px;
+  border-radius: 3px;
+  color: var(--term-dim);
+  text-decoration: underline dotted;
+  text-underline-offset: .22em;
+}
+.ui-term__more:is(:hover,:focus-visible) { color: var(--ui-accent); }
+.ui-term__empty, .ui-term__cut, .ui-term__think, .ui-term__think-text { color: var(--term-dim); font-style: italic; }
+.ui-term__cut { display: block; }
+.ui-term__think-text, .ui-term__sys-detail { margin-block-start: 4px; }
+.ui-term__think-text { padding-inline-start: 1ch; border-inline-start: 2px solid var(--ui-line-strong); }
+.ui-term__sys-more, .ui-term__sys-detail { opacity: .87; }
+.ui-term__sys-more { color: inherit; }
+:is(button.ui-term__think,.ui-term__sys-more):is(:hover,:focus-visible) { color: var(--ui-muted); text-decoration: underline dotted; text-underline-offset: .22em; }
+.ui-term__row--thinking .ui-term__mark { color: #c08a6e; }
+.ui-term__row--system { color: var(--transcript-notice,var(--term-dim)); }
+.ui-term__row--system.is-warn { --transcript-notice: #ffcf8a; }
+.ui-term__row--system.is-error { --transcript-notice: var(--transcript-error); }
+
+/* Copy controls take their placement from the transcript block they act on. */
+:is(.ui-term__row, .ui-term__call, .ui-term__result) { position: relative; }
+
+.ui-term__copy {
+  position: absolute;
+  inset-block-start: var(--copy-top, -1px);
+  inset-inline-end: var(--copy-end, 0);
+  z-index: 1;
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: center;
+  column-gap: 5px;
+  block-size: 22px;
+  padding-block: 0;
+  padding-inline: 5px;
+  border: 1px solid var(--copy-edge, var(--ui-line-strong));
+  border-radius: 5px;
+  background-color: rgb(16 19 27 / 94%);
+  font: 500 11px/1 var(--font-ui);
+  color: var(--copy-ink, var(--ui-muted));
+  opacity: var(--copy-visible, var(--copy-rest-opacity, 0));
+  pointer-events: var(--copy-hit, var(--copy-rest-hit, none));
+  transition: opacity 120ms, color 120ms, border-color 120ms;
+}
+
+.ui-term__row--user > .ui-term__copy {
+  --copy-top: 3px;
+  --copy-end: 4px;
+}
+
+@media (hover: none) {
+  .ui-term__copy {
+    --copy-rest-opacity: .7;
+    --copy-rest-hit: auto;
+  }
+}
+
+:is(.ui-term__row--user, .ui-term__row--assistant, .ui-term__call, .ui-term__result):hover > .ui-term__copy,
+.ui-term__copy:is(:focus-visible, .is-done, .is-fail) {
+  --copy-visible: 1;
+  --copy-hit: auto;
+}
+
+.ui-term__copy:hover {
+  --copy-ink: var(--ui-text);
+  --copy-edge: rgb(160 176 210 / 40%);
+}
+
+.ui-term__copy.is-done {
+  --copy-ink: var(--st-working);
+  --copy-edge: rgb(79 209 139 / 55%);
+  --copy-receipt: inline;
+}
+
+.ui-term__copy.is-fail {
+  --copy-ink: #ff9b8f;
+  --copy-edge: rgb(255 107 107 / 55%);
+  --copy-receipt: inline;
+}
+
+.ui-term__copy-icon { display: grid; }
+.ui-term__copy-icon .ui-px-icon { inline-size: 12px; block-size: 12px; }
+.ui-term__copy-done { display: var(--copy-receipt, none); }
+.ui-term__row--system .ui-term__mark { color: inherit; }

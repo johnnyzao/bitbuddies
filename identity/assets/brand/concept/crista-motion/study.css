@@ -1,0 +1,93 @@
+@font-face {
+  font-family: Tiny5;
+  src: url("fonts/tiny5.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Bytesized;
+  src: url("fonts/bytesized.ttf") format("truetype");
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  color: #24262a;
+  background: #f2f2ef;
+  --paper: #fafaf8;
+  --line: #cbcdce;
+  --muted: #53565b;
+  font: 16px/1.48 system-ui, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body, h1, h2, h3, p { margin: 0; }
+main { width: min(92%, 1140px); margin: auto; padding: 2.8rem 0 3.5rem; }
+a { color: #292d31; text-underline-offset: .2em; }
+:focus-visible { outline: 2px solid #303337; outline-offset: 3px; }
+.sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.study-heading { margin-bottom: 1.6rem; }
+h1 { font: 500 clamp(3.5rem, 9vw, 6.8rem)/.98 var(--bitbuddies-font-primary); }
+.study-heading p { margin-top: .55rem; color: var(--muted); }
+.logos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.logo-card { display: grid; min-width: 0; border: 1px solid var(--line); background: var(--paper); }
+.logo-card header { display: flex; gap: .5rem 1rem; flex-wrap: wrap; justify-content: space-between; align-items: baseline; padding: .8rem 1rem; }
+.logo-card h3 { font: 400 1.25rem/1.15 var(--bitbuddies-font-secondary); }
+.logo-card a { font-size: .9rem; }
+.stage {
+  display: grid;
+  place-items: center;
+  min-height: clamp(10rem, 22vw, 17rem);
+  color-scheme: light;
+  background-color: #e6e7e5;
+  background-image: linear-gradient(#d8d9d7 1px, transparent 1px), linear-gradient(90deg, #d8d9d7 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.stage img, .stage object { display: block; width: min(83%, 370px); height: auto; aspect-ratio: 104 / 32; }
+.controls { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .7rem 1.2rem; margin-top: 1rem; }
+.playback, .seek { display: flex; gap: .5rem .65rem; align-items: center; min-width: 0; }
+.playback { flex-wrap: wrap; }
+button, select { border: 1px solid #9b9da1; min-height: 2.45rem; background: var(--paper); color: inherit; font: inherit; border-radius: .2rem; }
+button { padding: .25rem .7rem; cursor: pointer; }
+button:first-child { background: #26292d; color: #f7f7f6; border-color: #26292d; }
+button:disabled, select:disabled { opacity: .6; cursor: default; }
+select { margin-left: .25em; padding: .15rem .4rem; }
+.controls label, output { font-size: .88rem; }
+.seek input { flex: 1 1 auto; width: 100%; min-width: 4rem; accent-color: #33363b; }
+output { min-width: 6.7rem; text-align: right; font-variant-numeric: tabular-nums; }
+.portal-sample { margin-top: 1.35rem; }
+.portal { display: flex; align-items: center; gap: .7rem 1.3rem; min-height: 4rem; padding: .65rem 1rem; }
+.portal.dark { color-scheme: dark; background: #181a1e; color: #e9eaeb; }
+.portal object, .portal img { display: block; width: 104px; height: 32px; flex: 0 0 auto; }
+.portal > span { font: 400 1.125rem/1.2 var(--bitbuddies-font-secondary); }
+.portal-sample p { margin-top: .4rem; color: var(--muted); font-size: .84rem; }
+.typography { margin-top: 2.7rem; }
+h2 { font: 500 clamp(2.2rem, 5vw, 3.5rem)/1 var(--bitbuddies-font-primary); }
+.specimens { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .85rem; margin-top: 1rem; }
+.specimens article { min-width: 0; display: flex; flex-direction: column; padding: .85rem; border: 1px solid var(--line); background: var(--paper); }
+.specimens h3 { font-size: 1rem; }
+.font-note { margin-top: .15rem; color: var(--muted); font-size: .82rem; min-height: 2.6em; }
+.sample { display: grid; align-content: end; flex: 1; margin-top: .65rem; padding: .8rem; background: #e7e8e6; }
+.sample p { font-size: clamp(2.85rem, 6vw, 4rem); line-height: .98; margin-bottom: .4rem; }
+.sample span { font-size: 1.18rem; line-height: 1.12; }
+.pixelify { font-family: var(--bitbuddies-font-primary); }
+.jersey { font-family: var(--bitbuddies-font-secondary); }
+h1, h2, .pixelify { font-variant-ligatures: no-common-ligatures; }
+.tiny { font-family: Tiny5, sans-serif; }
+.bytesized { font-family: Bytesized, monospace; }
+
+@media (max-width: 900px) {
+  .controls { grid-template-columns: 1fr; }
+  .specimens { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 520px) {
+  main { width: min(93%, 1140px); padding-top: 1.75rem; }
+  .logos { grid-template-columns: 1fr; }
+  .stage { min-height: 8.5rem; }
+  .playback { gap: .42rem; }
+  .playback button { font-size: .88rem; }
+  .portal { gap: .55rem .75rem; padding-inline: .75rem; }
+  .sample { padding: .55rem; }
+  .sample span { font-size: 1rem; }
+}

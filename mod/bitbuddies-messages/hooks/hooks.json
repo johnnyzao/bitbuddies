@@ -1,0 +1,4 @@
+{
+  "description": "Poll BitBuddies for messages and enter them as user input in the active session.",
+  "modules": ["./register.ts"]
+}

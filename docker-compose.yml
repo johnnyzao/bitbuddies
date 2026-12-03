@@ -1,0 +1,63 @@
+# Run BitBuddies locally with npm run docker:up.
+# The command detects Claude Code and Codex accounts on the host and generates
+# docker-compose.rust.override.yml. That file mounts only the session folders, Codex
+# writer locks and the BitBuddies usage snapshots. These mounts are read-only.
+name: bitbuddies
+
+services:
+  bitbuddies:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_CIRCUIT_ENTRY_URL: ${BITBUDDIES_CIRCUIT_ENTRY_URL:-}
+    image: bitbuddies:local
+    container_name: bitbuddies
+    restart: unless-stopped
+    # Restrict access to transcripts by binding the port to the host loopback interface by default.
+    # Set BITBUDDIES_BIND=0.0.0.0 in .env to allow local network access.
+    ports:
+      - "${BITBUDDIES_BIND:-127.0.0.1}:${BITBUDDIES_PORT:-4747}:4747"
+      # npm run remote:setup configures the authenticated remote port.
+      # npm run docker:up publishes it through docker-compose.rust.override.yml.
+    volumes:
+      - bitbuddies-data:/data
+    # Pass settings from .env or the host environment to the container.
+    environment:
+      BITBUDDIES_DOCKER_PORT: ${BITBUDDIES_PORT:-4747}
+      BITBUDDIES_ALLOWED_HOSTS: ${BITBUDDIES_ALLOWED_HOSTS:-}
+      BITBUDDIES_DEMO: ${BITBUDDIES_DEMO:-}
+      # Match the published port binding. Session controls require a loopback binding.
+      BITBUDDIES_BIND: ${BITBUDDIES_BIND:-127.0.0.1}
+      BITBUDDIES_TERMINAL: ${BITBUDDIES_TERMINAL:-}
+      # Set to 0 to disable messages from the office.
+      BITBUDDIES_MESSAGES: ${BITBUDDIES_MESSAGES:-${BITBUDDIES_MENSAGENS:-}}
+      # Set to 0 to disable the GitHub release check, which runs every six hours.
+      BITBUDDIES_UPDATE_CHECK: ${BITBUDDIES_UPDATE_CHECK:-}
+      BITBUDDIES_LANG: ${BITBUDDIES_LANG:-}
+      # Set to 0 to disable Codex sessions in the office.
+      BITBUDDIES_CODEX: ${BITBUDDIES_CODEX:-}
+      # Set to 1 to allow starting agents through the host bridge (npm run codex:bridge).
+      # The interactive terminal runs on the host.
+      BITBUDDIES_PTY: ${BITBUDDIES_PTY:-}
+      # Authenticated remote access.
+      BITBUDDIES_REMOTE_USER: ${BITBUDDIES_REMOTE_USER:-}
+      BITBUDDIES_REMOTE_PASSWORD_HASH: ${BITBUDDIES_REMOTE_PASSWORD_HASH:-}
+      BITBUDDIES_REMOTE_ALLOW: ${BITBUDDIES_REMOTE_ALLOW:-}
+      BITBUDDIES_REMOTE_INSECURE_HTTP: ${BITBUDDIES_REMOTE_INSECURE_HTTP:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Use a read-only filesystem with writable data and temporary directories.
+    read_only: true
+    # Limit the memory-backed temporary directory to 64 MiB.
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Use a minimal init process to forward signals and reap children.
+    init: true
+
+volumes:
+  bitbuddies-data:

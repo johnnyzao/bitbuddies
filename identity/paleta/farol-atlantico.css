@@ -1,0 +1,33 @@
+:root[data-palette="farol"] {
+  --bitbuddies-color-background: #e1ebef;
+  --bitbuddies-color-surface: #d1e0e7;
+  --bitbuddies-color-field: #f1f8fb;
+  --bitbuddies-color-text: #142d42;
+  --bitbuddies-color-text-muted: #39586a;
+  --bitbuddies-color-structure: #21506c;
+  --bitbuddies-color-structure-text: #fff5e8;
+  --bitbuddies-color-action: #ffd16d;
+  --bitbuddies-color-action-text: #352713;
+  --bitbuddies-color-track: #214054;
+  --bitbuddies-color-focus: #085692;
+  --bitbuddies-color-portrait: #91b3c1;
+  --bitbuddies-color-state-running: #4d9465;
+  --bitbuddies-color-state-paused: #bd792b;
+  --bitbuddies-color-state-blocked: #c6595b;
+}
+
+:root[data-palette="farol"][data-theme="noite"] {
+  --bitbuddies-color-background: #142330;
+  --bitbuddies-color-surface: #263c4d;
+  --bitbuddies-color-field: #1b2c39;
+  --bitbuddies-color-text: #edf5f5;
+  --bitbuddies-color-text-muted: #bbcfdb;
+  --bitbuddies-color-structure: #28536f;
+  --bitbuddies-color-action: #f6c660;
+  --bitbuddies-color-track: #162a39;
+  --bitbuddies-color-focus: #a9defe;
+  --bitbuddies-color-portrait: #4a697a;
+  --bitbuddies-color-state-running: #8dd1a1;
+  --bitbuddies-color-state-paused: #efb769;
+  --bitbuddies-color-state-blocked: #f19595;
+}

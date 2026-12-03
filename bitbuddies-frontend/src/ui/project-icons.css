@@ -1,0 +1,55 @@
+.ui-project-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+}
+
+.ui-project-icon__folder {
+  position: relative;
+  width: 14px;
+  height: 10px;
+  margin-top: 3px;
+  border: 1px solid currentColor;
+  border-radius: 1px;
+}
+
+.ui-project-icon__folder::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: -4px;
+  width: 7px;
+  height: 3px;
+  border: 1px solid currentColor;
+  border-bottom: 0;
+  border-radius: 1px 1px 0 0;
+}
+
+.ui-project-icon canvas { display: block; width: 16px; height: 16px; }
+.ui-project-icon [hidden], .cp-project-icon-editor [hidden], .cp-project-icon-editor[hidden] { display: none; }
+.cp-project-row .ui-project-icon { justify-self: center; color: var(--muted); }
+.cp-project-row[aria-current="true"] .ui-project-icon { color: var(--idle); }
+
+.cp-project-icon-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.cp-project-icon-status { flex: 1 1 100%; color: var(--muted); font-size: 12px; }
+.ui-feed__room .ui-project-icon { margin-right: 4px; }
+
+@media (max-width: 600px) {
+  .ui-feed__item:not(.is-social) .ui-feed__row {
+    grid-template-columns: 20px minmax(0, 64px) minmax(0, 74px) 18px minmax(0, 1fr);
+  }
+
+  .ui-feed__item:not(.is-social) .ui-feed__room { display: block; }
+  .ui-feed__item.ui-feed__item--ci .ui-feed__row {
+    grid-template-columns: 0 minmax(0, 64px) minmax(0, 74px) 18px minmax(0, 1fr);
+  }
+}

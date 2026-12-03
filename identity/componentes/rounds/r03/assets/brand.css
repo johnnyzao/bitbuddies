@@ -1,0 +1,22 @@
+:root {
+  --bitbuddies-ink: #151c1f;
+  --bitbuddies-ice: #a9e9e9;
+  --bitbuddies-outline: #687eaa;
+  --bitbuddies-light: #f2fbff;
+}
+
+.bitbuddies-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  color: inherit;
+  font: 600 1.5rem/1 var(--bitbuddies-font-primary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bitbuddies-mark {
+  display: block;
+  image-rendering: pixelated;
+  object-fit: contain;
+}

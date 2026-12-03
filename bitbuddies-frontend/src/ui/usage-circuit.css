@@ -1,0 +1,131 @@
+.ui-quota-card:popover-open {
+  --quota-top: var(--on-call-usage-panel-top);
+  --quota-edge: var(--on-call-edge);
+  position: fixed;
+  box-sizing: border-box;
+  inset: var(--quota-top) var(--quota-edge) auto auto;
+  inline-size: min(380px, calc(100vw - max(24px, 2 * var(--quota-edge))));
+  max-block-size: calc(100dvh - var(--quota-top) - var(--quota-edge));
+  overflow: auto;
+  margin: 0;
+  border: 1px solid var(--bitbuddies-color-structure);
+  border-radius: 8px;
+  background: var(--bitbuddies-color-field);
+  color: var(--bitbuddies-color-text);
+  box-shadow: 0 6px 15px #151c1f55;
+  padding: 12px;
+  transform-origin: top right;
+  animation: quota-card-open 210ms cubic-bezier(.16,1,.3,1) both;
+}
+
+@keyframes quota-card-open {
+  from { opacity: .64; transform: translateY(-5px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.ui-quota-card__head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.ui-quota-card__head .ui-usage-tip__title { margin: 0; font: 22px/1 var(--font-px); overflow-wrap: anywhere; }
+.ui-quota-card__subtitle { margin: 3px 0 0; color: var(--bitbuddies-color-text-muted); font: 11px/1.35 var(--font-ui); }
+.ui-quota-card .ui-quota-card__icon {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--ui-line);
+  border-radius: 6px;
+  background: var(--bitbuddies-color-surface);
+}
+.ui-quota-card__close {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  padding: 0;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.ui-quota-card__close .ui-px-icon { display: block; width: 14px; height: 14px; }
+.ui-quota-card__close:hover { background: var(--bitbuddies-color-surface); }
+.ui-quota-card__details { margin-top: 10px; padding-top: 7px; border-top: 1px solid var(--ui-line); color: var(--bitbuddies-color-text-muted); }
+.ui-quota-card__details summary { padding: 2px 4px; border-radius: var(--radius-sm); cursor: pointer; }
+.ui-quota-card__details summary:is(:hover, :focus-visible) {
+  color: var(--ui-text);
+  background: var(--ui-bg-hover);
+}
+.ui-quota-card__details .ui-facts { margin-top: 8px; }
+.ui-quota-card .ui-usage-tip__note {
+  margin: 8px 0 0;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--ui-line);
+  font-size: 11.5px;
+  color: var(--bitbuddies-color-text-muted);
+}
+
+.ui-quota-circuit { display: grid; gap: 10px; margin-top: 12px; font: 12px/1.4 var(--font-ui); }
+.ui-quota-circuit__heading { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-weight: 650; }
+.ui-quota-circuit__metric { display: flex; gap: 4px; align-items: baseline; white-space: nowrap; }
+.ui-quota-circuit__metric small { font-size: 10px; font-weight: 400; color: var(--bitbuddies-color-text-muted); }
+.ui-quota-circuit__value { font: 25px/1 var(--font-label); min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+.ui-quota-circuit__reset { margin: 0; font-size: 11px; color: var(--bitbuddies-color-text-muted); }
+.ui-quota-circuit__track {
+  position: relative;
+  height: 14px;
+  margin: 4px 0;
+  border: 1px solid var(--bitbuddies-color-structure);
+  border-radius: 2px;
+  background: var(--bitbuddies-color-track);
+  isolation: isolate;
+}
+.ui-quota-circuit__track[data-missing='true'] { background: var(--bitbuddies-color-surface); border-style: dashed; }
+.ui-quota-circuit__track[data-missing='true'] .ui-quota-circuit__cells { display: none; }
+.ui-quota-circuit__cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: 2px; background: var(--bitbuddies-color-field); }
+.ui-quota-circuit__cell { position: relative; display: block; background: var(--bitbuddies-color-track); }
+.ui-quota-circuit__fill {
+  display: block;
+  height: 100%;
+  background: var(--bitbuddies-color-action);
+  transform: scale(var(--fill-x,0), var(--fill-y,1));
+  transform-origin: left center;
+  box-shadow: inset 0 -2px #34576a60;
+}
+.ui-quota-circuit__fill::after { content: ''; position: absolute; inset: 0; background: #f2fbff; opacity: var(--flash,0); }
+.ui-quota-circuit__hit, .ui-quota-circuit__digits { position: absolute; top: 50%; left: var(--impact-at); pointer-events: none; }
+.ui-quota-circuit__hit { z-index: 2; width: 0; height: 0; }
+.ui-quota-circuit__hit::before, .ui-quota-circuit__hit::after { content: ''; position: absolute; top: 0; left: 0; transform: translate(-50%,-50%); }
+.ui-quota-circuit__hit::before {
+  width: 38px;
+  height: 26px;
+  border: 3px solid #a9e9e9;
+  outline: 2px solid #151c1f;
+  transform: translate(-50%,-50%) scale(var(--ring-scale,1));
+  opacity: var(--ring-opacity,0);
+}
+.ui-quota-circuit__hit::after { width: 6px; height: 29px; background: #f2fbff; box-shadow: 0 0 0 2px #151c1f; opacity: var(--pin-opacity,0); }
+.ui-quota-circuit__hit i {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  inset: -2px auto auto -2px;
+  background: #f2fbff;
+  box-shadow: 0 0 0 1px #151c1f;
+  transform: translate(var(--pixel-x,0px), var(--pixel-y,0px));
+  opacity: var(--pixel-opacity,0);
+}
+.ui-quota-circuit__hit i:nth-child(odd) { width: 6px; background: #a9e9e9; }
+.ui-quota-circuit__digits {
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 28px;
+  transform: translate(-50%,calc(-100% - var(--impact-lift,0px)));
+  opacity: var(--digits-opacity,0);
+}
+.ui-quota-circuit__digits[data-clearance='above'] { transform: translate(-50%,calc(-100% - 23px - var(--impact-lift,0px))); }
+.ui-quota-circuit__digits[data-clearance='below'] { transform: translate(-50%,calc(9px + var(--impact-lift,0px))); }
+.ui-quota-circuit :is(.ui-quota-circuit__hit,.ui-quota-circuit__digits)[hidden] { display: none; }
+.ui-quota-circuit__digits canvas { display: block; width: 34px; height: 16px; image-rendering: pixelated; }
+.ui-quota-circuit__digits .ui-quota-circuit__glyph--noite { display: none; }
+:root[data-theme='noite'] .ui-quota-circuit__digits .ui-quota-circuit__glyph--dia { display: none; }
+:root[data-theme='noite'] .ui-quota-circuit__digits .ui-quota-circuit__glyph--noite { display: block; }

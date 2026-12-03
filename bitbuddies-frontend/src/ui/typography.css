@@ -1,0 +1,40 @@
+/* Application titles use the same family in panels, windows, and dialogues. */
+.ui-root :is(
+  h1, h2, h3, h4,
+  .ui-alert__title, .ui-deliv-card__headline,
+  .ui-md__h, .ui-perm__title, .ui-pty__away-title, .ui-term__name, .ui-tip__name,
+  .ui-usage-tip__title
+) {
+  font-family: var(--font-px);
+}
+
+.ui-root .ui-side__title h2,
+.ui-root .ui-feed__title h2,
+.ui-root .on-call-launch > strong {
+  font: 500 18px/1.15 var(--font-px);
+}
+
+.ui-root .on-call-launch > strong { letter-spacing: 0.01em; }
+
+/* Short labels and interface subtitles. Text descriptions and fields inherit the read source. */
+.ui-root :is(
+  label, legend,
+  .ui-about h3, .ui-dialog__body h3, .ui-set-group h3,
+  .ui-acc-filter__name, .ui-ask__tag, .ui-counter__label, .ui-day__badge, .ui-day__card-sub, .ui-day__key, .ui-day__kpi-label,
+  .ui-deliv-modal__label, .ui-dictate__label, .ui-feed__filter, .ui-hero__title, .ui-hist__day-label,
+  .ui-lapse-badge__label, .ui-pill, .ui-rename__label, .ui-room__name,
+  .ui-seg__opt, .ui-set__label, .ui-shell__label, .ui-spawn__label, .ui-status__label,
+  .ui-subs__caption, .ui-term-cta__label, .ui-ttab__name, .ui-usage-tip__setup-title,
+  .cp-agent-status, .cp-filters button, .cp-message-card > h3, .cp-project-group h3,
+  .cp-primary, .cp-project-row small, .cp-queue-label, .cp-quiet-button, .cp-simulation, .cp-skill-title > span
+) {
+  font-family: var(--font-label);
+}
+
+.ui-root :is(.ui-counter__label, .ui-pill, .ui-subs__caption, .cp-project-group h3, .cp-simulation) {
+  font-size: 13px;
+}
+
+.ui-root label :is(input, select, textarea) {
+  font-family: var(--font-ui);
+}

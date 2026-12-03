@@ -1,0 +1,44 @@
+:root {
+  color-scheme: light;
+  --base: var(--bitbuddies-color-background); --surface: var(--bitbuddies-color-surface); --well: var(--bitbuddies-color-field);
+  --ink: var(--bitbuddies-color-text); --muted: var(--bitbuddies-color-text-muted); --focus: var(--bitbuddies-color-focus);
+  --action: var(--bitbuddies-color-action); --on-action: var(--bitbuddies-color-action-text); --frame: var(--bitbuddies-color-structure);
+  --line: color-mix(in srgb, var(--ink) 24%, transparent); --strong: color-mix(in srgb, var(--ink) 45%, transparent);
+  --ok: var(--bitbuddies-color-state-running); --warn: var(--bitbuddies-color-state-paused); --bad: var(--bitbuddies-color-state-blocked);
+  --title: var(--bitbuddies-font-primary); --label: var(--bitbuddies-font-secondary);
+  --mono: .72rem/1.26 ui-monospace, monospace;
+  background: var(--base); color: var(--ink); font: 16px/1.45 system-ui, sans-serif;
+}
+:root[data-theme='noite'] { color-scheme: dark; }
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, p, h1, h2, h3, dl, dd { margin: 0; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.page { width: min(1120px, calc(100% - 2.5rem)); margin: auto; padding: 1.3rem 0 2.35rem; }
+.top, .top__mark, .environment, .station__head, .inbox header, .timeline__label, .foot { display: flex; justify-content: space-between; align-items: center; gap: .55rem; }
+.top { padding-bottom: .95rem; border-bottom: 1px solid var(--line); }
+.top .bitbuddies-lockup { font-size: 1.35rem; }
+.top__mark, .eyebrow, .tag, .timeline output, .specimen__stamp { font: var(--mono); color: var(--muted); }
+.top__mark strong, .tag { border: 1px solid var(--line); border-radius: 2px; padding: .23rem .38rem; white-space: nowrap; }
+.top__mark strong { color: var(--ink); }
+.intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, .42fr); gap: .9rem 2rem; align-items: end; margin: clamp(1.7rem, 5vw, 3.2rem) 0 1.45rem; }
+.eyebrow { letter-spacing: .07em; text-transform: uppercase; }
+.eyebrow::before { content: ''; display: inline-block; width: .43rem; height: .43rem; margin-inline-end: .38rem; background: var(--focus); }
+h1, h2 { font-family: var(--title); font-variant-ligatures: no-common-ligatures; font-weight: 500; }
+h1 { margin: .45rem 0 .55rem; font-size: clamp(2.4rem, 7vw, 5.65rem); line-height: .96; letter-spacing: -.025em; }
+h2 { font-size: clamp(1.65rem, 3.3vw, 2.25rem); line-height: 1; margin-top: .2rem; }
+h3 { font: 1.33rem/1.08 var(--label); }
+.intro > div:first-child > p:last-child { color: var(--muted); font-size: .94rem; max-width: 46ch; }
+.environment { padding: .57rem .7rem; border: 1px solid var(--line); background: var(--surface); }
+.segmented, .launchers, .action__controls, .phases, .transport { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.control, .segmented button { min-height: 2.2rem; padding: .24rem .58rem; border: 1px solid var(--strong); border-radius: 3px; background: var(--well); color: var(--ink); font: 1.02rem/1.1 var(--label); }
+.control { min-height: 2.4rem; box-shadow: inset 0 -2px color-mix(in srgb, var(--ink) 15%, transparent); transition: transform 105ms cubic-bezier(.16, 1, .3, 1); }
+.control:active:not([aria-disabled='true']) { transform: translateY(2px); transition-duration: 65ms; }
+.control--primary, .segmented [aria-pressed='true'], .phases [aria-current='step'] { color: var(--on-action); background: var(--action); border-color: var(--frame); }
+.control:hover, .segmented button:hover { border-color: var(--focus); }
+.control[aria-disabled='true'] { background: var(--surface); color: var(--muted); border-color: var(--line); box-shadow: none; cursor: default; }
+.control--square { flex: 0 0 2.2rem; min-width: 2.2rem; padding: 0; font-size: 1.24rem; }
+.control--quiet { background: transparent; box-shadow: none; }

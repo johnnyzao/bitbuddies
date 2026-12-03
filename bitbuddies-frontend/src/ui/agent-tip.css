@@ -1,0 +1,46 @@
+.ui-tip {
+  --agent-hint-inset: 8px;
+  --agent-hint-ring: var(--ui-line-strong);
+  position: fixed;
+  z-index: 60;
+  inset: 0 auto auto 0;
+  display: grid;
+  gap: .22rem;
+  width: max-content;
+  max-width: min(17rem, calc(100dvw - var(--agent-hint-inset) * 2));
+  max-height: calc(100dvh - var(--agent-hint-inset) * 2);
+  overflow: clip;
+  padding: .5rem .65rem;
+  border: 1px solid var(--agent-hint-ring);
+  border-radius: var(--radius-sm, 6px);
+  background-color: var(--ui-bg-solid);
+  box-shadow: 0 .4rem 1.25rem rgb(0 0 0 / .32);
+  color: var(--ui-text);
+  font: .75rem/1.35 var(--font-ui);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .12s ease-out;
+}
+.ui-tip.is-visible { opacity: 1; visibility: visible; }
+.ui-tip.is-waiting { --agent-hint-ring: color-mix(in srgb, var(--st-waiting) 58%, var(--ui-line)); }
+.ui-tip.is-shell { --agent-hint-ring: color-mix(in srgb, var(--st-shell) 56%, var(--ui-line)); }
+
+.ui-tip__top,
+.ui-tip__line { display: grid; align-items: center; gap: .4rem; }
+.ui-tip__top { grid-template-columns: minmax(0, 1fr) max-content max-content; }
+.ui-tip__line { grid-template-columns: max-content minmax(0, 1fr) max-content; font-weight: 650; }
+.ui-tip__name { min-width: 0; overflow-wrap: anywhere; font: 720 .84rem/1.2 var(--font-ui); }
+.ui-tip__status { overflow-wrap: anywhere; }
+.ui-tip__since { color: var(--ui-muted); font: 550 .69rem/1 var(--font-ui); white-space: nowrap; }
+.ui-tip .ui-status-dot { inline-size: .45rem; block-size: .45rem; }
+.ui-tip__mood { font-size: .72rem; color: color-mix(in srgb, var(--st-shell) 43%, var(--ui-text)); }
+
+.ui-tip__task {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--ui-text);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

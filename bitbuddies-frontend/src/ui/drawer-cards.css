@@ -1,0 +1,214 @@
+/* Local details. These components share the office theme and the same rhythm at all panel widths. */
+.ui-drawer__view {
+  --detail-inset: 10px;
+  --detail-beat: 6px;
+  --detail-edge: var(--ui-line);
+  --detail-caption: var(--ui-muted);
+  --detail-card: var(--ui-bg-soft);
+  --detail-warn: var(--bitbuddies-color-state-paused);
+  --detail-error: var(--bitbuddies-color-state-blocked);
+}
+
+.ui-sec {
+  margin-block-start: 16px;
+  padding-block-start: 14px;
+  border-block-start: 1px solid var(--ui-line);
+}
+.ui-sec__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: baseline;
+  column-gap: 12px;
+  margin-block-end: 9px;
+}
+.ui-sec__title { font: 600 .875rem/1 var(--font-px); }
+.ui-sec__extra {
+  color: var(--ui-muted);
+  font: 600 .72rem/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-codex-hint {
+  margin: 12px 0 2px;
+  padding: 9px 10px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--radius-sm);
+  background: var(--bitbuddies-color-field);
+  color: var(--ui-text);
+  font-size: .76rem;
+  line-height: 1.5;
+}
+.ui-codex-hint .ui-usage-setup__inline {
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: var(--ui-accent-soft);
+  color: inherit;
+  font-size: .95em;
+  line-height: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ui-alert {
+  --signal: var(--detail-warn, var(--st-waiting));
+  display: grid;
+  grid-template-columns: min-content minmax(0, 1fr);
+  gap: var(--detail-inset, 10px);
+  margin-block-start: 14px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--signal) 45%, transparent);
+  border-inline-start: 3px solid var(--signal);
+  border-radius: 6px;
+  color: var(--ui-warning-text, var(--ui-text));
+  background: color-mix(in srgb, var(--signal) 12%, var(--ui-bg-solid));
+  animation: detail-notice-enter 240ms var(--ease);
+}
+.ui-alert--shell { --signal: var(--st-shell); color: var(--ui-text); }
+.ui-alert :is(.ui-alert__icon, .ui-alert__title) { color: var(--signal); }
+.ui-alert__title {
+  display: block;
+  margin-block-end: 2px;
+  font: 600 .875rem/1.26 var(--font-px);
+}
+.ui-alert__text { font-size: .79rem; }
+@keyframes detail-notice-enter {
+  from { opacity: 0; translate: 0 -3px; }
+}
+@media (prefers-reduced-motion: reduce) { .ui-alert { animation: none; } }
+
+.ui-ask { display: grid; row-gap: 12px; margin-block-start: var(--detail-inset, 10px); }
+.ui-ask__q {
+  padding-block-start: 8px;
+  border-block-start: 1px solid color-mix(in srgb, var(--detail-warn, var(--st-waiting)) 32%, transparent);
+}
+.ui-ask__tag {
+  display: inline-flex;
+  padding: 2px 6px;
+  margin-block-end: 4px;
+  border-radius: 3px;
+  font: 600 .7rem/1.25 var(--font-px);
+  color: var(--ui-text);
+  background: color-mix(in srgb, var(--detail-warn, var(--st-waiting)) 35%, var(--ui-bg-solid));
+}
+.ui-ask__question { color: var(--ui-text); font-size: .79rem; font-weight: 650; }
+.ui-ask__hint,
+.ui-ask__desc {
+  color: var(--ui-muted);
+  font-size: .73rem;
+}
+.ui-ask__hint { margin-block-start: 2px; }
+.ui-ask__desc { display: block; }
+.ui-ask__opts {
+  display: grid;
+  row-gap: 5px;
+  margin-block: 6px 0;
+  padding-inline-start: 1.15rem;
+  font-size: .75rem;
+}
+.ui-ask__opts strong { display: block; }
+
+.ui-now {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--detail-inset);
+}
+.ui-now__icon {
+  display: inline-grid;
+  place-content: center;
+  aspect-ratio: 1;
+  border: 1px solid var(--detail-edge);
+  border-radius: 6px;
+  background: var(--detail-card);
+  font-size: .94rem;
+}
+.ui-now__body { display: grid; }
+.ui-now__text { overflow-wrap: anywhere; }
+.ui-now__text.is-error { color: var(--detail-error); }
+.ui-now__time { font-size: .73rem; color: var(--detail-caption); }
+.ui-now__details { margin-block-start: 8px; }
+.ui-drawer :is(.ui-now__text, .ui-now__details > summary, .ui-shell__cmd > summary, .ui-social__extract > summary, .ui-agent-stat-details > summary) {
+  font: 400 1rem/1.125 var(--font-label);
+}
+.ui-drawer :is(.ui-now__details, .ui-shell__cmd) > summary {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  padding-inline: 1px;
+  color: var(--ui-accent);
+  cursor: pointer;
+}
+.ui-drawer :is(.ui-now__details, .ui-shell__cmd) pre {
+  overflow: auto;
+  margin: 0;
+  max-block-size: 9rem;
+  padding: 7px 9px;
+  border: 1px solid var(--detail-edge);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ui-bg-solid) 91%, var(--ui-bg-soft));
+  color: var(--ui-text);
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ui-drawer .ui-now__details pre { margin-block-start: var(--detail-beat); }
+
+.ui-shell-mood { margin-block-start: var(--detail-beat); font-weight: 650; font-size: .75rem; }
+.ui-shell-mood > span { display: block; }
+.ui-shell-mood__next { margin-block-start: 2px; font-size: .72rem; font-weight: 400; color: var(--detail-caption); }
+.ui-shells { display: grid; row-gap: var(--detail-beat); }
+.ui-shell {
+  --shell-text-start: 25px;
+  padding: 8px 10px;
+  border: 1px solid var(--detail-edge);
+  border-radius: 6px;
+  background: var(--detail-card);
+}
+.ui-shell__head {
+  display: grid;
+  grid-template-columns: calc(var(--shell-text-start) - 7px) minmax(0, 1fr) max-content;
+  gap: 7px;
+  align-items: start;
+}
+.ui-shell__icon { text-align: center; font-size: .82rem; }
+.ui-shell__label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font: 650 .79rem/1.3 var(--font-ui);
+}
+.ui-shell__time {
+  color: var(--st-shell);
+  font: 700 .82rem/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.ui-shell__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 7px;
+  margin: 5px 0 0 var(--shell-text-start);
+  font-size: .69rem;
+  color: var(--detail-caption);
+}
+.ui-shell__badge {
+  --shell-badge: var(--st-shell);
+  padding-inline: 6px;
+  border-radius: 3px;
+  color: var(--ui-text);
+  background: color-mix(in srgb, var(--shell-badge) 23%, var(--ui-bg-solid));
+  box-shadow: inset 0 -1px color-mix(in srgb, var(--shell-badge) 43%, transparent);
+  font: 650 .66rem/17px var(--font-ui);
+  white-space: nowrap;
+}
+.ui-shell__badge--fg { --shell-badge: var(--detail-warn); }
+.ui-shell__badge--monitor { --shell-badge: var(--bitbuddies-color-structure); }
+.ui-shell__cmd { margin: 6px 0 0 var(--shell-text-start); }
+.ui-shell__cmd-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: start;
+  gap: 4px;
+  margin-block-start: var(--detail-beat);
+}

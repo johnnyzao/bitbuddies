@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en" data-theme="noite">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BitBuddies Icons</title>
+  <link rel="icon" href="../assets/brand/crista/crista-fixa.svg#simbolo">
+  <link rel="stylesheet" href="../assets/brand/fonts/typography.css">
+  <link rel="stylesheet" href="prancha.css">
+  <script src="pixels.js" defer></script>
+  <script src="animation.js" defer></script>
+  <script src="gallery.js" defer></script>
+</head>
+<body>
+  <header class="header frame">
+    <a class="brand" href="../index.html" aria-label="BitBuddies Identity">
+      <img src="../assets/brand/crista/crista-animada.svg#noite" width="104" height="32" alt="BitBuddies">
+      <span>Identity</span>
+    </a>
+    <div class="themes" role="group" aria-label="Preview background">
+      <button type="button" data-theme="dia" aria-pressed="false">Day</button>
+      <button type="button" data-theme="noite" aria-pressed="true">Night</button>
+    </div>
+  </header>
+  <main class="frame">
+    <section class="introduction" aria-labelledby="title">
+      <div class="intro-copy">
+        <p class="eyebrow">Approved icon set</p>
+        <h1 id="title">BitBuddies Icons</h1>
+        <p>Stepped silhouettes in the controls, small workshop objects to show the status of agents.</p>
+        <a class="jump-link" href="#library">View 12 icons <span aria-hidden="true">↓</span></a>
+      </div>
+      <figure class="sample" id="example" tabindex="-1">
+        <div class="sample-bar">
+          <span class="sample-name">Office</span>
+          <ul class="mini-toolbar" aria-label="Toolbar examples">
+            <li class="selected" title="Office"><canvas data-icone="escritorio" width="16" height="16" aria-hidden="true"></canvas><span class="screen-reader-only">Office</span></li>
+            <li title="Agents"><canvas data-icone="agentes" width="16" height="16" aria-hidden="true"></canvas><span class="screen-reader-only">Agents</span></li>
+            <li title="Activity"><canvas data-icone="atividade" width="16" height="16" aria-hidden="true"></canvas><span class="screen-reader-only">Activity</span></li>
+            <li title="Terminal"><canvas data-icone="terminal" width="16" height="16" aria-hidden="true"></canvas><span class="screen-reader-only">Terminal</span></li>
+            <li title="Settings"><canvas data-icone="definicoes" width="16" height="16" aria-hidden="true"></canvas><span class="screen-reader-only">Settings</span></li>
+          </ul>
+        </div>
+        <div class="scene">
+          <div class="agent">
+            <span class="bubble"><canvas class="scene-state" data-icone="em-espera" width="16" height="16" aria-hidden="true"></canvas></span>
+            <img src="../assets/agents/human-previews/crisostomo.png" width="48" height="68" style="image-rendering:pixelated;object-fit:contain" alt="Crisóstomo, agente humano BitBuddies">
+          </div>
+        </div>
+        <figcaption class="sample-caption" aria-live="polite">
+          <canvas class="scene-state" data-icone="em-espera" width="16" height="16" aria-hidden="true"></canvas>
+          <strong id="current-state">Waiting</strong>
+          <span id="state-details">Waiting for the task result</span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <div id="library">
+      <div class="animation" role="group" aria-label="Icon animation controls">
+        <span id="frame-label">Rest pose</span>
+        <div class="animation-buttons">
+          <button type="button" id="play">Play</button>
+          <button type="button" id="step-forward">Step forward</button>
+          <button type="button" id="rest-pose">Show rest pose</button>
+        </div>
+      </div>
+      <section class="group" aria-labelledby="controls">
+        <div class="group-heading">
+          <div>
+            <h2 id="controls">Controls</h2>
+            <p>A single color to accompany the text and selection.</p>
+          </div>
+          <span class="scale">16 px / magnification 3×</span>
+        </div>
+        <ul class="grid" id="control-grid"></ul>
+      </section>
+      <section class="group" aria-labelledby="states">
+        <div class="group-heading">
+          <div>
+            <h2 id="states">Agent states</h2>
+            <p>Select a state and <a href="#example">view it in the office example</a>.</p>
+          </div>
+          <span class="scale">16 px / magnification 3×</span>
+        </div>
+        <ul class="grid" id="state-grid"></ul>
+      </section>
+    </div>
+
+    <footer class="footer">
+    </footer>
+  </main>
+</body>
+</html>

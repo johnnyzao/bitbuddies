@@ -1,0 +1,30 @@
+.work-actions { display: flex; align-items: center; gap: 8px; }
+.world-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 47px;
+  padding: 0 13px;
+  border: 1px solid #714319;
+  border-radius: 4px;
+  background: #ffd16d;
+  color: #352713;
+  text-decoration: none;
+  font: 22px/1 var(--bitbuddies-font-secondary);
+  white-space: nowrap;
+}
+.world-link:hover { background: #ffe4a0; }
+.world-link span { font-family: system-ui, sans-serif; }
+.world-departure {
+  position: fixed; inset: 0; z-index: 20; pointer-events: none;
+  background: linear-gradient(120deg, #142330, #243e4b 62%, #172531);
+}
+.world-departure::after {
+  content: ''; position: absolute; left: calc(50% - 26px); top: 50%; width: 52px; height: 2px;
+  background: #f6c660; opacity: .7; box-shadow: 0 4px #927444;
+}
+@media (max-width: 700px) {
+  .hero .controls { flex-wrap: wrap; }
+  .world-link { min-height: 44px; }
+}

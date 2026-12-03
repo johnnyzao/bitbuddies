@@ -1,0 +1,46 @@
+export type OfficeAction = 'search' | 'help' | 'follow' | 'terminal' | 'replay' | 'permission' | 'overview' | 'day' | 'dock' | 'feed';
+
+const keymap = new Map<string, OfficeAction>([
+  ['/', 'search'], ['?', 'help'], ['f', 'follow'], ['t', 'terminal'], ['l', 'replay'], ['p', 'permission'],
+  ['o', 'overview'], ['m', 'day'], ['[', 'dock'], [']', 'feed'],
+]);
+
+type KeyState = {
+  typing: boolean;
+  editorOpen: boolean;
+  mock: boolean;
+};
+
+export function chooseOfficeAction(key: string, scene: KeyState): OfficeAction | undefined {
+  if (scene.typing || scene.editorOpen) return;
+  const action = keymap.get(key.toLowerCase());
+  if (action !== 'replay' || !scene.mock) return action;
+}
+
+type Shortcuts = {
+  followsText: (target: EventTarget | null) => boolean;
+  editing: () => boolean;
+  modalEscape: () => boolean;
+  closeOffice: Array<() => boolean>;
+  mock: boolean;
+  perform: Record<OfficeAction, () => void>;
+};
+
+export function attachOfficeShortcuts(port: EventTarget, config: Shortcuts): () => void {
+  const keydown = (raw: Event) => {
+    const event = raw as KeyboardEvent;
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === 'Escape') {
+      if (!config.modalEscape() && config.closeOffice.some(close => close())) event.preventDefault();
+      return;
+    }
+    const action = chooseOfficeAction(event.key, {
+      typing: config.followsText(event.target), editorOpen: config.editing(), mock: config.mock,
+    });
+    if (!action) return;
+    event.preventDefault();
+    config.perform[action]();
+  };
+  port.addEventListener('keydown', keydown);
+  return () => port.removeEventListener('keydown', keydown);
+}

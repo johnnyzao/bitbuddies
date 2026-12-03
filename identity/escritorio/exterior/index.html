@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-theme="noite" data-palette="farol">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Lighthouse Garden · BitBuddies Office</title>
+  <link rel="icon" href="../../assets/brand/crista/crista-fixa.svg#simbolo">
+  <link rel="stylesheet" href="../../assets/brand/fonts/typography.css">
+  <link rel="stylesheet" href="../../paleta/farol-atlantico.css">
+  <link rel="stylesheet" href="exterior.css">
+  <script type="module" src="exterior.js"></script>
+</head>
+<body>
+  <canvas id="map" aria-hidden="true"></canvas>
+  <header class="mast">
+    <a href="../../" aria-label="BitBuddies Identity"><img src="../../assets/brand/crista/crista-animada.svg#noite" width="104" height="32" alt="BitBuddies"></a>
+    <div class="heading"><p>Office · Study of exterior</p><h1>Garden of Lighthouse</h1></div>
+    <div class="switch" role="group" aria-label="Comparar o exterior">
+      <button type="button" data-mode="antes" aria-pressed="false">Antes</button>
+      <button type="button" data-mode="jardim" aria-pressed="false">With garden</button>
+      <button type="button" data-mode="rua" aria-pressed="true">♪ With street ♪</button>
+    </div>
+  </header>
+  <main>
+    <section id="viewport" class="scene" tabindex="0" aria-label="Map of the office and garden. Drag or use arrow keys to move the view.">
+      <div class="camera" role="group" aria-label="Escala do mapa">
+        <button id="out" type="button" aria-label="Afastar" title="Afastar">−</button>
+        <button id="fit" type="button">Enquadrar</button>
+        <button id="in" type="button" aria-label="Aproximar" title="Aproximar">+</button>
+      </div>
+    </section>
+    <aside aria-label="Garden places">
+      <header><h2>Garden places</h2><p>Pick a spot to see him closely.</p></header>
+      <nav aria-label="Explorar o mapa">
+        <button type="button" data-place="poente"><canvas width="58" height="43" aria-hidden="true"></canvas><span>West Pine Grove<small>Pinheiros-mansos</small></span></button>
+        <button type="button" data-place="entrada"><canvas width="58" height="43" aria-hidden="true"></canvas><span id="entry-name">Entrance<small>Lioz Path</small></span></button>
+        <button type="button" data-place="nascente"><canvas width="58" height="43" aria-hidden="true"></canvas><span>Spring garden<small>Oliveiras e alfazema</small></span></button>
+        <button type="button" data-place="rua"><canvas width="58" height="43" aria-hidden="true"></canvas><span>Lighthouse Street<small>Passage and traffic</small></span></button>
+      </nav>
+      <div id="street-tools"><button id="traffic" type="button">Pausar trânsito</button><a href="car-wheels.html">See the six cars <span aria-hidden="true">↗</span></a></div>
+      <footer>Drag the map or use arrow keys to explore.</footer>
+    </aside>
+    <p id="status" class="sr" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>

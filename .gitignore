@@ -1,0 +1,14 @@
+node_modules/
+dist/
+/output/
+/target/
+.runtime/
+.DS_Store
+*.log
+.env
+docker-compose.override.yml
+docker-compose.rust.override.yml
+scripts/assets/.cache/
+
+# Configurações locais do Claude Code e caches de geração
+.claude/

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-PT" data-palette="bitbuddies" data-theme="noite">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BitBuddies · Estudos de arranque</title>
+  <link rel="icon" href="assets/icon-32.png">
+  <link rel="stylesheet" href="assets/typography.css">
+  <link rel="stylesheet" href="assets/palette.css">
+  <link rel="stylesheet" href="preview.css">
+  <script src="preview.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <a class="brand" href="./index.html"><img src="assets/icon-32.png" width="32" height="32" alt=""> BitBuddies</a>
+      <span class="division"></span>
+      <span class="mast-label">ESTÚDIO DE IDENTIDADE</span>
+      <div class="themes segmented" role="group" aria-label="Tema">
+        <button type="button" data-theme-button="dia" aria-pressed="false">Dia</button>
+        <button type="button" data-theme-button="noite" aria-pressed="true">Noite</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <header class="intro">
+      <div>
+        <p class="eyebrow"><span class="signal" aria-hidden="true"></span> ESTUDO DE MOVIMENTO / 01</p>
+        <h1>À entrada do escritório</h1>
+      </div>
+      <p class="intro-note">Três maneiras de chegar ao BitBuddies. Muda o tempo de ligação e vê o mesmo arranque de outra forma.</p>
+    </header>
+    <section class="workbench" aria-label="Simulador de arranque">
+      <div class="viewer">
+        <div class="window-head">
+          <div class="window-title"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><strong id="stage-title">01 / Toque 01</strong></div>
+          <button type="button" class="quiet compare" id="compare" aria-pressed="false">◫ <span>Comparar com atual</span></button>
+        </div>
+        <div class="viewports" id="viewports">
+          <div class="viewport-pane" id="baseline" hidden></div>
+          <div class="viewport-pane" id="viewport"></div>
+        </div>
+        <div class="transport">
+          <div class="transport-row">
+            <button type="button" class="replay" id="replay">↻ <span>Repetir entrada</span></button>
+            <div class="transport-nav segmented" role="group" aria-label="Controlos da animação">
+              <button type="button" id="prev" title="Fase anterior" aria-label="Fase anterior">‹</button>
+              <button type="button" id="play" aria-label="Reproduzir">▶</button>
+              <button type="button" id="next" title="Fase seguinte" aria-label="Fase seguinte">›</button>
+            </div>
+            <span class="transport-state" id="phase" role="status">A ligar</span>
+            <output id="time" for="seek">0,00 s</output>
+          </div>
+          <div class="timeline">
+            <input id="seek" type="range" min="0" max="1400" value="0" step="1" aria-label="Tempo da simulação">
+            <i id="snapshot-tick" class="snapshot-tick" aria-hidden="true"></i>
+          </div>
+          <div class="timeline-labels"><span>ABERTURA</span><span id="event-key">▴ Primeiro estado aos 650 ms</span></div>
+        </div>
+      </div>
+      <aside class="settings" aria-label="Escolher cenário e proposta">
+        <div class="control-block">
+          <h2>Cenário de ligação</h2>
+          <div class="latencies" role="group" aria-label="Latência simulada">
+            <button type="button" data-case="fast" aria-pressed="false"><span>Instantâneo</span><small>80 ms</small></button>
+            <button type="button" data-case="normal" aria-pressed="true"><span>Curto</span><small>650 ms</small></button>
+            <button type="button" data-case="slow" aria-pressed="false"><span>Demorado</span><small>2,4 s</small></button>
+            <button type="button" data-case="offline" aria-pressed="false"><span>Sem resposta</span><small>8 s +</small></button>
+          </div>
+        </div>
+        <div class="control-block variants">
+          <h2>Propostas</h2>
+          <div id="variants" role="group" aria-label="Proposta de arranque"></div>
+          <label class="wordmark-option"><input id="wordmark-beat" type="checkbox" checked> Animar o logótipo no toque</label>
+        </div>
+        <div class="control-block sprite-block">
+          <div class="sprite-head">
+            <h2>Grelha do sprite</h2>
+            <div class="zoom segmented" role="group" aria-label="Ampliação do sprite">
+              <button type="button" data-zoom="1" aria-pressed="false">1×</button>
+              <button type="button" data-zoom="2" aria-pressed="true">2×</button>
+              <button type="button" data-zoom="4" aria-pressed="false">4×</button>
+            </div>
+          </div>
+          <div class="sprite-inspector"><div id="sprite-field"><canvas id="sprite" width="32" height="32" aria-hidden="true"></canvas></div><div><b id="sprite-name">Dupla 01</b><span id="sprite-size">32 × 32 px</span><span id="sprite-pose">Repouso</span></div></div>
+        </div>
+      </aside>
+    </section>
+    <footer><span>Dados de demonstração. Nenhuma alteração na app.</span><a href="../index.html">Voltar à biblioteca de componentes</a></footer>
+  </main>
+  <noscript>Ativa JavaScript para experimentar os arranques.</noscript>
+</body>
+</html>

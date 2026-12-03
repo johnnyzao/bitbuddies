@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en" data-palette="farol" data-theme="noite">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Office entrance · BitBuddies</title>
+  <link rel="icon" href="../../assets/brand/crista/crista-fixa.svg#simbolo">
+  <link rel="stylesheet" href="../../assets/brand/fonts/typography.css">
+  <link rel="stylesheet" href="../../paleta/farol-atlantico.css">
+  <link rel="stylesheet" href="entrada.css">
+  <script defer src="../../icones/pixels.js"></script>
+  <script defer src="../../icones/animation.js"></script>
+  <script type="module" src="entrada.mjs"></script>
+</head>
+<body>
+  <main class="office" aria-label="BitBuddies Office">
+    <div class="map" id="map" role="img" aria-label="Ground floor in pixel art">
+      <div class="floor" id="floor">
+        <canvas id="plan" width="672" height="384"></canvas>
+        <div id="markers" aria-hidden="true"></div>
+        <span class="agent-ring" id="agent-ring" hidden></span>
+      </div>
+    </div>
+
+    <header class="entry">
+      <button class="office-button" id="office-button" type="button" aria-expanded="false" aria-controls="summary">
+        <img class="brand" id="brand" src="../../assets/brand/crista/crista-animada.svg#noite" alt="BitBuddies" width="104" height="32">
+        <span class="office-context">
+          <span class="office-name">Your office.</span>
+          <span class="office-signal" id="office-signal" aria-live="polite">
+            <canvas data-icone="revisao" width="16" height="16" aria-hidden="true" hidden></canvas>
+            <span id="office-state"></span>
+          </span>
+        </span>
+        <span class="chevron" aria-hidden="true"></span>
+      </button>
+
+      <section class="summary" id="summary" aria-labelledby="summary-title" tabindex="-1" hidden>
+        <div class="summary-heading">
+          <h1 id="summary-title">Office summary</h1>
+          <button class="icon-button" id="close-summary" type="button" aria-label="Close Summary">×</button>
+        </div>
+
+        <div class="request" id="request" hidden>
+          <img id="request-portrait" alt="" width="32" height="32">
+          <div class="request-copy"><strong id="request-title"></strong><span id="request-room"></span></div>
+          <button class="action" id="review" type="button">Review request</button>
+        </div>
+
+        <dl class="metrics">
+          <div><dt>Open rooms</dt><dd id="count-rooms">0</dd></div>
+          <div><dt>Agentes</dt><dd id="count-agents">0</dd></div>
+          <div><dt>Ongoing</dt><dd id="count-working">0</dd></div>
+          <div><dt>Subagentes</dt><dd id="count-subagents">0</dd></div>
+          <div><dt>Shells</dt><dd id="count-shells">0</dd></div>
+          <div><dt>Waiting</dt><dd id="count-waiting">0</dd></div>
+        </dl>
+
+        <div class="room-section">
+          <h2>Project rooms</h2>
+          <ul class="rooms" id="rooms"></ul>
+          <p class="empty" id="empty-rooms" hidden></p>
+        </div>
+
+        <nav class="shortcuts" aria-label="Office Tools">
+          <a href="../painel/?vista=doca"><canvas data-icone="agentes" width="16" height="16" aria-hidden="true"></canvas>Open Dock<span aria-hidden="true">↗</span></a>
+          <a href="../../atividade/?vista=diario"><canvas data-icone="atividade" width="16" height="16" aria-hidden="true"></canvas>Activity log<span aria-hidden="true">↗</span></a>
+        </nav>
+
+        <footer class="summary-footer">
+          <span class="connection" id="connection"><i aria-hidden="true"></i><span id="connection-text"></span></span>
+          <span>BitBuddies v0.1.0</span>
+        </footer>
+      </section>
+    </header>
+
+    <div class="map-location">
+      <canvas data-icone="escritorio" width="16" height="16" aria-hidden="true"></canvas>
+      <span id="map-place" role="status">Ground floor</span>
+      <button class="icon-button" id="reset-map" type="button" aria-label="Return to floor view" title="Return to floor view" hidden>
+        <canvas data-icone="centrar" width="16" height="16" aria-hidden="true"></canvas>
+      </button>
+    </div>
+
+    <section class="review-card" id="review-card" tabindex="-1" aria-labelledby="review-title" hidden>
+      <header>
+        <canvas data-icone="revisao" width="16" height="16" aria-hidden="true"></canvas>
+        <h2 id="review-title"></h2>
+        <button class="icon-button" id="close-review" type="button" aria-label="Close request">×</button>
+      </header>
+      <p id="review-message"></p>
+    </section>
+  </main>
+
+  <footer class="preview-tools">
+    <div class="preview-origin"><a href="../../">BitBuddies Identity</a><span>Demonstration data</span></div>
+    <div class="preview-controls">
+      <label>Scenery <select id="scenario"><option value="busy">Active</option><option value="clear">No requests</option><option value="empty">No sessions</option><option value="offline">No connection</option></select></label>
+      <div class="themes" role="group" aria-label="Theme">
+        <button type="button" data-theme-choice="dia" aria-pressed="false">Day</button>
+        <button type="button" data-theme-choice="noite" aria-pressed="true">Night</button>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

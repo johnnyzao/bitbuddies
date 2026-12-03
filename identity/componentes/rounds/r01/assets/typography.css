@@ -1,0 +1,18 @@
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("pixelifysans.ttf") format("truetype");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Jersey 15";
+  src: url("jersey15.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  --bitbuddies-font-primary: "Pixelify Sans", system-ui, sans-serif;
+  --bitbuddies-font-secondary: "Jersey 15", system-ui, sans-serif;
+}

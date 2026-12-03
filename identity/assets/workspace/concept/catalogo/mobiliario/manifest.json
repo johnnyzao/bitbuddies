@@ -1,0 +1,3708 @@
+{
+  "title": "Collection of furniture BitBuddies",
+  "model": "GPT-6.2 Astra",
+  "pngDirectory": "png/",
+  "padding": 4,
+  "entries": 46,
+  "sprites": [
+    {
+      "filename": "desk-wood-e0-p1.png",
+      "kind": "desk",
+      "variant": "wood",
+      "state": 0,
+      "seed": 0,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "94957030827c185a41b7e02b41ece353f64fe19f3449e1a8e4cb0a9233845b4b"
+    },
+    {
+      "filename": "desk-wood-e0-p2.png",
+      "kind": "desk",
+      "variant": "wood",
+      "state": 0,
+      "seed": 1,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "41df0e1efb20995f76f9cf3b0d5422ecfde1970911d9e7eee287e4aa38d5826b"
+    },
+    {
+      "filename": "desk-wood-e0-p3.png",
+      "kind": "desk",
+      "variant": "wood",
+      "state": 0,
+      "seed": 2,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "664231b8725d14fec90905c534d6f980ebefd0a81a338aa151989170ddd5faff"
+    },
+    {
+      "filename": "desk-wood-e0-p4.png",
+      "kind": "desk",
+      "variant": "wood",
+      "state": 0,
+      "seed": 3,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "42ac21250f60557fb9067755497f364befa6d8aba59c9a58fb5cc7b0c6209fab"
+    },
+    {
+      "filename": "desk-wood-e0-p5.png",
+      "kind": "desk",
+      "variant": "wood",
+      "state": 0,
+      "seed": 4,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "80d7581126a2563171c5a26b63b29e40ab5e7833bc827d5ce053ba2b3a4d46ae"
+    },
+    {
+      "filename": "desk-wood-e0-p6.png",
+      "kind": "desk",
+      "variant": "wood",
+      "state": 0,
+      "seed": 5,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "21dcb4a0f6f7aa934bf06e41c11dd096c3690b7edfda075b2688d68cd216a531"
+    },
+    {
+      "filename": "desk-white-e0-p1.png",
+      "kind": "desk",
+      "variant": "white",
+      "state": 0,
+      "seed": 0,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "e093aeafe39468242f4f937d5ea38cb76a25aa459ae10b8f5b93d9660c2791cb"
+    },
+    {
+      "filename": "desk-white-e0-p2.png",
+      "kind": "desk",
+      "variant": "white",
+      "state": 0,
+      "seed": 1,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "898c11c6d0f1dbe5781635fff974b9113e0911e06e9be4b16fe28b4e8c89bbb7"
+    },
+    {
+      "filename": "desk-white-e0-p3.png",
+      "kind": "desk",
+      "variant": "white",
+      "state": 0,
+      "seed": 2,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "43ed88aed035b1b1a2872b238aa6f5ea75b7b3773a704bff60d27c45bc529c7f"
+    },
+    {
+      "filename": "desk-white-e0-p4.png",
+      "kind": "desk",
+      "variant": "white",
+      "state": 0,
+      "seed": 3,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "24f565b956e67f90217010e6dea42d78a9027194b3fdd71a26bddd746b5ec785"
+    },
+    {
+      "filename": "desk-white-e0-p5.png",
+      "kind": "desk",
+      "variant": "white",
+      "state": 0,
+      "seed": 4,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "dd7047b494f8d13c754f0089c955bee3fb442a18e7d674271dcd09ea8cc1a5a0"
+    },
+    {
+      "filename": "desk-white-e0-p6.png",
+      "kind": "desk",
+      "variant": "white",
+      "state": 0,
+      "seed": 5,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "48bcdf89068c7a00c7d9d20abe001a8e035dbff62fdc14448fcaca7f53b7cd4e"
+    },
+    {
+      "filename": "desk-dark-e0-p1.png",
+      "kind": "desk",
+      "variant": "dark",
+      "state": 0,
+      "seed": 0,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "2dbfd00710cdc7ef394c5e12d2c93b660576d5afcfa5a944181aa08c6ad4fcb2"
+    },
+    {
+      "filename": "desk-dark-e0-p2.png",
+      "kind": "desk",
+      "variant": "dark",
+      "state": 0,
+      "seed": 1,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "e9c4a95408771bdfcccb14b3b9a78311be2bef591ecae2b29a84f9cd3294c466"
+    },
+    {
+      "filename": "desk-dark-e0-p3.png",
+      "kind": "desk",
+      "variant": "dark",
+      "state": 0,
+      "seed": 2,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "09174ddf555075f1705ac6a194e34a38a388d9be45f52159d6182f0e31a6d421"
+    },
+    {
+      "filename": "desk-dark-e0-p4.png",
+      "kind": "desk",
+      "variant": "dark",
+      "state": 0,
+      "seed": 3,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "20fd872b00154b337a2745441f8dd86fca572e2306d4f6f6a8055b75a8c43fc9"
+    },
+    {
+      "filename": "desk-dark-e0-p5.png",
+      "kind": "desk",
+      "variant": "dark",
+      "state": 0,
+      "seed": 4,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "22bba1f1ecc3b5af495916c0a12a8237c6aad4a45c30f3acabd04bd3400d753a"
+    },
+    {
+      "filename": "desk-dark-e0-p6.png",
+      "kind": "desk",
+      "variant": "dark",
+      "state": 0,
+      "seed": 5,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "9f61b012f0ce958e83bf1c743fab2c5a85a99d5360b6c85ccf8d1064e34304b3"
+    },
+    {
+      "filename": "desk-back-wood-e0-p1.png",
+      "kind": "desk_back",
+      "variant": "wood",
+      "state": 0,
+      "seed": 0,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "e02a96e30bd0514f87daf682a22ac01e32d9159099fc60c417b6cd2d8260a8bd"
+    },
+    {
+      "filename": "desk-back-wood-e0-p2.png",
+      "kind": "desk_back",
+      "variant": "wood",
+      "state": 0,
+      "seed": 1,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "49fa226cc8bfe0016bab0b7ac8abe36f08efc91f20efa87e3d00414a330ae0e4"
+    },
+    {
+      "filename": "desk-back-wood-e0-p3.png",
+      "kind": "desk_back",
+      "variant": "wood",
+      "state": 0,
+      "seed": 2,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "c93fc659a30d4adba1c6e691c22925675bc7e61eccfd91182ff7b206361fab2c"
+    },
+    {
+      "filename": "desk-back-wood-e0-p4.png",
+      "kind": "desk_back",
+      "variant": "wood",
+      "state": 0,
+      "seed": 3,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "62ae3e4e1e637f220adcef6d2d9efe66c60390b9bc391ca57c1133415ea1363a"
+    },
+    {
+      "filename": "desk-back-white-e0-p1.png",
+      "kind": "desk_back",
+      "variant": "white",
+      "state": 0,
+      "seed": 0,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "044fb157e5fd323fde08f0acf725694d15cb846adfec025858ba7be9fd67d393"
+    },
+    {
+      "filename": "desk-back-white-e0-p2.png",
+      "kind": "desk_back",
+      "variant": "white",
+      "state": 0,
+      "seed": 1,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "10e3bbd1db9fe60808b023c17c07ef48dc50da88f806493b8e76e3518623e09a"
+    },
+    {
+      "filename": "desk-back-white-e0-p3.png",
+      "kind": "desk_back",
+      "variant": "white",
+      "state": 0,
+      "seed": 2,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "46d5d1a2593f3eedc339b3c25974f103c6184b3c0cb75cb28be9fec8793aed79"
+    },
+    {
+      "filename": "desk-back-white-e0-p4.png",
+      "kind": "desk_back",
+      "variant": "white",
+      "state": 0,
+      "seed": 3,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "05a5f9148cedf4eaaf31e510147723f207de57346f27121c350ce5e0f465926b"
+    },
+    {
+      "filename": "desk-back-dark-e0-p1.png",
+      "kind": "desk_back",
+      "variant": "dark",
+      "state": 0,
+      "seed": 0,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "fb4c30b6411083ec583a2e75af440e534ffe8f7a02aed3d421507c3d367a3a6f"
+    },
+    {
+      "filename": "desk-back-dark-e0-p2.png",
+      "kind": "desk_back",
+      "variant": "dark",
+      "state": 0,
+      "seed": 1,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "7994078c9abf1b664af3c1173b844eb1607c90a5f242a48de4d654ed766fe88e"
+    },
+    {
+      "filename": "desk-back-dark-e0-p3.png",
+      "kind": "desk_back",
+      "variant": "dark",
+      "state": 0,
+      "seed": 2,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "cf07024beca240f69ca7abb70b4a386ef9ed79dc6efd2d5a400e91961abb9ec7"
+    },
+    {
+      "filename": "desk-back-dark-e0-p4.png",
+      "kind": "desk_back",
+      "variant": "dark",
+      "state": 0,
+      "seed": 3,
+      "width": 70,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        62,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        35,
+        36
+      ],
+      "bounds": [
+        4,
+        4,
+        66,
+        36
+      ],
+      "sha256": "e214ad8b4c7fdb4a91c87e7548e224257e3dba7092c6c749db74671318275f32"
+    },
+    {
+      "filename": "office-chair-black-e0-p1.png",
+      "kind": "office_chair",
+      "variant": "black",
+      "state": 0,
+      "seed": 0,
+      "width": 29,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        21,
+        24
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        28
+      ],
+      "bounds": [
+        4,
+        4,
+        25,
+        28
+      ],
+      "sha256": "1028c732d391986108f8f4ccb298282161b713af96d6480aa3c9ca1a1995c96d"
+    },
+    {
+      "filename": "office-chair-blue-e0-p1.png",
+      "kind": "office_chair",
+      "variant": "blue",
+      "state": 0,
+      "seed": 0,
+      "width": 29,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        21,
+        24
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        28
+      ],
+      "bounds": [
+        4,
+        4,
+        25,
+        28
+      ],
+      "sha256": "18771fb894587959b2c3c7dd48b91bca58ef30921665de5c675cda1a25c27b0d"
+    },
+    {
+      "filename": "office-chair-red-e0-p1.png",
+      "kind": "office_chair",
+      "variant": "red",
+      "state": 0,
+      "seed": 0,
+      "width": 29,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        21,
+        24
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        28
+      ],
+      "bounds": [
+        4,
+        4,
+        25,
+        28
+      ],
+      "sha256": "0c2de35edae67481fc51e5ffc506a15bd6a6e537154302a9ff5d2595262be8bc"
+    },
+    {
+      "filename": "office-chair-green-e0-p1.png",
+      "kind": "office_chair",
+      "variant": "green",
+      "state": 0,
+      "seed": 0,
+      "width": 29,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        21,
+        24
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        28
+      ],
+      "bounds": [
+        4,
+        4,
+        25,
+        28
+      ],
+      "sha256": "5f2805a8dc264606251add820db762e40539ae75069ed316242215ac8c3c9293"
+    },
+    {
+      "filename": "office-chair-gray-e0-p1.png",
+      "kind": "office_chair",
+      "variant": "gray",
+      "state": 0,
+      "seed": 0,
+      "width": 29,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        21,
+        24
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        28
+      ],
+      "bounds": [
+        4,
+        4,
+        25,
+        28
+      ],
+      "sha256": "204446c1602c37abf76282d45d1bd34431e3b1d3eb8352fabe5f48d5342efc69"
+    },
+    {
+      "filename": "office-chair-front-black-e0-p1.png",
+      "kind": "office_chair_front",
+      "variant": "black",
+      "state": 0,
+      "seed": 0,
+      "width": 29,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        21,
+        24
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        28
+      ],
+      "bounds": [
+        4,
+        4,
+        25,
+        28
+      ],
+      "sha256": "6cade469154889d854e98f6024d82ac19d865195b6e44a7c478ad954930bacee"
+    },
+    {
+      "filename": "office-chair-front-blue-e0-p1.png",
+      "kind": "office_chair_front",
+      "variant": "blue",
+      "state": 0,
+      "seed": 0,
+      "width": 29,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        21,
+        24
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        28
+      ],
+      "bounds": [
+        4,
+        4,
+        25,
+        28
+      ],
+      "sha256": "2ebd74c4a9896ab7026a26efb204357d0f5b04b862146b5ada1d577700412070"
+    },
+    {
+      "filename": "office-chair-front-red-e0-p1.png",
+      "kind": "office_chair_front",
+      "variant": "red",
+      "state": 0,
+      "seed": 0,
+      "width": 29,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        21,
+        24
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        28
+      ],
+      "bounds": [
+        4,
+        4,
+        25,
+        28
+      ],
+      "sha256": "42403af518f5718f5f6df7a45ef6dd822c43e6c1cafd4c6700c6ea2a79d15ada"
+    },
+    {
+      "filename": "office-chair-front-green-e0-p1.png",
+      "kind": "office_chair_front",
+      "variant": "green",
+      "state": 0,
+      "seed": 0,
+      "width": 29,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        21,
+        24
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        28
+      ],
+      "bounds": [
+        4,
+        4,
+        25,
+        28
+      ],
+      "sha256": "86def7f4d493ed09ed06e5530408e19a0934540bf4538f3afb3a6e8e9b4081c7"
+    },
+    {
+      "filename": "office-chair-front-gray-e0-p1.png",
+      "kind": "office_chair_front",
+      "variant": "gray",
+      "state": 0,
+      "seed": 0,
+      "width": 29,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        21,
+        24
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        28
+      ],
+      "bounds": [
+        4,
+        4,
+        25,
+        28
+      ],
+      "sha256": "9729b901d2dc2a6708e831106cc7132856f82d1b21b908ddb5c219d51d58e565"
+    },
+    {
+      "filename": "bookshelf-base-e0-p1.png",
+      "kind": "bookshelf",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 64,
+      "height": 45,
+      "artBox": [
+        4,
+        4,
+        56,
+        37
+      ],
+      "mount": "floor",
+      "anchor": [
+        32,
+        41
+      ],
+      "bounds": [
+        4,
+        4,
+        60,
+        41
+      ],
+      "sha256": "8ecfd9028e785ff5c0c974911d37a82668226f911ea3f51ee9f2f9349e9e7129"
+    },
+    {
+      "filename": "bookshelf-base-e0-p2.png",
+      "kind": "bookshelf",
+      "variant": null,
+      "state": 0,
+      "seed": 1,
+      "width": 64,
+      "height": 45,
+      "artBox": [
+        4,
+        4,
+        56,
+        37
+      ],
+      "mount": "floor",
+      "anchor": [
+        32,
+        41
+      ],
+      "bounds": [
+        4,
+        4,
+        60,
+        41
+      ],
+      "sha256": "ec612d6042dddd7af0ff02143fb432195d893f8cd4978fad6cf52fe2cb353dd1"
+    },
+    {
+      "filename": "bookshelf-base-e0-p3.png",
+      "kind": "bookshelf",
+      "variant": null,
+      "state": 0,
+      "seed": 2,
+      "width": 64,
+      "height": 45,
+      "artBox": [
+        4,
+        4,
+        56,
+        37
+      ],
+      "mount": "floor",
+      "anchor": [
+        32,
+        41
+      ],
+      "bounds": [
+        4,
+        4,
+        60,
+        41
+      ],
+      "sha256": "5ef15f187454fa2c31f1b54f19a1ce71d4f95075f0aabe83b0f2f95a89cac0c5"
+    },
+    {
+      "filename": "bookshelf-base-e0-p4.png",
+      "kind": "bookshelf",
+      "variant": null,
+      "state": 0,
+      "seed": 3,
+      "width": 64,
+      "height": 45,
+      "artBox": [
+        4,
+        4,
+        56,
+        37
+      ],
+      "mount": "floor",
+      "anchor": [
+        32,
+        41
+      ],
+      "bounds": [
+        4,
+        4,
+        60,
+        41
+      ],
+      "sha256": "26f7187140aec3fb104fcfd58c92c99c63c10b0a752920e36075c28e85283a89"
+    },
+    {
+      "filename": "binder-shelf-base-e0-p1.png",
+      "kind": "binder_shelf",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 37,
+      "height": 50,
+      "artBox": [
+        4,
+        4,
+        29,
+        42
+      ],
+      "mount": "floor",
+      "anchor": [
+        18,
+        46
+      ],
+      "bounds": [
+        4,
+        4,
+        33,
+        46
+      ],
+      "sha256": "cba375cb61b7582a63a4ecd81bcffa4ff791932465dafd081cde8367d641084d"
+    },
+    {
+      "filename": "binder-shelf-base-e0-p2.png",
+      "kind": "binder_shelf",
+      "variant": null,
+      "state": 0,
+      "seed": 1,
+      "width": 37,
+      "height": 50,
+      "artBox": [
+        4,
+        4,
+        29,
+        42
+      ],
+      "mount": "floor",
+      "anchor": [
+        18,
+        46
+      ],
+      "bounds": [
+        4,
+        4,
+        33,
+        46
+      ],
+      "sha256": "daf54c0fc4d05582396dccff5b3c7d8e1174ea4e0f11aab6a9a069b3d1eff7c8"
+    },
+    {
+      "filename": "binder-shelf-base-e0-p3.png",
+      "kind": "binder_shelf",
+      "variant": null,
+      "state": 0,
+      "seed": 2,
+      "width": 37,
+      "height": 50,
+      "artBox": [
+        4,
+        4,
+        29,
+        42
+      ],
+      "mount": "floor",
+      "anchor": [
+        18,
+        46
+      ],
+      "bounds": [
+        4,
+        4,
+        33,
+        46
+      ],
+      "sha256": "f7bd14a82bac867ed3a981e95ba92673a7fd8bbb52d60434a87f34d3bda72bd8"
+    },
+    {
+      "filename": "binder-shelf-base-e0-p4.png",
+      "kind": "binder_shelf",
+      "variant": null,
+      "state": 0,
+      "seed": 3,
+      "width": 37,
+      "height": 50,
+      "artBox": [
+        4,
+        4,
+        29,
+        42
+      ],
+      "mount": "floor",
+      "anchor": [
+        18,
+        46
+      ],
+      "bounds": [
+        4,
+        4,
+        33,
+        46
+      ],
+      "sha256": "88d61f6cf7d4f59e6cf8adf10895fb07253ab355e94e052d5701be8f41bf8f7e"
+    },
+    {
+      "filename": "filing-cabinet-base-e0-p1.png",
+      "kind": "filing_cabinet",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 32,
+      "height": 42,
+      "artBox": [
+        4,
+        4,
+        24,
+        34
+      ],
+      "mount": "floor",
+      "anchor": [
+        16,
+        38
+      ],
+      "bounds": [
+        4,
+        4,
+        28,
+        38
+      ],
+      "sha256": "304c946af32c86d10ead56e475256368dcc09ac07fa62643cb2d178c0938c663"
+    },
+    {
+      "filename": "printer-base-e0-p1.png",
+      "kind": "printer",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 35,
+      "height": 34,
+      "artBox": [
+        4,
+        4,
+        27,
+        26
+      ],
+      "mount": "floor",
+      "anchor": [
+        17,
+        30
+      ],
+      "bounds": [
+        4,
+        4,
+        31,
+        30
+      ],
+      "sha256": "a6130bd7dff4660a3eac13ec3cda3494991abdfb08814835cc765dfebb3fd392"
+    },
+    {
+      "filename": "trash-bin-base-e0-p1.png",
+      "kind": "trash_bin",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 22,
+      "height": 23,
+      "artBox": [
+        4,
+        4,
+        14,
+        15
+      ],
+      "mount": "floor",
+      "anchor": [
+        11,
+        19
+      ],
+      "bounds": [
+        4,
+        4,
+        18,
+        19
+      ],
+      "sha256": "78f2a503f8365ce7cf3e050e77b31991ca8c2acf3ea6ebf29bc839637aab6c6a"
+    },
+    {
+      "filename": "meeting-table-base-e0-p1.png",
+      "kind": "meeting_table",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 99,
+      "height": 41,
+      "artBox": [
+        4,
+        4,
+        91,
+        33
+      ],
+      "mount": "floor",
+      "anchor": [
+        49,
+        37
+      ],
+      "bounds": [
+        4,
+        4,
+        95,
+        37
+      ],
+      "sha256": "c58b70cde4be20631149a02a4c9b9fac941e4be33e812a866454c66f70198fb8"
+    },
+    {
+      "filename": "meeting-table-base-e0-p2.png",
+      "kind": "meeting_table",
+      "variant": null,
+      "state": 0,
+      "seed": 1,
+      "width": 99,
+      "height": 41,
+      "artBox": [
+        4,
+        4,
+        91,
+        33
+      ],
+      "mount": "floor",
+      "anchor": [
+        49,
+        37
+      ],
+      "bounds": [
+        4,
+        4,
+        95,
+        37
+      ],
+      "sha256": "773973519d393854fe1d9b04f0464edc1533459d2dd6af69f116c938425b6856"
+    },
+    {
+      "filename": "stool-base-e0-p1.png",
+      "kind": "stool",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 26,
+      "height": 24,
+      "artBox": [
+        4,
+        4,
+        18,
+        16
+      ],
+      "mount": "floor",
+      "anchor": [
+        13,
+        20
+      ],
+      "bounds": [
+        4,
+        4,
+        22,
+        20
+      ],
+      "sha256": "d0eb84c6bd910423739c694e2f891e369a642c3f6d5eefccbb3af4e8385840c1"
+    },
+    {
+      "filename": "floor-lamp-base-e0-p1.png",
+      "kind": "floor_lamp",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 31,
+      "height": 44,
+      "artBox": [
+        4,
+        4,
+        23,
+        36
+      ],
+      "mount": "floor",
+      "anchor": [
+        15,
+        40
+      ],
+      "bounds": [
+        4,
+        4,
+        27,
+        40
+      ],
+      "sha256": "a6f5a59297c16171189f980e2c4bc7687246c51115bb5f61ebfaf5ece207816f"
+    },
+    {
+      "filename": "water-cooler-base-e0-p1.png",
+      "kind": "water_cooler",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 27,
+      "height": 42,
+      "artBox": [
+        4,
+        4,
+        19,
+        34
+      ],
+      "mount": "floor",
+      "anchor": [
+        13,
+        38
+      ],
+      "bounds": [
+        4,
+        4,
+        23,
+        38
+      ],
+      "sha256": "94dc0d40df81177f95d69f1e90be9b0c9e3b1ef0845897737c760a3641ee30b9"
+    },
+    {
+      "filename": "glass-partition-h-e0-p1.png",
+      "kind": "glass_partition",
+      "variant": "h",
+      "state": 0,
+      "seed": 0,
+      "width": 42,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        34,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        21,
+        36
+      ],
+      "bounds": [
+        4,
+        13,
+        38,
+        36
+      ],
+      "sha256": "19c8d0b34c4a2177f5fa87ad3637712c2d2f723f7b04a5b2ee3e07bf274934b5"
+    },
+    {
+      "filename": "glass-partition-v-e0-p1.png",
+      "kind": "glass_partition",
+      "variant": "v",
+      "state": 0,
+      "seed": 0,
+      "width": 42,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        34,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        21,
+        36
+      ],
+      "bounds": [
+        12,
+        4,
+        23,
+        36
+      ],
+      "sha256": "631d998c84dbe9c1d83a425e55f0938ab2065cb7ab3496ac0e43ba067bb2ae31"
+    },
+    {
+      "filename": "glass-partition-end-e0-p1.png",
+      "kind": "glass_partition",
+      "variant": "end",
+      "state": 0,
+      "seed": 0,
+      "width": 42,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        34,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        21,
+        36
+      ],
+      "bounds": [
+        15,
+        4,
+        26,
+        36
+      ],
+      "sha256": "b4737eb4ce6629b4b2c6027afc5edf7ffef05be814bce0f09664c820000d6104"
+    },
+    {
+      "filename": "whiteboard-base-e0-p1.png",
+      "kind": "whiteboard",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 72,
+      "height": 37,
+      "artBox": [
+        4,
+        4,
+        64,
+        29
+      ],
+      "mount": "wall",
+      "anchor": [
+        36,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        68,
+        33
+      ],
+      "sha256": "72675dfd5f9125a366c597a0c5836e15d86a09aac90cab65803d1b0ccaa2fe8b"
+    },
+    {
+      "filename": "window-base-e0-p1.png",
+      "kind": "window",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 66,
+      "height": 38,
+      "artBox": [
+        4,
+        4,
+        58,
+        30
+      ],
+      "mount": "wall",
+      "anchor": [
+        33,
+        4
+      ],
+      "bounds": [
+        4,
+        5,
+        62,
+        34
+      ],
+      "sha256": "6ab6976febf44672b2498684b0189274b788fe0117eb77f4d777446a4375a2d4"
+    },
+    {
+      "filename": "clock-base-e0-p1.png",
+      "kind": "clock",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 31,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        23,
+        24
+      ],
+      "mount": "wall",
+      "anchor": [
+        15,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        27,
+        28
+      ],
+      "sha256": "f2f7be161ce0a8221cd476878393ef882857776a5c2351d4e253a6b3f7e6ad37"
+    },
+    {
+      "filename": "poster-code-e0-p1.png",
+      "kind": "poster",
+      "variant": "code",
+      "state": 0,
+      "seed": 0,
+      "width": 31,
+      "height": 35,
+      "artBox": [
+        4,
+        4,
+        23,
+        27
+      ],
+      "mount": "wall",
+      "anchor": [
+        15,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        27,
+        31
+      ],
+      "sha256": "aa9783eb492db8ee1b11954d1672e0490f27349207d826f87311d7c33b2d9307"
+    },
+    {
+      "filename": "poster-coffee-e0-p1.png",
+      "kind": "poster",
+      "variant": "coffee",
+      "state": 0,
+      "seed": 0,
+      "width": 31,
+      "height": 35,
+      "artBox": [
+        4,
+        4,
+        23,
+        27
+      ],
+      "mount": "wall",
+      "anchor": [
+        15,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        27,
+        31
+      ],
+      "sha256": "643db9f343c88237b1b9b1e50c5e06d93727e4f6cdc10f8a97195ebb7787c90e"
+    },
+    {
+      "filename": "poster-rocket-e0-p1.png",
+      "kind": "poster",
+      "variant": "rocket",
+      "state": 0,
+      "seed": 0,
+      "width": 31,
+      "height": 35,
+      "artBox": [
+        4,
+        4,
+        23,
+        27
+      ],
+      "mount": "wall",
+      "anchor": [
+        15,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        27,
+        31
+      ],
+      "sha256": "f945a4aea8014f3bc401ff689b4a8bc028d47ca20427bf3d73b2c3e3f5af38e8"
+    },
+    {
+      "filename": "poster-cat-e0-p1.png",
+      "kind": "poster",
+      "variant": "cat",
+      "state": 0,
+      "seed": 0,
+      "width": 31,
+      "height": 35,
+      "artBox": [
+        4,
+        4,
+        23,
+        27
+      ],
+      "mount": "wall",
+      "anchor": [
+        15,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        27,
+        31
+      ],
+      "sha256": "c932d47680415d7c5cdb7fd2da87db0572fc0df1a7dc301f78a98789b348e135"
+    },
+    {
+      "filename": "poster-bug-e0-p1.png",
+      "kind": "poster",
+      "variant": "bug",
+      "state": 0,
+      "seed": 0,
+      "width": 31,
+      "height": 35,
+      "artBox": [
+        4,
+        4,
+        23,
+        27
+      ],
+      "mount": "wall",
+      "anchor": [
+        15,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        27,
+        31
+      ],
+      "sha256": "67cbca17626bdb75a095b5694f9afb47a6fa2ba24dbd81e5602d036384d77ff4"
+    },
+    {
+      "filename": "poster-ship_it-e0-p1.png",
+      "kind": "poster",
+      "variant": "ship_it",
+      "state": 0,
+      "seed": 0,
+      "width": 31,
+      "height": 35,
+      "artBox": [
+        4,
+        4,
+        23,
+        27
+      ],
+      "mount": "wall",
+      "anchor": [
+        15,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        27,
+        31
+      ],
+      "sha256": "6a0cdee2c561660a59e300e207fde7ba57a14b09351b7553059a2dc28e1bc7d5"
+    },
+    {
+      "filename": "painting-base-e0-p1.png",
+      "kind": "painting",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 53,
+      "height": 33,
+      "artBox": [
+        4,
+        4,
+        45,
+        25
+      ],
+      "mount": "wall",
+      "anchor": [
+        26,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        49,
+        29
+      ],
+      "sha256": "9aef6aec0aa1699fbefac7bfceee6567c488aa8f21a6d7846ab36022d5b2acac"
+    },
+    {
+      "filename": "painting-base-e0-p2.png",
+      "kind": "painting",
+      "variant": null,
+      "state": 0,
+      "seed": 1,
+      "width": 53,
+      "height": 33,
+      "artBox": [
+        4,
+        4,
+        45,
+        25
+      ],
+      "mount": "wall",
+      "anchor": [
+        26,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        49,
+        29
+      ],
+      "sha256": "792c4b0dfb33a2e84469b47c6d86db8ba4636f5339e8f7c7365e2d51bf08fc58"
+    },
+    {
+      "filename": "tv-base-e0-p1.png",
+      "kind": "tv",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 54,
+      "height": 34,
+      "artBox": [
+        4,
+        4,
+        46,
+        26
+      ],
+      "mount": "wall",
+      "anchor": [
+        27,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        50,
+        30
+      ],
+      "sha256": "aea95841be25d2a35c851ca453c664ab62e5ec010f4c7ff03183e5ca243ce5b9"
+    },
+    {
+      "filename": "light-switch-on-e0-p1.png",
+      "kind": "light_switch",
+      "variant": "on",
+      "state": 0,
+      "seed": 0,
+      "width": 20,
+      "height": 22,
+      "artBox": [
+        4,
+        4,
+        12,
+        14
+      ],
+      "mount": "wall",
+      "anchor": [
+        10,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        16,
+        18
+      ],
+      "sha256": "68c05c9d345bb09c56103dd39a287d4b7424c9f49047d536e199ad4c249ad623"
+    },
+    {
+      "filename": "light-switch-off-e0-p1.png",
+      "kind": "light_switch",
+      "variant": "off",
+      "state": 0,
+      "seed": 0,
+      "width": 20,
+      "height": 22,
+      "artBox": [
+        4,
+        4,
+        12,
+        14
+      ],
+      "mount": "wall",
+      "anchor": [
+        10,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        16,
+        18
+      ],
+      "sha256": "bb607572664b4dc4a2ccec3f694a60687ce5eb53e8e801567da47f7bb7ede838"
+    },
+    {
+      "filename": "elevator-base-e0-p1.png",
+      "kind": "elevator",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 64,
+      "height": 59,
+      "artBox": [
+        4,
+        4,
+        56,
+        51
+      ],
+      "mount": "wall",
+      "anchor": [
+        32,
+        4
+      ],
+      "bounds": [
+        5,
+        4,
+        60,
+        55
+      ],
+      "sha256": "bf8284ed1732ac962a019f8179b0d84a65e9b4a04eff9b9e998cd002ba149200"
+    },
+    {
+      "filename": "elevator-base-e1-p1.png",
+      "kind": "elevator",
+      "variant": null,
+      "state": 1,
+      "seed": 0,
+      "width": 64,
+      "height": 59,
+      "artBox": [
+        4,
+        4,
+        56,
+        51
+      ],
+      "mount": "wall",
+      "anchor": [
+        32,
+        4
+      ],
+      "bounds": [
+        5,
+        4,
+        60,
+        55
+      ],
+      "sha256": "2ce526f52cc5b183a697e0fb69ba652648e390cf95eabd11591fa0ab197a7cf0"
+    },
+    {
+      "filename": "elevator-base-e2-p1.png",
+      "kind": "elevator",
+      "variant": null,
+      "state": 2,
+      "seed": 0,
+      "width": 64,
+      "height": 59,
+      "artBox": [
+        4,
+        4,
+        56,
+        51
+      ],
+      "mount": "wall",
+      "anchor": [
+        32,
+        4
+      ],
+      "bounds": [
+        5,
+        4,
+        60,
+        55
+      ],
+      "sha256": "ff13e3982f5630bfe90449b58a8919c3f9096b831dcaf77333b4b67d73d44c87"
+    },
+    {
+      "filename": "elevator-base-e3-p1.png",
+      "kind": "elevator",
+      "variant": null,
+      "state": 3,
+      "seed": 0,
+      "width": 64,
+      "height": 59,
+      "artBox": [
+        4,
+        4,
+        56,
+        51
+      ],
+      "mount": "wall",
+      "anchor": [
+        32,
+        4
+      ],
+      "bounds": [
+        5,
+        4,
+        60,
+        55
+      ],
+      "sha256": "fc8154f2efc3b249846bfe2ee3974a9aa5cc6e10c31bedac91fae575251c81d2"
+    },
+    {
+      "filename": "elevator-base-e4-p1.png",
+      "kind": "elevator",
+      "variant": null,
+      "state": 4,
+      "seed": 0,
+      "width": 64,
+      "height": 59,
+      "artBox": [
+        4,
+        4,
+        56,
+        51
+      ],
+      "mount": "wall",
+      "anchor": [
+        32,
+        4
+      ],
+      "bounds": [
+        5,
+        4,
+        60,
+        55
+      ],
+      "sha256": "5a688354dc8679d633a0f230252bed2d204ba8b0641c613384da00f954706e47"
+    },
+    {
+      "filename": "door-frame-base-e0-p1.png",
+      "kind": "door_frame",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 56,
+      "height": 55,
+      "artBox": [
+        4,
+        4,
+        48,
+        47
+      ],
+      "mount": "wall",
+      "anchor": [
+        28,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        52,
+        51
+      ],
+      "sha256": "f3c079801b49ce5967e048b02d47f29ea9187412f498f2edf77da7cb075e34ef"
+    },
+    {
+      "filename": "sign-base-e0-p1.png",
+      "kind": "sign",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 69,
+      "height": 25,
+      "artBox": [
+        4,
+        4,
+        61,
+        17
+      ],
+      "mount": "wall",
+      "anchor": [
+        34,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        65,
+        21
+      ],
+      "sha256": "4bd1d9a3019cd0c4f4b6dfb5213753544214a53f4cd333a96623974de8dbec70"
+    },
+    {
+      "filename": "mirror-base-e0-p1.png",
+      "kind": "mirror",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 35,
+      "height": 37,
+      "artBox": [
+        4,
+        4,
+        27,
+        29
+      ],
+      "mount": "wall",
+      "anchor": [
+        17,
+        4
+      ],
+      "bounds": [
+        4,
+        4,
+        31,
+        33
+      ],
+      "sha256": "73c6d6f031fd0b73392a7d28dbc1ad23700d3bcea0c500d9db0ff2b0cdeb661f"
+    },
+    {
+      "filename": "shelf-wall-base-e0-p1.png",
+      "kind": "shelf_wall",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 62,
+      "height": 29,
+      "artBox": [
+        4,
+        4,
+        54,
+        21
+      ],
+      "mount": "wall",
+      "anchor": [
+        31,
+        4
+      ],
+      "bounds": [
+        4,
+        7,
+        58,
+        25
+      ],
+      "sha256": "d95d4dc3c9c9b8f56f3a76445f1e150991409222046465c4dd808c2429fe6157"
+    },
+    {
+      "filename": "shelf-wall-base-e0-p2.png",
+      "kind": "shelf_wall",
+      "variant": null,
+      "state": 0,
+      "seed": 1,
+      "width": 62,
+      "height": 29,
+      "artBox": [
+        4,
+        4,
+        54,
+        21
+      ],
+      "mount": "wall",
+      "anchor": [
+        31,
+        4
+      ],
+      "bounds": [
+        4,
+        8,
+        58,
+        25
+      ],
+      "sha256": "94e7e6a10908a65af650fa176cbe0c3ce3fbaa20fbeb24729f68edae31a5cdf7"
+    },
+    {
+      "filename": "shelf-wall-base-e0-p3.png",
+      "kind": "shelf_wall",
+      "variant": null,
+      "state": 0,
+      "seed": 2,
+      "width": 62,
+      "height": 29,
+      "artBox": [
+        4,
+        4,
+        54,
+        21
+      ],
+      "mount": "wall",
+      "anchor": [
+        31,
+        4
+      ],
+      "bounds": [
+        4,
+        5,
+        58,
+        25
+      ],
+      "sha256": "c4fbf71cb1f16a329a7cd0ed8d9aee6c3485154c6ae1ca1217202f4b67f4d219"
+    },
+    {
+      "filename": "counter-plain-e0-p1.png",
+      "kind": "counter",
+      "variant": "plain",
+      "state": 0,
+      "seed": 0,
+      "width": 40,
+      "height": 33,
+      "artBox": [
+        4,
+        4,
+        32,
+        25
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        29
+      ],
+      "bounds": [
+        4,
+        4,
+        36,
+        29
+      ],
+      "sha256": "e4dedc94b5838f1b750bb4d030c20adaf271550f09b4f8546bcbc7bd27e07314"
+    },
+    {
+      "filename": "counter-drawers-e0-p1.png",
+      "kind": "counter",
+      "variant": "drawers",
+      "state": 0,
+      "seed": 0,
+      "width": 40,
+      "height": 33,
+      "artBox": [
+        4,
+        4,
+        32,
+        25
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        29
+      ],
+      "bounds": [
+        4,
+        4,
+        36,
+        29
+      ],
+      "sha256": "5f6c6815d978e6652c3cf844b3dd362dda3b656e9787a2c412db246a5ed8ef7d"
+    },
+    {
+      "filename": "counter-sink-base-e0-p1.png",
+      "kind": "counter_sink",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 40,
+      "height": 40,
+      "artBox": [
+        4,
+        4,
+        32,
+        32
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        36
+      ],
+      "bounds": [
+        4,
+        5,
+        36,
+        36
+      ],
+      "sha256": "4ced448692241476a628969ec05e40089696a3bc1d08c13c4cf040ba929a332a"
+    },
+    {
+      "filename": "coffee-machine-base-e0-p1.png",
+      "kind": "coffee_machine",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 40,
+      "height": 51,
+      "artBox": [
+        4,
+        4,
+        32,
+        43
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        47
+      ],
+      "bounds": [
+        4,
+        5,
+        36,
+        47
+      ],
+      "sha256": "787cd24d2d7e65b65b67903b7714ef8407cfe384f20410dbba6b38c6583c93c1"
+    },
+    {
+      "filename": "coffee-machine-base-e1-p1.png",
+      "kind": "coffee_machine",
+      "variant": null,
+      "state": 1,
+      "seed": 0,
+      "width": 40,
+      "height": 51,
+      "artBox": [
+        4,
+        4,
+        32,
+        43
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        47
+      ],
+      "bounds": [
+        4,
+        4,
+        36,
+        47
+      ],
+      "sha256": "89461071b23ceb922177caf0c849d221456a70c5992b922e088ecdd4d10ad337"
+    },
+    {
+      "filename": "microwave-base-e0-p1.png",
+      "kind": "microwave",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 40,
+      "height": 44,
+      "artBox": [
+        4,
+        4,
+        32,
+        36
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        40
+      ],
+      "bounds": [
+        4,
+        4,
+        36,
+        40
+      ],
+      "sha256": "f3798f69b6654a97406bd2c6fafd83f15330f124311009bf85f5fdbb245342f7"
+    },
+    {
+      "filename": "fridge-base-e0-p1.png",
+      "kind": "fridge",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 37,
+      "height": 53,
+      "artBox": [
+        4,
+        4,
+        29,
+        45
+      ],
+      "mount": "floor",
+      "anchor": [
+        18,
+        49
+      ],
+      "bounds": [
+        5,
+        4,
+        33,
+        49
+      ],
+      "sha256": "4389e87f91d8e71504d6e694b47927b6fb596521cccf0e628a23f53171f208f5"
+    },
+    {
+      "filename": "vending-machine-base-e0-p1.png",
+      "kind": "vending_machine",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 41,
+      "height": 57,
+      "artBox": [
+        4,
+        4,
+        33,
+        49
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        53
+      ],
+      "bounds": [
+        5,
+        4,
+        37,
+        53
+      ],
+      "sha256": "7d95791aa61ea489185d3501ebdddf5d61650a3622641b1fced112f6a394c32c"
+    },
+    {
+      "filename": "cafe-table-base-e0-p1.png",
+      "kind": "cafe_table",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 40,
+      "height": 30,
+      "artBox": [
+        4,
+        4,
+        32,
+        22
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        26
+      ],
+      "bounds": [
+        4,
+        4,
+        36,
+        26
+      ],
+      "sha256": "de547bdd6cb3af6754b8928b6e9af3bc2b68dc4d0eb37324bfc5bfa8e3b84558"
+    },
+    {
+      "filename": "cafe-chair-up-e0-p1.png",
+      "kind": "cafe_chair",
+      "variant": "up",
+      "state": 0,
+      "seed": 0,
+      "width": 30,
+      "height": 31,
+      "artBox": [
+        4,
+        4,
+        22,
+        23
+      ],
+      "mount": "floor",
+      "anchor": [
+        15,
+        27
+      ],
+      "bounds": [
+        6,
+        9,
+        24,
+        27
+      ],
+      "sha256": "4b3776d01e02e6c60cf5738a4cf0811dfa5f89f95984d07f5aa507cb2b31f16a"
+    },
+    {
+      "filename": "cafe-chair-down-e0-p1.png",
+      "kind": "cafe_chair",
+      "variant": "down",
+      "state": 0,
+      "seed": 0,
+      "width": 30,
+      "height": 31,
+      "artBox": [
+        4,
+        4,
+        22,
+        23
+      ],
+      "mount": "floor",
+      "anchor": [
+        15,
+        27
+      ],
+      "bounds": [
+        6,
+        4,
+        24,
+        27
+      ],
+      "sha256": "3d9e8eb1495c12691d62d6026c34f773d67d5781a408846f239e8ef0a52c1232"
+    },
+    {
+      "filename": "cafe-chair-left-e0-p1.png",
+      "kind": "cafe_chair",
+      "variant": "left",
+      "state": 0,
+      "seed": 0,
+      "width": 30,
+      "height": 31,
+      "artBox": [
+        4,
+        4,
+        22,
+        23
+      ],
+      "mount": "floor",
+      "anchor": [
+        15,
+        27
+      ],
+      "bounds": [
+        6,
+        4,
+        24,
+        27
+      ],
+      "sha256": "eb1439ac2aa453f7693745f14965f9c155ae69a1f71f9f0a31a74935d082f1d7"
+    },
+    {
+      "filename": "cafe-chair-right-e0-p1.png",
+      "kind": "cafe_chair",
+      "variant": "right",
+      "state": 0,
+      "seed": 0,
+      "width": 30,
+      "height": 31,
+      "artBox": [
+        4,
+        4,
+        22,
+        23
+      ],
+      "mount": "floor",
+      "anchor": [
+        15,
+        27
+      ],
+      "bounds": [
+        6,
+        4,
+        24,
+        27
+      ],
+      "sha256": "524f93809636cf87f1439b6d16d0d2ebe71e7b1e456ada1f62391547e3dfc9a6"
+    },
+    {
+      "filename": "sofa-down-e0-p1.png",
+      "kind": "sofa",
+      "variant": "down",
+      "state": 0,
+      "seed": 0,
+      "width": 80,
+      "height": 37,
+      "artBox": [
+        4,
+        4,
+        72,
+        29
+      ],
+      "mount": "floor",
+      "anchor": [
+        40,
+        33
+      ],
+      "bounds": [
+        5,
+        5,
+        75,
+        33
+      ],
+      "sha256": "1927cd93f31ffe174c76cf009915512e403650ca98113b9748584eee9074b814"
+    },
+    {
+      "filename": "sofa-up-e0-p1.png",
+      "kind": "sofa",
+      "variant": "up",
+      "state": 0,
+      "seed": 0,
+      "width": 80,
+      "height": 37,
+      "artBox": [
+        4,
+        4,
+        72,
+        29
+      ],
+      "mount": "floor",
+      "anchor": [
+        40,
+        33
+      ],
+      "bounds": [
+        5,
+        7,
+        75,
+        33
+      ],
+      "sha256": "3188ae8c6e2b7c4225420a65ccabf61b1e3c58cf7a119b4c4b8b52abe4614f2d"
+    },
+    {
+      "filename": "armchair-up-e0-p1.png",
+      "kind": "armchair",
+      "variant": "up",
+      "state": 0,
+      "seed": 0,
+      "width": 40,
+      "height": 39,
+      "artBox": [
+        4,
+        4,
+        32,
+        31
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        35
+      ],
+      "bounds": [
+        5,
+        7,
+        35,
+        35
+      ],
+      "sha256": "1c5e3d246e47e9062ff788f2383538139543946bc46c2acade665bcd2d09cff0"
+    },
+    {
+      "filename": "armchair-down-e0-p1.png",
+      "kind": "armchair",
+      "variant": "down",
+      "state": 0,
+      "seed": 0,
+      "width": 40,
+      "height": 39,
+      "artBox": [
+        4,
+        4,
+        32,
+        31
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        35
+      ],
+      "bounds": [
+        5,
+        5,
+        35,
+        35
+      ],
+      "sha256": "35b2267132c8b109e76acb446b2566a58c432465d08a6199160f059f174417ab"
+    },
+    {
+      "filename": "armchair-left-e0-p1.png",
+      "kind": "armchair",
+      "variant": "left",
+      "state": 0,
+      "seed": 0,
+      "width": 40,
+      "height": 39,
+      "artBox": [
+        4,
+        4,
+        32,
+        31
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        35
+      ],
+      "bounds": [
+        6,
+        5,
+        35,
+        35
+      ],
+      "sha256": "59ae754fd090ecd503d2a97d936a96e218f966b0a50aae0d587d1cf068703f16"
+    },
+    {
+      "filename": "armchair-right-e0-p1.png",
+      "kind": "armchair",
+      "variant": "right",
+      "state": 0,
+      "seed": 0,
+      "width": 40,
+      "height": 39,
+      "artBox": [
+        4,
+        4,
+        32,
+        31
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        35
+      ],
+      "bounds": [
+        5,
+        5,
+        35,
+        35
+      ],
+      "sha256": "455ab8460653bb3c3f9b32c8149f971a6bfa97b02dcee8e129a922bd7b7a23a0"
+    },
+    {
+      "filename": "coffee-table-base-e0-p1.png",
+      "kind": "coffee_table",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 60,
+      "height": 26,
+      "artBox": [
+        4,
+        4,
+        52,
+        18
+      ],
+      "mount": "floor",
+      "anchor": [
+        30,
+        22
+      ],
+      "bounds": [
+        4,
+        5,
+        56,
+        22
+      ],
+      "sha256": "daf4025bc8e1223ebc95341f30ce504a27c80fc0c8c404c739f70c6a1f61cb40"
+    },
+    {
+      "filename": "coffee-table-base-e0-p2.png",
+      "kind": "coffee_table",
+      "variant": null,
+      "state": 0,
+      "seed": 1,
+      "width": 60,
+      "height": 26,
+      "artBox": [
+        4,
+        4,
+        52,
+        18
+      ],
+      "mount": "floor",
+      "anchor": [
+        30,
+        22
+      ],
+      "bounds": [
+        4,
+        5,
+        56,
+        22
+      ],
+      "sha256": "27b61ba84d7865103a51ff2038aa26812240c4c320a76629041d96bdad4b3a09"
+    },
+    {
+      "filename": "pingpong-table-base-e0-p1.png",
+      "kind": "pingpong_table",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 84,
+      "height": 43,
+      "artBox": [
+        4,
+        4,
+        76,
+        35
+      ],
+      "mount": "floor",
+      "anchor": [
+        42,
+        39
+      ],
+      "bounds": [
+        4,
+        4,
+        80,
+        39
+      ],
+      "sha256": "f153cf1713912cd13d14ceb13e7f2eab42b7b3a26b69308d720aac949c84ee62"
+    },
+    {
+      "filename": "beanbag-red-e0-p1.png",
+      "kind": "beanbag",
+      "variant": "red",
+      "state": 0,
+      "seed": 0,
+      "width": 42,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        34,
+        24
+      ],
+      "mount": "floor",
+      "anchor": [
+        21,
+        28
+      ],
+      "bounds": [
+        4,
+        4,
+        38,
+        28
+      ],
+      "sha256": "212f2793a7bf59573e56f55fa0eea4d47a1819871f4ac6851131f907483dcc3d"
+    },
+    {
+      "filename": "beanbag-blue-e0-p1.png",
+      "kind": "beanbag",
+      "variant": "blue",
+      "state": 0,
+      "seed": 0,
+      "width": 42,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        34,
+        24
+      ],
+      "mount": "floor",
+      "anchor": [
+        21,
+        28
+      ],
+      "bounds": [
+        4,
+        4,
+        38,
+        28
+      ],
+      "sha256": "c653490ca0f0e6085cc4f2bae1c50e7f3b40b1ba03d67785dcf1e8ce34c79d6a"
+    },
+    {
+      "filename": "beanbag-yellow-e0-p1.png",
+      "kind": "beanbag",
+      "variant": "yellow",
+      "state": 0,
+      "seed": 0,
+      "width": 42,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        34,
+        24
+      ],
+      "mount": "floor",
+      "anchor": [
+        21,
+        28
+      ],
+      "bounds": [
+        4,
+        4,
+        38,
+        28
+      ],
+      "sha256": "a15488e2c25053d1596919f72564ee62213443eb979177705fa59c6bbaad5a75"
+    },
+    {
+      "filename": "beanbag-green-e0-p1.png",
+      "kind": "beanbag",
+      "variant": "green",
+      "state": 0,
+      "seed": 0,
+      "width": 42,
+      "height": 32,
+      "artBox": [
+        4,
+        4,
+        34,
+        24
+      ],
+      "mount": "floor",
+      "anchor": [
+        21,
+        28
+      ],
+      "bounds": [
+        4,
+        4,
+        38,
+        28
+      ],
+      "sha256": "a03dabd7af3780d5204ae348c71bdb4a17cfff29c137bee0e1bfe794a1bb157c"
+    },
+    {
+      "filename": "arcade-base-e0-p1.png",
+      "kind": "arcade",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 37,
+      "height": 49,
+      "artBox": [
+        4,
+        4,
+        29,
+        41
+      ],
+      "mount": "floor",
+      "anchor": [
+        18,
+        45
+      ],
+      "bounds": [
+        4,
+        4,
+        33,
+        45
+      ],
+      "sha256": "7d188383f67eadc52df1357094bbab8f3e075a95ddc5c8284f83d9175cb8da74"
+    },
+    {
+      "filename": "reception-desk-base-e0-p1.png",
+      "kind": "reception_desk",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 84,
+      "height": 38,
+      "artBox": [
+        4,
+        4,
+        76,
+        30
+      ],
+      "mount": "floor",
+      "anchor": [
+        42,
+        34
+      ],
+      "bounds": [
+        4,
+        6,
+        80,
+        34
+      ],
+      "sha256": "aef035f1da4fad1f8444eb254844390a74cb62f55521be7aa46f648e96a7d222"
+    },
+    {
+      "filename": "bench-base-e0-p1.png",
+      "kind": "bench",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 66,
+      "height": 29,
+      "artBox": [
+        4,
+        4,
+        58,
+        21
+      ],
+      "mount": "floor",
+      "anchor": [
+        33,
+        25
+      ],
+      "bounds": [
+        4,
+        4,
+        62,
+        25
+      ],
+      "sha256": "9c35c8a14b23302606c590f4ea39d043756d87cc1e1e756200697f15115c0424"
+    },
+    {
+      "filename": "toilet-stall-base-e0-p1.png",
+      "kind": "toilet_stall",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 52,
+      "height": 53,
+      "artBox": [
+        4,
+        4,
+        44,
+        45
+      ],
+      "mount": "floor",
+      "anchor": [
+        26,
+        49
+      ],
+      "bounds": [
+        4,
+        4,
+        48,
+        49
+      ],
+      "sha256": "50e1ed124c92552ae66a3b8327c3408d7f340e5e60d071b90abe1c8d86a18d03"
+    },
+    {
+      "filename": "toilet-stall-base-e1-p1.png",
+      "kind": "toilet_stall",
+      "variant": null,
+      "state": 1,
+      "seed": 0,
+      "width": 52,
+      "height": 53,
+      "artBox": [
+        4,
+        4,
+        44,
+        45
+      ],
+      "mount": "floor",
+      "anchor": [
+        26,
+        49
+      ],
+      "bounds": [
+        4,
+        4,
+        48,
+        49
+      ],
+      "sha256": "e4df2da9c35912f8e23d60f4783a8322868a538d3f6002c857b7c009f4c6e7aa"
+    },
+    {
+      "filename": "sink-base-e0-p1.png",
+      "kind": "sink",
+      "variant": null,
+      "state": 0,
+      "seed": 0,
+      "width": 39,
+      "height": 38,
+      "artBox": [
+        4,
+        4,
+        31,
+        30
+      ],
+      "mount": "floor",
+      "anchor": [
+        19,
+        34
+      ],
+      "bounds": [
+        4,
+        4,
+        35,
+        34
+      ],
+      "sha256": "5b6d2ccff985016b1d55ef1d5ad8a797b16d28b35e508e5219086cee2ef7ecab"
+    },
+    {
+      "filename": "plant-small-fern-e0-p1.png",
+      "kind": "plant_small",
+      "variant": "fern",
+      "state": 0,
+      "seed": 0,
+      "width": 29,
+      "height": 30,
+      "artBox": [
+        4,
+        4,
+        21,
+        22
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        26
+      ],
+      "bounds": [
+        4,
+        4,
+        25,
+        26
+      ],
+      "sha256": "fb7e1966138937a1a7f0899ba66988443d0ee8e546185c0ebc31013753ef61b0"
+    },
+    {
+      "filename": "plant-small-fern-e0-p2.png",
+      "kind": "plant_small",
+      "variant": "fern",
+      "state": 0,
+      "seed": 1,
+      "width": 29,
+      "height": 30,
+      "artBox": [
+        4,
+        4,
+        21,
+        22
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        26
+      ],
+      "bounds": [
+        4,
+        4,
+        25,
+        26
+      ],
+      "sha256": "99e6d4e498fa18573010a5899a3f05e40ac5c914fc06e124d7dff343d3af2b12"
+    },
+    {
+      "filename": "plant-small-fern-e0-p3.png",
+      "kind": "plant_small",
+      "variant": "fern",
+      "state": 0,
+      "seed": 2,
+      "width": 29,
+      "height": 30,
+      "artBox": [
+        4,
+        4,
+        21,
+        22
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        26
+      ],
+      "bounds": [
+        4,
+        4,
+        25,
+        26
+      ],
+      "sha256": "a31ab05d1ef618215536afc4c21bafed41ba9f505abffca0c09f842575e32c35"
+    },
+    {
+      "filename": "plant-small-succulent-e0-p1.png",
+      "kind": "plant_small",
+      "variant": "succulent",
+      "state": 0,
+      "seed": 0,
+      "width": 29,
+      "height": 30,
+      "artBox": [
+        4,
+        4,
+        21,
+        22
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        26
+      ],
+      "bounds": [
+        8,
+        8,
+        22,
+        26
+      ],
+      "sha256": "e7eabefe7597b3e6d91482fd27c637ecca822d309496d610fc2c4eead49a1984"
+    },
+    {
+      "filename": "plant-small-succulent-e0-p2.png",
+      "kind": "plant_small",
+      "variant": "succulent",
+      "state": 0,
+      "seed": 1,
+      "width": 29,
+      "height": 30,
+      "artBox": [
+        4,
+        4,
+        21,
+        22
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        26
+      ],
+      "bounds": [
+        8,
+        8,
+        22,
+        26
+      ],
+      "sha256": "7c27a200e49dd64d44b34abbd59501d3ecf9eb0c1447372b1f1d593df6a47f3c"
+    },
+    {
+      "filename": "plant-small-succulent-e0-p3.png",
+      "kind": "plant_small",
+      "variant": "succulent",
+      "state": 0,
+      "seed": 2,
+      "width": 29,
+      "height": 30,
+      "artBox": [
+        4,
+        4,
+        21,
+        22
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        26
+      ],
+      "bounds": [
+        8,
+        8,
+        22,
+        26
+      ],
+      "sha256": "e2aaf510c1f231b9363c45a1ca992146e91a4da01b79a3f9158ef0806c6f7d32"
+    },
+    {
+      "filename": "plant-small-flower-e0-p1.png",
+      "kind": "plant_small",
+      "variant": "flower",
+      "state": 0,
+      "seed": 0,
+      "width": 29,
+      "height": 30,
+      "artBox": [
+        4,
+        4,
+        21,
+        22
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        26
+      ],
+      "bounds": [
+        7,
+        6,
+        24,
+        26
+      ],
+      "sha256": "ada632f90322b46615ae6ddbb54278aabebe66b5a6a9326ecb1309807d303579"
+    },
+    {
+      "filename": "plant-small-flower-e0-p2.png",
+      "kind": "plant_small",
+      "variant": "flower",
+      "state": 0,
+      "seed": 1,
+      "width": 29,
+      "height": 30,
+      "artBox": [
+        4,
+        4,
+        21,
+        22
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        26
+      ],
+      "bounds": [
+        7,
+        7,
+        23,
+        26
+      ],
+      "sha256": "5b8e856c65ee4d05c6028076513f75965f7e353d88165a6a1101cb34de043494"
+    },
+    {
+      "filename": "plant-small-flower-e0-p3.png",
+      "kind": "plant_small",
+      "variant": "flower",
+      "state": 0,
+      "seed": 2,
+      "width": 29,
+      "height": 30,
+      "artBox": [
+        4,
+        4,
+        21,
+        22
+      ],
+      "mount": "floor",
+      "anchor": [
+        14,
+        26
+      ],
+      "bounds": [
+        7,
+        8,
+        22,
+        26
+      ],
+      "sha256": "5398e3376fc8c1bbad33a7c8d20893463243cf97a4ef0299388601cdc44f845b"
+    },
+    {
+      "filename": "plant-tall-palm-e0-p1.png",
+      "kind": "plant_tall",
+      "variant": "palm",
+      "state": 0,
+      "seed": 0,
+      "width": 40,
+      "height": 49,
+      "artBox": [
+        4,
+        4,
+        32,
+        41
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        45
+      ],
+      "bounds": [
+        4,
+        4,
+        35,
+        45
+      ],
+      "sha256": "b281402249d36637c13f55a586a5c54019ee378ea54104b65a69ee7e6b8a7c14"
+    },
+    {
+      "filename": "plant-tall-palm-e0-p2.png",
+      "kind": "plant_tall",
+      "variant": "palm",
+      "state": 0,
+      "seed": 1,
+      "width": 40,
+      "height": 49,
+      "artBox": [
+        4,
+        4,
+        32,
+        41
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        45
+      ],
+      "bounds": [
+        4,
+        4,
+        35,
+        45
+      ],
+      "sha256": "e45a7551d43d1fe52dc678c8459fe923985a6018c5c6c58a2edd7fc6efda696c"
+    },
+    {
+      "filename": "plant-tall-palm-e0-p3.png",
+      "kind": "plant_tall",
+      "variant": "palm",
+      "state": 0,
+      "seed": 2,
+      "width": 40,
+      "height": 49,
+      "artBox": [
+        4,
+        4,
+        32,
+        41
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        45
+      ],
+      "bounds": [
+        4,
+        4,
+        35,
+        45
+      ],
+      "sha256": "0bd8065b945dea0d887cee36665f206fdb916c8c557d4bec36956af95cf01e64"
+    },
+    {
+      "filename": "plant-tall-ficus-e0-p1.png",
+      "kind": "plant_tall",
+      "variant": "ficus",
+      "state": 0,
+      "seed": 0,
+      "width": 40,
+      "height": 49,
+      "artBox": [
+        4,
+        4,
+        32,
+        41
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        45
+      ],
+      "bounds": [
+        6,
+        5,
+        32,
+        45
+      ],
+      "sha256": "577219e2f00a1a4bc65c3cb1839ec9b8ceffca9db7d52aa88be94818b9b70ed9"
+    },
+    {
+      "filename": "plant-tall-ficus-e0-p2.png",
+      "kind": "plant_tall",
+      "variant": "ficus",
+      "state": 0,
+      "seed": 1,
+      "width": 40,
+      "height": 49,
+      "artBox": [
+        4,
+        4,
+        32,
+        41
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        45
+      ],
+      "bounds": [
+        6,
+        5,
+        32,
+        45
+      ],
+      "sha256": "664b74582a17f7c64b7d37bc14e12733d05d8c02abcd0448a5d99d175bbb02f3"
+    },
+    {
+      "filename": "plant-tall-ficus-e0-p3.png",
+      "kind": "plant_tall",
+      "variant": "ficus",
+      "state": 0,
+      "seed": 2,
+      "width": 40,
+      "height": 49,
+      "artBox": [
+        4,
+        4,
+        32,
+        41
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        45
+      ],
+      "bounds": [
+        6,
+        5,
+        32,
+        45
+      ],
+      "sha256": "72cdcb09c5968bccdfa3bb79e023ce05093c7c66aff1c1acdba9bf07d7b9066c"
+    },
+    {
+      "filename": "plant-tall-monstera-e0-p1.png",
+      "kind": "plant_tall",
+      "variant": "monstera",
+      "state": 0,
+      "seed": 0,
+      "width": 40,
+      "height": 49,
+      "artBox": [
+        4,
+        4,
+        32,
+        41
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        45
+      ],
+      "bounds": [
+        4,
+        5,
+        36,
+        45
+      ],
+      "sha256": "1b583503baabc471860f1af5519e8165d10817d46e7fa2eb3f5d0ae5d797ab18"
+    },
+    {
+      "filename": "plant-tall-monstera-e0-p2.png",
+      "kind": "plant_tall",
+      "variant": "monstera",
+      "state": 0,
+      "seed": 1,
+      "width": 40,
+      "height": 49,
+      "artBox": [
+        4,
+        4,
+        32,
+        41
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        45
+      ],
+      "bounds": [
+        4,
+        5,
+        36,
+        45
+      ],
+      "sha256": "dec21dc9dbcdb01f90b2a0d9c349efd242c7b0e1bb45033d8014e677bee80d5b"
+    },
+    {
+      "filename": "plant-tall-monstera-e0-p3.png",
+      "kind": "plant_tall",
+      "variant": "monstera",
+      "state": 0,
+      "seed": 2,
+      "width": 40,
+      "height": 49,
+      "artBox": [
+        4,
+        4,
+        32,
+        41
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        45
+      ],
+      "bounds": [
+        4,
+        5,
+        36,
+        45
+      ],
+      "sha256": "7dad840e48ee8b0db60157e10d5d38d4f81d40574ead0df3586f0cca422ca164"
+    },
+    {
+      "filename": "plant-tall-bonsai-e0-p1.png",
+      "kind": "plant_tall",
+      "variant": "bonsai",
+      "state": 0,
+      "seed": 0,
+      "width": 40,
+      "height": 49,
+      "artBox": [
+        4,
+        4,
+        32,
+        41
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        45
+      ],
+      "bounds": [
+        4,
+        10,
+        35,
+        45
+      ],
+      "sha256": "79f899ee03e05f4bd835479fd59f0167a1519e4106e16c3a6a3f18ebe7cc322f"
+    },
+    {
+      "filename": "plant-tall-bonsai-e0-p2.png",
+      "kind": "plant_tall",
+      "variant": "bonsai",
+      "state": 0,
+      "seed": 1,
+      "width": 40,
+      "height": 49,
+      "artBox": [
+        4,
+        4,
+        32,
+        41
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        45
+      ],
+      "bounds": [
+        4,
+        10,
+        35,
+        45
+      ],
+      "sha256": "0c00427ba3acb83e0a85d92f89434740fc5d7d1c3611029bd49cd086e13ce17f"
+    },
+    {
+      "filename": "plant-tall-bonsai-e0-p3.png",
+      "kind": "plant_tall",
+      "variant": "bonsai",
+      "state": 0,
+      "seed": 2,
+      "width": 40,
+      "height": 49,
+      "artBox": [
+        4,
+        4,
+        32,
+        41
+      ],
+      "mount": "floor",
+      "anchor": [
+        20,
+        45
+      ],
+      "bounds": [
+        4,
+        10,
+        35,
+        45
+      ],
+      "sha256": "cb3c5e432631c92d8167e19688ade9a0b9128e17dacb4590255ecf104c53b837"
+    }
+  ]
+}

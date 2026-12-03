@@ -1,0 +1,530 @@
+'use strict';
+window.CircuitScene = { mount(root, options = {}) {
+  const $ = id => root.getElementById(id);
+  const canvas = $('map'), ctx = canvas.getContext('2d');
+  const scene = root.querySelector('.scene'), stage = root.querySelector('.stage');
+  const doorTarget = $('door-target'), doorArt = window.CircuitDoorArt;
+  const doorAges = new Map();
+  let doorPlacement = '';
+  const modeRoot = root instanceof Document ? root.documentElement : root.host;
+  const mini = $('mini'), miniCtx = mini.getContext('2d');
+  const net = window.CircuitNetwork, { base } = net;
+  let street = net.at(0);
+  const growth = window.CircuitGrowth.create();
+  const world = window.CircuitBlockWorld, ambience = window.CircuitAmbience;
+  const clock = ambience.clock(), daylight = window.CircuitMotion.daylight();
+  const doors = new Map(street.layout.doors.map(door => [door.id, door]));
+  const moduleNameplates = new Map(net.all.blocks.flatMap(block => block.buildings.map((building, index) =>
+    [building.id, window.CircuitBlockArt.doorSignAnchor(block, index)])));
+  const nameplateFor = door => door.nameplate ?? moduleNameplates.get(door.id);
+  const peerTracks = new Map();
+  const agentStatus = { working: 'a trabalhar', waiting: 'à espera', idle: 'em pausa', shell: 'à espera do terminal', done: 'concluído' };
+  let mode = 'auto';
+  let snapshot, connected = false, previousFrame = 0, miniProjection, stopped = true, animation;
+  let miniKey = '', pollTimer, pending, visitKey, rosterKey, visitRoom = 0, visitOffice, notice;
+  let canEnter = false, accessVersion = 0;
+  const returnKey = 'bitbuddies:circuit:own-office';
+  const fromOffice = !options.onOffice && new URLSearchParams(location.search).get('from') === 'office';
+  let returnPending = fromOffice;
+  let returningOwn = false;
+  let enteringOwn = false;
+  let optimisticEntry = false;
+  if (!options.onOffice) try { returnPending ||= sessionStorage.getItem(returnKey) !== null; } catch { /* The return link still works without storage. */ }
+  const POLL_MS = 200;
+  const movementWindow = .23;
+  let movementSinceSend = 0;
+  const motion = window.CircuitMotion.create(canvas, {
+    width: net.all.layout.width, height: net.all.layout.height, start: base.start, firstFrame: base.west.art,
+    walkable: street.layout.canStep, active: () => !stopped && connected && !snapshot?.visit && !snapshot?.ownOffice, use: enterNearby,
+    click(point, run) {
+      const { layout } = street;
+      const office = snapshot?.offices.find(row => {
+        const door = doors.get(row.addressId);
+        return door && (layout.contains(door.building, point.x, point.y) || layout.contains(door.front, point.x, point.y));
+      });
+      if (office) { walkToOffice(doors.get(office.addressId), run, office.id); return; }
+      roofs.select(undefined);
+      if (overview()) motion.focus(point, true);
+      else motion.walk(point, run);
+    },
+  });
+  motion.setMapSize(street.layout.width, street.layout.height);
+  const overview = () => motion.zoomLevel <= motion.fitZoom * 1.15;
+  const roofs = window.CircuitRoofLabels.mount($('roof-labels'), root, canvas, root.querySelector('.quick-nav'), motion, doors, nameplateFor, walkToOffice);
+
+  function applyStreetLevel(level) {
+    if (level === street.level) return;
+    street = net.at(level);
+    const { layout } = street;
+    doors.clear();
+    for (const door of layout.doors) doors.set(door.id, door);
+    motion.refreshWalkable(layout.canStep);
+    motion.setMapSize(layout.width, layout.height);
+    miniKey = '';
+  }
+
+  function nearbyOffice() {
+    const { x, y } = motion.player;
+    return snapshot?.offices.find(office => {
+      const door = doors.get(office.addressId);
+      return door && Math.hypot(x - door.x, y - door.y) <= 24;
+    });
+  }
+  function queue(command) {
+    if (!connected || pending) return;
+    notice = undefined;
+    pending = command;
+    if (!pollBusy && (command.type === 'enter_own' || command.type === 'enter' || command.type === 'leave' || command.type === 'return_own')) {
+      clearTimeout(pollTimer);
+      void poll();
+    }
+  }
+  function enterNearby() {
+    const office = nearbyOffice();
+    if (!office || snapshot?.visit || snapshot?.ownOffice) return;
+    if (office.id === snapshot.self.id) queue({ type: 'enter_own' });
+    else if (office.visitsOpen) queue({ type: 'enter', officeId: office.id });
+  }
+  const leave = () => queue({ type: snapshot?.ownOffice ? 'return_own' : 'leave' });
+  doorTarget.addEventListener('click', enterNearby);
+  $('leave-visit').addEventListener('click', leave);
+  if (options.onOffice) root.addEventListener('keydown', event => {
+    if (stopped || event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey
+        || event.key.toLowerCase() !== 'e') return;
+    event.preventDefault();
+    event.stopPropagation();
+    enterNearby();
+  });
+  addEventListener('keydown', event => {
+    if (stopped || event.key !== 'Escape' || event.repeat) return;
+    if (connected && (snapshot?.visit || snapshot?.ownOffice)) {
+      event.preventDefault();
+      leave();
+    } else if (options.onOffice) {
+      event.preventDefault();
+      void options.onOffice();
+    }
+  });
+
+  $('locate').addEventListener('click', () => motion.recenter());
+  $('quick-map').addEventListener('click', event => {
+    if (!event.detail || !miniProjection) { motion.fit(); return; }
+    const r = mini.getBoundingClientRect(), m = miniProjection;
+    const x = ((event.clientX - r.left) * mini.width / r.width - m.x) / m.k;
+    const y = ((event.clientY - r.top) * mini.height / r.height - m.y) / m.k;
+    if (x >= 0 && x < street.layout.width && y >= 0 && y < street.layout.height) motion.focus({ x, y });
+  });
+  addEventListener('pagehide', hide);
+  addEventListener('pageshow', event => {
+    if (event.persisted && (!options.onOffice || !modeRoot.hidden)) show();
+  });
+
+  function updateConnection(next) {
+    if (next === connected) return;
+    connected = next;
+    scene.dataset.connected = String(next);
+    if (next) movementSinceSend = 0;
+    else { motion.stop(); peerTracks.clear(); }
+  }
+  function walkToOffice(door, run, id) {
+    if (!door || !connected || snapshot?.visit || snapshot?.ownOffice) return;
+    if (motion.walk(door, run)) {
+      notice = undefined;
+      roofs.select(id);
+      if (overview()) motion.focus(door, true);
+      canvas.focus({ preventScroll: true });
+    }
+  }
+  function updateVisitUi(nearby) {
+    const visit = connected && snapshot?.visit;
+    const own = nearby && nearby.id === snapshot.self.id;
+    const key = JSON.stringify([visit?.officeId, nearby?.id, nearby?.name, nearby?.visitsOpen, Boolean(pending), notice]);
+    if (key === visitKey) return;
+    visitKey = key;
+    scene.dataset.scene = visit ? 'interior' : 'street';
+    canvas.setAttribute('aria-label', visit ? 'Interior só de leitura. Prime Escape para voltar à rua.' :
+      'Mapa BitBuddies Circuit. Usa as setas para andar e E para interagir junto de uma porta.');
+    const leaveButton = $('leave-visit');
+    const message = {
+      visit_unavailable: 'A visita não está disponível.',
+      visit_too_far: 'Aproxima-te da porta para visitar.',
+      own_office_too_far: 'Aproxima-te da tua porta para entrar no escritório.',
+    }[notice] || (nearby && !own && !nearby.visitsOpen ? 'O escritório ainda não está disponível.' : '');
+    if (own || nearby?.visitsOpen) {
+      doorTarget.setAttribute('aria-label', own ? 'Entrar pela porta do teu escritório' : 'Visitar ' + nearby.name);
+    }
+    doorTarget.disabled = Boolean(pending);
+    leaveButton.hidden = !visit;
+    leaveButton.disabled = Boolean(pending);
+    $('visit-status').textContent = message;
+    $('door-actions').hidden = !connected || (leaveButton.hidden && !message);
+  }
+
+  function animateDoors(activeId, ms) {
+    for (const [id, age] of doorAges) {
+      if (id === activeId) continue;
+      const next = age - ms * 1.25;
+      if (next > 0) doorAges.set(id, next);
+      else doorAges.delete(id);
+    }
+    if (activeId) doorAges.set(activeId, Math.min(doorArt.duration(activeId), (doorAges.get(activeId) ?? 0) + ms));
+  }
+
+  function placeDoorHint(id) {
+    const entry = id && doorArt.geometry(id);
+    if (!entry || !canvas.clientWidth) { doorTarget.hidden = true; return; }
+    const hintX = entry.x + entry.w + 5, hintY = entry.y + Math.round((entry.bottom - entry.y) * .42);
+    const hintScale = 1 / Math.min(1, motion.zoomLevel);
+    const a = motion.screen(entry.x - 3, entry.y - 2), b = motion.screen(entry.x + entry.w + 3, entry.bottom + 2);
+    const key = motion.screen(hintX, hintY), span = Math.ceil(13 * Math.max(1, motion.zoomLevel));
+    const [left, top, width, height, keyX, keyY] = [a.x, a.y, b.x - a.x, b.y - a.y, key.x - a.x, key.y - a.y].map(Math.round);
+    const offscreen = key.x + span <= 0 || key.x >= canvas.clientWidth || key.y + span <= 0 || key.y >= canvas.clientHeight;
+    doorTarget.hidden = offscreen;
+    if (offscreen) return;
+    const placement = [left, top, width, height, keyX, keyY, span].join(':');
+    if (placement !== doorPlacement) {
+      doorPlacement = placement;
+      doorTarget.style.cssText = `left:${left}px;top:${top}px;width:${Math.max(1, width)}px;height:${Math.max(1, height)}px;--key-x:${keyX}px;--key-y:${keyY}px;--key-size:${span}px`;
+    }
+    return { x: hintX, y: hintY, scale: hintScale };
+  }
+  function updateRoster(visit) {
+    const interior = visit?.interior;
+    $('visit-rooms').hidden = !interior;
+    if (visitOffice !== visit?.officeId) { visitOffice = visit?.officeId; visitRoom = 0; }
+    if (!interior?.rooms[visitRoom]) visitRoom = 0;
+    const key = JSON.stringify([visitOffice, interior?.rooms, interior?.agents, visitRoom]);
+    if (key === rosterKey) return;
+    rosterKey = key;
+    $('visit-live').textContent = !interior?.rooms.length
+      ? 'Sem salas de projeto ou agentes ativos.'
+      : interior.agents ? 'Atividade em direto' : 'Último estado do escritório · sem atividade em direto';
+    const list = $('visit-roster');
+    const focused = root.activeElement?.dataset.visitRoom;
+    list.replaceChildren(...(interior?.rooms ?? []).map((room, index) => {
+      const row = document.createElement('li'), button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'control';
+      button.dataset.visitRoom = String(index);
+      button.textContent = room.name;
+      button.setAttribute('aria-pressed', String(index === visitRoom));
+      button.onclick = () => { visitRoom = index; updateRoster(snapshot?.visit); };
+      row.append(button);
+      const agents = (interior.agents ?? []).filter(agent => agent.room === index);
+      if (visitRoom === index && agents.length) {
+        const group = document.createElement('ul');
+        for (const agent of agents) {
+          const item = document.createElement('li');
+          item.textContent = agent.name + ' · ' + (agentStatus[agent.status] ?? '');
+          group.append(item);
+        }
+        row.append(group);
+      }
+      return row;
+    }));
+    if (focused !== undefined) list.querySelector('[data-visit-room="' + focused + '"]')?.focus({ preventScroll: true });
+  }
+  function peerAt(track, time) {
+    const k = Math.max(0, Math.min(1, (time - track.at) / POLL_MS));
+    return {
+      ...track.to,
+      x: track.from.x + (track.to.x - track.from.x) * k,
+      y: track.from.y + (track.to.y - track.from.y) * k,
+      ...(track.appearance && { appearance: track.appearance }),
+    };
+  }
+  function updatePeers(peers, time) {
+    const live = new Set();
+    for (const { id, position, appearance } of peers) {
+      live.add(id);
+      const previous = peerTracks.get(id);
+      if (previous && ['x', 'y', 'dir', 'moving'].every(key => position[key] === previous.to[key])) {
+        previous.appearance = appearance;
+        continue;
+      }
+      const from = previous ? peerAt(previous, time) : position;
+      const jump = Math.hypot(position.x - from.x, position.y - from.y) > 40;
+      peerTracks.set(id, { from: jump ? position : from, to: position, at: time, appearance });
+    }
+    for (const id of peerTracks.keys()) if (!live.has(id)) peerTracks.delete(id);
+  }
+  let pollBusy = false, pollQueued = false, pollAbort;
+  async function poll() {
+    if (stopped || !canEnter) return;
+    if (pollBusy) { pollQueued = true; return; }
+    pollBusy = true;
+    pollQueued = false;
+    const controller = new AbortController();
+    pollAbort = controller;
+    const start = performance.now(), wasConnected = connected, command = pending, version = accessVersion;
+    const { x, y, dir, moving } = motion.player;
+    movementSinceSend = 0;
+    const frame = wasConnected ? { v: 1, position: { x, y, dir, moving } } : { v: 1 };
+    // Opening the street from the native office also resumes an account that
+    // was parked at its door before this document or instance opened.
+    if (!wasConnected && (returnPending || options.onOffice)) frame.command = { type: 'return_own' };
+    if (wasConnected && command) frame.command = command;
+    let refreshAccess = false;
+    try {
+      const response = await fetch('/api/circuit/frame', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(frame),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6500)]),
+        cache: 'no-store',
+      });
+      if (stopped || version !== accessVersion) return;
+      if (response.status === 401) { showAccount('login'); return; }
+      if (!response.ok) throw new Error('Circuit unavailable');
+      const data = await response.json();
+      if (stopped || version !== accessVersion) return;
+      const { position } = data.self;
+      returningOwn = false;
+      optimisticEntry = false;
+      const leaving = (snapshot?.visit || snapshot?.ownOffice) && !data.visit && !data.ownOffice;
+      // Reconnecting settles existing streets immediately. Only new assignments
+      // seen while connected reveal a block, without changing the walking area mid-effect.
+      growth.sync(net.levelFor(data.offices.map(office => office.addressId)),
+        wasConnected && street.layout.canStep(position.x, position.y));
+      applyStreetLevel(growth.state().level);
+      if (!wasConnected || data.corrected) {
+        motion.correct(position, position.dir);
+        movementSinceSend = 0;
+      }
+      snapshot = data;
+      if (command?.type === 'enter_own' && data.ownOffice) {
+        returnPending = true;
+        const player = { name: data.offices.find(office => office.id === data.self.id)?.name ?? '' };
+        if (options.onOffice) {
+          // Keep the parked avatar and its door visible until the screen is covered.
+          enteringOwn = true;
+          try { await options.onOffice(player); }
+          finally { enteringOwn = false; }
+        }
+        else {
+          try { sessionStorage.setItem(returnKey, JSON.stringify(player)); } catch { /* Navigation does not depend on storage. */ }
+          hide();
+          location.assign('/?from=circuit');
+        }
+        return;
+      }
+      if (frame.command?.type === 'return_own' && !data.ownOffice) {
+        returnPending = false;
+        if (!options.onOffice) try { sessionStorage.removeItem(returnKey); } catch { /* No stored intent. */ }
+        if (fromOffice) history.replaceState(null, '', '/circuit/');
+      }
+      if (data.notice) notice = data.notice;
+      updatePeers(data.peers, performance.now());
+      roofs.sync(data);
+      updateRoster(data.visit);
+      updateConnection(true);
+      if (leaving || (!wasConnected && (position.x !== base.start.x || position.y !== base.start.y))) {
+        // A newly mounted street has not sized its canvas before the first frame.
+        requestAnimationFrame(() => { motion.recenter(); if (leaving) canvas.focus({ preventScroll: true }); });
+      }
+    } catch {
+      if (!stopped && version === accessVersion) {
+        refreshAccess = optimisticEntry;
+        returningOwn = false;
+        optimisticEntry = false;
+        updateConnection(false);
+        updateRoster(undefined);
+      }
+    } finally {
+      if (pollAbort === controller) pollAbort = undefined;
+      pollBusy = false;
+      if (command === pending) pending = undefined;
+      const immediate = pollQueued || Boolean(pending);
+      pollQueued = false;
+      if (refreshAccess) void checkAccess();
+      else if (!stopped && canEnter) pollTimer = setTimeout(poll, immediate ? 0 : Math.max(80, (connected ? POLL_MS : 600) - (performance.now() - start)));
+    }
+  }
+
+  function drawFigure(p, own, time, wide) {
+    if (wide) {
+      const k = motion.zoomLevel;
+      ctx.fillStyle = '#172d38';
+      ctx.beginPath(); ctx.arc(p.x, p.y, 4 / k, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = own ? '#a9e9e9' : '#f2c887';
+      ctx.beginPath(); ctx.arc(p.x, p.y, 2.8 / k, 0, Math.PI * 2); ctx.fill();
+    } else {
+      window.CircuitActors.draw(ctx, own ? 0 : (p.appearance || 1), p.x, p.y, p.dir, p.moving ? (p.running ? 'run' : 'walk') : 'stand', own ? p.animT : time);
+    }
+  }
+  function frame(time) {
+    if (stopped) return;
+    const dt = previousFrame ? Math.min(.1, Math.max(0, (time - previousFrame) / 1000)) : 1 / 60;
+    previousFrame = time;
+    growth.tick(dt * 1000);
+    const growthState = growth.state();
+    if (growthState.level !== street.level) {
+      applyStreetLevel(growthState.level);
+      roofs.sync(snapshot);
+    }
+    // Do not advance farther than an authoritative frame can accept when a
+    // reply from the local office is delayed by workload or network jitter.
+    const movementDt = Math.min(dt, Math.max(0, movementWindow - movementSinceSend));
+    movementSinceSend += movementDt;
+    motion.update(movementDt);
+    clock.tick(dt * 1000);
+    const nearby = connected && !snapshot?.visit && !snapshot?.ownOffice && nearbyOffice();
+    const activeDoor = nearby && (nearby.id === snapshot.self.id || nearby.visitsOpen) ? nearby.addressId : undefined;
+    updateVisitUi(nearby);
+    animateDoors(enteringOwn ? snapshot.self.addressId : activeDoor, dt * 1000);
+    const night = daylight(time, mode);
+    const palette = night >= .5 ? 'night' : 'day';
+    if (modeRoot.dataset.mode !== palette) {
+      modeRoot.dataset.mode = palette;
+      scene.dataset.mode = palette;
+    }
+    if (scene.hidden) {
+      animation = requestAnimationFrame(frame);
+      return;
+    }
+    const view = motion.view, wide = overview();
+    roofs.setLight(night);
+    stage.dataset.view = scene.dataset.view = wide ? 'overview' : 'detail';
+    ctx.resetTransform();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const visit = connected && snapshot?.visit;
+    roofs.place(wide, connected && !visit && !snapshot?.ownOffice);
+    const { scale, ox, oy } = motion.transform(Boolean(visit));
+    ctx.setTransform(scale, 0, 0, scale, ox, oy);
+    ctx.imageSmoothingEnabled = false;
+    const hint = placeDoorHint(activeDoor);
+    if (visit) {
+      window.CircuitVisitArt.draw(ctx, palette);
+      for (const [index, agent] of (visit.interior?.agents ?? []).filter(agent => agent.room === visitRoom).slice(0, 12).entries()) {
+        const x = 132 + (index % 6) * 74, y = 204 + Math.floor(index / 6) * 57;
+        const pose = agent.status === 'working' ? 'type' : 'stand';
+        window.CircuitActors.draw(ctx, index % 4, x, y, 'down', pose, time);
+      }
+      animation = requestAnimationFrame(frame);
+      return;
+    }
+    const paint = theme => {
+      if (wide) world.drawOverview(ctx, theme, growthState, view);
+      else world.drawTown(ctx, theme, '01', view, growthState);
+      for (const [id, age] of doorAges) if (doors.has(id)) doorArt.draw(ctx, id, theme, age);
+    };
+    if (night < 1) paint('day');
+    if (night > 0) { ctx.globalAlpha = night; paint('night'); ctx.globalAlpha = 1; }
+    const ambient = { time: clock.state().ms, night, view, overview: wide, fixtures: street.fixtures };
+    ambience.water(ctx, ambient);
+    ambience.lights(ctx, ambient);
+    const player = motion.player;
+    if (connected || returningOwn) {
+      const figures = [...peerTracks.values()].map(track => peerAt(track, time))
+        .filter(p => street.layout.canStep(p.x, p.y)).map(p => ({ p, own: false }));
+      if (enteringOwn || returningOwn || !snapshot?.ownOffice) figures.push({ p: player, own: true });
+      figures.sort((a, b) => a.p.y - b.p.y);
+      for (const figure of figures) drawFigure(figure.p, figure.own, time, wide);
+    }
+    ambience.birds(ctx, ambient);
+    if (hint) doorArt.hint(ctx, hint.x, hint.y, hint.scale);
+    const key = [palette, view.x, view.y, view.w, view.h, player.x, player.y, growthState.level, growthState.step,
+      Math.round((growthState.animating ? growthState.ms : growthState.after) / 50)].map(value =>
+      typeof value === 'number' ? Math.round(value) : value).join(':');
+    if (!wide && key !== miniKey) {
+      miniKey = key;
+      miniProjection = world.mini(miniCtx, palette, view, player, growthState);
+    }
+    animation = requestAnimationFrame(frame);
+  }
+  function showAccount(mode) {
+    hide();
+    if (options.onAccount) options.onAccount(window.CircuitAccount.pageUrl(mode, false));
+    else location.replace(window.CircuitAccount.pageUrl(mode, fromOffice));
+  }
+  function setAccess(state) {
+    if (state === 'signed_out') { showAccount(window.CircuitAccount.firstAccountPage()); return; }
+    if (state === 'signed_in') window.CircuitAccount.rememberRegistration();
+    canEnter = state === 'signed_in' || state === 'test_credential';
+    scene.hidden = !canEnter;
+    $('circuit-entry').hidden = canEnter;
+    $('circuit-enter').hidden = state !== 'notice';
+    $('circuit-return-local').hidden = state !== 'notice';
+    $('circuit-entry-status').textContent = state === 'notice'
+      ? 'Ao entrar, os membros podem visitar o teu escritório e ver as salas, os nomes dos projetos e a atividade dos agentes. Código, terminais e conversas não são partilhados.'
+      : 'Não foi possível contactar o Circuit.';
+    $('circuit-retry').hidden = canEnter || state === 'notice';
+    accessVersion++;
+    clearTimeout(pollTimer);
+    if (canEnter) {
+      requestAnimationFrame(() => canvas.focus({ preventScroll: true }));
+      void poll();
+      return;
+    }
+    updateConnection(false);
+    snapshot = undefined;
+    pending = undefined;
+    notice = undefined;
+    roofs.sync(undefined);
+    updateRoster(undefined);
+  }
+  let checking = false;
+  async function checkAccess() {
+    if (checking) return;
+    checking = true;
+    $('circuit-retry').disabled = true;
+    try {
+      const response = await window.CircuitAccount.request('status');
+      if (stopped) return;
+      const info = response.ok ? await response.json() : { state: 'unavailable' };
+      // Only the standalone lab couples entry with publishing its test office.
+      const needsLabConsent = !options.onOffice && info.state === 'signed_in' && !info.officeShared;
+      setAccess(needsLabConsent ? 'notice' : info.state);
+    } catch { if (!stopped) setAccess('unavailable'); }
+    finally { checking = false; $('circuit-retry').disabled = false; }
+  }
+  $('circuit-retry').addEventListener('click', () => void checkAccess());
+  $('circuit-enter').addEventListener('click', async () => {
+    const button = $('circuit-enter');
+    button.disabled = true;
+    try {
+      const response = await window.CircuitAccount.request('enter_circuit');
+      if (!response.ok) throw new Error('Circuit entry failed');
+      setAccess('signed_in');
+    } catch { setAccess('unavailable'); }
+    finally { button.disabled = false; }
+  });
+  function show() {
+    if (!stopped) return;
+    stopped = false;
+    mode = options.daylight?.() ?? 'auto';
+    previousFrame = 0;
+    movementSinceSend = 0;
+    roofs.invalidate();
+    updateConnection(false);
+    animation = requestAnimationFrame(frame);
+    // The authenticated own-door frame already supplied the parked position.
+    // Show it now and let the next authenticated frame confirm the return.
+    returningOwn = Boolean(options.onOffice && canEnter && returnPending && snapshot?.ownOffice);
+    optimisticEntry = canEnter;
+    if (canEnter) {
+      scene.hidden = false;
+      $('circuit-entry').hidden = true;
+      requestAnimationFrame(() => canvas.focus({ preventScroll: true }));
+      void poll();
+    } else {
+      void checkAccess();
+    }
+  }
+  function hide() {
+    stopped = true;
+    returningOwn = false;
+    enteringOwn = false;
+    optimisticEntry = false;
+    pollQueued = false;
+    pollAbort?.abort();
+    pollAbort = undefined;
+    accessVersion++;
+    pending = undefined;
+    doorAges.clear();
+    doorTarget.hidden = true;
+    updateConnection(false);
+    clearTimeout(pollTimer);
+    cancelAnimationFrame(animation);
+  }
+  return { show, hide };
+} };

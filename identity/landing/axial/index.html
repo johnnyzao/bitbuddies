@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="description" content="From bits to buddies. Enter the BitBuddies agent office and meet the team.">
+    <title>BitBuddies · From bits to buddies.</title>
+    <link rel="icon" href="../../assets/brand/bitbuddies/icon-32.png" type="image/png">
+    <link rel="stylesheet" href="../../assets/brand/fonts/typography.css">
+    <link rel="stylesheet" href="../../assets/brand/bitbuddies/brand.css">
+    <link rel="stylesheet" href="world-link.css">
+    <script src="world-link.js" defer></script>
+    <link rel="stylesheet" href="stage.css?v=19">
+    <link rel="stylesheet" href="tools.css?v=4">
+    <link rel="stylesheet" href="sequence.css?v=7">
+    <script type="module" src="stage.mjs?v=36"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <span class="bitbuddies-lockup"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/brand/bitbuddies/icon-32.png"><img class="bitbuddies-mark" src="../../assets/brand/bitbuddies/animated.png" width="32" height="32" alt=""></picture>BitBuddies</span>
+    </header>
+    <main class="story">
+      <span id="trabalho" class="chapter-marker" aria-hidden="true"></span>
+      <span id="ferramentas" class="chapter-marker tools-marker" aria-hidden="true"></span>
+      <span id="plano" class="chapter-marker plan-marker" aria-hidden="true"></span>
+      <div class="hero" data-render="poster">
+        <section class="copy" aria-labelledby="chegada-titulo">
+          <h1 id="chegada-titulo" tabindex="-1">From bits<br> to buddies<span>.</span></h1>
+          <p>Follow your agents in one space.</p>
+          <div class="controls" aria-label="Scene controls">
+            <a class="world-link" href="/">Entrar no BitBuddies <span aria-hidden="true">→</span></a>
+            <button class="pause" type="button" disabled aria-label="Pausar movimento" title="Pausar movimento"><i aria-hidden="true"></i></button>
+            <div class="chapter-actions">
+              <a class="chapter-link chapter-next" href="#trabalho"><span class="chapter-next-icon" aria-hidden="true"></span><span><small>Next</small> Work</span></a>
+              <button class="replay chapter-replay" type="button" aria-label="Review arrival" disabled><span aria-hidden="true">↻</span> Rever</button>
+            </div>
+          </div>
+        </section>
+        <div class="stage" aria-hidden="true">
+          <picture aria-hidden="true">
+            <source media="(max-width: 700px)" srcset="chegada-mobile.webp?v=6" width="390" height="844">
+            <img src="chegada.webp?v=6" alt="" width="1425" height="900" fetchpriority="high">
+          </picture>
+          <canvas aria-hidden="true"></canvas>
+        </div>
+        <section class="work" aria-labelledby="trabalho-titulo">
+          <div class="work-copy">
+            <p class="chapter-label">Work <span>Illustration</span></p>
+            <h2 id="trabalho-titulo" tabindex="-1">Every step,<br> in plain sight.</h2>
+            <p>Tracks the commands, files and results of each Codex session in the BitBuddies office.</p>
+            <div class="work-actions">
+              <a class="world-link" href="/">Entrar no BitBuddies <span aria-hidden="true">→</span></a>
+              <div class="chapter-actions">
+                <a class="chapter-link" href="#" aria-label="Back to the entry" title="Back to the entry"><span aria-hidden="true">↑</span></a>
+                <a class="chapter-link chapter-next" href="#ferramentas"><span class="chapter-next-icon" aria-hidden="true"></span><span><small>Next</small> As ferramentas</span></a>
+                <button class="chapter-replay" type="button" data-replay-chapter="#trabalho" aria-label="Review Work" disabled><span aria-hidden="true">↻</span> Rever</button>
+              </div>
+            </div>
+          </div>
+          <picture class="work-poster" aria-hidden="true">
+            <source media="(max-width: 700px)" srcset="trabalho-mobile.webp?v=6" width="390" height="844">
+            <img src="trabalho.webp?v=7" alt="" width="1425" height="900" loading="lazy">
+          </picture>
+          <div class="session">
+            <div class="session-label" data-window="label" aria-hidden="true">
+              <span>Codex</span><span>planta-do-escritorio</span><span class="session-dot"></span>
+            </div>
+            <div class="session-plan" data-window="plan" aria-hidden="true">
+              <span class="card-kicker">Plano de Latina</span>
+              <span><b data-plan-step>✓</b> Rever a planta</span>
+              <span><b data-plan-step>✓</b> Update Pass</span>
+              <span><b data-plan-step>✓</b> Confirm with tests</span>
+            </div>
+            <div class="session-history" data-window="history" aria-hidden="true">
+              <span class="card-kicker">History</span>
+              <span><code>planta.yml</code> <small>Lido</small></span>
+              <span><code>passagens.spec.ts</code> <small>Revisto</small></span>
+            </div>
+            <div class="session-file" data-window="file" aria-hidden="true"><span class="session-dot"></span><code>planta.yml</code><small>Alterado</small></div>
+            <button class="session-terminal" data-window="terminal" type="button" aria-haspopup="dialog">
+              <span class="terminal-header"><span class="card-kicker">Terminal · Latina</span><span class="terminal-status">Done</span></span>
+              <strong>Validar a planta</strong>
+              <code><span class="terminal-prompt" aria-hidden="true">$ </span><span class="terminal-line">npm test -- planta</span></code>
+              <span class="terminal-result"><span class="terminal-output">3 testes passaram</span><span class="terminal-action">Ver resultado ↗</span></span>
+            </button>
+          </div>
+        </section>
+        <section class="tools-chapter" aria-labelledby="ferramentas-titulo">
+          <div class="tools-veil" aria-hidden="true"></div>
+          <div class="tools-panel">
+            <h2 class="tools-title" id="ferramentas-titulo" tabindex="-1">The tools of your work.</h2>
+            <p class="tools-lead">Each call in the context of the session.</p>
+            <ul class="tools-grid" aria-label="Tools for planning">
+              <li class="tools-card"><img src="ferramentas-logos/github.svg" width="28" height="28" alt=""><span>GitHub</span></li>
+              <li class="tools-card"><img src="ferramentas-logos/vercel.svg" width="28" height="28" alt=""><span>Vercel</span></li>
+              <li class="tools-card"><img src="ferramentas-logos/linear.svg" width="28" height="28" alt=""><span>Linear</span></li>
+              <li class="tools-card"><img src="ferramentas-logos/figma.svg" width="28" height="28" alt=""><span>Figma</span></li>
+              <li class="tools-card"><img src="ferramentas-logos/sentry.svg" width="28" height="28" alt=""><span>Sentry</span></li>
+              <li class="tools-card"><img src="ferramentas-logos/supabase.svg" width="28" height="28" alt=""><span>Supabase</span></li>
+              <li class="tools-card"><img src="ferramentas-logos/slack.png" width="28" height="28" alt=""><span>Slack</span></li>
+              <li class="tools-card"><img src="ferramentas-logos/gmail.svg" width="28" height="28" alt=""><span>Gmail</span></li>
+              <li class="tools-card"><img src="ferramentas-logos/googlecalendar.svg" width="28" height="28" alt=""><span>Google Calendar</span></li>
+              <li class="tools-card"><img src="ferramentas-logos/notion.svg" width="28" height="28" alt=""><span>Notion</span></li>
+              <li class="tools-card"><img src="ferramentas-logos/canva.png" width="28" height="28" alt=""><span>Canva</span></li>
+              <li class="tools-card"><img src="ferramentas-logos/googledrive.svg" width="28" height="28" alt=""><span>Google Drive</span></li>
+            </ul>
+            <p class="tools-note">Integrations planned for BitBuddies via MCP.</p>
+            <div class="tools-actions chapter-actions">
+              <a class="chapter-link" href="#trabalho" aria-label="Back to work" title="Back to work"><span aria-hidden="true">↑</span></a>
+              <a class="chapter-link chapter-next" href="#plano"><span class="chapter-next-icon" aria-hidden="true"></span><span><small>Next</small> The plan</span></a>
+              <button class="chapter-replay" type="button" data-replay-chapter="#ferramentas" aria-label="Rever As ferramentas" disabled><span aria-hidden="true">↻</span> Rever</button>
+            </div>
+          </div>
+        </section>
+        <section class="plan-chapter" aria-labelledby="plano-titulo">
+          <div class="plan-copy">
+            <p class="chapter-label">The plan <span>Illustration</span></p>
+            <h2 id="plano-titulo" tabindex="-1">The team&#x27;s moving forward.<br> Tu decides.</h2>
+            <p>BitBuddies prepares the release notes, shows what you&#x27;ve done and waits for your approval before publishing.</p>
+            <div class="chapter-actions">
+              <a class="chapter-link" href="#ferramentas" aria-label="Back to Tools" title="Back to Tools"><span aria-hidden="true">↑</span></a>
+              <a class="chapter-next" href="../../assets/agents/concept/elenco-3d/"><span class="chapter-next-icon" aria-hidden="true"></span><span><small>Next</small> The reference</span></a>
+              <button class="chapter-replay plan-replay" type="button" data-replay-chapter="#plano" aria-label="Review the plan" disabled><span aria-hidden="true">↻</span> Rever</button>
+            </div>
+          </div>
+          <div class="plan-panels">
+            <div class="plan-steps" data-window="steps">
+              <p class="plan-kicker">Plano do BitBuddies</p>
+              <p class="plan-count">3 de 4</p>
+              <ol>
+                <li data-approval-step>Read Changes</li>
+                <li data-approval-step>Preparar as notas</li>
+                <li data-approval-step>Review points</li>
+                <li data-approval-step>Request approval</li>
+              </ol>
+            </div>
+            <section class="plan-decision" data-window="decision" aria-labelledby="decisao-titulo">
+              <p class="plan-kicker plan-status">Awaiting approval</p>
+              <h3 id="decisao-titulo">Post version notes</h3>
+              <p>BitBuddies has prepared a summary of the changes.</p>
+              <div class="plan-options">
+                <button type="button" data-plan-choice="approve" disabled>Aprovar</button>
+                <button type="button" data-plan-choice="changes" disabled>Ask for changes</button>
+              </div>
+              <p class="plan-result" role="status">Local demonstration.</p>
+            </section>
+          </div>
+        </section>
+      </div>
+    </main>
+    <dialog class="result" aria-labelledby="resultado-titulo">
+      <form method="dialog"><button type="submit" aria-label="Close result" autofocus>×</button></form>
+      <p class="chapter-label">Latin illustrative session</p>
+      <h2 id="resultado-titulo">Validar a planta</h2>
+      <p>After updating the passage between rooms, Latina checked whether the agents can cross it and whether the walls continue to block the movement.</p>
+      <p>In this illustrative session, <code>planta.yml</code> he was upset and <code>passagens.spec.ts</code> It&#x27;s been reviewed.</p>
+      <pre><code>$ npm test -- floor-plan
+
+✓ The passage is accessible in both directions
+✓ Agents walk around the desk
+✓ Walls block movement
+
+3 tests passed</code></pre>
+    </dialog>
+  </body>
+</html>

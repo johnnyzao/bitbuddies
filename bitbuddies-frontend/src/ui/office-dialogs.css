@@ -1,0 +1,64 @@
+/* Office dialog fallback. PopupShell layers the shared window frame over these content rules. */
+.ui-dialog {
+  inline-size: min(760px, 100dvw - 32px);
+  max-block-size: min(860px, 86dvh);
+  padding: 0;
+  overflow: clip;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 12px;
+  background: var(--ui-bg-solid);
+  color: var(--ui-text);
+  box-shadow: 0 22px 65px rgb(5 7 12 / .55);
+  font: .83rem/1.45 var(--font-ui);
+}
+.ui-dialog[open] { display: flex; flex-direction: column; animation: office-dialog-arrive 220ms var(--ease); }
+.ui-dialog::backdrop { background: rgb(8 10 16 / .55); backdrop-filter: blur(3px); }
+@keyframes office-dialog-arrive { from { opacity: 0; translate: 0 8px; } }
+.ui-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 14px 12px 20px;
+  border-block-end: 1px solid var(--ui-line);
+}
+.ui-dialog__head h2 { font: 700 1.18rem/1.25 var(--font-ui); min-inline-size: 0; }
+.ui-dialog__body {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 20px 26px;
+  align-content: start;
+  padding: 18px 22px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ui-dialog__body h3 { margin-block-end: 9px; font: 710 .9rem/1.24 var(--font-ui); }
+.ui-help :is(.ui-help__intro,.ui-help__usage) { grid-column: 1 / -1; }
+.ui-help__intro { max-inline-size: 70ch; color: var(--ui-text); font-size: .86rem; }
+
+.ui-help :is(.ui-legend,.ui-icon-legend,.ui-help__list,.ui-shortcuts) { display: grid; font-size: .8rem; }
+.ui-help .ui-legend { row-gap: 8px; }
+.ui-help .ui-legend li { display: grid; grid-template-columns: 14px minmax(0,1fr); align-items: baseline; gap: 1px 8px; }
+.ui-help .ui-legend .ui-status-dot { align-self: center; }
+.ui-help .ui-legend li > span:last-child { grid-column: 2; color: var(--ui-muted); }
+.ui-help .ui-icon-legend { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 12px; }
+.ui-help .ui-icon-legend li { display: grid; grid-template-columns: 20px minmax(0,1fr); align-items: center; column-gap: 7px; }
+.ui-icon-legend__icon { text-align: center; }
+.ui-help__list { row-gap: 6px; margin-block-end: 12px; color: var(--ui-text); }
+.ui-help__list li { display: list-item; margin-inline-start: 14px; list-style: square outside; }
+.ui-help__list li::marker { color: var(--ui-accent); }
+.ui-help__usage { scroll-margin-block: 12px; border-radius: 8px; }
+.ui-help__usage h3:focus { outline: none; }
+.ui-help__lead { margin-block: 4px 10px; font-size: .8rem; color: var(--ui-text); }
+.ui-help__usage .ui-usage-setup { max-inline-size: 76ch; font-size: .8rem; }
+.ui-help__usage .ui-usage-setup__cmd { font-size: .75rem; overflow-wrap: anywhere; }
+.ui-help .ui-shortcuts { grid-template-columns: max-content minmax(0,1fr); align-items: center; gap: 6px 10px; }
+.ui-shortcuts dd { color: var(--ui-muted); }
+.ui-keys { display: inline-flex; gap: 3px; }
+
+@media (max-width: 680px) {
+  .ui-dialog__body { grid-template-columns: minmax(0,1fr); gap: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-dialog[open] { animation: none; }
+}

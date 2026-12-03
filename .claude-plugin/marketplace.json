@@ -1,0 +1,26 @@
+{
+  "name": "bitbuddies",
+  "owner": { "name": "johnnyzao", "url": "https://github.com/johnnyzao" },
+  "description": "Plugins for BitBuddies, the pixel-art office for your Claude Code sessions.",
+  "version": "1.0.2",
+  "plugins": [
+    {
+      "name": "bitbuddies",
+      "source": "./mod/bitbuddies",
+      "description": "Show five-hour and weekly plan usage in the office, see when another session needs attention, and run /bitbuddies.",
+      "category": "productivity"
+    },
+    {
+      "name": "bitbuddies-permissions",
+      "source": "./mod/bitbuddies-permissions",
+      "description": "Approve or deny Claude Code permission requests and answer agent questions from the office.",
+      "category": "productivity"
+    },
+    {
+      "name": "bitbuddies-messages",
+      "source": "./mod/bitbuddies-messages",
+      "description": "Send messages from the BitBuddies office directly to Claude Code sessions.",
+      "category": "productivity"
+    }
+  ]
+}

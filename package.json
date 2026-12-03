@@ -1,0 +1,64 @@
+{
+  "name": "bitbuddies",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An animated virtual office that shows what your Claude Code agents are doing in real time.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "bitbuddies-frontend"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspace bitbuddies-frontend",
+    "dev:client": "npm run dev --workspace bitbuddies-frontend",
+    "demo": "npm run dev:client -- --open /?mock=1",
+    "demo:timeline": "tsx scripts/demo-timeline.ts",
+    "build": "npm run build:client && npm run build:backend",
+    "build:client": "npm run build --workspace bitbuddies-frontend",
+    "build:gallery": "node tools/build-identity-gallery.mjs",
+    "build:backend": "cargo build --locked",
+    "start": "cargo run --locked",
+    "start:rust": "cargo run --locked",
+    "typecheck": "npm run typecheck --workspace bitbuddies-frontend",
+    "test": "vitest run bitbuddies-frontend shared",
+    "test:rust-smoke": "node scripts/rust-smoke.mjs",
+    "test:claude-marketplace": "node scripts/test-claude-marketplace.mjs",
+    "i18n:check": "tsx scripts/i18n-check.ts",
+    "docker:up": "node scripts/docker-setup.mjs up",
+    "docker:autostart": "node scripts/docker-setup.mjs enable",
+    "docker:autostart:off": "node scripts/docker-setup.mjs disable",
+    "docker:start": "cargo run --locked -- docker start",
+    "docker:down": "cargo run --locked -- docker down",
+    "docker:logs": "cargo run --locked -- docker logs",
+    "usage:install": "cargo run --locked -- usage install",
+    "usage:uninstall": "cargo run --locked -- usage uninstall",
+    "usage:status": "cargo run --locked -- usage status",
+    "hooks:install": "cargo run --locked -- hooks install",
+    "hooks:uninstall": "cargo run --locked -- hooks uninstall",
+    "hooks:status": "cargo run --locked -- hooks status",
+    "mod:install": "cargo run --locked -- mod install",
+    "mod:uninstall": "cargo run --locked -- mod uninstall",
+    "mod:status": "cargo run --locked -- mod status",
+    "codex:install": "cargo run --locked -- codex install",
+    "codex:uninstall": "cargo run --locked -- codex uninstall",
+    "codex:status": "cargo run --locked -- codex status",
+    "codex:bridge": "cargo run --locked -- bitbuddies-host-bridge",
+    "remote:setup": "cargo run --locked -- remote setup",
+    "remote:mdns": "cargo run --locked -- bitbuddies-remote-mdns",
+    "release": "tsx scripts/release.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "playwright-core": "^1.64.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.4",
+    "vitest": "^5.0.3"
+  },
+  "dependencies": {
+    "jose": "6.2.19"
+  }
+}

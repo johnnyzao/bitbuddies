@@ -1,0 +1,40 @@
+{
+  "colors": {"n":"#142D42","b":"#21506C","m":"#4A697A","a":"#91B3C1","h":"#BBCFDB","i":"#FFF5E8","o":"#FFD16D","u":"#BD792B","r":"#C6595B","p":"#F19595","d":"#793E49"},
+  "icons": {
+    "hourglass": [
+      ["................","......nnnn......","......ioun......","....nnnuunnn....","...nhhhhaaaun...","..nhabbhabbaun..","..nhbonnnnbbun..",".nhbbnoonnnabun.",".nahannionnabun.",".nabbnnnnnnbbun.","..nabbnnnnbbun..","..nbabbabbabun..","...nbbaabbmun...","....nnmuuunn....",".....nn..nn.....","................"],
+      ["................","......nnnn......","......ioun......","....nnnuunnn....","...nhhhhaaaun...","..nhabboabbaun..","..nhbbnonnbbun..",".nhbbnnonnnabun.",".nahannionnabun.",".nabbnnnnnnbbun.","..nabbnnnnbbun..","..nbabbabbabun..","...nbbaabbmun...","....nnmuuunn....",".....nn..nn.....","................"],
+      ["................","......nnnn......","......ioun......","....nnnuunnn....","...nhhhhaaaun...","..nhabbhabbaun..","..nhbbnnnnobun..",".nhbbnnnoooabun.",".nahannionnabun.",".nabbnnnnnnbbun.","..nabbnnnnbbun..","..nbabbabbabun..","...nbbaabbmun...","....nnmuuunn....",".....nn..nn.....","................"],
+      ["................","......nnnn......","......ioun......","....nnnuunnn....","...nhhhhaaaun...","..nhabbhabbaun..","..nhbbonnnbbun..",".nhbbnoonnnabun.",".nahannionnabun.",".nabbnnnnnnbbun.","..nabbnnnnbbun..","..nbabbabbabun..","...nbbaabbmun...","....nnmuuunn....",".....nn..nn.....","................"]
+    ],
+    "hourglass_flip": [
+      ["................","................","..nnn...........",".niooun.........",".noooun.........","..nuunn.........","....nhbn........",".....nhbn.......","..nnnnnhbn.nnn..",".nhoounhabnhhun.",".nauunnnnnnabbn.",".nhhhbbhiubhhhn.",".nabbmmuubmmmbn.",".nbbbbbbbbbbbbn.","..nnnnnnnnnnnn..","................"],
+      ["................","......nnn.......",".....niooun.....",".....noooun.....","......nuun......",".......hn.......",".......hn.......",".......an.......","..nnnn.an..nnn..",".nhoounhabnhhun.",".nauunnnnnnabbn.",".nhhhbbhiubhhhn.",".nabbmmuubmmmbn.",".nbbbbbbbbbbbbn.","..nnnnnnnnnnnn..","................"],
+      ["................","................","...........nnn..","..........niooun","..........noooun","..........nuunn.",".........nhbn...","........nhbn....","..nnnn.nhbnnnn..",".nhhhunhabnooun.",".nauunnnnnnabbn.",".nhhhbbhiubhhhn.",".nabbmmuubmmmbn.",".nbbbbbbbbbbbbn.","..nnnnnnnnnnnn..","................"],
+      ["................","........nnn.....",".......niooun...",".......noooun...","........nuun....","........nhbn....","........han.....",".......nhbn.....","..nnnn.han.nnn..",".nhoounhabnhhun.",".nauunnnnnnabbn.",".nhhhbbhiubhhhn.",".nabbmmuubmmmbn.",".nbbbbbbbbbbbbn.","..nnnnnnnnnnnn..","................"]
+    ],
+    "cobweb": [
+      ["................",".....nnnn.......","....nhhaan......",".nnnnhaaabn.....",".ihhnhabbbnnn...","....nhabbohaann.",".nnnnhabboannamn",".ihhnhabbbn..nhn","....nbbbbn...nhn",".....nnnn....nhn","...nn.......nhn.","..nhan.....nhn..","...nahnnnnnnan..","....naaaaaaaan..",".....nnnnnnnn...","................"],
+      ["................",".....nnnn.......","....nhhaan......",".nnnnhaaabn.....",".ihhnhabbbnnn...","....nhabbohaann.",".nnnnhabboannamn",".ihhnhabbbn..nhn","....nbbbbn...nhn",".....nnnn....nhn","..nnn.......nhn.","..ihan.....nhn..","...nahnnnnnnan..","....naaaaaaaan..",".....nnnnnnnn...","................"],
+      ["................",".....nnnn.......","....nhhaan......",".nnnnhaaabn.....",".ihhnhabbbnnn...","....nhabbohaann.",".nnnnhabboannamn",".ihhnhabbbn..nhn","....nbbbbn...nhn","..nn.nnnn....nhn",".nhan.......nhn.","..nahn.....nhn..","...nahnnnnnnan..","....naaaaaaaan..",".....nnnnnnnn...","................"],
+      ["................",".....nnnn.......","....nhhaan......",".nnnnhaaabn.....",".ihhnhabbbnnn...","....nhabbohaann.",".nnnnhabboannamn",".ihhnhabbbn..nhn","....nbbbbn...nhn",".....nnnn....nhn","..nnn.......nhn.","..nhaa.....nhn..","...nahnnnnnnan..","....naaaaaaaan..",".....nnnnnnnn...","................"]
+    ],
+    "storm": [
+      ["................","................","......nnnn......","....npppprrn....","...npprrrrddn...","...nprriirddn...","...nprriirddn...","...nprriirddn...","...nprrrrrddn...","...nrrriirddn...","...ndddrrdddn...","..nnnnnnnnnnnn..",".nhhaaaaaaaaabn.",".nmbbbbbbbbbbbn.","..nnnnnnnnnnnn..","................"],
+      ["................","................","......nnnn......","..o.npppprrn.o..","...npprrrrddn...","...nprriirddn...",".o.nprriirddn.o.","...nprriirddn...","...nprrrrrddn...","...nrrriirddn...","...ndddrrdddn...","..nnnnnnnnnnnn..",".nhhaaaaaaaaabn.",".nmbbbbbbbbbbbn.","..nnnnnnnnnnnn..","................"],
+      ["................","................",".o....nnnn....o.","..o.npppprrn.o..","...npprrrrddn...","...nprriirddn...","oo.nprriirddn.oo","...nprriirddn...","...nprrrrrddn...",".o.nrrriirddn.o.","...ndddrrdddn...","..nnnnnnnnnnnn..",".nhhaaaaaaaaabn.",".nmbbbbbbbbbbbn.","..nnnnnnnnnnnn..","................"],
+      ["................","................",".u....nnnn....u.","....npppprrn....","...npprrrrddn...","...nprriirddn...","u..nprriirddn..u","...nprriirddn...","...nprrrrrddn...","...nrrriirddn...","...ndddrrdddn...","..nnnnnnnnnnnn..",".nhhaaaaaaaaabn.",".nmbbbbbbbbbbbn.","..nnnnnnnnnnnn..","................"]
+    ]
+  },
+  "counts": [
+    ["................","..nnnnnnnnnnnn..",".naaaaaaaaaaamn.",".nbnnniiiinnnbn.",".nbnniinniinnbn.",".nbnnnnnniinnbn.",".nbnnnnnniinnbn.",".nbnnnnniinnnbn.",".nbnnnniinnnnbn.",".nbnnniinnnnnbn.",".nbnniinnnnnnbn.",".nbnniiiiiinnbn.",".nbnnnnnnnnnnbn.",".nmmmmmmmmmmmnn.","..nnnnnnnnnnnn..","................"],
+    ["................","..nnnnnnnnnnnn..",".naaaaaaaaaaamn.",".nbnniiiiinnnbn.",".nbnnnnnniinnbn.",".nbnnnnnniinnbn.",".nbnnnnniinnnbn.",".nbnnniiiinnnbn.",".nbnnnnnniinnbn.",".nbnnnnnniinnbn.",".nbnniinniinnbn.",".nbnnniiiinnnbn.",".nbnnnnnnnnnnbn.",".nmmmmmmmmmmmnn.","..nnnnnnnnnnnn..","................"],
+    ["................","..nnnnnnnnnnnn..",".naaaaaaaaaaamn.",".nbnnnnniiinnbn.",".nbnnnniiiinnbn.",".nbnnnniniinnbn.",".nbnnniiniinnbn.",".nbnniinniinnbn.",".nbnniiiiiinnbn.",".nbnnnnnniinnbn.",".nbnnnnnniinnbn.",".nbnnnnnniinnbn.",".nbnnnnnnnnnnbn.",".nmmmmmmmmmmmnn.","..nnnnnnnnnnnn..","................"],
+    ["................","..nnnnnnnnnnnn..",".naaaaaaaaaaamn.",".nbnniiiiiinnbn.",".nbnniinnnnnnbn.",".nbnniinnnnnnbn.",".nbnniiiiinnnbn.",".nbnnnnnniinnbn.",".nbnnnnnniinnbn.",".nbnnnnnniinnbn.",".nbnniinniinnbn.",".nbnnniiiinnnbn.",".nbnnnnnnnnnnbn.",".nmmmmmmmmmmmnn.","..nnnnnnnnnnnn..","................"],
+    ["................","..nnnnnnnnnnnn..",".naaaaaaaaaaamn.",".nbnnnniiinnnbn.",".nbnnniinnnnnbn.",".nbnniinnnnnnbn.",".nbnniinnnnnnbn.",".nbnniiiiinnnbn.",".nbnniinniinnbn.",".nbnniinniinnbn.",".nbnniinniinnbn.",".nbnnniiiinnnbn.",".nbnnnnnnnnnnbn.",".nmmmmmmmmmmmnn.","..nnnnnnnnnnnn..","................"],
+    ["................","..nnnnnnnnnnnn..",".naaaaaaaaaaamn.",".nbnniiiiiinnbn.",".nbnnnnnniinnbn.",".nbnnnnnniinnbn.",".nbnnnnniinnnbn.",".nbnnnnniinnnbn.",".nbnnnniinnnnbn.",".nbnnnniinnnnbn.",".nbnnniinnnnnbn.",".nbnnniinnnnnbn.",".nbnnnnnnnnnnbn.",".nmmmmmmmmmmmnn.","..nnnnnnnnnnnn..","................"],
+    ["................","..nnnnnnnnnnnn..",".naaaaaaaaaaamn.",".nbnnniiiinnnbn.",".nbnniinniinnbn.",".nbnniinniinnbn.",".nbnnninninnnbn.",".nbnnniiiinnnbn.",".nbnniinniinnbn.",".nbnniinniinnbn.",".nbnniinniinnbn.",".nbnnniiiinnnbn.",".nbnnnnnnnnnnbn.",".nmmmmmmmmmmmnn.","..nnnnnnnnnnnn..","................"],
+    ["................","..nnnnnnnnnnnn..",".naaaaaaaaaaamn.",".nbnnniiiinnnbn.",".nbnniinniinnbn.",".nbnniinniinnbn.",".nbnniinniinnbn.",".nbnnniiiiinnbn.",".nbnnnnnniinnbn.",".nbnnnnnniinnbn.",".nbnnnnniinnnbn.",".nbnnniiinnnnbn.",".nbnnnnnnnnnnbn.",".nmmmmmmmmmmmnn.","..nnnnnnnnnnnn..","................"],
+    ["................","..nnnnnnnnnnnn..",".naaaaaaaaaaamn.",".nbiiiinnnnnnbn.",".niinniinnnnnbn.",".niinniinnnonbn.",".niinniinnnonbn.",".nbiiiiinooooon.",".nbnnniinnnonbn.",".nbnnniinnnonbn.",".nbnniinnnnnnbn.",".nbiiinnnnnnnbn.",".nbnnnnnnnnnnbn.",".nmmmmmmmmmmmnn.","..nnnnnnnnnnnn..","................"]
+  ]
+}

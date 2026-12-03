@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en" data-theme="noite" data-palette="farol">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Lighthouse Street Cars · BitBuddies</title>
+  <link rel="icon" href="../../assets/brand/crista/crista-fixa.svg#simbolo">
+  <link rel="stylesheet" href="../../assets/brand/fonts/typography.css">
+  <link rel="stylesheet" href="../../paleta/farol-atlantico.css">
+  <link rel="stylesheet" href="carros.css">
+</head>
+<body>
+  <header class="site">
+    <a class="brand" href="../../" aria-label="BitBuddies Identity"><img src="../../assets/brand/crista/crista-animada.svg#noite" width="91" height="28" alt="BitBuddies"></a>
+    <a class="back" href="./">← Garden of Lighthouse</a>
+    <a class="back" href="car-wheels.html" style="margin-left:12px">Rodas animadas →</a>
+  </header>
+  <main>
+    <header class="intro">
+      <div><h1>Lighthouse Street Cars</h1><p id="dimensions">The cars circulate in profile on the map at 1×. Each sprite measures 58 × 24 pixels.</p></div>
+      <div class="tools">
+      <fieldset><legend>Vista</legend><div class="scales">
+        <button data-view="perfil" type="button" aria-pressed="true">Perfil</button>
+        <button data-view="cima" type="button" aria-pressed="false">View from above</button>
+      </div></fieldset>
+      <fieldset><legend>Zoom</legend><div class="scales">
+        <button data-zoom="1" type="button" aria-pressed="false">1×</button>
+        <button data-zoom="2" type="button" aria-pressed="false">2×</button>
+        <button data-zoom="4" type="button" aria-pressed="true">4×</button>
+      </div></fieldset>
+      </div>
+    </header>
+    <section class="cars" aria-label="Sprites of the three cars">
+      <article style="--paint:#d65041">
+        <div class="plate"><img class="enlarged" src="../../assets/workspace/concept/exterior/carros/ferrari-laferrari-perfil.png" alt="Profile of LaFerrari red with black roof and silver rims." width="58" height="24"></div>
+        <div class="spec"><p class="make">Ferrari</p><h2>LaFerrari</h2><p data-overhead="The black roof forms a teardrop between the red wings flanking the engine.">The black roof extends to the windows. A red fold bypasses the air outlet behind the door.</p></div>
+        <footer><figure><img src="../../assets/workspace/concept/exterior/carros/ferrari-laferrari-perfil.png" width="58" height="24" alt=""><figcaption>1×</figcaption></figure><a download href="../../assets/workspace/concept/exterior/carros/ferrari-laferrari-perfil.png" aria-label="Descarregar PNG da Ferrari LaFerrari">PNG ↓</a></footer>
+      </article>
+      <article style="--paint:#dcdac5">
+        <div class="plate"><img class="enlarged" src="../../assets/workspace/concept/exterior/carros/porsche-911-gt3-rs-perfil.png" alt="Profile of the ivory Porsche with red rims and suspended wing above the rear." width="58" height="24"></div>
+        <div class="spec"><p class="make">Porsche</p><h2>911 GT3 RS</h2><p data-overhead="The oval lights and bright roof arch contrast with the two-plane rear wing.">The curve of the roof goes down to the rear. The wing rises above the tail and a red list connects the wheel holes.</p></div>
+        <footer><figure><img src="../../assets/workspace/concept/exterior/carros/porsche-911-gt3-rs-perfil.png" width="58" height="24" alt=""><figcaption>1×</figcaption></figure><a download href="../../assets/workspace/concept/exterior/carros/porsche-911-gt3-rs-perfil.png" aria-label="Descarregar PNG do Porsche 911 GT3 RS">PNG ↓</a></footer>
+      </article>
+      <article style="--paint:#adbc56">
+        <div class="plate"><img class="enlarged" src="../../assets/workspace/concept/exterior/carros/lamborghini-aventador-svj-perfil.png" alt="Profile of Green Apron with wedge front, large air intake and dark wheels." width="58" height="24"></div>
+        <div class="spec"><p class="make">Lamborghini</p><h2>Aventador SVJ</h2><p data-overhead="The wedge-shaped front ends at angular headlights. At the rear, the Y-shaped ridge points toward the omega-shaped wing.">The windshield and hood form a low wedge. The angular air socket opens a dark shadow on the green flank.</p></div>
+        <footer><figure><img src="../../assets/workspace/concept/exterior/carros/lamborghini-aventador-svj-perfil.png" width="58" height="24" alt=""><figcaption>1×</figcaption></figure><a download href="../../assets/workspace/concept/exterior/carros/lamborghini-aventador-svj-perfil.png" aria-label="Download PNG from Lamborghini SVJ Aventador">PNG ↓</a></footer>
+      </article>
+    </section>
+  </main>
+  <script>
+    const zoomButtons=[...document.querySelectorAll('[data-zoom]')];
+    const viewButtons=[...document.querySelectorAll('[data-view]')];
+    const dimensions=document.querySelector('#dimensions');
+    const sideCaption=dimensions.textContent;
+    let zoom=4, width=58;
+    const cards=[...document.querySelectorAll('.cars article')].map(card=>{
+      const image=card.querySelector('.enlarged'), copy=card.querySelector('[data-overhead]');
+      const base=image.getAttribute('src').replace(/-perfil\.png$/,'');
+      return {image, native:card.querySelector('figure img'), link:card.querySelector('a[download]'),
+        copy, base, sideCopy:copy.textContent, sideAlt:image.alt, model:card.querySelector('h2').textContent};
+    });
+    function scaleImages(){
+      document.documentElement.style.setProperty('--sprite-w',width*zoom+'px');
+    }
+    for(const button of zoomButtons) button.addEventListener('click',()=>{
+      zoom=Number(button.dataset.zoom);
+      scaleImages();
+      for(const choice of zoomButtons) choice.setAttribute('aria-pressed',String(choice===button));
+    });
+    for(const button of viewButtons) button.addEventListener('click',()=>{
+      const side=button.dataset.view==='perfil';
+      width=side?58:76;
+      dimensions.textContent=side?sideCaption:'Previous study from above in 76 × 40 pixel cells.';
+      for(const card of cards){
+        const src=card.base+(side?'-perfil.png':'.png');
+        for(const image of [card.image,card.native]){
+          image.width=width;
+          image.height=side?24:40;
+          image.src=src;
+        }
+        card.image.alt=side?card.sideAlt:card.model+' from above.';
+        card.copy.textContent=side?card.sideCopy:card.copy.dataset.overhead;
+        card.link.href=src;
+      }
+      scaleImages();
+      for(const choice of viewButtons) choice.setAttribute('aria-pressed',String(choice===button));
+    });
+  </script>
+</body>
+</html>

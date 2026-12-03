@@ -1,0 +1,31 @@
+# Include only the files needed to build.
+# Keep dependencies, build output, art caches and local files out of the Docker context.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!bitbuddies-backend/
+!bitbuddies-frontend/
+!identity/
+!shared/
+!server/
+!scripts/build-server.mjs
+!scripts/build-info.mjs
+!scripts/build-circuit-scene.mjs
+!tools/build-identity-gallery.mjs
+!tools/inventory-rust-licenses.mjs
+!circuit/
+!circuit/motion-core.mjs
+!circuit/scene/
+!circuit/scene/**
+
+# Exclude local artifacts inside included directories.
+**/node_modules
+**/dist
+**/target
+**/.runtime
+**/.DS_Store
+**/*.log

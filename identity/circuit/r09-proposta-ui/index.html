@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="pt-PT" data-mode="day">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="BitBuddies Circuit · Proposta de melhoria de UI (Estudo R09).">
+  <title>BitBuddies Circuit · Proposta UI</title>
+  <link rel="icon" href="assets/icon-32.png">
+  <link rel="stylesheet" href="preview.css?v=ui5">
+  <script defer src="map-art.js?v=piso"></script>
+  <script defer src="layout.js?v=piso"></script>
+  <script defer src="environment-layout.js"></script>
+  <script defer src="blocks-layout.js?v=ui2"></script>
+  <script defer src="extension-art.js?v=piso"></script>
+  <script defer src="blocks-art.js?v=ui5"></script>
+  <script defer src="landscape-art.js?v=piso"></script>
+  <script defer src="street-art.js?v=piso"></script>
+  <script defer src="growth.js"></script>
+  <script defer src="blocks-world.js?v=piso"></script>
+  <script defer src="ambience.js"></script>
+  <script defer src="actors.js"></script>
+  <script defer src="motion.js"></script>
+  <script defer src="preview.js?v=ui5"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="assets/icon-32.png" width="32" height="32" alt="">
+        <div class="brand-copy">
+          <h1>BitBuddies Circuit</h1>
+          <span class="badge-tag">R09 · Proposta UI</span>
+        </div>
+      </div>
+
+      <div class="scene-pill" aria-live="polite">
+        <span class="live-dot" aria-hidden="true"></span>
+        <strong id="scene-title">Vista geral do Circuit</strong>
+        <span class="pill-sep" aria-hidden="true">·</span>
+        <span class="pill-meta" id="scene-tag">10 blocos · 38 escritórios</span>
+      </div>
+
+      <div class="topbar-actions" aria-label="Opções globais">
+        <button type="button" class="control drawer-btn" id="drawer-toggle" aria-expanded="false" aria-controls="inspector-drawer">
+          <span>Explorar</span>
+          <span class="chip-count" id="drawer-count">10</span>
+        </button>
+        <div class="segmented" aria-label="Iluminação">
+          <button type="button" class="control" id="day" aria-pressed="true" data-mode="day">Dia</button>
+          <button type="button" class="control" id="night" aria-pressed="false" data-mode="night">Noite</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <section class="scene" aria-labelledby="scene-title" data-scene="street" data-view="overview">
+        <div class="stage" data-view="overview">
+          <canvas id="map" width="640" height="320" aria-label="Mapa dos troços ligados ao núcleo. Usa as setas para andar e E para interagir." tabindex="0"></canvas>
+          <div class="markers" id="markers" aria-label="Destinos no mapa"></div>
+          <div class="block-pins" id="block-pins" aria-label="Blocos no mapa"></div>
+          <div class="map-labels" id="map-labels" aria-hidden="true"></div>
+          <div id="entry-call" class="entry-call" aria-hidden="true"><span>↳</span> Chegada</div>
+          <div class="scene-fade" aria-hidden="true"></div>
+
+          <!-- Anchored Map HUD -->
+          <div class="hud" aria-label="Controlos sobre o mapa">
+            <!-- Top-left: Contextual Action Card -->
+            <div class="hud-tl">
+              <div class="action-pill">
+                <div class="action-copy">
+                  <span class="eyebrow" id="status-caption">Agora</span>
+                  <p id="status" role="status">Chegaste à Rua-oficina. Os dez blocos ligam-se depois da rua do Rui.</p>
+                </div>
+                <button type="button" id="action" disabled>Entrar</button>
+              </div>
+            </div>
+
+            <!-- Top-right: Map Viewport Controls -->
+            <div class="hud-tr" aria-label="Controlos da câmara e vista">
+              <button type="button" class="hud-btn" id="plan" aria-pressed="false" title="Alternar vista de planta técnica">Planta</button>
+              <div class="hud-group" aria-label="Zoom">
+                <button type="button" class="hud-btn icon-btn" id="zoom-out" aria-label="Afastar" title="Afastar (-)">−</button>
+                <span class="zoom-readout" id="zoom-readout" aria-live="off">Geral</span>
+                <button type="button" class="hud-btn icon-btn" id="zoom-in" aria-label="Aproximar" title="Aproximar (+)">+</button>
+              </div>
+              <button type="button" class="hud-btn" id="zoom-fit" title="Enquadrar todo o Circuit">Ver mapa todo</button>
+              <button type="button" class="hud-btn locate-pill" id="locate-chip" title="Centrar a câmara no teu avatar (0)">
+                <span class="ice-dot" aria-hidden="true"></span>
+                <span>Ponto Gelo · tu</span>
+              </button>
+            </div>
+
+            <!-- Bottom-left: Subtle Hint Pill -->
+            <div class="hud-bl">
+              <div class="hint-pill" id="hint-pill">
+                <span id="street-hints"><kbd>↑↓←→</kbd> andar · <kbd>Shift</kbd> correr · <kbd>E</kbd> interagir</span>
+                <span id="overview-hints" hidden>Clica num bloco para aproximar · Escolhe uma porta para ir a pé</span>
+                <span id="interior-hints" hidden><kbd>Esc</kbd> ou «Voltar à rua» para sair</span>
+                <button type="button" class="hint-close" id="hint-close" aria-label="Ocultar dica">×</button>
+              </div>
+            </div>
+
+            <!-- Bottom-center: Floating Growth Simulation Dock -->
+            <div class="hud-bc">
+              <section class="growth-dock" id="growth-dock" aria-labelledby="growth-title">
+                <div class="dock-header">
+                  <div class="dock-title-group">
+                    <span class="eyebrow">Simulação de crescimento</span>
+                    <h2 id="growth-title">Abrir novos troços</h2>
+                  </div>
+
+                  <div class="stepper" role="group" aria-label="Passos de expansão">
+                    <button type="button" class="step-btn" id="growth-road" data-step="1">
+                      <span class="step-idx" aria-hidden="true">1</span>
+                      <span class="step-label">Abrir rua</span>
+                      <span class="step-delta">+3</span>
+                    </button>
+                    <span class="step-arrow" aria-hidden="true">→</span>
+                    <button type="button" class="step-btn" id="growth-junction" data-step="2" disabled>
+                      <span class="step-idx" aria-hidden="true">2</span>
+                      <span class="step-label">Abrir entroncamento</span>
+                      <span class="step-delta">+4</span>
+                    </button>
+                  </div>
+
+                  <div class="dock-header-right">
+                    <button type="button" class="hud-btn subtle-btn" id="growth-focus" title="Focar a câmara no ponto de encaixe">Ver encaixe</button>
+                    <button type="button" class="hud-btn icon-btn" id="growth-collapse" aria-expanded="true" aria-controls="growth-body" title="Recolher simulação">▾</button>
+                  </div>
+                </div>
+
+                <div class="dock-body" id="growth-body">
+                  <p id="growth-status" role="status">A rua das Forjas liga-se ao pátio das Bobinas.</p>
+
+                  <div class="transport-row" aria-label="Reprodução da expansão">
+                    <button type="button" class="control transport-primary" id="growth-transport" disabled>
+                      <span class="transport-icon" id="growth-transport-icon" aria-hidden="true">▶</span>
+                      <span id="growth-transport-label">Reproduzir</span>
+                    </button>
+
+                    <div class="speed-chips" id="growth-speed-chips" role="group" aria-label="Velocidade da expansão">
+                      <button type="button" class="speed-chip" data-rate="0.5" aria-pressed="false">0,5×</button>
+                      <button type="button" class="speed-chip" data-rate="1" aria-pressed="true">1×</button>
+                      <button type="button" class="speed-chip" data-rate="2" aria-pressed="false">2×</button>
+                    </div>
+
+                    <label class="timeline-wrap" for="growth-seek">
+                      <span class="sr-only">Tempo da expansão</span>
+                      <div class="timeline-track">
+                        <div class="timeline-ticks" aria-hidden="true">
+                          <span style="left:10.6%" title="Sinal"></span>
+                          <span style="left:38%" title="Pavimento"></span>
+                          <span style="left:85%" title="Fachadas"></span>
+                        </div>
+                        <input id="growth-seek" type="range" min="0" max="1500" step="10" value="0" disabled>
+                      </div>
+                      <output id="growth-time" for="growth-seek">0,00 s / 1,50 s</output>
+                    </label>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <!-- Bottom-right: Minimap (shown when zoomed in) -->
+            <div class="hud-br">
+              <div class="quick-nav" aria-label="Navegação da câmara">
+                <div class="quick-nav-head">
+                  <span>Minimapa</span>
+                  <button type="button" id="locate" class="locate" aria-label="Centrar a câmara no teu avatar" title="Centrar no avatar (0)">◎</button>
+                </div>
+                <button type="button" id="quick-map" aria-label="Minimapa. Clica para mover a câmara ou prime Enter para veres o mapa todo." title="Clica para mover só a câmara">
+                  <canvas id="mini" width="192" height="124" aria-hidden="true"></canvas>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Collapsible Right Inspector Drawer -->
+      <aside class="inspector-drawer" id="inspector-drawer" aria-label="Explorar Circuit" hidden>
+        <div class="drawer-head">
+          <div class="drawer-tabs" role="tablist" aria-label="Secções do explorador">
+            <button type="button" role="tab" class="drawer-tab" id="tab-blocks" aria-selected="true" aria-controls="panel-blocks">Blocos</button>
+            <button type="button" role="tab" class="drawer-tab" id="tab-places" aria-selected="false" aria-controls="panel-places">Percursos</button>
+            <button type="button" role="tab" class="drawer-tab" id="tab-ambience" aria-selected="false" aria-controls="panel-ambience">Ambiente</button>
+          </div>
+          <button type="button" class="hud-btn icon-btn" id="drawer-close" aria-label="Fechar painel">×</button>
+        </div>
+
+        <div class="drawer-body">
+          <section class="drawer-panel" id="panel-blocks" role="tabpanel" aria-labelledby="tab-blocks">
+            <p class="panel-note" id="kit-status">Escolhe um bloco ligado para aproximar a câmara.</p>
+            <div class="kit-grid" id="kit-grid"></div>
+          </section>
+
+          <section class="drawer-panel" id="panel-places" role="tabpanel" aria-labelledby="tab-places" hidden>
+            <p class="panel-note">Destinos rápidos para ir a pé a partir da tua posição.</p>
+            <div class="places" id="places" aria-label="Percursos de teste"></div>
+          </section>
+
+          <section class="drawer-panel" id="panel-ambience" role="tabpanel" aria-labelledby="tab-ambience" hidden>
+            <p class="panel-note">Controlos de rio, gaivotas e iluminação noturna.</p>
+            <div class="ambience-stack">
+              <div class="ambience-transport" aria-label="Reprodução do ambiente">
+                <button type="button" class="control" id="amb-play">Pausar</button>
+                <button type="button" class="control" id="amb-replay">Recomeçar</button>
+                <button type="button" class="control" id="amb-bank">Ver o rio</button>
+              </div>
+              <div class="ambience-rate-row">
+                <span>Velocidade</span>
+                <div class="speed-chips" id="amb-speed-chips" role="group" aria-label="Velocidade do ambiente">
+                  <button type="button" class="speed-chip" data-rate="0.5" aria-pressed="false">0,5×</button>
+                  <button type="button" class="speed-chip" data-rate="1" aria-pressed="true">1×</button>
+                  <button type="button" class="speed-chip" data-rate="2" aria-pressed="false">2×</button>
+                </div>
+              </div>
+              <label class="ambience-timeline" for="amb-seek">
+                <span>Tempo do ambiente</span>
+                <input id="amb-seek" type="range" min="0" max="35.9" step="0.1" value="0">
+                <output id="amb-time" for="amb-seek">0,0 s</output>
+              </label>
+              <div class="ambience-layers" aria-label="Camadas do ambiente">
+                <label class="layer-check"><input type="checkbox" id="amb-water" checked> Corrente do rio</label>
+                <label class="layer-check"><input type="checkbox" id="amb-birds" checked> Gaivotas</label>
+                <label class="layer-check"><input type="checkbox" id="amb-lights" checked> Luz dos candeeiros</label>
+                <label class="layer-check"><input type="checkbox" id="amb-life" checked> Vida dos blocos (fumo · energia · luz)</label>
+              </div>
+            </div>
+            <footer class="drawer-footer">
+              <span>Estudo de mapa · demonstração</span>
+              <a href="credits.txt">Créditos</a>
+            </footer>
+          </section>
+        </div>
+      </aside>
+    </div>
+
+    <noscript>Esta prévia jogável precisa de JavaScript.</noscript>
+  </div>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-PT" data-palette="bitbuddies" data-theme="dia">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BitBuddies · Ao teu comando · R04</title>
+  <link rel="icon" href="assets/icon-32.png">
+  <link rel="stylesheet" href="assets/typography.css">
+  <link rel="stylesheet" href="assets/palette.css">
+  <link rel="stylesheet" href="assets/brand.css">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="preview.css">
+  <script defer src="model.js"></script>
+  <script defer src="preview.js"></script>
+</head>
+<body>
+  <main class="page" id="inicio">
+    <header class="top">
+      <a class="bitbuddies-lockup" href="#inicio"><img class="bitbuddies-mark" src="assets/icon-32.png" alt="" width="32" height="32">BitBuddies</a>
+      <div class="top__mark"><span>Identidade / Componentes</span><strong>R04</strong></div>
+    </header>
+    <section class="intro" aria-labelledby="page-title">
+      <div><p class="eyebrow">Referência aprovada · 19–21</p><h1 id="page-title">Ao teu comando.</h1><p>Escolher um modo, ajustar um valor e ler o que já foi concluído.</p></div>
+      <div class="environment"><span class="eyebrow" id="theme-label">Tema</span><div class="selector" id="themes" role="radiogroup" aria-labelledby="theme-label"><span class="selector__plate" aria-hidden="true"></span><button type="button" role="radio" data-value="dia" aria-checked="true" tabindex="0">Dia</button><button type="button" role="radio" data-value="noite" aria-checked="false" tabindex="-1">Noite</button></div></div>
+    </section>
+
+    <div class="workbench">
+      <section class="station" aria-labelledby="selector-title">
+        <header class="station__head"><p class="eyebrow">19 · Escolher um modo</p><h2 id="selector-title">Segmentados</h2></header>
+        <div class="station__body">
+          <div class="control-well">
+            <label id="speed-label">Velocidade do replay</label>
+            <div class="selector" id="speeds" role="radiogroup" aria-labelledby="speed-label"><span class="selector__plate" aria-hidden="true"></span><button type="button" role="radio" data-value="1" aria-checked="true" tabindex="0">1×</button><button type="button" role="radio" data-value="2" aria-checked="false" tabindex="-1">2×</button><button type="button" role="radio" data-value="4" aria-checked="false" tabindex="-1">4×</button></div>
+            <p class="well-note">A velocidade muda no replay ao lado, sem mexer na posição.</p>
+          </div>
+          <p class="station__note"><kbd>←</kbd> <kbd>→</kbd> Escolhem uma opção. Só uma fica ativa.</p>
+        </div>
+      </section>
+
+      <section class="station" aria-labelledby="slider-title">
+        <header class="station__head"><p class="eyebrow">20 · Ajustar um valor</p><h2 id="slider-title">Sliders</h2></header>
+        <div class="station__body">
+          <div class="control-well">
+            <div class="readout"><label for="volume">Volume</label><output id="volume-value" for="volume" aria-live="off">65%</output></div>
+            <input id="volume" class="range" type="range" min="0" max="100" step="5" value="65" aria-valuetext="65%">
+            <button type="button" class="control control--quiet action-small" id="listen">Ouvir amostra</button><span class="sr-only" id="sound-status" role="status"></span>
+          </div>
+          <div class="control-well">
+            <div class="readout"><label for="replay-position">Posição no replay</label><output id="replay-value" for="replay-position" aria-live="off">00:35 / 02:00</output></div>
+            <input id="replay-position" class="range" type="range" min="0" max="120" step="1" value="35" aria-valuetext="0 minutos e 35 segundos de 2 minutos">
+            <div class="replay-meta"><button type="button" class="control action-small" id="replay-play">Reproduzir</button><span id="replay-line">Leitura das notas</span></div>
+          </div>
+          <p class="station__note">A pega segue o rato, o toque ou as teclas sem atraso.</p>
+        </div>
+      </section>
+
+      <section class="station" aria-labelledby="progress-title">
+        <header class="station__head"><p class="eyebrow">21 · Ler um resultado</p><h2 id="progress-title">Progresso real</h2></header>
+        <div class="station__body">
+          <div class="control-well" id="task-well" data-state="working">
+            <div class="readout"><span id="tasks-label">Tarefas do projeto</span><strong id="tasks-value">3 de 5</strong></div>
+            <progress class="sr-only" id="tasks-progress" aria-labelledby="tasks-label" aria-valuetext="3 de 5 tarefas concluídas" max="5" value="3"></progress>
+            <div class="progress-track" aria-hidden="true"><span id="progress-fill"></span></div>
+            <p class="well-note" id="tasks-note" role="status">Próxima: Rever a planta.</p>
+          </div>
+          <div class="progress-controls"><button type="button" id="complete" class="control control--primary">Concluir próxima</button><button type="button" id="empty" class="control">Sem tarefas</button><button type="button" id="reset" class="control control--quiet">Repor</button></div>
+          <p class="station__note">A barra só avança quando uma tarefa é concluída.</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="station bench-station" aria-labelledby="bench-title">
+      <header class="station__head"><p class="eyebrow">Inspecionar</p><h2 id="bench-title">Mesa de motion</h2></header>
+      <div class="bench">
+        <div>
+          <div class="segmented" role="group" aria-label="Controlo a inspecionar">
+            <button type="button" data-study="segment" aria-pressed="true">Segmentado</button><button type="button" data-study="slider" aria-pressed="false">Slider</button><button type="button" data-study="progress" aria-pressed="false">Progresso</button>
+          </div>
+          <div class="specimen" aria-hidden="true">
+            <div class="sample" id="sample-segment"><div class="sample-options"><i id="sample-plate"></i><span>1×</span><span>2×</span><span>4×</span></div></div>
+            <div class="sample" id="sample-slider" hidden><div class="readout"><span>Volume</span><strong id="sample-volume"></strong></div><div class="sample-range" id="sample-range"><i></i></div></div>
+            <div class="sample" id="sample-progress" hidden><div class="readout"><span>Tarefas concluídas</span><strong id="sample-tasks"></strong></div><div class="progress-track"><span id="sample-fill"></span></div></div>
+          </div>
+        </div>
+        <div>
+          <div class="timeline"><div class="timeline__label"><label for="seek">Linha de tempo</label><output id="time" for="seek" aria-live="off"></output></div><input id="seek" type="range" min="0" max="650" value="0" step="1"><div class="phases" id="phases" role="group" aria-label="Fases da animação"></div></div>
+          <div class="transport"><button id="play" class="control control--primary" type="button">Reproduzir</button><button id="replay" class="control" type="button">Repetir</button><label for="speed">Velocidade <select id="speed"><option value="1">1×</option><option value="0.5">0,5×</option><option value="0.25">0,25×</option></select></label></div>
+          <p class="phase-note" id="phase-note"><strong></strong><span></span></p>
+        </div>
+      </div>
+    </section>
+    <footer class="foot"><p><strong>R04 · Aplicada.</strong> Este exemplo não altera dados do escritório.</p><a href="../index.html">Voltar à biblioteca de componentes</a></footer>
+  </main>
+</body>
+</html>

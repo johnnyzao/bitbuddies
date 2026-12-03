@@ -1,0 +1,135 @@
+/* Session history owns its grid. The dialog frame and backdrop belong to PopupShell. */
+.ui-root .ui-hist[open] {
+  --history-inset: 16px;
+  --history-row-inset: 10px;
+  --history-small-text: 11.5px;
+  display: grid;
+  grid-template:
+    "heading" auto
+    "hint" auto
+    "search" auto
+    "state" auto
+    "results" minmax(0, 1fr)
+    "count" auto / minmax(0, 1fr);
+  block-size: min(640px, calc(100dvh - 1.6rem));
+}
+
+.ui-hist > .ui-dialog__head { grid-area: heading; }
+
+.ui-hist__hint {
+  grid-area: hint;
+  margin: 0;
+  padding: 10px var(--history-inset) 8px;
+  color: var(--ui-muted);
+  font-size: var(--history-small-text);
+}
+
+.ui-hist__search {
+  grid-area: search;
+  margin: 0 12px 6px;
+}
+
+.ui-hist__state:not([hidden]) {
+  grid-area: state;
+  display: grid;
+  justify-items: center;
+  row-gap: 6px;
+  margin: 0;
+  padding: 18px var(--history-inset);
+  color: var(--ui-faint);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.ui-hist__list {
+  grid-area: results;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 6px 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-line-strong) transparent;
+}
+
+.ui-hist__day-label {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  padding: 8px var(--history-row-inset) 4px;
+  background: var(--ui-bg-solid);
+  color: var(--ui-muted);
+  font: 600 var(--history-small-text)/1.2 var(--font-ui);
+  letter-spacing: .02em;
+}
+
+.ui-hist__item {
+  display: grid;
+  grid-template: "chip description" auto / max-content minmax(0, 1fr);
+  align-items: start;
+  column-gap: 9px;
+  padding: 7px var(--history-row-inset);
+  inline-size: 100%;
+  border-radius: 7px;
+  transition: background-color 120ms;
+}
+
+.ui-hist__item:is(:hover, :focus-visible) { background-color: var(--ui-bg-hover); }
+.ui-hist__item .ui-acc-chip { grid-area: chip; margin-block-start: 1px; }
+.ui-hist__text {
+  grid-area: description;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 2px;
+}
+
+.ui-hist :is(.ui-hist__title, .ui-hist__project) {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-hist__title { font-weight: 600; color: var(--ui-text); }
+.ui-hist__meta {
+  display: flex;
+  align-items: baseline;
+  column-gap: 6px;
+  color: var(--ui-muted);
+  font-size: var(--history-small-text);
+}
+
+.ui-hist__time {
+  color: var(--ui-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ui-hist__time::before { content: '·'; margin-inline-end: 6px; }
+
+.ui-hist__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--st-working);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ui-hist__live::before {
+  content: '';
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.ui-hist__foot {
+  grid-area: count;
+  margin: 0;
+  padding: 6px var(--history-inset) 8px;
+  border-block-start: 1px solid var(--ui-line);
+  color: var(--ui-faint);
+  font-size: var(--history-small-text);
+}
+
+.ui-hist-btn.is-disabled { opacity: .45; cursor: not-allowed; }
+.ui-hist-btn.is-disabled:hover { background-color: transparent; color: var(--ui-muted); }

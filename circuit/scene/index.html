@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-PT" data-mode="day">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BitBuddies Circuit</title>
+  <link rel="icon" href="assets/icon-32.png">
+  <link rel="stylesheet" href="preview.css">
+  <link rel="stylesheet" href="circuit.css?v=door-motion-1">
+  <script defer src="map-art.js?v=door-motion-1"></script>
+  <script defer src="layout.js?v=nameplate-1"></script>
+  <script defer src="environment-layout.js"></script>
+  <script defer src="blocks-layout.js"></script>
+  <script defer src="extension-art.js?v=door-motion-1"></script>
+  <script defer src="blocks-art.js?v=door-motion-1"></script>
+  <script defer src="hinged-door.js?v=door-motion-1"></script>
+  <script defer src="door-art.js?v=door-motion-1"></script>
+  <script defer src="landscape-art.js"></script>
+  <script defer src="street-art.js"></script>
+  <script defer src="growth.js"></script>
+  <script defer src="blocks-world.js"></script>
+  <script defer src="ambience.js"></script>
+  <script defer src="actors.js"></script>
+  <script defer src="motion.js?v=nameplate-1"></script>
+  <script defer src="visit-art.js"></script>
+  <script defer src="roof-labels.js?v=nameplate-1"></script>
+  <script defer src="account.js"></script>
+  <script defer src="circuit.js?v=door-motion-1"></script>
+  <script defer src="circuit-main.js"></script>
+</head>
+<body>
+  <main class="circuit-world">
+    <section id="circuit-entry" class="circuit-account" aria-label="Acesso ao Circuit">
+      <p id="circuit-entry-status" role="status">A verificar a sessão…</p>
+      <button id="circuit-enter" type="button" class="control" hidden>Entrar na rua</button>
+      <a id="circuit-return-local" class="control" href="/" hidden>Voltar ao escritório</a>
+      <button id="circuit-retry" type="button" class="control" hidden>Tentar novamente</button>
+    </section>
+    <section class="scene" aria-label="BitBuddies Circuit" data-scene="street" hidden>
+      <div class="stage">
+        <canvas id="map" width="640" height="320" aria-label="Mapa BitBuddies Circuit. Usa as setas para andar." tabindex="0"></canvas>
+        <div id="roof-labels" class="roof-labels" role="group" aria-label="Prédios ocupados" hidden></div>
+        <button id="door-target" class="door-target" type="button" aria-label="Interagir com a porta" hidden></button>
+      </div>
+      <div id="door-actions" class="door-actions" hidden>
+        <p id="visit-status" role="status"></p>
+        <button id="leave-visit" class="control" type="button" hidden>Voltar à rua</button>
+      </div>
+      <section id="visit-rooms" class="visit-rooms" aria-label="Salas do escritório" hidden>
+        <p id="visit-live"></p>
+        <ul id="visit-roster"></ul>
+      </section>
+      <div class="quick-nav" aria-label="Navegação da câmara">
+        <div class="quick-nav-head">Minimapa <button type="button" id="locate" class="locate" aria-label="Centrar no teu avatar">◎</button></div>
+        <button type="button" id="quick-map" aria-label="Minimapa. Clica para mover a câmara ou prime Enter para veres o mapa todo.">
+          <canvas id="mini" width="192" height="124" aria-hidden="true"></canvas>
+        </button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

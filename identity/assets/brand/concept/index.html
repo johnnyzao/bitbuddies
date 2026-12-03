@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en" data-symbol="crista">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="crista.svg" />
+    <link rel="stylesheet" href="identity.css" />
+    <title>BitBuddies Identity</title>
+  </head>
+  <body>
+    <main>
+      <header class="page-heading">
+        <h1>BitBuddies Identity</h1>
+        <p>Three symbols for the office in pixel art.</p>
+      </header>
+
+      <section class="hero" aria-label="Assinatura e mascote">
+        <div class="hero-content">
+          <div class="lockup hero-lockup" role="img" aria-label="Assinatura BitBuddies">
+            <span class="symbol" aria-hidden="true"></span>
+            <span class="lettering" aria-hidden="true"></span>
+          </div>
+          <p>Your agents&#x27; office.</p>
+        </div>
+        <div class="hero-art">
+          <img src="../../agents/concept/elenco-bitbuddies/bitbuddies.png" width="1254" height="1254" alt="Ocre robot with asymmetric crest and ceramic eyes" />
+        </div>
+      </section>
+
+      <fieldset class="symbols">
+        <legend>Symbol</legend>
+        <p class="section-note">Choose a proposal to see it on the signature and in both funds.</p>
+        <div class="symbol-options">
+          <label class="option" data-option="crista">
+            <input type="radio" name="symbol" value="crista" checked />
+            <span class="option-icon" aria-hidden="true"><span class="symbol"></span></span>
+            <span>
+              <strong>Crista</strong>
+              <span class="description">Cut off the crest and eyes of the ochre robot in a symbol that fits on the bar and application icon.</span>
+            </span>
+          </label>
+          <label class="option" data-option="vento">
+            <input type="radio" name="symbol" value="vento" />
+            <span class="option-icon" aria-hidden="true"><span class="symbol"></span></span>
+            <span>
+              <strong>Vento</strong>
+              <span class="description">Two tension bitbuddies surfaces form an open V. The high part gives direction to the signature.</span>
+            </span>
+          </label>
+          <label class="option" data-option="posto">
+            <input type="radio" name="symbol" value="posto" />
+            <span class="option-icon" aria-hidden="true"><span class="symbol"></span></span>
+            <span>
+              <strong>Posto</strong>
+              <span class="description">The open square and the point of light represent a work place seen from above.</span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
+
+      <section aria-labelledby="applications">
+        <h2 id="applications">♪ Day and night ♪</h2>
+        <div class="applications">
+          <article class="sample light">
+            <div class="sample-top">
+              <div class="lockup small" role="img" aria-label="Assinatura BitBuddies no tema claro">
+                <span class="symbol" aria-hidden="true"></span><span class="lettering" aria-hidden="true"></span>
+              </div>
+              <span>Day</span>
+            </div>
+            <h3>Office</h3>
+            <p class="sample-caption">Latina is reviewing the task.</p>
+            <div class="states">
+              <span class="working"><span aria-hidden="true">●</span> Working</span>
+              <span class="attention"><span aria-hidden="true">!</span> He needs you.</span>
+            </div>
+          </article>
+          <article class="sample dark">
+            <div class="sample-top">
+              <div class="lockup small" role="img" aria-label="Assinatura BitBuddies no tema escuro">
+                <span class="symbol" aria-hidden="true"></span><span class="lettering" aria-hidden="true"></span>
+              </div>
+              <span>Night</span>
+            </div>
+            <h3>Office</h3>
+            <p class="sample-caption">Latina is reviewing the task.</p>
+            <div class="states">
+              <span class="working"><span aria-hidden="true">●</span> Working</span>
+              <span class="attention"><span aria-hidden="true">!</span> He needs you.</span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section aria-labelledby="palette">
+        <h2 id="palette">Paleta</h2>
+        <ul class="palette">
+          <li>
+            <code class="swatch" style="--swatch: #F5EDDD; --swatch-ink: #192923">#F5EDDD</code>
+            <strong>Marfim</strong>
+            <span>Fundo de dia</span>
+          </li>
+          <li>
+            <code class="swatch" style="--swatch: #192923; --swatch-ink: #F5EDDD">#192923</code>
+            <strong>Grafite</strong>
+            <span>Text and symbol</span>
+          </li>
+          <li>
+            <code class="swatch" style="--swatch: #215754; --swatch-ink: #F5EDDD">#215754</code>
+            <strong>Petrol blue</strong>
+            <span>Day action and selection</span>
+          </li>
+          <li>
+            <code class="swatch" style="--swatch: #E0A33F; --swatch-ink: #192923">#E0A33F</code>
+            <strong>Ocre</strong>
+            <span>Mascote e acentos</span>
+          </li>
+          <li>
+            <code class="swatch" style="--swatch: #142725; --swatch-ink: #F5EDDD">#142725</code>
+            <strong>Night</strong>
+            <span>Fundo escuro</span>
+          </li>
+          <li>
+            <code class="swatch" style="--swatch: #81C5AE; --swatch-ink: #142725">#81C5AE</code>
+            <strong>Menta</strong>
+            <span>Action and night selection</span>
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <script>
+      document.querySelector(".symbols").addEventListener("change", (event) => {
+        if (event.target.name === "symbol") {
+          document.documentElement.dataset.symbol = event.target.value;
+        }
+      });
+    </script>
+  </body>
+</html>

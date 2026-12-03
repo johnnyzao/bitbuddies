@@ -1,0 +1,146 @@
+/* BitBuddies palette papers on office surfaces. */
+:root[data-theme='dia'] { color-scheme: light; }
+:root[data-theme='noite'] { color-scheme: dark; }
+
+.ui-root {
+  --ui-bg: color-mix(in srgb, var(--bitbuddies-color-field) 76%, transparent);
+  --ui-bg-solid: var(--bitbuddies-color-background);
+  --ui-backdrop: blur(8px) saturate(1.15);
+  --ui-bg-soft: color-mix(in srgb, var(--bitbuddies-color-structure) 12%, transparent);
+  --ui-bg-hover: color-mix(in srgb, var(--bitbuddies-color-focus) 16%, transparent);
+  --ui-line: color-mix(in srgb, var(--bitbuddies-color-text) 17%, transparent);
+  --ui-line-strong: color-mix(in srgb, var(--bitbuddies-color-text) 34%, transparent);
+  --ui-text: var(--bitbuddies-color-text);
+  --ui-muted: color-mix(in srgb, var(--bitbuddies-color-text-muted) 70%, var(--bitbuddies-color-text));
+  --ui-faint: var(--ui-muted);
+  --ui-accent: var(--bitbuddies-color-focus);
+  --ui-accent-soft: color-mix(in srgb, var(--bitbuddies-color-focus) 15%, transparent);
+  --ui-danger: var(--bitbuddies-color-state-blocked);
+  --ui-warning-text: color-mix(in srgb, var(--bitbuddies-color-state-paused) 40%, var(--ui-text));
+  --st-working: var(--bitbuddies-color-state-running);
+  --st-waiting: var(--bitbuddies-color-state-paused);
+  --st-shell: var(--bitbuddies-color-focus);
+  --st-done: var(--bitbuddies-color-focus);
+  --st-idle: var(--bitbuddies-color-text-muted);
+  --st-offline: var(--bitbuddies-color-text-muted);
+  --lv-ok: var(--bitbuddies-color-state-running);
+  --lv-warn: var(--bitbuddies-color-state-paused);
+  --lv-crit: var(--bitbuddies-color-state-blocked);
+  --font-px: var(--bitbuddies-font-primary);
+  --font-label: var(--bitbuddies-font-secondary);
+  --radius: 4px;
+  --radius-sm: 3px;
+}
+
+.ui-panel {
+  background-color: var(--ui-bg);
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--office-panel-shadow, 0 12px 32px rgb(5 7 12 / 34%), inset 0 1px rgb(255 255 255 / 4%));
+}
+
+.ui-topbar, .ui-toast {
+  border-color: var(--ui-line-strong);
+}
+
+.ui-topbar, .ui-panel, .ui-popover {
+  -webkit-backdrop-filter: var(--ui-backdrop);
+  backdrop-filter: var(--ui-backdrop);
+}
+
+.ui-topbar {
+  background: color-mix(in srgb, var(--bitbuddies-color-field) 79%, transparent);
+}
+
+.ui-popover {
+  background: var(--ui-bg);
+}
+
+.ui-side__head, .ui-feed__head, .ui-toast__answer {
+  color: var(--ui-text);
+}
+
+.ui-pill, .ui-version.is-new { color: var(--ui-text); }
+.ui-demo-badge { color: var(--ui-accent); }
+.ui-hero__title, .ui-trait { color: var(--ui-text); }
+.ui-agent.is-waiting .ui-activity__text, .ui-perm__title { color: var(--ui-warning-text); }
+.ui-agent__ready { color: var(--ui-muted); font-size: .75rem; }
+:root[data-theme='dia'] :is(.ui-social__coins, .ui-social__balance) { color: var(--bitbuddies-color-action-text); }
+
+:root[data-theme='dia'] .ui-perm :is(
+  .ui-perm__what,
+  .ui-perm__timer,
+  .ui-perm__note,
+  .ui-perm__queue,
+  .ui-perm__tool,
+  .ui-perm__tool strong,
+  .ui-perm__check-row
+) {
+  color: var(--bitbuddies-color-text);
+}
+
+:root[data-theme='dia'] .ui-perm :is(
+  .ui-perm__preview .ui-term__in,
+  .ui-perm__preview .ui-term__more,
+  .ui-perm__reason
+),
+:root[data-theme='dia'] .ui-perm .ui-perm__reason::placeholder {
+  color: #071523;
+}
+
+:root[data-theme='dia'] .ui-perm :is(.ui-perm__btn--allow, .ui-perm__status) {
+  color: #164b31;
+}
+
+:root[data-theme='dia'] .ui-perm :is(.ui-perm__btn--deny, .ui-perm__status.is-error) {
+  color: #771f23;
+}
+
+.ui-brand__name {
+  font-family: var(--font-px);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.ui-brand__name { font-size: 22px; }
+
+.ui-btn-group .ui-icon-btn[aria-expanded='true'],
+.ui-btn-group .ui-icon-btn[aria-pressed='true'] {
+  color: var(--bitbuddies-color-action-text);
+  background: var(--bitbuddies-color-action);
+}
+
+.ui-sidebar .ui-side__head, .ui-feed__head {
+  box-shadow: inset 0 -1px var(--ui-line);
+}
+
+.ui-counter__value { color: var(--ui-text); }
+.ui-counter--working .ui-counter__value { color: color-mix(in srgb, var(--st-working) 40%, var(--ui-text)); }
+.ui-counter--subagents .ui-counter__value { color: var(--ui-accent); }
+.ui-counter--waiting.is-active .ui-counter__value,
+.ui-counter--waiting.is-active .ui-counter__label { color: var(--ui-warning-text); }
+
+.ui-avatar { background: var(--bitbuddies-color-portrait); }
+.ui-avatar img { image-rendering: pixelated; }
+
+.ui-toast {
+  position: relative;
+  overflow: hidden;
+  background: var(--ui-bg-solid);
+}
+
+.ui-toast__progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  transform-origin: left;
+  background: var(--bitbuddies-color-action);
+  pointer-events: none;
+}
+
+.ui-toast__state { flex: none; }
+
+.ui-social__balance { display: inline-flex; align-items: center; gap: 4px; }
+.bitbuddies-coin { flex: none; object-fit: contain; image-rendering: auto; }

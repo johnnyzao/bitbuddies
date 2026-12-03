@@ -1,0 +1,298 @@
+import type { TerminalEntry, TerminalInit } from '../../../shared/types';
+import { tr } from '../../../shared/i18n';
+import { attachSegmentedMotion } from './component-motion';
+import { copyText, h, setHidden, setText, setTitle } from './dom';
+import { ICONS } from './icons';
+import { entryKey, TerminalLog } from './terminal-model';
+import { TranscriptRows, type TranscriptCopy } from './terminal-rows';
+import { finalAnswerKeys, itemVisible, TERMINAL_FILTERS, type TerminalFilter } from './termtools';
+import { TranscriptSearch } from './transcript-search';
+
+export const TERMINAL_DOM_LIMIT = 1500;
+const followingThreshold = 32;
+const withoutFinals: ReadonlySet<string> = new Set();
+
+export class TranscriptViewport {
+  readonly el: HTMLElement;
+  readonly tools: HTMLElement;
+  readonly search: TranscriptSearch;
+  readonly scroll: HTMLElement;
+  private readonly note = h('p', { class: 'ui-term__note', text: tr("Earlier conversation not loaded"), hidden: true });
+  private readonly list = h('div', { class: 'ui-term__list' });
+  private readonly empty = h('p', { class: 'ui-term__placeholder' });
+  private readonly jump = h('button', { type: 'button', class: 'ui-term__new', hidden: true });
+  private readonly jumpLabel = h('span');
+  private readonly rows = new Map<string, HTMLElement>();
+  private readonly log = new TerminalLog();
+  private readonly renderer: TranscriptRows;
+  private readonly filters: Map<TerminalFilter, HTMLButtonElement>;
+  private readonly syncFilterMotion: () => void;
+  private filter: TerminalFilter = 'all';
+  private visibleCount = 0;
+  private unread = 0;
+  private following = true;
+  private loaded = false;
+  private truncated = false;
+  private archived = false;
+  private failed = false;
+  latest = 0;
+
+  constructor(
+    alert: HTMLElement,
+    private readonly time: () => number,
+    private readonly onRead: () => void,
+    announce: (message: string) => void,
+  ) {
+    this.scroll = h('div', {
+      class: 'ui-term__scroll', tabIndex: 0, attrs: { 'aria-label': tr("Session conversation") },
+    }, this.note, this.list, this.empty);
+    this.renderer = new TranscriptRows(createCopier(announce));
+    this.search = new TranscriptSearch(() => this.rows.values(),
+      () => this.scroll.getBoundingClientRect().top,
+      (mark, row, scroll) => this.reveal(mark, row, scroll), () => this.focus());
+    this.filters = new Map(TERMINAL_FILTERS.map(([key, text, title], index) => {
+      const button = h('button', {
+        class: 'ui-seg__opt', role: 'radio', type: 'button', text, title,
+        on: {
+          click: () => this.setFilter(key),
+          keydown: (event: KeyboardEvent) => this.filterKey(event, index),
+        },
+      });
+      return [key, button];
+    }));
+    const group = h('div', {
+      class: 'ui-seg ui-term__filter', role: 'radiogroup', attrs: { 'aria-label': tr("Filter the conversation") },
+    }, ...this.filters.values());
+    this.tools = h('div', { class: 'ui-term__tools' }, group, this.search.el);
+    this.syncFilterMotion = attachSegmentedMotion(group);
+    this.paintFilters();
+    this.jump.innerHTML = ICONS.arrowDown;
+    this.jump.append(this.jumpLabel);
+    this.jump.addEventListener('click', () => this.toBottom());
+    this.el = h('div', { class: 'ui-term__body' }, alert, this.scroll, this.jump);
+    this.scroll.addEventListener('scroll', () => this.updateReadingPosition(), { passive: true });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => {
+      if (this.following) this.toBottom();
+    }).observe(this.scroll);
+  }
+
+  begin(archived: boolean): void {
+    this.archived = archived;
+    this.failed = this.loaded = this.truncated = false;
+    this.latest = this.unread = 0;
+    this.following = true;
+    this.removeRows();
+    this.search.replaceRows();
+    this.paint();
+  }
+
+  snapshot(frame: TerminalInit): void {
+    const anchor = this.following ? undefined : this.anchor();
+    this.loaded = true;
+    this.truncated = frame.truncated;
+    this.unread = 0;
+    this.removeRows();
+    this.insert(frame.entries);
+    this.search.replaceRows();
+    const row = anchor && this.rows.get(anchor.key);
+    if (row && anchor) this.scroll.scrollTop = row.offsetTop - anchor.offset;
+    else this.toBottom();
+    this.paint();
+  }
+
+  append(entries: TerminalEntry[]): void {
+    const { removed, touched, added, attached } = this.insert(entries);
+    this.search.changed(removed, touched);
+    if (this.following) this.toBottom();
+    else this.unread += added + attached;
+    this.paint();
+  }
+
+  setFailure(failed: boolean): void {
+    this.failed = failed;
+    this.paint();
+  }
+
+  focus(): void {
+    this.scroll.focus({ preventScroll: true });
+  }
+
+  replyBody(id: string): HTMLElement | null | undefined {
+    return this.rows.get(entryKey({ kind: 'assistant', id }))?.querySelector<HTMLElement>('.ui-md');
+  }
+
+  private removeRows(): void {
+    this.log.reset();
+    this.rows.clear();
+    this.visibleCount = 0;
+    this.list.replaceChildren();
+  }
+
+  private insert(entries: readonly TerminalEntry[]) {
+    for (const entry of entries) if (entry.at > this.latest) this.latest = entry.at;
+    const batch = this.log.push(entries);
+    const trimmed = new Set(this.log.trim(TERMINAL_DOM_LIMIT));
+    const removed: HTMLElement[] = [];
+    const top = !this.following && trimmed.size > 0 ? this.scroll.scrollHeight : undefined;
+    for (const key of trimmed) {
+      const row = this.rows.get(key);
+      if (!row) continue;
+      if (!row.classList.contains('is-filtered')) this.visibleCount--;
+      removed.push(row);
+      row.remove();
+      this.rows.delete(key);
+    }
+    if (top !== undefined) this.scroll.scrollTop += this.scroll.scrollHeight - top;
+
+    const touched = new Set<HTMLElement>();
+    for (const { toolKey, result } of batch.attached) {
+      const row = this.rows.get(toolKey);
+      if (!row) continue;
+      this.renderer.updateOutput(row, result);
+      touched.add(row);
+    }
+    const fragment = this.list.ownerDocument.createDocumentFragment();
+    const now = this.time();
+    let added = 0;
+    for (const item of batch.added) {
+      if (trimmed.has(item.key)) continue;
+      const row = this.renderer.create(item, now);
+      row.dataset.key = item.key;
+      if (this.filter !== 'prompts') {
+        const show = itemVisible(item, this.filter, withoutFinals);
+        row.classList.toggle('is-filtered', !show);
+        if (show) this.visibleCount++;
+      }
+      this.rows.set(item.key, row);
+      fragment.append(row);
+      touched.add(row);
+      added++;
+    }
+    this.list.append(fragment);
+    if (this.filter === 'prompts' && (added || trimmed.size)) this.applyFilter();
+    return { removed, touched, added, attached: batch.attached.length };
+  }
+
+  private anchor() {
+    const scrollTop = this.scroll.scrollTop;
+    for (const [key, row] of this.rows) {
+      if (!row.classList.contains('is-filtered') && row.offsetTop + row.offsetHeight > scrollTop) {
+        return { key, offset: row.offsetTop - scrollTop };
+      }
+    }
+  }
+
+  private filterKey(event: KeyboardEvent, index: number): void {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    event.stopPropagation();
+    const direction = event.key === 'ArrowLeft' ? -1 : 1;
+    const count = TERMINAL_FILTERS.length;
+    const [key] = TERMINAL_FILTERS[(index + direction + count) % count];
+    this.setFilter(key);
+    this.filters.get(key)?.focus();
+  }
+
+  private setFilter(filter: TerminalFilter): void {
+    if (this.filter === filter) return;
+    this.filter = filter;
+    this.applyFilter();
+    this.paintFilters();
+    this.search.filterChanged();
+    if (this.following) this.toBottom();
+    this.paint();
+  }
+
+  private paintFilters(): void {
+    for (const [key, button] of this.filters) {
+      button.tabIndex = key === this.filter ? 0 : -1;
+      button.setAttribute('aria-checked', String(key === this.filter));
+    }
+    this.syncFilterMotion();
+  }
+
+  private applyFilter(): void {
+    const finals = this.filter === 'prompts' ? finalAnswerKeys(this.log.values()) : withoutFinals;
+    this.visibleCount = 0;
+    for (const item of this.log.values()) {
+      if (itemVisible(item, this.filter, finals)) {
+        this.visibleCount++;
+        this.rows.get(item.key)?.classList.remove('is-filtered');
+      } else this.rows.get(item.key)?.classList.add('is-filtered');
+    }
+  }
+
+  private reveal(mark: HTMLElement, row: HTMLElement, scroll: boolean): void {
+    this.renderer.reveal(mark, row);
+    if (!scroll) return;
+    const frame = this.scroll.getBoundingClientRect();
+    const hit = mark.getBoundingClientRect();
+    if (hit.top < frame.top + 8 || hit.bottom > frame.bottom - 8) {
+      this.scroll.scrollTop += (hit.top + hit.bottom - frame.top - frame.bottom) / 2;
+    }
+    this.updateReadingPosition();
+  }
+
+  private toBottom(): void {
+    this.following = true;
+    this.unread = 0;
+    this.scroll.scrollTop = this.scroll.scrollHeight;
+    this.paintJump();
+  }
+
+  private updateReadingPosition(): void {
+    const { scrollHeight, scrollTop, clientHeight } = this.scroll;
+    this.following = scrollTop + clientHeight + followingThreshold >= scrollHeight;
+    if (this.following) this.unread = 0;
+    this.paintJump();
+    this.onRead();
+  }
+
+  private paintJump(): void {
+    setHidden(this.jump, this.following || this.visibleCount === 0);
+    setText(this.jumpLabel, this.unread ? tr("New messages") : tr("Jump to the end"));
+  }
+
+  private paint(): void {
+    setHidden(this.note, !this.loaded || !this.truncated);
+    setHidden(this.empty, this.failed || this.visibleCount > 0);
+    if (!this.visibleCount) {
+      const message = this.rows.size ? tr("Nothing to show with this filter.")
+        : !this.loaded ? tr("Opening the terminal…")
+        : this.archived ? tr("No messages in this session.") : tr("No messages in this session yet.");
+      setText(this.empty, message);
+    }
+    this.paintJump();
+    this.onRead();
+  }
+}
+
+function createCopier(announce: (message: string) => void): TranscriptCopy {
+  return (value, purpose) => {
+    const title = tr("Copy {0}", [purpose]);
+    const symbol = h('span', { class: 'ui-term__copy-icon', attrs: { 'aria-hidden': 'true' } });
+    const text = h('span', { class: 'ui-term__copy-done' });
+    const button = h('button', { class: 'ui-term__copy', type: 'button', attrs: { 'aria-label': title } }, symbol, text);
+    let timer: ReturnType<typeof setTimeout>;
+    let click = 0;
+    const paint = (copied?: boolean) => {
+      button.classList.toggle('is-done', copied === true);
+      button.classList.toggle('is-fail', copied === false);
+      symbol.innerHTML = copied === true ? ICONS.check : ICONS.copy;
+      setText(text, copied === false ? tr("Couldn't copy") : tr("Copied"));
+      setTitle(button, copied === undefined ? title : text.textContent ?? '');
+    };
+    paint();
+    button.addEventListener('click', async event => {
+      event.stopPropagation();
+      const request = ++click;
+      const copied = await copyText(value);
+      if (request !== click) return;
+      clearTimeout(timer);
+      paint(copied);
+      announce(copied ? tr("Copied.") : tr("Couldn't copy."));
+      timer = setTimeout(paint, 1_500);
+    });
+    return button;
+  };
+}

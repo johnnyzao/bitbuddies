@@ -1,0 +1,87 @@
+.ui-spawn__folders {
+  display: flex;
+  flex-flow: column;
+  row-gap: 4px;
+  max-block-size: 232px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.ui-spawn__folders > [role="radio"] {
+  --project-edge: var(--ui-line);
+  --project-fill: var(--ui-bg-soft);
+  display: grid;
+  grid-template: auto auto / minmax(0, 1fr) max-content;
+  column-gap: 8px;
+  align-items: center;
+  min-block-size: 44px;
+  padding-block: 6px;
+  padding-inline: 10px;
+  border: 1px solid var(--project-edge);
+  border-radius: 8px;
+  background-color: var(--project-fill);
+  color: var(--ui-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.ui-spawn__folders > [role="radio"]:hover {
+  --project-edge: var(--ui-line-strong);
+}
+
+.ui-spawn__folders > [aria-checked="true"] {
+  --project-edge: var(--ui-accent);
+  --project-fill: color-mix(in srgb, var(--ui-accent) 14%, transparent);
+}
+
+:is(.ui-spawn__folders > [role="radio"], .ui-spawn__other):focus-visible {
+  outline: solid var(--ui-accent) 2px;
+  outline-offset: 1px;
+}
+
+.ui-spawn__folders :is(.ui-spawn__folder-name, .ui-spawn__folder-path) {
+  grid-column: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.ui-spawn__folder-name {
+  grid-row: 1;
+  font-weight: 600;
+}
+
+.ui-spawn__folder-path {
+  grid-row: 2;
+  color: var(--ui-muted);
+  font-size: 11.5px;
+}
+
+.ui-spawn__folder-when {
+  grid-area: 1 / 2 / span 2;
+  color: var(--ui-faint);
+  font-size: 11px;
+}
+
+.ui-spawn__other {
+  --folder-link: var(--ui-accent);
+  margin-block-start: 6px;
+  padding-block: 6px;
+  padding-inline: 2px;
+  color: var(--folder-link);
+  background: transparent;
+  border: none;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ui-spawn__other[aria-expanded="true"] {
+  --folder-link: var(--ui-muted);
+}
+
+.ui-spawn__path {
+  margin-block-start: 4px;
+}

@@ -1,0 +1,149 @@
+.ui-feed {
+  --tape-left: var(--gap);
+  --tape-right: var(--gap);
+  display: grid;
+  grid-template-rows: calc(var(--feed-head) - 2px) minmax(0, 1fr);
+  position: fixed;
+  z-index: 15;
+  inset-inline-start: var(--tape-left);
+  inset-block-end: calc(var(--gap) + env(safe-area-inset-bottom, 0px));
+  inline-size: min(var(--feed-max), calc(100dvw - var(--tape-left) - var(--tape-right)));
+  height: var(--feed-head);
+  overflow: clip;
+  container: bit-tape / inline-size;
+  transition: height .3s var(--ease), inset-inline-start .32s var(--ease), inline-size .32s var(--ease);
+}
+
+@media (width > 900px) {
+  .has-sidebar .ui-feed { --tape-left: calc(var(--side-w) + 2 * var(--gap)); }
+  .has-drawer .ui-feed { --tape-right: calc(var(--drawer-w) + 2 * var(--gap)); }
+}
+
+.has-feed .ui-feed { height: var(--feed-h); }
+.has-feed .ui-feed__head { border-block-end: 1px solid var(--ui-line); }
+.has-feed .ui-feed__ticker { display: none; }
+
+.ui-feed__head {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  padding-inline: .25rem .375rem;
+}
+
+.ui-feed__title {
+  min-inline-size: 0;
+  min-block-size: 28px;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  border-radius: var(--radius-sm, 6px);
+  padding-inline: .5rem;
+  text-align: start;
+}
+
+.ui-feed :is(.ui-feed__title, .ui-feed__row):is(:hover, :focus-visible) {
+  background-color: var(--ui-bg-hover);
+}
+
+.ui-feed__head .ui-icon-btn[aria-expanded='true']:is(:hover, :focus-visible) {
+  background-color: var(--ui-accent-soft);
+}
+
+.ui-feed__title h2 {
+  flex-shrink: 0;
+  font: 600 .85rem/1 var(--font-px);
+}
+
+.ui-feed__filter,
+.ui-feed__new {
+  flex: none;
+  border-radius: 2rem;
+  white-space: nowrap;
+  padding: .2rem .5rem;
+  font-size: .73rem;
+  font-weight: 650;
+}
+
+.ui-feed__filter { background: var(--ui-bg-hover); color: var(--ui-muted); }
+.ui-feed__new { background: var(--ui-accent-soft); color: var(--ui-accent); min-block-size: 22px; }
+
+.ui-feed__ticker,
+.ui-feed__who,
+.ui-feed__room,
+.ui-feed__text {
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ui-feed__ticker, .ui-feed__room { color: var(--ui-muted); }
+.ui-feed__ticker, .ui-feed__empty { font-size: .75rem; }
+.ui-feed__empty { padding: .875rem .625rem; color: var(--ui-muted); }
+
+.ui-feed__scroll {
+  min-block-size: 0;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-line-strong) transparent;
+  padding: .25rem .25rem .375rem;
+}
+
+.ui-feed__row {
+  display: grid;
+  grid-template-columns: 7ch 20px minmax(4ch, 9ch) 16px minmax(0, 14ch) 18px minmax(0, 1fr);
+  align-items: center;
+  gap: .375rem;
+  inline-size: 100%;
+  min-block-size: 28px;
+  padding-inline: .375rem .5rem;
+  border-radius: var(--radius-sm, 6px);
+  font-size: .75rem;
+  text-align: start;
+}
+
+.ui-feed__item.is-gone .ui-feed__row { color: var(--ui-muted); }
+.ui-feed__time { font: .7rem var(--font-mono); color: var(--ui-muted); font-variant-numeric: tabular-nums; }
+.ui-feed__who { font-weight: 650; }
+.ui-feed__icon { text-align: center; }
+.ui-feed__item.is-social .ui-feed__text { color: var(--ui-warning, #ffe6a3); }
+.ui-feed__item.is-error .ui-feed__text { color: var(--ui-danger, #ff9b8f); }
+
+@container bit-tape (width < 380px) {
+  .ui-feed__row { grid-template-columns: 20px minmax(3ch, 9ch) 18px minmax(0, 1fr); }
+  .ui-feed__time, .ui-feed__room, .ui-feed__row > .ui-acc-chip { display: none; }
+}
+.ui-root {
+  --feed-head: 38px;
+  --feed-max: 700px;
+  --feed-h: 200px;
+}
+
+@media (width <= 600px) {
+  .ui-root { --feed-h: 44vh; }
+}
+
+/* The camera reads the journal footprint independently of its open animation. */
+.ui-probe {
+  position: fixed;
+  inset: 0 auto auto 0;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+#ui > .ui-probe { pointer-events: none; }
+
+.ui-probe > span {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--probe-width, 1px);
+  height: var(--probe-height, 1px);
+}
+.ui-probe__feed-open { --probe-height: var(--feed-h); }
+.ui-probe__feed-closed { --probe-height: var(--feed-head); }
+.ui-probe__gap { --probe-width: var(--gap); }
+

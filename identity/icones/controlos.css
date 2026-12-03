@@ -1,0 +1,49 @@
+:root {
+  --bitbuddies-control-lantern: #925211;
+  --bitbuddies-control-warning: #aa2e3d;
+}
+
+:root[data-theme='noite'] {
+  --bitbuddies-control-lantern: #f6c660;
+  --bitbuddies-control-warning: #f36e73;
+}
+
+.bitbuddies-control-icon {
+  display: block;
+  flex: none;
+}
+
+button:enabled:active .bitbuddies-control-icon {
+  translate: 0 1px;
+}
+
+.bitbuddies-hourglass-phase:not([data-phase='0']) {
+  visibility: hidden;
+}
+
+.ui-hourglass .bitbuddies-hourglass-phase[data-phase='0'] {
+  animation: bitbuddies-hourglass-rest 2.4s step-end infinite;
+}
+
+.ui-hourglass .bitbuddies-hourglass-phase[data-phase='1'] {
+  animation: bitbuddies-hourglass-fall 2.4s step-end infinite;
+}
+
+.ui-hourglass .bitbuddies-hourglass-phase[data-phase='2'] {
+  animation: bitbuddies-hourglass-land 2.4s step-end infinite;
+}
+
+@keyframes bitbuddies-hourglass-rest {
+  0%, 17.5% { visibility: visible; }
+  4.375% { visibility: hidden; }
+}
+
+@keyframes bitbuddies-hourglass-fall {
+  0%, 10.4167% { visibility: hidden; }
+  4.375% { visibility: visible; }
+}
+
+@keyframes bitbuddies-hourglass-land {
+  0%, 17.5% { visibility: hidden; }
+  10.4167% { visibility: visible; }
+}

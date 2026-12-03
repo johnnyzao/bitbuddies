@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" data-palette="farol" data-theme="noite">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="description" content="Three environments for the BitBuddies office world.">
+  <title>World · BitBuddies</title>
+  <link rel="icon" href="../../assets/brand/crista/crista-fixa.svg#simbolo">
+  <link rel="stylesheet" href="../../assets/brand/fonts/typography.css">
+  <link rel="stylesheet" href="../../paleta/farol-atlantico.css">
+  <link rel="stylesheet" href="mundo.css">
+  <script type="module" src="preview.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="../../" aria-label="BitBuddies Identity">
+      <img src="../../assets/brand/crista/crista-animada.svg#noite" alt="BitBuddies" width="100" height="32">
+    </a>
+    <nav class="world-nav" aria-label="Choose Environment">
+      <a href="?mundo=costa" data-world="costa" aria-current="page">Costa</a>
+      <a href="?mundo=cidade" data-world="cidade">City</a>
+      <a href="?mundo=campus" data-world="campus">Campus</a>
+    </nav>
+    <a class="compare-link" id="compare-link" href="#comparar">Comparar ambientes</a>
+  </header>
+
+  <main>
+    <header class="intro">
+      <div>
+        <p class="context" id="context">Mundo</p>
+        <h1 id="title">Coastal neighborhood</h1>
+        <p id="description">Glazed tiles and a stone walk by the water.</p>
+      </div>
+      <nav class="world-nav style-nav" id="style-nav" aria-label="Block architecture" hidden>
+        <a href="?mundo=cidade&amp;estilo=portugues" data-style="portugues">Portuguese</a>
+        <a href="?mundo=cidade&amp;estilo=contemporaneo" data-style="contemporaneo">Contemporary</a>
+      </nav>
+      <nav class="world-nav style-nav" id="interior-nav" aria-label="Office environment" hidden>
+        <a href="?mundo=cidade&amp;escritorio=teu&amp;interior=estudio" data-interior="estudio">Old building</a>
+        <a href="?mundo=cidade&amp;escritorio=teu&amp;interior=atual" data-interior="atual">Current office</a>
+      </nav>
+      <a class="back" id="catalogue-link" href="../../assets/workspace/concept/catalogo/" hidden>Catalog</a>
+      <a class="back" id="back" href="?mundo=costa" hidden>Back on the street</a>
+    </header>
+
+    <section class="map-frame" aria-label="Explore the world BitBuddies">
+      <div class="camera" id="camera" tabindex="0" aria-label="Map. Use W A S D or arrow keys to walk by a door, prime E to enter.">
+        <div class="scene">
+          <canvas id="scene" width="672" height="384" aria-label="Neighborhood in pixel art"></canvas>
+          <div class="signs" id="signs"></div>
+        </div>
+      </div>
+      <footer class="map-footer">
+        <span id="hint"><kbd>W A S D</kbd> or click to walk · Choose a door to enter</span>
+        <span id="status" role="status"></span>
+      </footer>
+    </section>
+
+    <section class="addresses" aria-label="Offices of this world" id="addresses"></section>
+
+    <section class="comparison" id="interiores" aria-labelledby="interior-title" hidden>
+      <h2 id="interior-title">Comparar interiores</h2>
+      <div class="postcards architecture-postcards" id="interior-postcards"></div>
+    </section>
+
+    <section class="comparison" id="arquitetura" aria-labelledby="architecture-title" hidden>
+      <h2 id="architecture-title">Compare architectures</h2>
+      <div class="postcards architecture-postcards" id="architecture-postcards"></div>
+    </section>
+
+    <section class="comparison" id="comparar" aria-labelledby="comparison-title">
+      <h2 id="comparison-title">Comparar ambientes</h2>
+      <div class="postcards" id="postcards"></div>
+    </section>
+  </main>
+  <noscript>Enable JavaScript to explore all three environments.</noscript>
+</body>
+</html>

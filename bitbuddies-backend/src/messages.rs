@@ -1,0 +1,442 @@
+use crate::{
+    api::{ApiError, ApiResult, App, bad_input, error, not_found},
+    config::{Config, Provider},
+    demo::Demo,
+    office::{str_at, unique_id},
+    sources::{Session, now},
+};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
+};
+use regex::Regex;
+use serde_json::{Value, json};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    path::{Path as FsPath, PathBuf},
+    process::Stdio,
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
+
+const PRESENCE_TTL: u64 = 15_000;
+mod delivery_book;
+use delivery_book::{
+    CONVERSATION_LEFT, Delivery, MAX_OPEN, ReceiptChannel, Target, bridge_claims, claude_claims,
+    commit_receipts,
+};
+static UUID: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$").unwrap());
+
+#[derive(Default)]
+pub struct Messages {
+    queue: VecDeque<Delivery>,
+    seen: HashMap<String, (String, u64)>,
+    bridge_at: Option<u64>,
+    workers: HashSet<String>,
+}
+
+impl Messages {
+    pub fn available(
+        &mut self,
+        config: &Config,
+        sessions: &[Session],
+        mut demo: Option<&mut Demo>,
+        at: u64,
+    ) -> HashSet<String> {
+        self.seen
+            .retain(|_, (_, last)| at.saturating_sub(*last) < PRESENCE_TTL);
+        self.queue.retain(|delivery| delivery.retained(at));
+        let current: HashMap<_, _> = sessions
+            .iter()
+            .filter_map(|s| s.agent.as_deref().map(|id| (id, s)))
+            .collect();
+        for m in &mut self.queue {
+            if m.waiting() && m.simulated() {
+                if demo.is_none() {
+                    m.reject(at, CONVERSATION_LEFT);
+                } else if at.saturating_sub(m.created) < 1_000 {
+                    continue;
+                } else if demo.as_deref_mut().is_some_and(|demo| {
+                    demo.deliver(&m.target.agent, &m.target.session, &m.id, &m.text, at)
+                }) {
+                    m.confirm(at);
+                } else {
+                    m.reject(at, CONVERSATION_LEFT);
+                }
+                continue;
+            }
+            m.expire(at, |target| {
+                current
+                    .get(target.agent.as_str())
+                    .is_some_and(|session| session.id == target.session)
+            });
+        }
+        current
+            .into_iter()
+            .filter(|(id, session)| {
+                session.data.parent.is_none()
+                    && match session.provider {
+                        Provider::Antigravity => false,
+                        Provider::Claude => self
+                            .seen
+                            .get(*id)
+                            .is_some_and(|(sid, _)| *sid == session.id),
+                        Provider::Codex => {
+                            UUID.is_match(&session.id)
+                                && (config.codex_bin.is_some()
+                                    || self
+                                        .bridge_at
+                                        .is_some_and(|last| at.saturating_sub(last) < PRESENCE_TTL))
+                        }
+                    }
+            })
+            .map(|(id, _)| id.to_owned())
+            .collect()
+    }
+}
+
+fn enabled(state: &App) -> Result<(), ApiError> {
+    if state.config.messages {
+        Ok(())
+    } else {
+        Err(error(StatusCode::FORBIDDEN, "messaging is disabled"))
+    }
+}
+
+pub async fn send(
+    State(state): State<Arc<App>>,
+    Json(body): Json<Value>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    enabled(&state)?;
+    let agent_id = body["agentId"]
+        .as_str()
+        .filter(|id| !id.is_empty() && id.len() <= 300)
+        .ok_or_else(bad_input)?;
+    let text = body["text"]
+        .as_str()
+        .filter(|text| {
+            !text.trim().is_empty() && text.encode_utf16().count() <= 20_000 && !text.contains('\0')
+        })
+        .ok_or_else(bad_input)?;
+    let at = now();
+    let (message, run) = {
+        let office = state.office.lock().expect("office lock");
+        let agent = office.agent(agent_id).ok_or_else(not_found)?;
+        if agent["kind"] != "main"
+            || agent["canMessage"] != true
+            || matches!(str_at(agent, "status"), "offline" | "done")
+        {
+            return Err(error(
+                StatusCode::CONFLICT,
+                "session is not available for messages",
+            ));
+        }
+        let session = str_at(agent, "sessionId");
+        let account = str_at(agent, "account");
+        let provider = if agent["provider"] == "codex" {
+            Provider::Codex
+        } else {
+            Provider::Claude
+        };
+        let mut messages = state.messages.lock().expect("message lock");
+        if messages.queue.len() >= 1024
+            || messages
+                .queue
+                .iter()
+                .filter(|m| m.target.agent == agent_id && m.open())
+                .count()
+                >= MAX_OPEN
+        {
+            return Err(error(
+                StatusCode::TOO_MANY_REQUESTS,
+                "too many pending messages",
+            ));
+        }
+        let target = Target {
+            agent: agent_id.to_owned(),
+            session: session.to_owned(),
+            provider,
+            account: account.to_owned(),
+        };
+        let entry = Delivery::new(format!("m-{}", unique_id()), target, text.to_owned(), at);
+        let run = provider == Provider::Codex
+            && !agent_id.starts_with("demo:")
+            && state.config.codex_bin.is_some()
+            && messages.workers.insert(agent_id.to_owned());
+        let view = entry.view();
+        messages.queue.push_back(entry);
+        (view, run)
+    };
+    if run && let Some(bin) = state.config.codex_bin.clone() {
+        let state = state.clone();
+        let id = agent_id.to_owned();
+        tokio::spawn(async move {
+            run_codex(state, bin, id).await;
+        });
+    }
+    Ok((StatusCode::CREATED, Json(message)))
+}
+
+async fn run_codex(state: Arc<App>, bin: PathBuf, agent: String) {
+    loop {
+        let (id, session, home, text) = {
+            let office = state.office.lock().expect("office lock");
+            let mut messages = state.messages.lock().expect("message lock");
+            let Some(m) = messages
+                .queue
+                .iter_mut()
+                .find(|m| m.target.agent == agent && m.waiting())
+            else {
+                messages.workers.remove(&agent);
+                break;
+            };
+            let present = office.agent(&agent).is_some_and(|current| {
+                current["sessionId"] == m.target.session
+                    && current["status"] != "offline"
+                    && current["provider"] == "codex"
+            });
+            let home = state
+                .config
+                .profiles
+                .iter()
+                .find(|p| p.id == m.target.account && p.provider == Provider::Codex)
+                .map(|p| p.path.clone());
+            let Some(home) = home.filter(|_| present && UUID.is_match(&m.target.session)) else {
+                m.reject(now(), "Codex session unavailable");
+                continue;
+            };
+            m.reserve(now());
+            (m.id.clone(), m.target.session.clone(), home, m.text.clone())
+        };
+        let failure = queue_codex(&bin, &home, &session, &text).await.err();
+        if let Some(m) = state
+            .messages
+            .lock()
+            .expect("message lock")
+            .queue
+            .iter_mut()
+            .find(|m| m.id == id)
+        {
+            let at = now();
+            if let Some(reason) = failure {
+                m.reject(at, reason);
+            } else {
+                m.confirm(at);
+            }
+        }
+    }
+}
+
+pub(crate) async fn queue_codex(
+    bin: &FsPath,
+    profile: &FsPath,
+    session: &str,
+    text: &str,
+) -> Result<(), &'static str> {
+    if !UUID.is_match(session) || text.trim().is_empty() || text.contains('\0') {
+        return Err("invalid message or Codex session");
+    }
+    let mut command = tokio::process::Command::new(bin);
+    command
+        .args([
+            "queue",
+            &format!("--thread={session}"),
+            &format!("--message={text}"),
+        ])
+        .env("CODEX_HOME", profile)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    command.creation_flags(0x08000000);
+    match tokio::time::timeout(Duration::from_secs(20), command.status()).await {
+        Ok(Ok(status)) if status.success() => Ok(()),
+        Ok(_) => Err("the Codex queue did not accept the message"),
+        Err(_) => Err("Codex did not confirm delivery in time"),
+    }
+}
+
+pub async fn status(State(state): State<Arc<App>>, Path(id): Path<String>) -> ApiResult {
+    enabled(&state)?;
+    let messages = state.messages.lock().expect("message lock");
+    Ok(Json(
+        messages
+            .queue
+            .iter()
+            .find(|m| m.id == id)
+            .map(Delivery::view)
+            .ok_or_else(not_found)?,
+    ))
+}
+
+pub async fn inbox(State(state): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+    enabled(&state)?;
+    let sid = body["session"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .ok_or_else(bad_input)?;
+    let account = body["account"].as_str();
+    let at = now();
+    let mut office = state.office.lock().expect("office lock");
+    let agent = office
+        .sessions
+        .iter()
+        .find(|s| {
+            s.provider == Provider::Claude
+                && s.id == sid
+                && s.data.parent.is_none()
+                && s.agent.is_some()
+                && account.is_none_or(|a| s.account == a)
+        })
+        .and_then(|s| s.agent.clone());
+    let Some(agent) = agent else {
+        return Ok(Json(json!({"messages":[]})));
+    };
+    let output = {
+        let mut messages = state.messages.lock().expect("message lock");
+        messages.seen.insert(agent.clone(), (sid.to_owned(), at));
+        claude_claims(
+            &mut messages.queue,
+            &agent,
+            sid,
+            body["pending"].as_array(),
+            at,
+        )
+    };
+    state.publish(&mut office, at);
+    Ok(Json(json!({"messages":output})))
+}
+
+pub async fn inbox_ack(State(state): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+    let sid = body["session"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .ok_or_else(bad_input)?;
+    ack(&state, &body, Some(sid))
+}
+
+pub async fn codex_poll(State(state): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+    enabled(&state)?;
+    if !body.is_object() {
+        return Err(bad_input());
+    }
+    let at = now();
+    let mut office = state.office.lock().expect("office lock");
+    let output = {
+        let mut messages = state.messages.lock().expect("message lock");
+        messages.bridge_at = Some(at);
+        if state.config.codex_bin.is_some() {
+            Vec::new()
+        } else {
+            bridge_claims(&mut messages.queue, at, |target| {
+                let present = office.agent(&target.agent).is_some_and(|actor| {
+                    actor["sessionId"] == target.session && actor["status"] != "offline"
+                });
+                if !present || !UUID.is_match(&target.session) {
+                    return None;
+                }
+                state
+                    .config
+                    .profiles
+                    .iter()
+                    .find(|profile| {
+                        profile.id == target.account && profile.provider == Provider::Codex
+                    })
+                    .map(|profile| profile.host_path())
+            })
+        }
+    };
+    state.publish(&mut office, at);
+    Ok(Json(json!({"messages":output})))
+}
+
+pub async fn codex_ack(State(state): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+    if state.config.codex_bin.is_some() {
+        return Err(error(StatusCode::CONFLICT, "the delivery is local"));
+    }
+    ack(&state, &body, None)
+}
+
+fn ack(state: &App, body: &Value, session: Option<&str>) -> ApiResult {
+    enabled(state)?;
+    let results = body["results"].as_array().ok_or_else(bad_input)?;
+    let at = now();
+    let mut messages = state.messages.lock().expect("message lock");
+    let channel = session.map_or(ReceiptChannel::Bridge, ReceiptChannel::Claude);
+    commit_receipts(&mut messages.queue, channel, results, at);
+    Ok(Json(json!({"ok":true})))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::Fixture;
+
+    #[tokio::test]
+    async fn pending_claude_message_survives_heartbeats_and_accepts_a_late_result() {
+        let fixture = Fixture::new();
+        let (app, _) = fixture.app();
+        let (sid, agent, account) = {
+            let mut office = app.office.lock().unwrap();
+            let session = office.sessions.first_mut().unwrap();
+            session.provider = Provider::Claude;
+            (
+                session.id.clone(),
+                session.agent.clone().unwrap(),
+                session.account.clone(),
+            )
+        };
+        let delivery = "sample-delivery";
+        let initial = now() - delivery_book::CONFIRMATION_LIMIT - 10;
+        let target = Target {
+            agent,
+            session: sid.clone(),
+            provider: Provider::Claude,
+            account: account.clone(),
+        };
+        let mut message = Delivery::new(delivery.into(), target, "Sample".into(), initial);
+        message.reserve(initial);
+        app.messages.lock().unwrap().queue.push_back(message);
+        let poll = json!({"session":sid, "account":account, "pending":[delivery]});
+        let reply = inbox(State(app.clone()), Json(poll)).await.unwrap();
+        assert_eq!(reply.0["messages"], json!([]));
+        {
+            let mut messages = app.messages.lock().unwrap();
+            let pending = messages.queue.front().unwrap();
+            assert_eq!(pending.view()["status"], "sent");
+            assert!(pending.changed > initial);
+            let expired = pending.changed + delivery_book::CONFIRMATION_LIMIT + 1;
+            messages.available(&app.config, &[], None, expired);
+            assert!(messages.queue.front().unwrap().unconfirmed());
+        }
+        let result = json!([{"id":delivery,"ok":true}]);
+        let _ = inbox_ack(
+            State(app.clone()),
+            Json(json!({"session":"other", "results":result})),
+        )
+        .await
+        .unwrap();
+        assert!(
+            app.messages
+                .lock()
+                .unwrap()
+                .queue
+                .front()
+                .unwrap()
+                .unconfirmed()
+        );
+        let _ = inbox_ack(
+            State(app.clone()),
+            Json(json!({"session":sid, "results":result})),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            app.messages.lock().unwrap().queue.front().unwrap().view()["status"],
+            "delivered"
+        );
+    }
+}

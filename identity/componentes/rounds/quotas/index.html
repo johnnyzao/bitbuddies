@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-PT" data-palette="bitbuddies" data-theme="dia">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BitBuddies · Cartões de quota</title>
+  <link rel="icon" href="icon-32.png" type="image/png">
+  <link rel="stylesheet" href="palette.css">
+  <link rel="stylesheet" href="studio.css?v=digitos-4">
+  <script src="quota-fx-art.js" defer></script>
+  <script src="studio.js?v=digitos-4" defer></script>
+  <script src="new-sprites.js" defer></script>
+</head>
+<body>
+<main>
+  <header class="intro">
+    <div class="kicker"><img src="icon-32.png" width="24" height="24" alt=""> BitBuddies <span> / </span> Oficina visual</div>
+    <h1>Quotas em movimento</h1>
+    <p>Os fundos passam a ser do BitBuddies. A cor de cada serviço fica no seu sprite. Abre os cartões e compara três maneiras de revelar o consumo.</p>
+  </header>
+  <section class="console" aria-label="Controlos da prévia">
+    <div class="control-row">
+      <label>Leitura de exemplo <select id="scenario">
+        <option value="mixed">Uso normal</option><option value="zero">0% usado</option><option value="high">Perto do limite</option><option value="none">Sem dados</option>
+      </select></label>
+      <div class="themes" aria-label="Tema"><button data-theme="dia" aria-pressed="true">Dia</button><button data-theme="noite" aria-pressed="false">Noite</button></div>
+    </div>
+    <div class="transport control-row">
+      <button id="replay" class="primary">↺ Repetir</button>
+      <button id="play" aria-pressed="false">Pausar</button>
+      <label class="speed">Velocidade <select id="speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option></select></label>
+      <label class="timeline">Tempo <input id="seek" type="range" min="0" max="1400" value="0" step="1"><output id="time" for="seek">0 ms</output></label>
+    </div>
+  </section>
+  <section class="studies" id="studies" aria-label="Três propostas"></section>
+  <footer><span><span class="tag">Demonstração</span> As percentagens indicam quota usada. Os valores são fictícios e o jogo não foi alterado.</span> <a href="../index.html">Voltar à biblioteca de componentes</a></footer>
+</main>
+</body>
+</html>

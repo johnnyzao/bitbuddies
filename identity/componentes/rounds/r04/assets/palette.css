@@ -1,0 +1,34 @@
+/* The structure uses the blues of the contour. The ice marks the action in Day and Night. */
+:root[data-palette='bitbuddies'] {
+  --bitbuddies-color-background: #dce8ed;
+  --bitbuddies-color-surface: #cfdee5;
+  --bitbuddies-color-field: #f2fbff;
+  --bitbuddies-color-text: #151c1f;
+  --bitbuddies-color-text-muted: #3b4d58;
+  --bitbuddies-color-structure: #4b6071;
+  --bitbuddies-color-structure-text: #f2fbff;
+  --bitbuddies-color-action: #a9e9e9;
+  --bitbuddies-color-action-text: #151c1f;
+  --bitbuddies-color-track: #3b4d58;
+  --bitbuddies-color-focus: #34576a;
+  --bitbuddies-color-portrait: #a8b8ce;
+  --bitbuddies-color-state-running: #4d9465;
+  --bitbuddies-color-state-paused: #bd792b;
+  --bitbuddies-color-state-blocked: #c6595b;
+}
+
+:root[data-palette='bitbuddies'][data-theme='noite'] {
+  --bitbuddies-color-background: #151c1f;
+  --bitbuddies-color-surface: #293843;
+  --bitbuddies-color-field: #25333d;
+  --bitbuddies-color-text: #f2fbff;
+  --bitbuddies-color-text-muted: #bccdd9;
+  --bitbuddies-color-structure: #687eaa;
+  --bitbuddies-color-structure-text: #151c1f;
+  --bitbuddies-color-track: #151c1f;
+  --bitbuddies-color-focus: #a9e9e9;
+  --bitbuddies-color-portrait: #4b6071;
+  --bitbuddies-color-state-running: #8dd1a1;
+  --bitbuddies-color-state-paused: #efb769;
+  --bitbuddies-color-state-blocked: #f19595;
+}

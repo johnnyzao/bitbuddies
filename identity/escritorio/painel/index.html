@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en" data-theme="noite" data-palette="farol">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Office Panel · BitBuddies</title>
+  <link rel="icon" href="../../assets/brand/crista/crista-fixa.svg#simbolo">
+  <link rel="stylesheet" href="../../assets/brand/fonts/typography.css">
+  <link rel="stylesheet" href="../../paleta/farol-atlantico.css">
+  <link rel="stylesheet" href="painel.css">
+  <script defer src="../../icones/pixels.js"></script>
+  <script defer src="../../icones/animation.js"></script>
+  <script type="module" src="painel.mjs"></script>
+</head>
+<body>
+  <header class="mast">
+    <a class="brand" href="../../" aria-label="BitBuddies Identity"><img id="brand" alt="BitBuddies" width="104" height="32" src="../../assets/brand/crista/crista-animada.svg#noite"></a>
+    <span class="mast-divider" aria-hidden="true"></span><span class="brand-area">Office</span>
+    <span class="demo-label">Demo</span>
+    <div class="themes" role="group" aria-label="Theme"><button data-theme-choice="dia" aria-pressed="false">Day</button><button data-theme-choice="noite" aria-pressed="true">Night</button></div>
+  </header>
+  <main>
+    <header class="intro">
+      <div><h1>Office Panel</h1><p id="variant-desc"></p></div>
+      <nav class="variants" aria-label="Choose Proposal">
+        <button data-variant="doca"><span>01</span> Doca</button><button data-variant="mesa"><span>02</span> Mesa</button><button data-variant="quadro"><span>03</span> Quadro</button>
+      </nav>
+    </header>
+    <section class="workspace" id="workspace" data-variant="doca" aria-label="Demonstration office">
+      <nav class="rail" aria-label="Office Tools"></nav>
+      <aside class="panel" id="panel" aria-label="Project Panel">
+        <header class="panel-head"><div class="panel-title"><div class="head-icon" id="head-icon"></div><h2 id="panel-title">Projects</h2><span id="panel-count"></span></div>
+          <label class="search"><span aria-hidden="true" class="lens"></span><input id="search" type="search" autocomplete="off" aria-label="Search for an agent, project or account" placeholder="Agent, project or account"><kbd>/</kbd></label>
+          <div class="accounts" id="accounts" role="group" aria-label="Visible accounts"></div>
+        </header>
+        <div class="room-list" id="list" tabindex="0" role="region" aria-label="Projects and sessions"></div>
+        <div class="panel-foot" id="panel-foot"></div>
+        <section class="detail" id="detail" aria-label="Ficha" hidden></section>
+      </aside>
+      <section class="map" aria-label="Office Map">
+        <div class="map-inner" id="map-inner"><div id="pins"></div></div>
+        <div class="map-label"><i></i> Ground floor</div>
+        <div class="map-controls"><button type="button" id="center" aria-label="Center map" title="Center map"></button></div>
+        <div class="map-focus" id="map-focus" role="status" hidden></div>
+        <div class="map-index" id="map-index" aria-label="Progress of all projects"></div>
+      </section>
+    </section>
+    <footer class="page-foot"><span>Demonstration data</span><label>Scenery <select id="scenario"><option value="busy">Office active</option><option value="single">An account</option><option value="empty">No sessions</option></select></label></footer>
+  </main>
+</body>
+</html>

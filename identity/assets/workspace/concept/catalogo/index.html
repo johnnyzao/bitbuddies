@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" data-palette="farol" data-theme="noite">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Office Catalogue · BitBuddies</title>
+  <link rel="icon" href="../../../brand/crista/crista-fixa.svg#simbolo">
+  <link rel="stylesheet" href="../../../brand/fonts/typography.css">
+  <link rel="stylesheet" href="../../../../paleta/farol-atlantico.css">
+  <link rel="stylesheet" href="catalog.css">
+  <script type="module" src="catalog.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a href="../../../../" class="brand" aria-label="BitBuddies Identity">
+      <img src="../../../brand/crista/crista-animada.svg#noite" alt="BitBuddies" width="100" height="32">
+    </a>
+    <nav aria-label="Catalogue references">
+      <a href="mobiliario/">Collection of furniture</a>
+      <a href="DESIGN.md">Design</a>
+      <a href="/">See in the office</a>
+    </nav>
+  </header>
+
+  <main>
+    <header class="page-title">
+      <div>
+        <h1>Office Catalog</h1>
+        <p>Adapted old building</p>
+      </div>
+      <p id="inventory-count"></p>
+    </header>
+    <div class="workspace">
+      <section class="inventory" aria-labelledby="inventory-title">
+        <header class="inventory-header">
+          <h2 id="inventory-title">Inventory</h2>
+          <label for="family">Family</label>
+          <select id="family"><option value="">All families</option></select>
+        </header>
+        <ul id="items" class="items"></ul>
+      </section>
+
+      <section class="inspection" aria-labelledby="piece-title">
+        <header class="piece-header">
+          <div>
+            <h2 id="piece-title"></h2>
+            <p id="design"></p>
+          </div>
+          <a class="download" id="download" download>Descarregar PNG</a>
+        </header>
+        <div class="piece-options">
+          <label id="size-control" for="size" hidden>Tamanho <select id="size"></select></label>
+          <p id="dimensions"></p>
+        </div>
+        <div class="views">
+          <figure>
+            <figcaption>Native size · 1×</figcaption>
+            <div class="artboard" id="native"></div>
+          </figure>
+          <figure>
+            <figcaption>Magnification · 4×</figcaption>
+            <div class="artboard" id="zoom"></div>
+          </figure>
+        </div>
+        <figure class="context">
+          <figcaption>In the office</figcaption>
+          <div class="context-board"><canvas id="context" width="204" height="132" role="img" aria-label="Featured piece in the office, with a BitBuddies agent"></canvas></div>
+        </figure>
+      </section>
+    </div>
+  </main>
+  <noscript>Enable JavaScript to explore the catalog. Design and PNGs are also in this folder.</noscript>
+</body>
+</html>

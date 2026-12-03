@@ -1,0 +1,112 @@
+import template from '../../../circuit/scene/index.html?raw';
+import previewStyles from '../../../circuit/scene/preview.css?raw';
+import circuitStyles from '../../../circuit/scene/circuit.css?raw';
+import type { DaylightMode } from '../world/api';
+import { tr } from '../../../shared/i18n';
+import '../../../circuit/scene/map-art.js';
+import '../../../circuit/scene/layout.js';
+import '../../../circuit/scene/environment-layout.js';
+import '../../../circuit/scene/blocks-layout.js';
+import '../../../circuit/scene/extension-art.js';
+import '../../../circuit/scene/blocks-art.js';
+import '../../../circuit/scene/hinged-door.js';
+import '../../../circuit/scene/door-art.js';
+import '../../../circuit/scene/landscape-art.js';
+import '../../../circuit/scene/street-art.js';
+import '../../../circuit/scene/growth.js';
+import '../../../circuit/scene/blocks-world.js';
+import '../../../circuit/scene/ambience.js';
+import '../../../circuit/scene/actors-source';
+import '../../../circuit/scene/motion-source';
+import '../../../circuit/scene/visit-art.js';
+import '../../../circuit/scene/roof-labels.js';
+import '../../../circuit/scene/account.js';
+import '../../../circuit/scene/circuit.js';
+
+type View = { show(): void; hide(): void };
+type Options = { onOffice(player?: { name: string }): Promise<void>; onAccount(path: string): void; daylight(): DaylightMode };
+declare global {
+  interface Window { CircuitScene: { mount(root: ShadowRoot, options: Options): View } }
+}
+
+export function mountCircuitView(options: Options): View {
+  const host = document.createElement('section');
+  host.id = 'bitbuddies-circuit';
+  host.dataset.mode = 'day';
+  host.hidden = true;
+  const root = host.attachShadow({ mode: 'open' });
+  const streetKeys = new Set<string>();
+  root.addEventListener('keydown', event => {
+    if (!(event instanceof KeyboardEvent)) return;
+    // A movement key held through the reception portal must be pressed again on the street.
+    if (/^(Arrow(Up|Down|Left|Right)|Key[WASD])$/.test(event.code)) {
+      if (event.repeat && !streetKeys.has(event.code)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      streetKeys.add(event.code);
+    }
+    if (event.key === 'Enter' && event.target instanceof HTMLElement && event.target.closest('button, a, input')) {
+      event.stopPropagation();
+    }
+  });
+  root.addEventListener('keyup', event => { if (event instanceof KeyboardEvent) streetKeys.delete(event.code); });
+  const source = new DOMParser().parseFromString(template, 'text/html');
+  const main = document.importNode(source.querySelector('main')!, true);
+  const canvas = main.querySelector<HTMLCanvasElement>('#map')!;
+  const sceneEl = main.querySelector<HTMLElement>('.scene');
+  if (sceneEl) {
+    const wardrobeBtn = document.createElement('button');
+    wardrobeBtn.type = 'button';
+    wardrobeBtn.className = 'circuit-wardrobe-btn';
+    wardrobeBtn.setAttribute('aria-haspopup', 'dialog');
+    wardrobeBtn.setAttribute('aria-controls', 'ui-wardrobe');
+    wardrobeBtn.title = tr("Wardrobe");
+    wardrobeBtn.innerHTML =
+      `<svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true" focusable="false">`
+      + `<path fill="currentColor" d="M7 1h2v1H7zM6 2h1v1H6zM9 2h1v2H9zM8 4h1v1H8zM7 5h1v1H7zM6 6h3v1H6zM4 7h2v1H4zM9 7h2v1H9zM2 8h2v1H2zM11 8h2v1h-2zM1 9h1v1H1zM13 9h1v1h-1zM1 10h13v1H1zM2 12h11v1H2zM2 13h1v2H2zM12 13h1v2h-1z"/>`
+      + `</svg><span>${tr("Wardrobe")}</span>`;
+    wardrobeBtn.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('bitbuddies:open-wardrobe'));
+    });
+    sceneEl.append(wardrobeBtn);
+  }
+  host.setAttribute('aria-label', 'BitBuddies Circuit');
+  const styles = document.createElement('style');
+  const combinedStyles = (previewStyles
+    .replace(/^@font-face\{[^}]*\}\s*/gm, '')
+    .replaceAll(':root[data-mode=night]', ':host([data-mode=night])')
+    .replaceAll(':root', ':host')
+    .replace(/^body\{/m, ':host{')
+    .replaceAll('url("assets/', 'url("/circuit/assets/') + circuitStyles)
+    .replaceAll('"Jersey 15",Jersey', '"Jersey 15"')
+    .replace(/\bPixelify\b/g, '"Pixelify Sans"')
+    .replace(/\bJersey\b(?! 15)/g, '"Jersey 15"');
+  styles.textContent = combinedStyles + `
+      :host{position:fixed;inset:0;z-index:1000;overflow:hidden;overscroll-behavior:contain}
+      :host([hidden]){display:none}
+      .circuit-wardrobe-btn{position:fixed;top:12px;right:12px;z-index:4;display:inline-flex;align-items:center;gap:6px;
+        min-height:32px;padding:5px 10px;background:#182d37;color:#f2fbff;border:1px solid #718a91;
+        box-shadow:2px 3px 0 #15262b66;font:400 16px/1 "Jersey 15",monospace;letter-spacing:.04em;
+        text-transform:uppercase;cursor:pointer}
+      .circuit-wardrobe-btn:hover{background:#a9e9e9;color:#151c1f;border-color:#386f76}
+      .circuit-wardrobe-btn:focus-visible{outline:2px solid #a9e9e9;outline-offset:2px}
+      .circuit-wardrobe-btn svg{flex:none}
+    `;
+  root.append(styles, main);
+  document.body.append(host);
+  const scene = window.CircuitScene.mount(root, options);
+  return {
+    show() {
+      streetKeys.clear();
+      host.hidden = false;
+      scene.show();
+      canvas.focus({ preventScroll: true });
+    },
+    hide() {
+      scene.hide();
+      host.hidden = true;
+    },
+  };
+}

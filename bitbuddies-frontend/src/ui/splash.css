@@ -1,0 +1,139 @@
+.ui-splash {
+  --splash-size: 128px;
+  --splash-structure: var(--bitbuddies-color-portrait);
+  --splash-signal: #57929c;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  padding: 16px;
+  color: var(--ui-text);
+  background: var(--ui-bg-solid);
+}
+
+.ui-splash::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, var(--splash-structure) 1px, transparent 1px) center / 16px 16px;
+  mask-image: radial-gradient(ellipse, transparent 32%, #000 100%);
+  opacity: .25;
+}
+
+.ui-splash__inner {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  width: min(100%, 520px);
+}
+
+.ui-splash__stage {
+  position: relative;
+}
+
+.ui-splash__stage::before,
+.ui-splash__stage::after {
+  content: '';
+  position: absolute;
+  top: 65%;
+  width: 50px;
+  height: 14px;
+  border-bottom: 1px dashed var(--splash-structure);
+}
+
+.ui-splash__stage::before { left: -60px; border-left: 2px solid var(--splash-signal); }
+.ui-splash__stage::after { right: -60px; border-right: 2px solid var(--splash-signal); }
+
+.ui-splash__bits {
+  display: block;
+  width: var(--splash-size);
+  height: var(--splash-size);
+  background: url('../../../identity/assets/brand/bitbuddies/frames.png?inline') no-repeat;
+  background-size: calc(12 * var(--splash-size)) var(--splash-size);
+  image-rendering: pixelated;
+}
+
+.ui-splash__name {
+  display: flex;
+  font: 400 48px/1 var(--font-px);
+  letter-spacing: -.035em;
+}
+
+.ui-splash__name span { position: relative; }
+
+.ui-splash__name span::after {
+  content: '';
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  left: 50%;
+  bottom: -3px;
+  background: currentColor;
+  box-shadow: -5px 2px 0 -0.5px currentColor, 5px 2px 0 -0.5px currentColor;
+  opacity: 0;
+}
+
+.ui-splash__slogan { margin: 5px 0 17px; color: var(--ui-accent); font: 21px/1.1 var(--font-label); }
+.ui-splash__text { margin: 0; min-height: 1.4em; max-width: 46ch; color: var(--ui-muted); font-size: 13px; }
+.ui-splash__signals { display: flex; gap: 4px; margin-top: 11px; }
+.ui-splash__signals i {
+  width: 6px;
+  height: 5px;
+  background: var(--ui-line);
+  animation: bb-splash-signal 750ms step-end infinite;
+}
+.ui-splash__signals i:nth-child(2) { animation-delay: -500ms; }
+.ui-splash__signals i:nth-child(3) { animation-delay: -250ms; }
+
+.ui-splash.has-warning:not(.is-connected) .ui-splash__text { color: var(--ui-danger); }
+.ui-splash.has-warning:not(.is-connected) .ui-splash__signals i { animation: none; }
+
+#ui > .ui-splash.is-connected {
+  pointer-events: none;
+  animation: bb-splash-exit 228ms linear forwards;
+}
+.ui-splash.is-connected .ui-splash__bits { animation: bb-splash-contact 120ms step-end; }
+.ui-splash.is-connected .ui-splash__bit { animation: bb-splash-beat 54ms step-end, bb-splash-settle 60ms step-end 54ms; }
+.ui-splash.is-connected .ui-splash__buddies { animation: bb-splash-beat 60ms step-end 54ms; }
+.ui-splash.is-connected .ui-splash__bit::after { animation: bb-splash-spark 54ms step-end; }
+.ui-splash.is-connected .ui-splash__buddies::after { animation: bb-splash-spark 60ms step-end 54ms; }
+.ui-splash.is-connected .ui-splash__signals i { animation: none; background: var(--splash-signal); }
+
+@keyframes bb-splash-signal {
+  0% { background: var(--splash-signal); }
+  33.333% { background: var(--ui-line); }
+}
+@keyframes bb-splash-contact {
+  from { background-position: calc(-1 * var(--splash-size)) 0; }
+  to { background-position: 0 0; }
+}
+@keyframes bb-splash-beat {
+  from { transform: translateY(-4px); color: var(--ui-accent); }
+  to { transform: translateY(0); }
+}
+@keyframes bb-splash-settle {
+  from { transform: translateY(1px); }
+  to { transform: translateY(0); }
+}
+@keyframes bb-splash-spark {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes bb-splash-exit {
+  0%, 21.0526% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (max-width: 470px) {
+  .ui-splash { --splash-size: 96px; }
+  .ui-splash__name { font-size: 39px; }
+}
+@media (max-width: 290px) {
+  .ui-splash { --splash-size: 64px; }
+  .ui-splash__name { font-size: 30px; }
+  .ui-splash__stage::before, .ui-splash__stage::after { display: none; }
+}

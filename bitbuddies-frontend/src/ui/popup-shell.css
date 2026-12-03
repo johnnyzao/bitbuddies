@@ -1,0 +1,74 @@
+/* Identity R03: one surface and frame, with window-specific contents and dimensions. */
+.ui-root .bb-popup,
+body > .bb-popup {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  max-inline-size: calc(100vw - 1.6rem);
+  max-block-size: calc(100dvh - 1.6rem);
+  color: var(--bitbuddies-color-text);
+  border: 1px solid var(--bitbuddies-color-structure);
+  border-radius: 5px;
+  background: var(--bitbuddies-color-surface);
+  box-shadow: 0 9px color-mix(in srgb, #151c1f 30%, transparent);
+  animation: none;
+}
+
+.bb-popup::backdrop {
+  background: #0f191ed0;
+  backdrop-filter: none;
+  animation: bb-popup-veil 230ms linear;
+}
+
+.bb-popup[data-closing]::backdrop {
+  animation: bb-popup-veil 125ms linear reverse both;
+}
+
+@keyframes bb-popup-veil {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.bb-popup:not([open]) { display: none; }
+#ui > .bb-popup[data-closing],
+.bb-popup[data-closing] { pointer-events: none; }
+
+/* Identity R03: anchored popovers (spawn, deliveries) share the same surface and step shadow. */
+.ui-root .ui-popover {
+  color: var(--bitbuddies-color-text);
+  border: 1px solid var(--bitbuddies-color-structure);
+  border-radius: 5px;
+  background: var(--bitbuddies-color-surface);
+  box-shadow: 0 9px color-mix(in srgb, #151c1f 30%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.bb-popup > .ui-dialog__head {
+  flex: none;
+  gap: .55rem;
+  padding: .82rem .85rem;
+}
+
+.bb-popup > .ui-dialog__head h2 {
+  font: 500 21px/1.1 var(--font-px);
+}
+
+.bb-popup .ui-dialog__body,
+.bb-popup .ui-settings__body {
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.bb-popup .ui-help__intro { color: var(--ui-muted); }
+
+.ui-root .bb-popup.ui-settings { width: 400px; }
+.ui-root .bb-popup.ui-hist { width: 470px; }
+
+.ui-root .bb-popup.ui-lapse {
+  inset: auto 0 var(--lapse-bottom);
+  margin: 0 auto;
+  max-block-size: calc(100dvh - var(--lapse-bottom) - 8px);
+}

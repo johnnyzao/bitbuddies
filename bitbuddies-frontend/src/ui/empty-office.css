@@ -1,0 +1,55 @@
+.ui-empty {
+  --empty-center-x: calc((100vw + var(--free-left) - var(--free-right)) / 2);
+  --empty-center-y: calc((100vh + var(--free-top) - var(--free-bottom)) / 2);
+  position: fixed;
+  inset: var(--empty-center-y) auto auto var(--empty-center-x);
+  z-index: 10;
+  translate: -50% -50%;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 10px;
+  inline-size: min(528px, 100vw - var(--free-left) - var(--free-right) - 16px, 100vw - 32px);
+  max-block-size: calc(100vh - var(--free-top) - var(--free-bottom));
+  overflow: auto;
+  padding: 24px 24px 28px;
+  text-align: center;
+  background-color: var(--ui-bg-solid);
+  border: solid 1px var(--ui-line-strong);
+  border-radius: 16px;
+  box-shadow: 0 30px 70px rgb(5 7 12 / 55%);
+  transition: inset .32s var(--ease);
+  animation: office-card-arrive .4s var(--ease);
+}
+
+@keyframes office-card-arrive {
+  from { opacity: 0; transform: translateY(10px) scale(.98); }
+}
+
+.ui-empty__art {
+  inline-size: min(100%, 480px);
+  aspect-ratio: 16 / 9;
+  max-block-size: 32vh;
+  overflow: clip;
+  margin-block-end: 8px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--ui-line-strong), 0 10px 24px rgb(5 7 12 / 40%);
+}
+
+.ui-empty__art img, .ui-empty__art canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.ui-empty__art:has(canvas) {
+  inline-size: min(200px, 100%);
+  aspect-ratio: 5 / 3;
+  box-shadow: none;
+  image-rendering: pixelated;
+}
+
+.ui-empty__title { font: 600 22px/1.15 var(--font-px); }
+.ui-empty__text { max-inline-size: 34ch; color: var(--ui-text); font-size: 13.5px; margin-block-end: 8px; }
+.ui-empty__demo { text-decoration-line: none; }

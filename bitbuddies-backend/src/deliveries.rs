@@ -1,0 +1,737 @@
+mod citations;
+mod file_resolution;
+mod text;
+mod turns;
+
+use file_resolution::{FileRoute, ListingScope, LocalFile, protected_path};
+pub(crate) use file_resolution::read_host_file;
+
+use crate::{
+    api::{ApiError, ApiResult, App, ensure_terminal, error, not_found},
+    codex_workspace::files::{
+        authorized_preview, is_preview_asset_request, preview_asset_path, preview_response,
+        redirect_to_preview,
+    },
+    jobs::escape,
+    office::{display_path, str_at},
+    project_association,
+    sources::{Session, capture_images, delivery_transcript},
+};
+use axum::body::Bytes;
+use axum::{
+    Json,
+    extract::{OriginalUri, Path, Query, Request, State},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::{Component, Path as FsPath, PathBuf},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tower::ServiceExt;
+use tower_http::services::ServeFile;
+
+const MAX_FILE: u64 = 25 * 1024 * 1024;
+const MAX_SESSIONS: usize = 30;
+const MAX_DELIVERIES: usize = 60;
+const MAX_CAPTURE_BYTES: usize = 24 * 1024 * 1024;
+
+pub type Files = HashMap<String, Attachment>;
+
+#[derive(Clone)]
+pub struct Attachment {
+    content: AttachmentContent,
+    mime: &'static str,
+    name: String,
+    preview: Option<ProjectPreview>,
+}
+
+#[derive(Clone)]
+struct ProjectPreview {
+    project: String,
+    page: PathBuf,
+}
+
+#[derive(Clone)]
+enum AttachmentContent {
+    Local(LocalFile),
+    Host(PathBuf),
+    Capture(Bytes),
+}
+
+pub async fn list(State(state): State<Arc<App>>) -> ApiResult {
+    ensure_terminal(&state)?;
+    let sessions = {
+        let office = state.office.lock().expect("office lock");
+        let mut seen = HashSet::new();
+        office
+            .sessions
+            .iter()
+            .filter(|s| {
+                s.data.parent.is_none() && s.file.is_some() && seen.insert((&s.account, &s.id))
+            })
+            .take(MAX_SESSIONS)
+            .map(|s| {
+                (
+                    s.clone(),
+                    s.agent
+                        .as_deref()
+                        .and_then(|id| office.agent(id))
+                        .map(|a| str_at(a, "name").to_owned()),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let root = crate::config::setting_os("BITBUDDIES_ATTACHMENTS_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| state.config.data.join("attachments"));
+    let docker = state.config.docker;
+    let (project_root, projects) = state
+        .codex_workspace
+        .lock()
+        .expect("codex workspace")
+        .catalog(&state.config);
+    let result = tokio::task::spawn_blocking(move || {
+        build(sessions, &root, docker, project_root.as_deref(), &projects)
+    })
+        .await
+        .map_err(|_| {
+            error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "could not list deliveries",
+            )
+        })?;
+    *state.deliveries.lock().expect("delivery files") = result.1;
+    Ok(Json(json!({"deliveries":result.0})))
+}
+
+fn build(
+    sessions: Vec<(Session, Option<String>)>,
+    attachment_root: &FsPath,
+    docker: bool,
+    project_root: Option<&str>,
+    projects: &[String],
+) -> (Vec<Value>, Files) {
+    let temp = std::env::temp_dir();
+    let allowed = [temp.clone(), attachment_root.to_owned()]
+        .into_iter()
+        .filter_map(|root| root.canonicalize().ok())
+        .collect::<Vec<_>>();
+    let mut files = Files::new();
+    let mut deliveries = Vec::new();
+    let mut capture_budget = MAX_CAPTURE_BYTES;
+    for (session, name) in sessions {
+        let mut roots = allowed.clone();
+        let windows_project = docker && !cfg!(windows) && windows_drive_path(&session.data.cwd);
+        let normalized_cwd = windows_project.then(|| session.data.cwd.replace('\\', "/"));
+        let cwd = FsPath::new(normalized_cwd.as_deref().unwrap_or(&session.data.cwd));
+        let has_project_folder =
+            cwd.parent().is_some() && (!windows_project || cwd.components().count() > 1);
+        if cwd.is_absolute()
+            && let Ok(canonical) = cwd.canonicalize()
+            && canonical.is_dir()
+            && canonical.parent().is_some()
+        {
+            roots.push(canonical);
+        }
+        let scope = ListingScope {
+            roots: roots.into(),
+            cwd,
+            project_folder: has_project_folder,
+            docker,
+            temp: &temp,
+        };
+        let full_delivery = delivery_transcript(&session);
+        let data = full_delivery.as_ref().unwrap_or(&session.data);
+        let include_last = session.agent.is_none()
+            || !matches!(session.data.status, "working" | "waiting" | "shell");
+        let turns = turns::project(data, include_last);
+        let result_ids = turns
+            .iter()
+            .flat_map(|turn| turn.results.iter().map(String::as_str))
+            .collect();
+        let mut captures = capture_images(&session, &result_ids);
+        for turn in turns.into_iter() {
+            let id = format!("{}:{}:{}", session.account, session.id, turn.id);
+            let mut attachments = Vec::new();
+            let mut seen = HashSet::new();
+            let links = citations::mentions(&turn.text).map(|path| (path.to_owned(), None));
+            for (raw, caption) in turn.links.into_iter().chain(links).take(24) {
+                let Some(path) = citation_path(&raw, cwd, windows_project) else {
+                    continue;
+                };
+                let Some(route) = scope.resolve(path) else {
+                    continue;
+                };
+                let identity = route.identity();
+                if !seen.insert(identity.to_owned()) {
+                    continue;
+                }
+                let Some((kind, mime)) = media(identity) else {
+                    continue;
+                };
+                let name = identity
+                    .file_name()
+                    .and_then(|file| file.to_str())
+                    .unwrap_or("file")
+                    .to_owned();
+                let digest = format!(
+                    "{:x}",
+                    Sha256::digest(format!("{id}|{}", identity.display()).as_bytes())
+                );
+                let aid = digest[..24].to_owned();
+                let preview = if kind == "page" {
+                    project_root.and_then(|root| project_preview(root, projects, identity))
+                } else {
+                    None
+                };
+                let content = match route {
+                    FileRoute::Local(file) => AttachmentContent::Local(file),
+                    FileRoute::Host(path) => AttachmentContent::Host(path),
+                };
+                files.insert(
+                    aid.clone(),
+                    Attachment {
+                        content,
+                        mime,
+                        name: name.clone(),
+                        preview,
+                    },
+                );
+                let mut attachment = json!({"id":aid,"name":name,"kind":kind});
+                if let Some(caption) = caption {
+                    attachment["caption"] = json!(caption);
+                }
+                attachments.push(attachment);
+            }
+            let mut images = turn
+                .results
+                .iter()
+                .rev()
+                .filter_map(|id| captures.remove(id))
+                .flat_map(|images| images.into_iter().rev())
+                .take(2)
+                .collect::<Vec<_>>();
+            images.reverse();
+            for (index, (mime, data)) in images.into_iter().enumerate() {
+                let Some(remaining) = capture_budget.checked_sub(data.len()) else {
+                    continue;
+                };
+                capture_budget = remaining;
+                let ext = match mime {
+                    "image/jpeg" => "jpg",
+                    _ => mime.trim_start_matches("image/"),
+                };
+                let name = format!("tela-{}.{ext}", index + 1);
+                let digest = format!("{:x}", Sha256::digest(format!("{id}|capture|{index}")));
+                let aid = digest[..24].to_owned();
+                files.insert(
+                    aid.clone(),
+                    Attachment {
+                        content: AttachmentContent::Capture(Bytes::from(data)),
+                        mime,
+                        name: name.clone(),
+                        preview: None,
+                    },
+                );
+                attachments.push(json!({"id":aid,"name":name,"kind":"image","caption":"Screenshot taken by the agent","capture":true}));
+            }
+            let (headline, summary) = text::describe(&turn.text);
+            let mut item = json!({"id":id,"account":session.account,"provider":session.provider.name(),"sessionId":session.id,
+                "project":session.data.cwd,"request":text::request(&turn.request),
+                "headline":headline,"text":turn.text,
+                "startedAt":turn.start,"finishedAt":turn.end,"tools":turn.tools,"edited":turn.edited.len(),"attachments":attachments});
+            if let Some(summary) = summary {
+                item["summary"] = json!(summary);
+            }
+            if let Some(agent) = &session.agent {
+                item["agentId"] = json!(agent);
+            }
+            if let Some(name) = name.as_ref().or(session.title()) {
+                item["agentName"] = json!(name);
+            }
+            deliveries.push(item);
+        }
+    }
+    deliveries.sort_by_key(|d| std::cmp::Reverse(d["finishedAt"].as_u64()));
+    deliveries.truncate(MAX_DELIVERIES);
+    let exposed: HashSet<_> = deliveries
+        .iter()
+        .flat_map(|item| item["attachments"].as_array().into_iter().flatten())
+        .map(|a| str_at(a, "id"))
+        .collect();
+    files.retain(|id, _| exposed.contains(id.as_str()));
+    (deliveries, files)
+}
+
+fn project_preview(root: &str, projects: &[String], file: &FsPath) -> Option<ProjectPreview> {
+    let path = display_path(file);
+    let project = project_association::known_for(root, &path, projects)?;
+    let folder = project_association::absolute(root, project);
+    let page = project_association::project_relative_path(&folder, &path)?;
+    preview_folder(&page)?;
+    Some(ProjectPreview {
+        project: project.to_owned(),
+        page,
+    })
+}
+
+fn windows_drive_path(path: &str) -> bool {
+    matches!(path.as_bytes(), [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
+}
+
+pub(crate) fn citation_path(raw: &str, cwd: &FsPath, windows_project: bool) -> Option<PathBuf> {
+    static LOCATION: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)(?::[0-9]+(?::[0-9]+)?|#L[0-9]+(?:-L?[0-9]+)?)$")
+            .expect("quotation location")
+    });
+    let raw = LOCATION.replace(raw.trim(), "");
+    let decoded = decode_uri(&raw).unwrap_or_else(|| raw.into_owned());
+    let raw = strip_citation_prefix(strip_citation_prefix(&decoded, "sandbox:"), "file://");
+    if raw.len() > 4096 || raw.contains('\0') || raw.contains("://") {
+        return None;
+    }
+    if windows_project && raw.starts_with('\\') {
+        return None;
+    }
+    let raw = if windows_project {
+        raw.strip_prefix('/')
+            .filter(|path| windows_drive_path(path))
+            .unwrap_or(raw)
+    } else {
+        raw
+    };
+    let normalized = (windows_project && !raw.starts_with('/')).then(|| raw.replace('\\', "/"));
+    let raw = normalized.as_deref().unwrap_or(raw);
+    let path = FsPath::new(raw);
+    if path
+        .components()
+        .any(|part| matches!(part, Component::ParentDir))
+    {
+        return None;
+    }
+    if path.is_absolute() || (windows_project && windows_drive_path(raw)) {
+        Some(path.to_owned())
+    } else {
+        (cwd.is_absolute() || windows_project).then(|| cwd.join(path))
+    }
+}
+
+fn strip_citation_prefix<'a>(path: &'a str, prefix: &str) -> &'a str {
+    if path.get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix)) {
+        &path[prefix.len()..]
+    } else {
+        path
+    }
+}
+
+fn decode_uri(raw: &str) -> Option<String> {
+    let hex = |b: u8| (b as char).to_digit(16).map(|n| n as u8);
+    let mut bytes = raw.bytes();
+    let mut out = Vec::with_capacity(raw.len());
+    while let Some(next) = bytes.next() {
+        out.push(if next == b'%' {
+            (hex(bytes.next()?)? << 4) | hex(bytes.next()?)?
+        } else {
+            next
+        });
+    }
+    String::from_utf8(out).ok()
+}
+
+pub(crate) fn read_project_file(root: &FsPath, relative: &FsPath) -> Result<Vec<u8>, &'static str> {
+    let path = root.join(relative);
+    if relative.is_absolute()
+        || !relative.components().all(|c| matches!(c, Component::Normal(_)))
+        || !project_file_allowed(relative)
+    {
+        return Err("invalid path or file type");
+    }
+    let path = path.canonicalize().map_err(|_| "file unavailable")?;
+    let canonical = path.strip_prefix(root).map_err(|_| "outside the project folder")?;
+    if canonical != relative || !project_file_allowed(canonical) {
+        return Err("protected file");
+    }
+    read_bounded_file(&path)
+}
+
+fn project_file_allowed(path: &FsPath) -> bool {
+    !protected_path(path)
+        && !path.components().any(|part| {
+            let name = part.as_os_str().to_string_lossy();
+            name.starts_with('.') && !(name == ".runtime" && preview_folder(path).is_some())
+        })
+        && project_file_type(path).is_some()
+}
+
+fn read_bounded_file(path: &FsPath) -> Result<Vec<u8>, &'static str> {
+    use std::io::Read;
+    if !fs::metadata(&path).is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_FILE) {
+        return Err("invalid or oversized file");
+    }
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(&path).map_err(|_| "unreadable file")?;
+    if !file.metadata().is_ok_and(|meta| meta.is_file()) {
+        return Err("invalid file");
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_FILE + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "unreadable file")?;
+    if bytes.len() as u64 > MAX_FILE {
+        return Err("file too large");
+    }
+    Ok(bytes)
+}
+
+fn media(path: &FsPath) -> Option<(&'static str, &'static str)> {
+    Some(
+        match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+            "png" => ("image", "image/png"),
+            "jpg" | "jpeg" => ("image", "image/jpeg"),
+            "gif" => ("image", "image/gif"),
+            "webp" => ("image", "image/webp"),
+            "svg" => ("image", "image/svg+xml"),
+            "pdf" => ("pdf", "application/pdf"),
+            "mp4" => ("video", "video/mp4"),
+            "mov" => ("video", "video/quicktime"),
+            "webm" => ("video", "video/webm"),
+            "htm" | "html" => ("page", "text/html; charset=utf-8"),
+            "md" | "txt" | "csv" | "log" => ("text", "text/plain; charset=utf-8"),
+            "zip" => ("file", "application/zip"),
+            "docx" => (
+                "file",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ),
+            "xlsx" => (
+                "file",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+            "pptx" => (
+                "file",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ),
+            _ => return None,
+        },
+    )
+}
+
+pub(crate) fn preview_folder(path: &FsPath) -> Option<&FsPath> {
+    let mut parts = path.components();
+    (parts.next()?.as_os_str() == ".runtime" && parts.next()?.as_os_str() == "previews").then_some(())?;
+    parts.next()?;
+    let resources = parts.as_path();
+    (!resources.as_os_str().is_empty()).then_some(())?;
+    path.ancestors().nth(resources.components().count())
+}
+
+pub(crate) fn project_file_type(path: &FsPath) -> Option<&'static str> {
+    if let Some((_, mime)) = media(path) {
+        return Some(mime);
+    }
+    let extension = path.extension().and_then(|ext| ext.to_str()).unwrap_or_default();
+    let extension = extension.to_ascii_lowercase();
+    if preview_folder(path).is_some() {
+        match extension.as_str() {
+            "js" | "mjs" => return Some("text/javascript; charset=utf-8"),
+            "css" => return Some("text/css; charset=utf-8"),
+            "woff" => return Some("font/woff"),
+            "woff2" => return Some("font/woff2"),
+            "ttf" => return Some("font/ttf"),
+            "otf" => return Some("font/otf"),
+            _ => {}
+        }
+    }
+    let source = matches!(
+        extension.as_str(),
+        "c" | "cpp" | "cs" | "css" | "go" | "h" | "hpp" | "java" | "js" | "json" | "jsx"
+        | "kt" | "lua" | "mjs" | "php" | "ps1" | "py" | "rb" | "rs" | "sh" | "sql"
+        | "swift" | "toml" | "ts" | "tsx" | "vue" | "xml" | "yaml" | "yml"
+    ) || path.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
+        ["Dockerfile", "Makefile", "LICENSE"].iter().any(|file| name.eq_ignore_ascii_case(file))
+    });
+    source.then_some("text/plain; charset=utf-8")
+}
+
+pub async fn file(
+    State(state): State<Arc<App>>,
+    Path(id): Path<String>,
+    OriginalUri(uri): OriginalUri,
+    method: Method,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    ensure_terminal(&state)?;
+    let file = listed_file(&state, &id)?;
+    if file.preview.is_some() {
+        return redirect_to_preview(uri.path());
+    }
+    let canonical = match &file.content {
+        AttachmentContent::Local(local) => local.for_open(file.mime).ok_or_else(not_found)?,
+        AttachmentContent::Capture(bytes) => {
+            return Ok(attachment_bytes(bytes.clone(), &file, method));
+        }
+        AttachmentContent::Host(path) => {
+            let bytes = state.bridge_files.request(path).await?;
+            return Ok(attachment_bytes(Bytes::from(bytes), &file, method));
+        }
+    };
+    let mime = file.mime.parse().expect("static content type");
+    let mut request = Request::builder()
+        .method(method)
+        .uri("/")
+        .body(axum::body::Body::empty())
+        .expect("valid request");
+    for name in [header::RANGE, header::IF_RANGE] {
+        if let Some(value) = headers.get(&name) {
+            request.headers_mut().insert(name, value.clone());
+        }
+    }
+    let mut response = ServeFile::new_with_mime(canonical, &mime)
+        .oneshot(request)
+        .await
+        .map_err(|_| {
+            error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "could not read file",
+            )
+        })?
+        .into_response();
+    decorate(response.headers_mut(), &file);
+    Ok(response)
+}
+
+fn listed_file(state: &App, id: &str) -> Result<Attachment, ApiError> {
+    state
+        .deliveries
+        .lock()
+        .expect("delivery files")
+        .get(id)
+        .cloned()
+        .ok_or_else(not_found)
+}
+
+pub(crate) async fn preview_file(
+    State(state): State<Arc<App>>,
+    Path((id, _, resource)): Path<(String, String, String)>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    ensure_terminal(&state)?;
+    authorized_preview(request.uri().path()).ok_or_else(not_found)?;
+    let file = listed_file(&state, &id)?;
+    let preview = file.preview.ok_or_else(not_found)?;
+    let asset = resource != "view";
+    let (path, mime) = if asset {
+        if !is_preview_asset_request(&request) {
+            return Err(not_found());
+        }
+        let path = preview_asset_path(&preview.page, &resource).ok_or_else(not_found)?;
+        let mime = project_file_type(&path)
+            .filter(|mime| {
+                ["text/css", "text/javascript", "image/", "font/", "video/", "audio/"]
+                    .iter()
+                    .any(|prefix| mime.starts_with(prefix))
+            })
+            .ok_or_else(not_found)?;
+        (path, mime)
+    } else {
+        (preview.page, file.mime)
+    };
+    let bytes = if state.config.docker {
+        state
+            .bridge_files
+            .request_file(&path, Some(&preview.project))
+            .await?
+    } else {
+        tokio::task::spawn_blocking(move || {
+            let root = project_association::local_root()
+                .and_then(|root| project_association::project_folder(&root, &preview.project))
+                .ok_or_else(not_found)?;
+            read_project_file(&root, &path).map_err(|_| not_found())
+        })
+        .await
+        .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "could not open preview"))??
+    };
+    let mut response = preview_response(bytes, mime, !asset, asset);
+    if !asset {
+        response.headers_mut().insert(
+            "x-frame-options",
+            HeaderValue::from_static("SAMEORIGIN"),
+        );
+    }
+    Ok(response)
+}
+
+fn attachment_bytes(bytes: Bytes, file: &Attachment, method: Method) -> Response {
+    let length = bytes.len();
+    let mut response = if method == Method::HEAD {
+        Response::new(axum::body::Body::empty())
+    } else {
+        bytes.into_response()
+    };
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static(file.mime));
+    response.headers_mut().insert(
+        header::CONTENT_LENGTH,
+        HeaderValue::from_str(&length.to_string()).expect("length"),
+    );
+    decorate(response.headers_mut(), file);
+    response
+}
+
+fn decorate(output: &mut HeaderMap, file: &Attachment) {
+    output.insert("x-frame-options", HeaderValue::from_static("SAMEORIGIN"));
+    if file.mime.starts_with("text/html") || file.mime.starts_with("image/svg") {
+        output.insert("content-security-policy",HeaderValue::from_static(
+            "sandbox; default-src 'none'; img-src data: blob: 'self'; style-src 'unsafe-inline'; media-src 'self'"));
+    }
+    output.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&format!("inline; filename*=UTF-8''{}", escape(&file.name)))
+            .expect("encoded file name"),
+    );
+}
+
+#[derive(Default)]
+pub struct BridgeFiles {
+    jobs: Mutex<HashMap<String, Fetch>>,
+    pending: tokio::sync::Notify,
+}
+
+struct Fetch {
+    path: PathBuf,
+    project: Option<String>,
+    sent: bool,
+    response: tokio::sync::oneshot::Sender<Option<Vec<u8>>>,
+}
+
+impl BridgeFiles {
+    async fn request(&self, path: &FsPath) -> Result<Vec<u8>, ApiError> {
+        self.request_file(path, None).await
+    }
+
+    pub(crate) async fn request_file(&self, path: &FsPath, project: Option<&str>) -> Result<Vec<u8>, ApiError> {
+        let id = crate::office::unique_id();
+        let (reply, receive) = tokio::sync::oneshot::channel();
+        {
+            let mut guard = self.jobs.lock().expect("file bridge");
+            guard.retain(|_, job| !job.response.is_closed());
+            if guard.len() >= 6 {
+                return Err(error(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "too many requested files",
+                ));
+            }
+            guard.insert(
+                id.clone(),
+                Fetch {
+                    path: path.to_owned(),
+                    project: project.map(str::to_owned),
+                    sent: false,
+                    response: reply,
+                },
+            );
+        }
+        self.pending.notify_one();
+        let outcome = tokio::time::timeout(Duration::from_secs(15), receive).await;
+        self.jobs.lock().expect("file bridge").remove(&id);
+        match outcome {
+            Ok(Ok(Some(data))) => Ok(data),
+            Ok(_) => Err(not_found()),
+            Err(_) => Err(error(
+                StatusCode::GATEWAY_TIMEOUT,
+                "host helper unavailable",
+            )),
+        }
+    }
+
+    fn take(&self) -> Option<Value> {
+        let mut jobs = self.jobs.lock().expect("file bridge");
+        jobs.retain(|_, job| !job.response.is_closed());
+        let (id, item) = jobs.iter_mut().find(|(_, job)| !job.sent)?;
+        item.sent = true;
+        Some(json!({"id":id,"path":item.path,"project":item.project}))
+    }
+}
+
+#[derive(Deserialize)]
+pub struct FileQuery {
+    wait: Option<String>,
+}
+
+pub async fn poll(State(state): State<Arc<App>>, Query(query): Query<FileQuery>) -> ApiResult {
+    ensure_terminal(&state)?;
+    if !state.config.docker {
+        return Err(not_found());
+    }
+    let notified = state.bridge_files.pending.notified();
+    tokio::pin!(notified);
+    notified.as_mut().enable();
+    let mut item = state.bridge_files.take();
+    if item.is_none() && query.wait.as_deref() == Some("1") {
+        let _ = tokio::time::timeout(Duration::from_secs(7), notified).await;
+        item = state.bridge_files.take();
+    }
+    Ok(Json(json!({"files":item.into_iter().collect::<Vec<_>>()})))
+}
+
+pub async fn ack(State(state): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+    ensure_terminal(&state)?;
+    if !state.config.docker {
+        return Err(not_found());
+    }
+    let mut jobs = state.bridge_files.jobs.lock().expect("file bridge");
+    for result in body["results"].as_array().into_iter().flatten().take(6) {
+        let id = str_at(result, "id");
+        if !jobs.get(id).is_some_and(|job| job.sent) {
+            continue;
+        }
+        let Some(job) = jobs.remove(id) else { continue };
+        let data = if result["ok"] == true {
+            result["data"]
+                .as_str()
+                .and_then(|data| STANDARD.decode(data).ok())
+                .filter(|data| data.len() as u64 <= MAX_FILE)
+        } else {
+            None
+        };
+        let _ = job.response.send(data);
+    }
+    Ok(Json(json!({"ok":true})))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn delivery_preview_requires_a_known_project_preview_folder() {
+        let root = "C:/Users/example/Projects";
+        let projects = ["bitbuddies".to_owned()];
+        let file = FsPath::new("C:/Users/example/Projects/bitbuddies/.runtime/previews/crt/index.html");
+        let preview = project_preview(root, &projects, file).unwrap();
+        assert_eq!(preview.project, "bitbuddies");
+        assert_eq!(preview.page, FsPath::new(".runtime/previews/crt/index.html"));
+        let css = preview_asset_path(&preview.page, "assets/preview.css").unwrap();
+        assert_eq!(project_file_type(&css), Some("text/css; charset=utf-8"));
+        let font = preview_asset_path(&preview.page, "assets/pixel.ttf").unwrap();
+        assert_eq!(project_file_type(&font), Some("font/ttf"));
+        assert!(preview_asset_path(&preview.page, "../other/preview.css").is_none());
+        assert!(project_preview(root, &[], file).is_none());
+        let ordinary = FsPath::new("C:/Users/example/Projects/bitbuddies/docs/index.html");
+        assert!(project_preview(root, &projects, ordinary).is_none());
+    }
+}

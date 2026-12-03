@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-palette="farol" data-theme="noite">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" href="../../assets/brand/bitbuddies/icon-32.png">
+  <meta name="robots" content="noindex">
+  <title>BitBuddies Icon</title>
+  <link rel="stylesheet" href="../../paleta/farol-atlantico.css">
+  <style>
+    body { margin: 0; background: var(--bitbuddies-color-background); color: var(--bitbuddies-color-text); }
+    main { min-height: 100svh; display: grid; place-items: center; }
+    canvas { display: block; width: 64px; height: 64px; image-rendering: pixelated; }
+  </style>
+</head>
+<body>
+  <main><canvas id="icon" width="16" height="16" role="img" aria-label="Folder with down arrow"></canvas></main>
+  <script type="module">
+    import { paintProjectIcon } from './icon.mjs?v=2';
+
+    if (new URLSearchParams(location.search).get('tema') === 'dia') document.documentElement.dataset.theme = 'dia';
+    paintProjectIcon(document.querySelector('#icon'));
+  </script>
+</body>
+</html>
