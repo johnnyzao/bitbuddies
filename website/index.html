@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="pt-PT" data-palette="bitbuddies" data-theme="noite">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="BitBuddies — Dois bits, um beat. Uma sala por projeto, uma personagem por agente. Acompanha Codex, Claude Code e Antigravity CLI num escritório vivo em pixel art.">
+  <link rel="canonical" href="https://johnnyzao.github.io/bitbuddies/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="BitBuddies · Dois bits, um beat.">
+  <meta property="og:description" content="Uma sala por projeto, uma personagem por agente. Acompanha Codex, Claude Code e Antigravity CLI num escritório vivo em pixel art.">
+  <meta property="og:url" content="https://johnnyzao.github.io/bitbuddies/">
+  <meta property="og:image" content="https://johnnyzao.github.io/bitbuddies/assets/brand/share.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="BitBuddies · Dois bits, um beat.">
+  <meta name="twitter:description" content="Uma sala por projeto, uma personagem por agente. Escritório vivo em pixel art para Codex, Claude Code e Antigravity CLI.">
+  <meta name="twitter:image" content="https://johnnyzao.github.io/bitbuddies/assets/brand/share.png">
+  <title>BitBuddies · Dois bits, um beat.</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/brand/icon-32.png">
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#page-pane" id="skip-link">Saltar para a página do BitBuddies</a>
+
+  <!-- Enriched Compact Website Topbar -->
+  <header class="site-header" aria-label="Navegação principal do BitBuddies">
+    <div class="header-brand">
+      <button type="button" class="brand-trigger" data-jump="sec-hero" aria-label="BitBuddies — Ir para o início">
+        <img src="assets/brand/animated.png" alt="Marca 01 BitBuddies" width="32" height="32" class="pixel-art brand-mark">
+        <span class="brand-copy">
+          <strong>BitBuddies</strong>
+          <small id="brand-slogan">Dois bits, um beat.</small>
+        </span>
+      </button>
+    </div>
+
+    <nav class="site-nav" aria-label="Secções da página">
+      <a href="#sec-p4-rooms" class="nav-link" data-jump="sec-p4-rooms" data-nav="rooms">Salas</a>
+      <a href="#sec-engines" class="nav-link" data-jump="sec-engines" data-nav="agents">Agentes</a>
+      <a href="#sec-central" class="nav-link" data-jump="sec-central" data-nav="central">Central</a>
+      <a href="#sec-day" class="nav-link" data-jump="sec-day" data-nav="day">O meu dia</a>
+      <a href="#sec-circuit" class="nav-link" data-jump="sec-circuit" data-nav="circuit">Circuit</a>
+      <a href="#sec-faq" class="nav-link" data-jump="sec-faq" data-nav="faq">FAQ</a>
+    </nav>
+
+    <div class="header-actions">
+      <div class="lang-switch" role="group" aria-label="Selecionar idioma">
+        <button type="button" class="lang-btn is-active" data-lang="pt" aria-pressed="true">PT</button>
+        <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+
+      <div class="theme-switch" role="group" aria-label="Alternar tema Dia e Noite">
+        <button type="button" class="theme-btn theme-btn--icon" data-theme="dia" aria-pressed="false" aria-label="Tema Dia" title="Tema Dia">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+            <rect x="7" y="1" width="2" height="2" />
+            <rect x="7" y="13" width="2" height="2" />
+            <rect x="1" y="7" width="2" height="2" />
+            <rect x="13" y="7" width="2" height="2" />
+            <rect x="3" y="3" width="2" height="2" />
+            <rect x="11" y="3" width="2" height="2" />
+            <rect x="3" y="11" width="2" height="2" />
+            <rect x="11" y="11" width="2" height="2" />
+            <rect x="6" y="5" width="4" height="6" />
+            <rect x="5" y="6" width="6" height="4" />
+          </svg>
+        </button>
+        <button type="button" class="theme-btn theme-btn--icon is-active" data-theme="noite" aria-pressed="true" aria-label="Tema Noite" title="Tema Noite">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+            <rect x="5" y="2" width="4" height="2" />
+            <rect x="3" y="4" width="4" height="2" />
+            <rect x="2" y="6" width="3" height="4" />
+            <rect x="3" y="10" width="4" height="2" />
+            <rect x="5" y="12" width="6" height="2" />
+            <rect x="11" y="10" width="2" height="2" />
+            <rect x="11" y="3" width="1" height="1" />
+            <rect x="13" y="6" width="1" height="1" />
+          </svg>
+        </button>
+      </div>
+
+      <a href="https://github.com/johnnyzao/bitbuddies" target="_blank" rel="noreferrer" class="topbar-github-btn" title="BitBuddies no GitHub">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8" />
+        </svg>
+        <span class="gh-star" aria-hidden="true">★</span>
+        <span id="topbar-star-label">Star</span>
+      </a>
+
+      <a href="demo/?mock=1" target="_blank" rel="noreferrer" class="topbar-try-btn" id="topbar-try-btn">
+        Experimentar
+      </a>
+
+      <a href="instalar.html" target="_blank" rel="noreferrer" class="cta-btn topbar-install-btn js-install-link" id="topbar-install-btn">
+        Instalar
+      </a>
+    </div>
+  </header>
+
+  <!-- Bidirectional Synchronized Split-Screen Workspace -->
+  <div class="split-workspace">
+    <!-- Left (~46%): Interactive Pixel Diorama -->
+    <section id="stage" class="stage diorama-pane" aria-label="Escritório vivo em pixel art" tabindex="-1">
+      <canvas id="world-canvas" aria-label="Diorama interativo em pixel art do edifício BitBuddies"></canvas>
+      <div id="world-overlay" class="world-overlay" aria-live="polite"></div>
+
+      <div class="stage-hud-pill" id="stage-hud-pill">
+        <span class="stage-sync-dot" aria-hidden="true"></span>
+        <strong id="stage-status-label">P4 · Miradouro</strong>
+        <span class="stage-hint" id="stage-hint">WASD / Clique</span>
+      </div>
+
+      <button type="button" class="stage-overview-btn" id="btn-overview" data-action="toggle-overview" aria-pressed="false" title="Alternar vista geral do edifício">
+        Vista geral
+      </button>
+
+      <div id="proximity-bar" class="proximity-bar" hidden>
+        <span id="proximity-text"></span>
+        <button type="button" class="btn-ice btn-ice--sm" id="btn-proximity-interact">
+          <kbd>E</kbd> <span id="proximity-action-label">Ver secção</span>
+        </button>
+      </div>
+
+      <div class="mobile-controls" id="mobile-controls" aria-label="Controlos táteis">
+        <div class="dpad" role="group" aria-label="Mover personagem">
+          <button type="button" class="dpad-btn dpad-up" data-dir="up" aria-label="Subir andar">▲</button>
+          <button type="button" class="dpad-btn dpad-left" data-dir="left" aria-label="Andar para a esquerda">◀</button>
+          <button type="button" class="dpad-btn dpad-right" data-dir="right" aria-label="Andar para a direita">▶</button>
+          <button type="button" class="dpad-btn dpad-down" data-dir="down" aria-label="Descer andar">▼</button>
+        </div>
+        <button type="button" class="mobile-act" id="btn-mobile-interact" hidden>
+          Ver secção
+        </button>
+      </div>
+    </section>
+
+    <!-- Right (~54%): Continuous Website Content with Official BitBuddies Overlay Scrollbar -->
+    <div class="bb-scroll page-scroll-shell" id="page-scroll-frame">
+      <main id="page-pane" class="page-pane bb-scroll__viewport" tabindex="-1">
+        <div class="page-inner">
+          <!-- Section 1: Abertura / Miradouro (P4) -->
+          <section id="sec-hero" class="page-section page-section--hero" data-floor="4" data-station="turno-noite">
+            <div class="section-head">
+              <span class="section-kicker" id="hero-kicker">PISO 4 · MIRADOURO</span>
+              <span class="sync-pill" id="hero-sync-pill">Sincronizado com o escritório à esquerda</span>
+            </div>
+
+            <div class="hero-status-pill" id="hero-status-pill">
+              <span class="hero-status-dot" aria-hidden="true"></span>
+              <span id="hero-status-text">Open source · 100% local · MIT</span>
+            </div>
+
+            <h1 class="hero-title hero-headline" id="hero-headline">
+              <span id="hero-title-prefix">Os teus agentes de</span>
+              <span class="hero-agent-token">
+                <span class="hero-inline-emblem" aria-hidden="true">
+                  <canvas class="js-engine-anim pixel-art" data-engine="claude" width="24" height="24"></canvas>
+                </span>
+                <strong>Claude</strong></span>,
+              <span class="hero-agent-token">
+                <span class="hero-inline-emblem" aria-hidden="true">
+                  <canvas class="js-engine-anim pixel-art" data-engine="codex" width="24" height="24"></canvas>
+                </span>
+                <strong>Codex</strong></span>
+              <span id="hero-title-and">e</span>
+              <span class="hero-agent-token">
+                <span class="hero-inline-emblem" aria-hidden="true">
+                  <canvas class="js-engine-anim pixel-art" data-engine="antigravity" width="24" height="24"></canvas>
+                </span>
+                <strong>Antigravity</strong></span>
+              <span id="hero-title-verb">ganharam um</span>
+              <span class="hero-word-highlight" id="hero-title-word">escritório</span><span id="hero-title-end">.</span>
+            </h1>
+
+            <p class="hero-lead" id="hero-lead">
+              <strong>«Dois bits, um beat.»</strong> — Uma sala por projeto. Uma personagem por agente.
+            </p>
+
+            <div class="hero-actions-row">
+              <a href="instalar.html" target="_blank" rel="noreferrer" class="btn-ice hero-install-cta js-install-link" id="hero-install-cta">
+                Instalar grátis ↗
+              </a>
+              <a href="https://github.com/johnnyzao/bitbuddies" target="_blank" rel="noreferrer" class="btn-ghost hero-github-cta" id="hero-github-cta">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                  <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8" />
+                </svg>
+                <span id="hero-github-label">Ver no GitHub</span>
+              </a>
+            </div>
+
+            <div class="hero-prompt-bar">
+              <code class="hero-prompt-preview" id="hero-prompt-preview">&gt; Instala o BitBuddies por mim</code>
+              <button type="button" class="btn-ice btn-ice--sm hero-copy-prompt-btn" id="btn-copy-hero-prompt">
+                Copiar prompt
+              </button>
+            </div>
+
+            <p class="hero-meta-line" id="hero-meta-line">
+              <span class="meta-sq meta-sq--ok" aria-hidden="true">■</span> <span id="hero-meta-a">100% local</span>
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span class="meta-sq meta-sq--ice" aria-hidden="true">■</span> <span id="hero-meta-b">Nada sai da tua máquina</span>
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span id="hero-meta-c">Windows · macOS · Linux</span>
+            </p>
+
+            <figure class="hero-shot">
+              <img src="assets/shots/turno-da-noite.gif" alt="Dois companheiros em pixel art testam um circuito numa oficina noturna com vista de telhados e lua">
+            </figure>
+          </section>
+
+          <!-- Section 1b: Piso 4 — Sala de Planeamento & Sala de Revisão -->
+          <section id="sec-p4-rooms" class="page-section page-section--alt" data-floor="4" data-station="planning-board">
+            <div class="section-head">
+              <span class="section-kicker" id="p4-kicker">PISO 4 · PLANEAMENTO &amp; REVISÃO</span>
+              <span class="sync-pill" id="p4-sync-pill">Quadro de Notas · Ecrã CRT</span>
+            </div>
+            <h2 id="p4-title">Sala de Planeamento &amp; Sala de Revisão</h2>
+            <p class="section-copy" id="p4-copy">
+              No topo do edifício, o <strong>Quadro de Notas</strong> organiza tarefas em secções antes ou durante o trabalho, enquanto o <strong>Ecrã CRT</strong> da Sala de Revisão reúne entregas concluídas com comparação automática <em>Antes / Depois</em>.
+            </p>
+
+            <div id="p4-rooms-host" class="p4-rooms-grid"></div>
+          </section>
+
+          <!-- Section 2: Agentes & Os 3 Motores (P3) -->
+          <section id="sec-engines" class="page-section" data-floor="3" data-station="codex-desk">
+            <div class="section-head">
+              <span class="section-kicker" id="engines-kicker">PISO 3 · AGENTES</span>
+              <span class="sync-pill">Codex · Claude Code · Antigravity CLI</span>
+            </div>
+            <h2 id="engines-title">Os três motores no mesmo escritório</h2>
+            <p class="section-copy" id="engines-copy">
+              Cada sessão ganha uma personagem no mapa. Vê o estado real de cada agente, experimenta pedidos de aprovação ou comandos em curso e acompanha os subagentes no mesmo ecrã.
+            </p>
+
+            <div class="engines-spotlight pixel-card">
+              <figure class="spotlight-shot shot-frame">
+                <img src="assets/shots/motores-botoes.png" alt="Botões reais dos três motores no BitBuddies: Claude Code, Codex e Antigravity CLI">
+              </figure>
+              <div class="spotlight-copy">
+                <h3 id="spotlight-title">Acesso direto aos 3 motores</h3>
+                <p id="spotlight-copy">A barra superior do BitBuddies reúne os atalhos de <strong>Claude Code</strong>, <strong>Codex</strong> e <strong>Antigravity CLI</strong> para abrir, filtrar ou acompanhar qualquer sessão ativa.</p>
+                <div class="engine-badges-row">
+                  <span class="engine-tag engine-tag--claude">Claude Code</span>
+                  <span class="engine-tag engine-tag--codex">Codex</span>
+                  <span class="engine-tag engine-tag--antigravity">Antigravity CLI</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="pixel-tabs" id="engine-filter-tabs" role="tablist" aria-label="Filtrar visualização dos motores">
+              <button type="button" class="pixel-tab is-active" data-engine-filter="all">Todos os 3</button>
+              <button type="button" class="pixel-tab" data-engine-filter="crisostomo">Codex · Crisóstomo</button>
+              <button type="button" class="pixel-tab" data-engine-filter="urraca">Claude Code · Urraca</button>
+              <button type="button" class="pixel-tab" data-engine-filter="isilda">Antigravity CLI · Isilda</button>
+            </div>
+
+            <div id="engine-cards-host" class="engine-cards-grid"></div>
+          </section>
+
+          <!-- Section 3: Central de Projetos (P2) -->
+          <section id="sec-central" class="page-section page-section--alt" data-floor="2" data-station="projects-hub">
+            <div class="section-head">
+              <span class="section-kicker" id="central-kicker">PISO 2 · CENTRAL DE PROJETOS</span>
+              <span class="sync-pill">Codex · Claude Code · Antigravity CLI</span>
+            </div>
+            <h2 id="central-title">Central de Projetos para todos os motores</h2>
+            <p class="section-copy" id="central-copy">
+              Cada pasta em <code>~/Projects</code> transforma-se numa sala dedicada. Se tiveres sessões de <strong>Codex</strong>, <strong>Claude Code</strong> ou <strong>Antigravity CLI</strong> no mesmo projeto, partilham o espaço no mapa mantendo conversas e subagentes totalmente independentes.
+            </p>
+
+            <div id="central-hub-host" class="stack-cards"></div>
+          </section>
+
+          <!-- Section 4: O Meu Dia, Quotas & Telemóvel (P2) -->
+          <section id="sec-day" class="page-section" data-floor="2" data-station="my-day">
+            <div class="section-head">
+              <span class="section-kicker" id="day-kicker">PISO 2 · O MEU DIA &amp; QUOTAS</span>
+              <span class="sync-pill" id="day-sync-pill">Diário · 500 eventos · Telemóvel</span>
+            </div>
+            <h2 id="day-title">O meu dia, Quotas e Telemóvel</h2>
+            <p class="section-copy" id="day-copy">
+              Consulta o tempo de trabalho por hora, o registo dos últimos <strong>500 eventos</strong> e as janelas de quota em tempo real — tanto no computador como no telemóvel.
+            </p>
+
+            <div id="day-host" class="stack-cards"></div>
+          </section>
+
+          <!-- Section 5: BitBuddies Circuit (P1 / Rua partilhada) -->
+          <section id="sec-circuit" class="page-section page-section--alt" data-floor="1" data-station="circuit-portal">
+            <div class="section-head">
+              <span class="section-kicker" id="circuit-kicker">PISO 1 · BITBUDDIES CIRCUIT</span>
+              <span class="sync-pill" id="circuit-stage-badge">Palco esquerdo: Piso 1</span>
+            </div>
+            <h2 id="circuit-title">BitBuddies Circuit</h2>
+            <p class="section-copy" id="circuit-copy">
+              Uma rua partilhada mesmo à porta do teu escritório. Liga a tua morada na conta, vê quem está online noutras oficinas e faz visitas só de leitura sem nunca expor código nem terminais.
+            </p>
+
+            <div id="circuit-host" class="stack-cards"></div>
+          </section>
+
+          <!-- Section 6: Arranque Rápido (P1 / Edifício completo) -->
+          <section id="sec-start" class="page-section" data-floor="1" data-station="reception-desk">
+            <div class="section-head">
+              <span class="section-kicker" id="start-kicker">ARRANQUE RÁPIDO</span>
+              <span class="sync-pill" id="start-sync-pill">100% local · Sem conta obrigatória</span>
+            </div>
+            <h2 id="start-title">Experimenta em dois minutos</h2>
+            <p class="section-copy" id="start-copy">
+              Testa imediatamente com o simulador <code>?mock=1</code> no navegador ou liga o servidor Rust e a ponte Docker às tuas sessões locais.
+            </p>
+
+            <div id="arranque-host" class="stack-cards"></div>
+          </section>
+
+          <!-- Section 7: Dúvidas Frequentes (FAQ) + Rodapé -->
+          <section id="sec-faq" class="page-section page-section--alt" data-floor="1" data-station="reception-desk">
+            <div class="section-head">
+              <span class="section-kicker" id="faq-kicker">DÚVIDAS FREQUENTES</span>
+              <span class="sync-pill">FAQ</span>
+            </div>
+            <h2 id="faq-title">Dúvidas frequentes</h2>
+            <div id="faq-host" class="faq-list"></div>
+
+            <footer class="page-footer" aria-label="Créditos e licença do BitBuddies">
+              <div class="footer-brand">
+                <img src="assets/brand/icon-32.png" alt="Símbolo 01 BitBuddies" width="28" height="28" class="pixel-art">
+                <div>
+                  <strong id="footer-brand-line">BitBuddies · Dois bits, um beat.</strong>
+                  <small id="footer-license-line">Licença MIT · Um projeto de <a href="https://github.com/johnnyzao/bitbuddies" target="_blank" rel="noreferrer">johnnyzao/bitbuddies</a></small>
+                </div>
+              </div>
+              <div class="footer-links">
+                <span id="footer-inspiration">Inspiração: <a href="https://github.com/marmottajr/habblaud" target="_blank" rel="noreferrer">Habblaud</a></span>
+                <span>·</span>
+                <span id="footer-cycles">Ciclos de referência: Universal LPC</span>
+                <span>·</span>
+                <span id="footer-palette">Paleta BitBuddies Dia/Noite</span>
+              </div>
+            </footer>
+          </section>
+        </div>
+      </main>
+
+      <!-- Official BitBuddies Integrated Overlay Scrollbar (.bb-scroll) -->
+      <div class="bb-scroll__rail" id="page-scroll-rail" hidden>
+        <div
+          class="bb-scroll__thumb"
+          id="page-scroll-thumb"
+          tabindex="0"
+          role="scrollbar"
+          aria-controls="page-pane"
+          aria-orientation="vertical"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          aria-label="Barra de scroll da página"
+        >
+          <span class="bb-scroll__face" aria-hidden="true"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
