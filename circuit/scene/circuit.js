@@ -22,7 +22,7 @@ window.CircuitScene = { mount(root, options = {}) {
   let mode = 'auto';
   let snapshot, connected = false, previousFrame = 0, miniProjection, stopped = true, animation;
   let miniKey = '', pollTimer, pending, visitKey, rosterKey, visitRoom = 0, visitOffice, notice;
-  let canEnter = false, accessVersion = 0;
+  let canEnter = false, accountSignedIn = false, accessVersion = 0;
   const returnKey = 'bitbuddies:circuit:own-office';
   const fromOffice = !options.onOffice && new URLSearchParams(location.search).get('from') === 'office';
   let returnPending = fromOffice;
@@ -38,9 +38,14 @@ window.CircuitScene = { mount(root, options = {}) {
     onOpen: () => motion.stop(),
     onConnectionChanged: () => showAccount(window.CircuitAccount.firstAccountPage()),
   });
+  const visitsPanel = window.CircuitVisitsPanel.mount(root, {
+    ...options.visitsPanel,
+    onOpen: () => motion.stop(),
+  });
+  const modalOpen = () => serverPanel.open || visitsPanel.open;
   const motion = window.CircuitMotion.create(canvas, {
     width: net.all.layout.width, height: net.all.layout.height, start: base.start, firstFrame: base.west.art,
-    walkable: street.layout.canStep, active: () => !stopped && connected && !serverPanel.open && !snapshot?.visit && !snapshot?.ownOffice, use: enterNearby,
+    walkable: street.layout.canStep, active: () => !stopped && connected && !modalOpen() && !snapshot?.visit && !snapshot?.ownOffice, use: enterNearby,
     click(point, run) {
       const { layout } = street;
       const office = snapshot?.offices.find(row => {
@@ -94,14 +99,14 @@ window.CircuitScene = { mount(root, options = {}) {
   doorTarget.addEventListener('click', enterNearby);
   $('leave-visit').addEventListener('click', leave);
   if (options.onOffice) root.addEventListener('keydown', event => {
-    if (stopped || serverPanel.open || event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey
+    if (stopped || modalOpen() || event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey
         || event.key.toLowerCase() !== 'e') return;
     event.preventDefault();
     event.stopPropagation();
     enterNearby();
   });
   addEventListener('keydown', event => {
-    if (stopped || serverPanel.open || event.key !== 'Escape' || event.repeat) return;
+    if (stopped || modalOpen() || event.key !== 'Escape' || event.repeat) return;
     if (connected && (snapshot?.visit || snapshot?.ownOffice)) {
       event.preventDefault();
       leave();
@@ -297,6 +302,8 @@ window.CircuitScene = { mount(root, options = {}) {
         movementSinceSend = 0;
       }
       snapshot = data;
+      visitsPanel.sync(accountSignedIn && !data.visit && !data.ownOffice,
+        data.offices.find(office => office.id === data.self.id)?.visitsOpen === true);
       if (command?.type === 'enter_own' && data.ownOffice) {
         returnPending = true;
         const player = { name: data.offices.find(office => office.id === data.self.id)?.name ?? '' };
@@ -444,7 +451,8 @@ window.CircuitScene = { mount(root, options = {}) {
   }
   function setAccess(state) {
     if (state === 'signed_out') { showAccount(window.CircuitAccount.firstAccountPage()); return; }
-    if (state === 'signed_in') window.CircuitAccount.rememberRegistration();
+    accountSignedIn = state === 'signed_in';
+    if (accountSignedIn) window.CircuitAccount.rememberRegistration();
     canEnter = state === 'signed_in' || state === 'test_credential';
     scene.hidden = !canEnter;
     $('circuit-entry').hidden = canEnter;
@@ -520,6 +528,7 @@ window.CircuitScene = { mount(root, options = {}) {
   function hide() {
     stopped = true;
     serverPanel.setAvailable(false);
+    visitsPanel.sync(false, false);
     returningOwn = false;
     enteringOwn = false;
     optimisticEntry = false;

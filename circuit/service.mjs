@@ -141,7 +141,24 @@ export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = 
     return addressId;
   }
   const visitable = id => ledger.has(id) && (!accounts || rooms.has(id));
+  function setOfficeSharing(id, enabled) {
+    if (enabled === rooms.has(id)) return true;
+    if (enabled && !ensureAddress(id)) return false;
+    const updated = new Map(rooms);
+    if (enabled) updated.set(id, []);
+    else updated.delete(id);
+    writePrivate(officePath, Object.fromEntries(updated));
+    rooms = updated;
+    if (!enabled) {
+      liveOffices.delete(id);
+      for (const [peer, state] of clients) if (state.visit === id) {
+        clients.set(peer, { ...state, visit: undefined, visitClosed: true });
+      }
+    }
+    return true;
+  }
   function publish(id, input) {
+    if (accounts && !rooms.has(id)) return false;
     if (!ensureAddress(id)) return false;
     if (!rooms.has(id) || JSON.stringify(rooms.get(id)) !== JSON.stringify(input.rooms)) {
       const updated = new Map(rooms).set(id, input.rooms);
@@ -159,13 +176,14 @@ export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = 
     if (!addressId) return null;
 
     const previous = clients.get(id);
+    const visitClosed = previous?.visitClosed === true;
     const requested = input.position;
     let position = previous?.position ?? spawnFor(addressId);
-    let visit = previous?.visit, notice;
+    let visit = previous?.visit, notice = visitClosed ? 'visit_unavailable' : undefined;
     let ownOffice = previous?.ownOffice ?? false;
-    let corrected = !previous;
+    let corrected = !previous || visitClosed;
     let credit = 0;
-    if (previous && requested && !visit && !ownOffice) {
+    if (previous && requested && !visitClosed && !visit && !ownOffice) {
       // The client runs at 96 px/s on a ~200 ms poll cadence. Bank only genuine
       // late-poll surplus (dt > 200 ms) so an early follow-up poll after network
       // or event-loop jitter never causes a false rollback, while still enforcing
@@ -184,7 +202,7 @@ export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = 
     } else if (previous) {
       position = { ...position, moving: false };
     }
-    switch (input.command?.type) {
+    switch (visitClosed ? undefined : input.command?.type) {
       case 'leave':
         if (visit) {
           visit = undefined;
@@ -242,7 +260,7 @@ export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = 
       ...(notice && { notice }),
     };
   }
-  return { authorize, frame, disconnect, publish };
+  return { authorize, frame, disconnect, publish, setOfficeSharing, visitable };
 }
 
 function json(response, status, value) {
@@ -270,10 +288,11 @@ export function createCircuitServer(config) {
       if (request.method === 'GET' && request.url === '/health') return json(response, 200, { ok: true });
       const isFrame = request.url === '/v1/circuit/frame';
       const isOffice = accounts && request.url === '/v1/circuit/office';
+      const isSharing = accounts && request.url === '/v1/circuit/office/sharing';
       const action = accounts && /^\/v1\/circuit\/account\/(request-code|verify-code|choose-name|session|logout|save-appearance|google-available|google-start|google-finish)$/.exec(request.url)?.[1];
-      if (request.method !== 'POST' || !(isFrame || action || isOffice)) return json(response, 404, { error: 'unknown_route' });
+      if (request.method !== 'POST' || !(isFrame || action || isOffice || isSharing)) return json(response, 404, { error: 'unknown_route' });
       if (request.headers.origin || request.headers['sec-fetch-site']) return json(response, 403, { error: 'backend_only' });
-      if ((isFrame || isOffice) && !circuit.authorize(request.headers.authorization)) return json(response, 401, { error: 'invalid_credential' });
+      if ((isFrame || isOffice || isSharing) && !circuit.authorize(request.headers.authorization)) return json(response, 401, { error: 'invalid_credential' });
       if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
         return json(response, 415, { error: 'json_required' });
       }
@@ -297,14 +316,26 @@ export function createCircuitServer(config) {
         if (!record(raw)) return json(response, 400, { error: 'invalid_account_request' });
         const result = await accounts.handle(action, raw, request.headers.authorization);
         if (result.reset) circuit.disconnect(result.reset);
+        if (result.body.state === 'signed_in') {
+          const authorization = result.body.token ? 'Bearer ' + result.body.token : request.headers.authorization;
+          const identity = circuit.authorize(authorization);
+          if (identity) result.body.officeShared = circuit.visitable(identity);
+        }
         return json(response, result.status, result.body);
       }
       const id = circuit.authorize(request.headers.authorization);
       if (!id) return json(response, 401, { error: 'invalid_credential' });
+      if (isSharing) {
+        if (!record(raw) || !keys(raw, ['enabled']) || typeof raw.enabled !== 'boolean') {
+          return json(response, 400, { error: 'invalid_office_sharing' });
+        }
+        if (!circuit.setOfficeSharing(id, raw.enabled)) return json(response, 409, { error: 'no_address_available' });
+        return json(response, 200, { state: 'office_sharing', enabled: raw.enabled });
+      }
       if (isOffice) {
         const office = parseOffice(raw);
         if (!office) return json(response, 400, { error: 'invalid_office' });
-        if (!circuit.publish(id, office)) return json(response, 409, { error: 'no_address_available' });
+        if (!circuit.publish(id, office)) return json(response, 403, { error: 'office_private' });
         return json(response, 200, { ok: true });
       }
       const input = parseFrame(raw);

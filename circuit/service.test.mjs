@@ -89,6 +89,8 @@ test('a member can visit at the door and keep visiting after the office loses it
   assert.equal(a(undefined, enter).notice, 'visit_unavailable');
   const rooms = [{ name: 'Projeto da Equipa' }];
   const agents = [{ room: 0, name: 'Aurora', status: 'working' }];
+  assert.equal(circuit.publish('b', { rooms, agents }), false);
+  assert.equal(circuit.setOfficeSharing('b', true), true);
   assert.equal(circuit.publish('b', { rooms, agents }), true);
   assert.equal(a().visit, undefined);
   assert.equal(a(undefined, enter).notice, 'visit_too_far');
@@ -115,6 +117,18 @@ test('a member can visit at the door and keep visiting after the office loses it
   assert.ok(a(undefined, enter).visit);
   assert.deepEqual(JSON.parse(readFileSync(ledgerPath + '.offices.json', 'utf8')), { b: rooms });
   assert.equal(createCircuit(config).frame('a', { v: 1 }).offices.find(row => row.id === 'b').visitsOpen, true);
+  assert.equal(circuit.setOfficeSharing('b', false), true);
+  assert.equal(circuit.publish('b', { rooms, agents }), false);
+  assert.deepEqual(JSON.parse(readFileSync(ledgerPath + '.offices.json', 'utf8')), {});
+  const revoked = a();
+  assert.equal(revoked.visit, undefined);
+  assert.equal(revoked.notice, 'visit_unavailable');
+  assert.equal(revoked.corrected, true);
+  assert.deepEqual(revoked.self.position, opened.self.position);
+  assert.equal(createCircuit(config).frame('a', { v: 1 }).offices.find(row => row.id === 'b').visitsOpen, false);
+  assert.equal(a(undefined, enter).notice, 'visit_unavailable');
+  assert.equal(circuit.setOfficeSharing('b', true), true);
+  assert.deepEqual(a(undefined, enter).visit.interior, { rooms: [] });
 });
 
 test('the office payload allows only room labels and agent names and states', () => {

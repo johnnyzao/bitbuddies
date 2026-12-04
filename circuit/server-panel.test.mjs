@@ -40,7 +40,10 @@ const json = (data, status = 200) => Response.json(data, { status });
 test('only the street has a server trigger, hidden until street access is granted', () => {
   const entry = markup.slice(markup.indexOf('id="circuit-entry"'), markup.indexOf('<section class="scene"'));
   assert.doesNotMatch(entry, /street-server/u);
-  assert.match(markup, /<section class="scene"[^>]*hidden>\s*<div class="circuit-street-tools">\s*<button id="street-server"[^>]*hidden>/u);
+  const toolbar = markup.match(/<section class="scene"[^>]*hidden>\s*<div class="circuit-street-tools">([\s\S]*?)<\/div>/u)?.[1];
+  assert.ok(toolbar);
+  assert.match(toolbar, /<button id="street-server"[^>]*hidden>/u);
+  assert.match(toolbar, /<button id="street-visits"[^>]*hidden>/u);
   for (const page of ['login', 'register', 'google']) assert.doesNotMatch(read('./scene/' + page + '/index.html'), /street-server/u);
   const scene = read('./scene/circuit.js');
   assert.match(scene, /setAvailable\(canEnter && !visit && !snapshot\?\.ownOffice\)/u);

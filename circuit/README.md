@@ -45,7 +45,7 @@ Como alternativa às variáveis, o ensaio local pode guardar `url` e `token` em 
 
 Para usar contas no Docker local quando a autoridade corre no host, `scripts/circuit-local-relay.mjs` permite manter a autoridade existente e ligar o BitBuddies ao host por HTTPS. Configura `url` e `local_ca: true` no ficheiro privado `circuit-bridge.json`, sem `token` de ensaio. Guarda apenas o certificado público correspondente em `circuit-local-ca.pem` no diretório de dados. A chave TLS privada fica no host. O cliente HTTP valida o endereço do certificado e usa essa CA apenas para o Circuit.
 
-Na vista integrada, uma sessão ativa abre a rua sem alterar a partilha do escritório. Na rota autónoma de ensaio, **Entrar na rua** confirma a publicação do escritório dessa instância. A confirmação do ensaio não autoriza a publicação do escritório da instalação habitual.
+Na vista integrada, uma nova conta tem as visitas fechadas. Abre **Visitas** na rua e escolhe **Permitir visitas** para publicar a vista de leitura desse escritório. **Fechar visitas** devolve quem estiver dentro à rua e retira os dados anteriormente partilhados do servidor. Não é preciso permitir visitas para entrares no teu próprio escritório. Na rota autónoma de ensaio, **Entrar na rua** confirma a publicação do escritório dessa instância. A confirmação do ensaio não autoriza a publicação do escritório da instalação habitual.
 
 ## Experimentar a visita
 

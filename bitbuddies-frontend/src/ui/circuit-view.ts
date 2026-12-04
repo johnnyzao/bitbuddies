@@ -22,6 +22,7 @@ import '../../../circuit/scene/visit-art.js';
 import '../../../circuit/scene/roof-labels.js';
 import '../../../circuit/scene/account.js';
 import '../../../circuit/scene/server-panel.js';
+import '../../../circuit/scene/visits-panel.js';
 import '../../../circuit/scene/circuit.js';
 
 type View = { show(): void; hide(): void };
@@ -56,8 +57,28 @@ function serverPanelText() {
     },
   };
 }
+function visitsPanelText() {
+  return {
+    labels: {
+      '': tr("Visits"),
+      heading: tr("Office visits"),
+      close: tr("Close"),
+      description: tr("Circuit members can see room names and visible agent activity. They cannot access code, conversations, or terminals."),
+    },
+    messages: {
+      allow: tr("Allow visits"),
+      stop: tr("Close visits"),
+      open: tr("Your office is open to visits."),
+      closed: tr("Your office is closed to visits."),
+      error: tr("Could not change office visits. Try again."),
+    },
+  };
+}
 declare global {
-  interface Window { CircuitScene: { mount(root: ShadowRoot, options: Options & { serverPanel: ReturnType<typeof serverPanelText> }): View } }
+  interface Window { CircuitScene: { mount(root: ShadowRoot, options: Options & {
+    serverPanel: ReturnType<typeof serverPanelText>;
+    visitsPanel: ReturnType<typeof visitsPanelText>;
+  }): View } }
 }
 
 export function mountCircuitView(options: Options): View {
@@ -127,7 +148,7 @@ export function mountCircuitView(options: Options): View {
     `;
   root.append(styles, main);
   document.body.append(host);
-  const scene = window.CircuitScene.mount(root, { ...options, serverPanel: serverPanelText() });
+  const scene = window.CircuitScene.mount(root, { ...options, serverPanel: serverPanelText(), visitsPanel: visitsPanelText() });
   return {
     show() {
       streetKeys.clear();

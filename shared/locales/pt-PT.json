@@ -1,4 +1,12 @@
 {
+  "Visits": "Visitas",
+  "Office visits": "Visitas ao escritório",
+  "Circuit members can see room names and visible agent activity. They cannot access code, conversations, or terminals.": "Os membros do Circuit podem ver os nomes das salas e a atividade visível dos agentes. Não podem aceder ao código, às conversas nem aos terminais.",
+  "Allow visits": "Permitir visitas",
+  "Close visits": "Fechar visitas",
+  "Your office is open to visits.": "O teu escritório está aberto a visitas.",
+  "Your office is closed to visits.": "O teu escritório está fechado a visitas.",
+  "Could not change office visits. Try again.": "Não foi possível alterar as visitas. Tenta novamente.",
   "Server": "Servidor",
   "Circuit server": "Servidor Circuit",
   "Current server": "Servidor atual",

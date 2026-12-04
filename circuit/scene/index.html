@@ -26,7 +26,8 @@
   <script defer src="roof-labels.js?v=nameplate-1"></script>
   <script defer src="account.js"></script>
   <script defer src="server-panel.js"></script>
-  <script defer src="circuit.js?v=street-server-1"></script>
+  <script defer src="visits-panel.js"></script>
+  <script defer src="circuit.js?v=office-visits-1"></script>
   <script defer src="circuit-main.js"></script>
 </head>
 <body>
@@ -39,9 +40,22 @@
     </section>
     <section class="scene" aria-label="BitBuddies Circuit" data-scene="street" hidden>
       <div class="circuit-street-tools">
+        <button id="street-visits" type="button" class="control street-server-trigger" aria-haspopup="dialog"
+          aria-controls="street-visits-panel" hidden>Visitas</button>
         <button id="street-server" type="button" class="control street-server-trigger" aria-haspopup="dialog"
           aria-controls="street-server-panel" hidden>Servidor</button>
       </div>
+      <dialog id="street-visits-panel" class="street-server-panel" aria-labelledby="street-visits-heading">
+        <header>
+          <h2 id="street-visits-heading">Visitas ao escritório</h2>
+          <button id="street-visits-close" type="button" class="control" autofocus>Fechar</button>
+        </header>
+        <p id="street-visits-description">Os membros do Circuit podem ver os nomes das salas e a atividade visível dos agentes. Não podem aceder ao código, às conversas nem aos terminais.</p>
+        <p id="street-visits-status" role="status"></p>
+        <div class="street-server-actions">
+          <button id="street-visits-toggle" type="button" class="control">Permitir visitas</button>
+        </div>
+      </dialog>
       <dialog id="street-server-panel" class="street-server-panel" aria-labelledby="street-server-heading">
         <header>
           <h2 id="street-server-heading">Servidor Circuit</h2>

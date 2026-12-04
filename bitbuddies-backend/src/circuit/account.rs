@@ -67,6 +67,11 @@ enum Upstream {
     SignedIn {
         profile: Profile,
         token: Option<String>,
+        #[serde(rename = "officeShared")]
+        office_shared: Option<bool>,
+    },
+    OfficeSharing {
+        enabled: bool,
     },
     SignedOut,
     GoogleAvailable {
@@ -102,6 +107,9 @@ pub(crate) enum Action {
         flow_secret: String,
     },
     EnterCircuit {},
+    SetOfficeSharing {
+        enabled: bool,
+    },
     Logout,
     SaveAppearance {
         appearance: Option<Value>,
@@ -191,11 +199,27 @@ impl LocalAccount {
         Ok(())
     }
 
-    fn save(&self, state: &mut LocalState, token: String) -> Result<(), ApiError> {
-        self.store(&token, false)?;
+    fn save(
+        &self,
+        state: &mut LocalState,
+        token: String,
+        office_shared: bool,
+    ) -> Result<(), ApiError> {
+        self.store(&token, office_shared)?;
         state.token = Some(token);
         state.pending = None;
-        state.office_shared = false;
+        state.office_shared = office_shared;
+        Ok(())
+    }
+
+    fn sync_sharing(&self, state: &mut LocalState, enabled: bool) -> Result<(), ApiError> {
+        let token = state.token.as_deref().ok_or_else(state_unavailable)?;
+        // Stop local publishing even if the session file cannot be updated.
+        if !enabled {
+            state.office_shared = false;
+        }
+        self.store(token, enabled)?;
+        state.office_shared = enabled;
         Ok(())
     }
 
@@ -251,11 +275,43 @@ pub(crate) async fn account(
         .map_err(|_| error(StatusCode::TOO_MANY_REQUESTS, "circuit_busy"))?;
     let signed_out = || Ok(Json(json!({ "state": "signed_out" })));
     let sign_in_required = || error(StatusCode::UNAUTHORIZED, "circuit_sign_in_required");
-    if matches!(action, Action::EnterCircuit {}) {
+    let sharing_request = match &action {
+        Action::EnterCircuit {} => Some((true, true)),
+        Action::SetOfficeSharing { enabled } => Some((*enabled, false)),
+        _ => None,
+    };
+    if let Some((enabled, legacy_entry)) = sharing_request {
         let token = state.token.as_deref().ok_or_else(sign_in_required)?;
-        circuit.account.store(token, true)?;
-        state.office_shared = true;
-        return Ok(Json(json!({ "state": "entered" })));
+        let url = circuit
+            .url
+            .join("/v1/circuit/office/sharing")
+            .map_err(|_| unavailable())?;
+        let reply = circuit
+            .client
+            .post(url)
+            .bearer_auth(token)
+            .json(&json!({ "enabled": enabled }))
+            .send()
+            .await
+            .map_err(|_| unavailable())?;
+        if reply.status() == StatusCode::UNAUTHORIZED {
+            circuit.account.remove(&mut state)?;
+            return Err(sign_in_required());
+        }
+        if !reply.status().is_success() {
+            return Err(unavailable());
+        }
+        match bounded_reply(reply).await? {
+            Upstream::OfficeSharing { enabled: current } if current == enabled => {
+                circuit.account.sync_sharing(&mut state, enabled)?;
+                return Ok(Json(if legacy_entry {
+                    json!({ "state": "entered" })
+                } else {
+                    json!({ "state": "office_sharing", "enabled": enabled })
+                }));
+            }
+            _ => return Err(unavailable()),
+        }
     }
     let (path, body, credential) = match action {
         Action::Status | Action::Logout => {
@@ -347,7 +403,9 @@ pub(crate) async fn account(
             }
             ("save-appearance", Value::Object(payload), Some(token))
         }
-        Action::EnterCircuit {} | Action::GoogleAvailable => unreachable!(),
+        Action::EnterCircuit {} | Action::SetOfficeSharing { .. } | Action::GoogleAvailable => {
+            unreachable!()
+        }
     };
     let url = circuit
         .url
@@ -413,18 +471,24 @@ pub(crate) async fn account(
             Upstream::SignedIn {
                 profile,
                 token: Some(token),
+                office_shared,
             },
         ) if valid_token(&token) => {
-            circuit.account.save(&mut state, token)?;
-            json!({ "state": "signed_in", "profile": profile, "officeShared": false })
+            let enabled = office_shared.unwrap_or(false);
+            circuit.account.save(&mut state, token, enabled)?;
+            json!({ "state": "signed_in", "profile": profile, "officeShared": enabled })
         }
         (
             "session",
             Upstream::SignedIn {
                 profile,
                 token: None,
+                office_shared,
             },
         ) => {
+            if let Some(enabled) = office_shared.filter(|enabled| *enabled != state.office_shared) {
+                circuit.account.sync_sharing(&mut state, enabled)?;
+            }
             json!({ "state": "signed_in", "profile": profile, "officeShared": state.office_shared })
         }
         (
@@ -432,6 +496,7 @@ pub(crate) async fn account(
             Upstream::SignedIn {
                 profile,
                 token: None,
+                ..
             },
         ) => {
             json!({ "state": "signed_in", "profile": profile })

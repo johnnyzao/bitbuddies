@@ -194,6 +194,9 @@ try {
   await payload(await account(b, 'enter_circuit'), 'entered');
   await until(async () => payload(await frame(reopened)),
     street => street.offices.find(row => row.id === other.self.id)?.visitsOpen);
+  // The door can open before the next background office snapshot arrives.
+  await until(() => JSON.parse(readFileSync(join(root, 'account-addresses.json.offices.json'), 'utf8')),
+    offices => offices[other.self.id]?.some(room => room.name === 'Fixture project'));
   const command = { type: 'enter', officeId: other.self.id };
   if (page) {
     await page.goto(reopened.url + '/circuit/');

@@ -8,6 +8,7 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- O botão «Visitas» na rua do Circuit permite abrir o próprio escritório em modo só de leitura. Fechar as visitas devolve os visitantes à rua e retira os dados partilhados.
 - A rua do Circuit tem um botão «Servidor» para copiar o convite público, mudar de servidor ou desligar a ligação, sem voltar ao escritório.
 - As etiquetas de nome dos agentes mantêm-se centradas por baixo dos pés quando há vizinhos próximos, descendo uma linha em vez de fugir para o lado e ignorando em repouso a margem invisível reservada aos bits `01`.
 - Os balões de atividade e fala dos agentes passam a usar a fonte **Jersey 15** (`15 px`) com alinhamento a píxel inteiro e contraste reforçado em Dia e Noite, mantendo o tamanho compacto com letras mais nítidas.
