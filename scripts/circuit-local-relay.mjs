@@ -10,7 +10,7 @@ const validPort = value => Number.isInteger(value) && value >= 1 && value <= 655
 if (!keyFile || !certificateFile || !validPort(port) || !validPort(upstream) || port === upstream) {
   throw new Error('Expected TLS key, certificate, loopback listener port and authority port');
 }
-const allowed = /^\/v1\/circuit\/(frame|office|account\/(session|logout|request-code|verify-code|choose-name|google-available|google-start|google-finish))$/;
+const allowed = /^\/v1\/circuit\/(frame|office|account\/(session|logout|request-code|verify-code|choose-name|save-appearance|google-available|google-start|google-finish))$/;
 const limit = 128 * 1024;
 const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 const server = createServer({
