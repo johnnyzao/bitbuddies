@@ -175,17 +175,17 @@ export class TopBar implements UiComponent {
       this.spawnBtn,
       this.timelapseBtn,
       this.wardrobeBtn,
-      returnButton,
       this.settingsBtn,
       helpButton,
+      returnButton,
     );
     this.labelTool(this.projects.button, tr("Project Center"));
     this.labelTool(this.spawnBtn, tr("New agent"));
     this.labelTool(this.timelapseBtn, tr("Replay the day"));
     this.labelTool(this.wardrobeBtn, tr("Wardrobe"));
-    if (returnButton) this.labelTool(returnButton, tr("Back to the Circuit"));
     this.labelTool(this.settingsBtn, tr("Settings"));
     this.labelTool(helpButton, tr("Help"));
+    if (returnButton) this.labelTool(returnButton, tr("Back to the Circuit"));
     this.tools = h('div', { class: 'ui-panel on-call-menu__body', attrs: { id: 'office-tools', 'data-expanded': 'false' } }, this.panelGroup);
     this.tools.inert = true;
     this.toolsButton = h('button', { type: 'button', class: 'ui-icon-btn on-call-menu__trigger', text: '···', attrs: {

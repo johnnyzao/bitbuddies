@@ -21,12 +21,43 @@ import '../../../circuit/scene/motion-source';
 import '../../../circuit/scene/visit-art.js';
 import '../../../circuit/scene/roof-labels.js';
 import '../../../circuit/scene/account.js';
+import '../../../circuit/scene/server-panel.js';
 import '../../../circuit/scene/circuit.js';
 
 type View = { show(): void; hide(): void };
 type Options = { onOffice(player?: { name: string }): Promise<void>; onAccount(path: string): void; daylight(): DaylightMode };
+function serverPanelText() {
+  return {
+    labels: {
+      '': tr("Server"),
+      heading: tr("Circuit server"),
+      close: tr("Close"),
+      'current-label': tr("Current server"),
+      'invite-label': tr("Public invite from this PC"),
+      copy: tr("Copy invite"),
+      'no-invite': tr("This PC has no public invite."),
+      change: tr("Switch server"),
+      disconnect: tr("Disconnect from this server"),
+      'next-label': tr("HTTPS address of the new server"),
+      connect: tr("Test and connect"),
+      cancel: tr("Cancel"),
+    },
+    messages: {
+      loading: tr("Checking the server…"),
+      unavailable: tr("The server configuration could not be loaded."),
+      connecting: tr("Testing the connection…"),
+      disconnecting: tr("Disconnecting from the server…"),
+      invalid: tr("Use a valid HTTPS address."),
+      unreachable: tr("Could not connect to that Circuit server."),
+      managed: tr("This Circuit server is managed by this installation."),
+      disconnectFailed: tr("Could not disconnect from this server."),
+      copied: tr("Invite copied."),
+      copyFailed: tr("Could not copy. You can copy the selected address."),
+    },
+  };
+}
 declare global {
-  interface Window { CircuitScene: { mount(root: ShadowRoot, options: Options): View } }
+  interface Window { CircuitScene: { mount(root: ShadowRoot, options: Options & { serverPanel: ReturnType<typeof serverPanelText> }): View } }
 }
 
 export function mountCircuitView(options: Options): View {
@@ -55,8 +86,8 @@ export function mountCircuitView(options: Options): View {
   const source = new DOMParser().parseFromString(template, 'text/html');
   const main = document.importNode(source.querySelector('main')!, true);
   const canvas = main.querySelector<HTMLCanvasElement>('#map')!;
-  const sceneEl = main.querySelector<HTMLElement>('.scene');
-  if (sceneEl) {
+  const streetTools = main.querySelector<HTMLElement>('.circuit-street-tools');
+  if (streetTools) {
     const wardrobeBtn = document.createElement('button');
     wardrobeBtn.type = 'button';
     wardrobeBtn.className = 'circuit-wardrobe-btn';
@@ -70,7 +101,7 @@ export function mountCircuitView(options: Options): View {
     wardrobeBtn.addEventListener('click', () => {
       window.dispatchEvent(new CustomEvent('bitbuddies:open-wardrobe'));
     });
-    sceneEl.append(wardrobeBtn);
+    streetTools.prepend(wardrobeBtn);
   }
   host.setAttribute('aria-label', 'BitBuddies Circuit');
   const styles = document.createElement('style');
@@ -86,7 +117,7 @@ export function mountCircuitView(options: Options): View {
   styles.textContent = combinedStyles + `
       :host{position:fixed;inset:0;z-index:1000;overflow:hidden;overscroll-behavior:contain}
       :host([hidden]){display:none}
-      .circuit-wardrobe-btn{position:fixed;top:12px;right:12px;z-index:4;display:inline-flex;align-items:center;gap:6px;
+      .circuit-wardrobe-btn{display:inline-flex;align-items:center;gap:6px;
         min-height:32px;padding:5px 10px;background:#182d37;color:#f2fbff;border:1px solid #718a91;
         box-shadow:2px 3px 0 #15262b66;font:400 16px/1 "Jersey 15",monospace;letter-spacing:.04em;
         text-transform:uppercase;cursor:pointer}
@@ -96,7 +127,7 @@ export function mountCircuitView(options: Options): View {
     `;
   root.append(styles, main);
   document.body.append(host);
-  const scene = window.CircuitScene.mount(root, options);
+  const scene = window.CircuitScene.mount(root, { ...options, serverPanel: serverPanelText() });
   return {
     show() {
       streetKeys.clear();

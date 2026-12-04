@@ -45,6 +45,27 @@ interface CardRefs {
   tipSetup: HTMLElement;
 }
 
+const POPOVER_MAX_WIDTH = 380;
+const POPOVER_GAP = 8;
+const POPOVER_EDGE = 12;
+
+export function placeQuotaPopover(
+  anchor: Pick<DOMRect, 'left' | 'width' | 'bottom'>,
+  viewportWidth: number,
+  edge = POPOVER_EDGE,
+): { top: number; left: number; originX: number } {
+  const width = Math.min(POPOVER_MAX_WIDTH, Math.max(0, viewportWidth - edge * 2));
+  const maxLeft = Math.max(edge, viewportWidth - width - edge);
+  const center = anchor.left + anchor.width / 2;
+  const left = Math.round(Math.max(edge, Math.min(center - width / 2, maxLeft)));
+  const originX = Math.round(Math.max(16, Math.min(Math.max(16, width - 16), center - left)));
+  return {
+    top: Math.round(anchor.bottom + POPOVER_GAP),
+    left,
+    originX,
+  };
+}
+
 let tipSeq = 0;
 type QuotaTick = { account: AccountInfo; time: number };
 
@@ -112,14 +133,25 @@ export class UsageCards {
     }, 'ui-quota-card__close');
     const head = h('div', { class: 'ui-quota-card__head' }, tipChip, h('div', {}, tipTitle, tipSubtitle), close);
     const tip = h('div', { class: 'ui-usage-tip ui-quota-card', role: 'region', attrs: { id: tipId, popover: 'auto', 'aria-labelledby': tipTitle.id } }, head, circuit.el, tipNote, details);
+    const card = h('div', { class: 'ui-usage-card' }, chip, tip, summary);
+    const positionTip = () => {
+      const { top, left, originX } = placeQuotaPopover(card.getBoundingClientRect(), window.innerWidth);
+      setStyleVar(tip, '--quota-top', `${top}px`);
+      setStyleVar(tip, '--quota-left', `${left}px`);
+      setStyleVar(tip, '--quota-origin-x', `${originX}px`);
+    };
     tip.addEventListener('beforetoggle', (event) => {
       if ((event as ToggleEvent).newState === 'open') {
         details.open = false;
+        positionTip();
+        window.addEventListener('resize', positionTip);
         circuit.open(tip);
-      } else circuit.close();
+      } else {
+        window.removeEventListener('resize', positionTip);
+        circuit.close();
+      }
     });
     tip.addEventListener('toggle', () => setAttr(summary, 'aria-expanded', String(tip.matches(':popover-open'))));
-    const card = h('div', { class: 'ui-usage-card' }, chip, tip, summary);
     this.refs.set(card, { chip, tip, tipChip, circuit, summary, tipTitle, tipSubtitle, tipRows, tipNote, tipSetup });
     return card;
   }
@@ -141,6 +173,13 @@ export class UsageCards {
     setText(elements.tipNote, quota.note);
     setHidden(elements.tipNote, quota.note === '');
     setHidden(elements.tipSetup, !quota.showSetup);
-    elements.circuit.update(quota.five.view, quota.week.view, quota.five.resetLabel, quota.week.resetLabel);
+    elements.circuit.update(
+      quota.five.view,
+      quota.week.view,
+      quota.five.resetLabel,
+      quota.week.resetLabel,
+      quota.primaryGroupLabel,
+      quota.groups,
+    );
   }
 }

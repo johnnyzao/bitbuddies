@@ -28,12 +28,21 @@ describe('office Circuit entry', () => {
   it('only uses the separate pilot when this office has no local Circuit route', async () => {
     const office = 'http://127.0.0.1:5847';
     const pilot = 'http://127.0.0.1:5911/circuit/';
+    const noSetup = async () => ({ status: 404 });
     for (const status of [200, 401, 429, 502]) {
-      expect(await circuitFallback(pilot, office, async () => ({ status }))).toBeUndefined();
+      expect(await circuitFallback(pilot, office, async () => ({ status }), noSetup)).toBeUndefined();
     }
     for (const status of [403, 404]) {
-      expect(await circuitFallback(pilot, office, async () => ({ status }))).toBe(pilot);
+      expect(await circuitFallback(pilot, office, async () => ({ status }), noSetup)).toBe(pilot);
     }
-    expect(await circuitFallback(pilot, office, async () => { throw new Error('timeout'); })).toBeUndefined();
+    expect(await circuitFallback(pilot, office, async () => { throw new Error('timeout'); }, noSetup)).toBeUndefined();
+  });
+
+  it('keeps an unconfigured Circuit on the local setup screen even with a pilot URL', async () => {
+    const office = 'http://127.0.0.1:5847';
+    const pilot = 'http://127.0.0.1:5911/circuit/';
+    const noAccount = async () => ({ status: 404 });
+    expect(await circuitFallback(pilot, office, noAccount, async () => ({ status: 200 }))).toBeUndefined();
+    expect(await circuitFallback(pilot, office, noAccount, async () => { throw new Error('timeout'); })).toBeUndefined();
   });
 });

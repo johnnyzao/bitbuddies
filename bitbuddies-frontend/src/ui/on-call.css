@@ -176,16 +176,7 @@
   overflow: hidden;
 }
 .on-call-profile__frames { display: flex; width: max-content; }
-.on-call-profile__frame { display: block; flex: none; }
-:root[data-theme='noite'] .on-call-profile__portrait {
-  --portrait-k: var(--portrait-night-k);
-  --portrait-h: var(--portrait-night-h);
-  --portrait-g: var(--portrait-night-g);
-  --portrait-f: var(--portrait-night-f);
-  --portrait-s: var(--portrait-night-s);
-  --portrait-c: var(--portrait-night-c);
-  --portrait-a: var(--portrait-night-a);
-}
+.on-call-profile__frame { display: block; flex: none; width: 32px; height: 32px; image-rendering: pixelated; }
 #ui.layout-on-call :is(.on-call-profile__return, .on-call-circuit-entry) {
   --bitbuddies-control-ink: var(--bitbuddies-color-text);
   --bitbuddies-control-lantern: #815115;

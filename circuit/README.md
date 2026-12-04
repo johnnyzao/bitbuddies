@@ -63,6 +63,22 @@ O avatar sai da rua enquanto estás dentro, mas os outros membros podem continua
 
 `node scripts/circuit-native-smoke.mjs` testa a ida e volta no Chrome, incluindo a identidade do escritório antes e depois e o que a segunda instância vê na rua. Define `BITBUDDIES_CIRCUIT_TEST_ORIGIN` para repetir o teste numa instância já configurada.
 
+## Alojar o Circuit num PC (Docker + Túnel HTTPS pela internet)
+
+Para alojar o Circuit de forma permanente num PC (sem relay separado nem processos presos a um terminal), usa o serviço opcional `bitbuddies-circuit` no Docker Compose (`restart: unless-stopped`), com HTTPS direto em `circuit/service.mjs`:
+
+1. Configura `BITBUDDIES_CIRCUIT_RESEND_KEY` e `BITBUDDIES_CIRCUIT_MAIL_FROM` em `~/.bitbuddies/circuit/providers.env` (se o ficheiro ainda não existir, o primeiro arranque cria-o a partir de `circuit/providers.env.example`).
+2. Para abrir o Circuit a amigos noutras casas pela internet (via Cloudflare Quick Tunnel gratuito, sem abrir portas no router):
+
+   ```powershell
+   npm run circuit:host:public
+   ```
+
+   O comando arranca `bitbuddies-circuit` + `bitbuddies-circuit-tunnel`, publica um endereço HTTPS (`https://*.trycloudflare.com`), liga o teu próprio BitBuddies e mostra o endereço pronto a copiar (também visível na UI do Circuit).
+
+3. Os amigos noutras casas não precisam de terminal nem de copiar ficheiros: abrem o BitBuddies → **Entrar no Circuit** → colam o endereço `https://...` no ecrã **Ligar a um Circuit** → clicam em **Testar e ligar** → criam conta por e-mail e entram na rua partilhada.
+4. Para alojamento apenas na LAN (sem túnel público), usa `npm run circuit:host` e `npm run circuit:join -- <caminho-para-circuit-lan-invite.json>`. Para parar tudo no host, usa `npm run circuit:stop`.
+
 ## Teste LAN na instalação da 1.0.0
 
 Este teste espera pela instalação da 1.0.0 no segundo computador. A validação intermédia continua toda neste PC. A configuração abaixo descreve o ensaio e não implica que o instalador final já inclua o fluxo.

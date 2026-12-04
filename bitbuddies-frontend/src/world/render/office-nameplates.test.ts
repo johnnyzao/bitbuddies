@@ -36,3 +36,33 @@ it('keeps the nameplate under the feet and reserves the actual click target', ()
   expect(hitWidth(selected)).toBe(selected.w);
   expect(hitWidth({ ...selected, focus: 'idle' })).toBe(selected.w - AGENT_BIT_SLOT);
 });
+
+it('stays centered by dropping a row on collision and ignores the invisible idle bit slot', () => {
+  const marks = new OfficeNameplates(new OfficeInk((_font, text) => text.length * 5), {
+    account: () => undefined, fixture: () => undefined,
+  });
+  const makeAgent = (id: string, name: string) => ({
+    id, seated: false, dir: 'down', atSpot: null, mode: 'idle',
+    info: { name, kind: 'main', provider: 'claude' },
+  } as unknown as Character);
+  const head = {} as HeadInfo;
+
+  // Two idle neighbours whose visible pills sit 4 px apart: invisible 20 px bit slot must not trigger a shift.
+  const left = marks.plan(makeAgent('a', 'Bonifacio'), head, false, { agent: null, hover: null, names: true, zoom: 1.5 })!;
+  const right = marks.plan(makeAgent('b', 'Pantaleao'), head, false, { agent: null, hover: null, names: true, zoom: 1.5 })!;
+  const placed: { x: number; y: number; w: number; h: number }[] = [];
+  const fits = (x: number, y: number, w: number, h: number) =>
+    !placed.some(r => x < r.x + r.w && x + w > r.x && y < r.y + r.h && y + h > r.y);
+
+  expect(marks.place(right, 180, 100, 320, fits)).toBe(true);
+  placed.push({ x: right.x, y: right.y, w: hitWidth(right), h: right.h });
+  expect(marks.place(left, 121, 100, 320, fits)).toBe(true);
+  expect(left.y).toBe(103);
+  expect(left.x).toBe(Math.round(121 - hitWidth(left) / 2));
+
+  // When the centered row actually overlaps, drop straight down instead of drifting sideways.
+  const overlapping = marks.plan(makeAgent('c', 'Zezinha'), head, false, { agent: null, hover: null, names: true, zoom: 1.5 })!;
+  expect(marks.place(overlapping, 175, 100, 320, fits)).toBe(true);
+  expect(overlapping.x).toBe(Math.round(175 - hitWidth(overlapping) / 2));
+  expect(overlapping.y).toBe(122);
+});

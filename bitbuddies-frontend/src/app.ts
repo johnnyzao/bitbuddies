@@ -35,6 +35,7 @@ export function start(entryUrl?: string): void {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'status' }), signal: AbortSignal.timeout(7000), cache: 'no-store',
       }),
+      () => fetch('/api/circuit/config', { signal: AbortSignal.timeout(4000), cache: 'no-store' }),
     ), () => loadPrefs(safeLocalStorage()).daylight)
     : undefined;
   createUI(uiRoot, store, world, world.reviewScreen, fromCircuit, circuit);

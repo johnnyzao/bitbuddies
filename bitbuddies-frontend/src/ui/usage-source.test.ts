@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountInfo } from '../../../shared/types';
-import { cardState, codexUsageNote, showsUsageAge, sourceLabel, usageMessage, usageSubtitle } from './usage';
+import { cardState, codexUsageNote, placeQuotaPopover, showsUsageAge, sourceLabel, usageMessage, usageSubtitle } from './usage';
 
 const MIN = 60_000;
 type UsageInput = Pick<AccountInfo, 'provider' | 'usageStatus' | 'configDir' | 'plan' | 'email' | 'usage'>;
@@ -15,6 +15,16 @@ describe('sourceLabel', () => {
     expect(sourceLabel({ source: 'statusline', fetchedAt: 0 })).toBe('live (Claude Code statusline)');
     expect(sourceLabel({ source: 'cache', fetchedAt: 0 })).toBe('Claude Code /usage cache');
     expect(sourceLabel({ source: 'codex', fetchedAt: 0 })).toBe('Codex files');
+    expect(sourceLabel({ source: 'antigravity', via: 'tap', fetchedAt: 0 })).toBe('live (Antigravity statusline)');
+  });
+});
+
+describe('placeQuotaPopover', () => {
+  it('centers under the clicked subscription icon and clamps inside the viewport', () => {
+    expect(placeQuotaPopover({ left: 400, width: 48, bottom: 56 }, 1280)).toEqual({ top: 64, left: 234, originX: 190 });
+    expect(placeQuotaPopover({ left: 108, width: 48, bottom: 56 }, 1280)).toEqual({ top: 64, left: 12, originX: 120 });
+    expect(placeQuotaPopover({ left: 1180, width: 48, bottom: 56 }, 1280)).toEqual({ top: 64, left: 888, originX: 316 });
+    expect(placeQuotaPopover({ left: 80, width: 48, bottom: 56 }, 360)).toEqual({ top: 64, left: 12, originX: 92 });
   });
 });
 

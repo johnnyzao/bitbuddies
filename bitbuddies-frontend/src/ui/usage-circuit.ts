@@ -1,6 +1,7 @@
 import { tr } from '../../../shared/i18n';
 import { h, setAttr, setHidden, setStyleVar, setText } from './dom';
 import type { UsageWindowView } from './format';
+import type { GroupReading } from './usage-card-model';
 
 const RUN_MS = 1400;
 const TRAVEL_MS = 555;
@@ -167,33 +168,84 @@ class CircuitMeter {
   }
 }
 
+interface GroupSection {
+  el: HTMLElement;
+  heading: HTMLElement;
+  five: CircuitMeter;
+  week: CircuitMeter;
+}
+
 export class UsageCircuit {
+  private readonly primaryHeading = h('div', { class: 'ui-quota-circuit__group-title', hidden: true });
   private readonly five = new CircuitMeter(tr('5 h session'), DELAYS[0]);
   private readonly week = new CircuitMeter(tr('Week'), DELAYS[1]);
-  readonly el = h('div', { class: 'ui-quota-circuit' }, this.five.el, this.week.el);
+  private readonly extraWrap = h('div', { class: 'ui-quota-circuit__groups', hidden: true });
+  private readonly extraGroups = new Map<string, GroupSection>();
+  readonly el = h('div', { class: 'ui-quota-circuit' }, this.primaryHeading, this.five.el, this.week.el, this.extraWrap);
   private frame = 0;
   private observer: ResizeObserver | null = null;
 
-  update(five: UsageWindowView | null, week: UsageWindowView | null, fiveReset: string, weekReset: string): void {
+  private allMeters(): CircuitMeter[] {
+    const meters = [this.five, this.week];
+    for (const section of this.extraGroups.values()) {
+      meters.push(section.five, section.week);
+    }
+    return meters;
+  }
+
+  update(
+    five: UsageWindowView | null,
+    week: UsageWindowView | null,
+    fiveReset: string,
+    weekReset: string,
+    primaryLabel = '',
+    groups: readonly GroupReading[] = [],
+  ): void {
+    setText(this.primaryHeading, primaryLabel);
+    setHidden(this.primaryHeading, !primaryLabel);
     this.five.update(five, fiveReset);
     this.week.update(week, weekReset);
+
+    const activeIds = new Set(groups.map(group => group.id));
+    for (const [id, section] of this.extraGroups) {
+      if (!activeIds.has(id)) {
+        section.el.remove();
+        this.extraGroups.delete(id);
+      }
+    }
+    for (const group of groups) {
+      let section = this.extraGroups.get(group.id);
+      if (!section) {
+        const heading = h('div', { class: 'ui-quota-circuit__group-title' });
+        const groupFive = new CircuitMeter(tr('5 h session'), DELAYS[0]);
+        const groupWeek = new CircuitMeter(tr('Week'), DELAYS[1]);
+        const el = h('div', { class: 'ui-quota-circuit__group' }, heading, groupFive.el, groupWeek.el);
+        section = { el, heading, five: groupFive, week: groupWeek };
+        this.extraGroups.set(group.id, section);
+        this.extraWrap.append(el);
+      }
+      setText(section.heading, group.label);
+      section.five.update(group.five.view, group.five.resetLabel);
+      section.week.update(group.week.view, group.week.resetLabel);
+    }
+    setHidden(this.extraWrap, groups.length === 0);
   }
 
   open(host: HTMLElement, isOpen: () => boolean = () => host.matches(':popover-open')): void {
     this.close();
-    this.five.start();
-    this.week.start();
+    const meters = this.allMeters();
+    for (const meter of meters) meter.start();
     if (typeof ResizeObserver === 'function') {
-      this.observer = new ResizeObserver(() => { this.five.clearLabel(); this.week.clearLabel(); });
-      this.observer.observe(this.five.track);
-      this.observer.observe(this.week.track);
+      this.observer = new ResizeObserver(() => {
+        for (const meter of this.allMeters()) meter.clearLabel();
+      });
+      for (const meter of meters) this.observer.observe(meter.track);
     }
     const started = performance.now();
     const tick = (now: number) => {
       const elapsed = now - started;
       if (!host.isConnected || !isOpen() || elapsed >= RUN_MS) return this.close();
-      this.five.render(elapsed);
-      this.week.render(elapsed);
+      for (const meter of this.allMeters()) meter.render(elapsed);
       this.frame = requestAnimationFrame(tick);
     };
     this.frame = requestAnimationFrame(tick);
@@ -204,7 +256,6 @@ export class UsageCircuit {
     this.frame = 0;
     this.observer?.disconnect();
     this.observer = null;
-    this.five.finish();
-    this.week.finish();
+    for (const meter of this.allMeters()) meter.finish();
   }
 }

@@ -15,6 +15,7 @@
     ['circuit_google_failed', 'Não foi possível confirmar a conta Google. Tenta novamente.'],
     ['circuit_google_unavailable', 'O acesso com Google não está disponível nesta instalação.'],
     ['circuit_google_use_email', 'Para este endereço, confirma a conta com um código de e-mail.'],
+    ['circuit_invalid_appearance', 'Não foi possível guardar o visual do boneco. Tenta novamente.'],
   ]);
   const unavailable = 'Não foi possível contactar o Circuit. Tenta novamente.';
   const registrationSeen = 'bitbuddies-circuit-registration-seen';
@@ -47,10 +48,18 @@
     const otpDigits = Array.from(panel.querySelectorAll('.otp-digit'));
     const codeFirst = otpDigits[0] || $('circuit-code');
     const nameplateValue = $('nameplate-value');
+    const playerReadyBox = $('account-player-ready');
+    const playerReadyCanvas = $('player-ready-canvas');
+    const namePreviewCanvas = $('name-preview-canvas');
+    const appearanceChoiceBox = $('account-appearance-choice');
+    const chooseLocalBtn = $('choose-local-appearance');
+    const chooseAccountBtn = $('choose-account-appearance');
+    const choiceLocalCanvas = $('choice-local-canvas');
+    const choiceAccountCanvas = $('choice-account-canvas');
     const ruleLength = $('rule-length'), ruleStart = $('rule-start'), ruleChars = $('rule-chars');
     const message = $('account-message');
     const isRegistration = mode === 'register';
-    let busy = false, state = 'loading', profile, otpTimers = [];
+    let busy = false, state = 'loading', profile, pendingChoice = null, otpTimers = [];
 
     function setControlsDisabled(disabled) {
       for (const control of panel.querySelectorAll('button,input')) control.disabled = disabled;
@@ -191,12 +200,89 @@
       }
     }
 
+    function drawCharacterPreviews(nextState, choice) {
+      const actors = window.CircuitActors;
+      if (!actors?.drawPreview || !actors?.playerState) {
+        if (playerReadyBox) playerReadyBox.hidden = true;
+        return;
+      }
+      const local = actors.playerState();
+      const showReadyBanner = (nextState === 'signed_out' || nextState === 'code_sent')
+        && (local.hasStoredAppearance || local.hasLocalDraft);
+      if (playerReadyBox) playerReadyBox.hidden = !showReadyBanner;
+      if (showReadyBanner && playerReadyCanvas) {
+        actors.drawPreview(playerReadyCanvas, local.appearance, { dir: 'down', pose: 'stand' });
+      }
+      if (nextState === 'choose_name' && namePreviewCanvas) {
+        actors.drawPreview(namePreviewCanvas, local.appearance, { dir: 'down', pose: 'stand' });
+      }
+      if (nextState === 'choose_appearance' && choice) {
+        if (choiceLocalCanvas) actors.drawPreview(choiceLocalCanvas, choice.localAppearance, { dir: 'down', pose: 'stand' });
+        if (choiceAccountCanvas) actors.drawPreview(choiceAccountCanvas, choice.remoteAppearance, { dir: 'down', pose: 'stand' });
+      }
+    }
+
+    async function resolveSignedIn(data, focus) {
+      const actors = window.CircuitActors;
+      if (!actors?.playerState) {
+        render({ ...data, _synced: true }, focus);
+        return;
+      }
+      const local = actors.playerState();
+      const remoteAppearance = data.profile?.appearance;
+
+      if (!remoteAppearance) {
+        if (local.hasStoredAppearance || local.hasLocalDraft) {
+          busy = true;
+          setControlsDisabled(true);
+          panel.setAttribute('aria-busy', 'true');
+          let nextProfile = data.profile;
+          try {
+            const response = await request('save_appearance', local.wirePayload);
+            if (response.ok) {
+              const payload = await response.json();
+              if (payload?.profile) nextProfile = payload.profile;
+              actors.clearLocalDraft();
+            }
+          } catch { /* Keep local draft so it can sync later without blocking entry. */ }
+          finally {
+            busy = false;
+            setControlsDisabled(false);
+            panel.removeAttribute('aria-busy');
+          }
+          render({ ...data, profile: nextProfile, _synced: true }, focus);
+          return;
+        }
+        render({ ...data, _synced: true }, focus);
+        return;
+      }
+
+      if (local.hasLocalDraft && !actors.sameAppearance(local.appearance, remoteAppearance)) {
+        render({
+          state: 'choose_appearance',
+          profile: data.profile,
+          localAppearance: local.appearance,
+          remoteAppearance,
+        }, true);
+        return;
+      }
+
+      actors.hydrateAccount(data.profile);
+      render({ ...data, _synced: true }, focus);
+    }
+
     function render(data, focus = false) {
+      if (data.state === 'signed_in' && !data._synced) {
+        void resolveSignedIn(data, focus);
+        return;
+      }
+
       clearOtpTimers();
       clearOtpFx();
       setOtpPhase('row');
       state = data.state;
       profile = data.profile;
+      pendingChoice = state === 'choose_appearance' ? data : null;
 
       if (modeTag && stepIndicator) {
         if (state === 'unavailable') {
@@ -205,6 +291,9 @@
         } else if (state === 'signed_in') {
           modeTag.textContent = 'Sessão ativa';
           stepIndicator.textContent = 'Circuit';
+        } else if (state === 'choose_appearance') {
+          modeTag.textContent = profile?.name || 'Conta Circuit';
+          stepIndicator.textContent = 'Último passo · Boneco';
         } else if (state === 'choose_name') {
           modeTag.textContent = mode === 'google' ? 'Conta Google' : (isRegistration ? 'Registo' : 'Login');
           stepIndicator.textContent = isRegistration ? 'Passo 3 de 3 · Nome' : 'Último passo · Nome';
@@ -218,10 +307,12 @@
       }
 
       title.textContent = state === 'signed_in' ? profile.name :
+        state === 'choose_appearance' ? 'Escolhe o teu boneco' :
         state === 'code_sent' ? 'Confirma o teu e-mail' :
         state === 'choose_name' ? 'Escolhe o teu nome de jogador' :
         isRegistration ? 'Criar conta no Circuit' : 'Entrar no Circuit';
       description.textContent = state === 'signed_in' ? 'A tua conta do Circuit está ligada neste computador.' :
+        state === 'choose_appearance' ? 'Configuraste um boneco neste computador, mas a tua conta já tem outro guardado.' :
         state === 'code_sent' ? 'O código tem seis dígitos e é válido durante 10 minutos.' :
         state === 'choose_name' ? '3 a 20 caracteres. Usa letras sem acentos, números, hífen ou underscore.' :
         state === 'unavailable' ? 'A ligação ao Circuit está indisponível.' :
@@ -231,6 +322,7 @@
       $('account-email').hidden = state !== 'signed_out';
       $('account-code').hidden = state !== 'code_sent';
       $('account-name').hidden = state !== 'choose_name';
+      if (appearanceChoiceBox) appearanceChoiceBox.hidden = state !== 'choose_appearance';
       const unavailableBox = $('account-unavailable');
       if (unavailableBox) unavailableBox.hidden = state !== 'unavailable';
       const retry = $('account-retry');
@@ -240,12 +332,17 @@
 
       if (codeEmailValue && email?.value) codeEmailValue.textContent = email.value.trim();
       if (state === 'signed_in') { email.value = ''; setOtpValue(''); name.value = ''; }
+      drawCharacterPreviews(state, pendingChoice);
       if (state === 'choose_name') updateNamePreview();
-      else if (stage) stage.setPlayer({ name: '', focus: false });
+      else if (state === 'choose_appearance' && stage && pendingChoice) {
+        stage.setPlayer({ name: profile?.name || '', focus: true, appearance: pendingChoice.localAppearance });
+      }
+      else if (stage) stage.setPlayer({ name: '', focus: false, appearance: 0 });
 
       onAccess(state);
       if (focus) ({
         signed_out: email, code_sent: codeFirst, choose_name: name,
+        choose_appearance: chooseLocalBtn,
         unavailable: $('account-retry'),
       })[state]?.focus({ preventScroll: true });
     }
@@ -439,6 +536,53 @@
     $('account-resend').addEventListener('click', () => { setOtpValue(''); void send('request_code', { email: email.value }); });
     $('account-back').addEventListener('click', () => { setOtpValue(''); setMessage(''); render({ state: 'signed_out' }, true); });
     $('account-retry').addEventListener('click', () => void send('status'));
+
+    const previewChoice = appearance => {
+      if (state === 'choose_appearance' && stage && pendingChoice) {
+        stage.setPlayer({ name: profile?.name || '', focus: true, appearance });
+      }
+    };
+    chooseLocalBtn?.addEventListener('mouseenter', () => pendingChoice && previewChoice(pendingChoice.localAppearance));
+    chooseLocalBtn?.addEventListener('focus', () => pendingChoice && previewChoice(pendingChoice.localAppearance));
+    chooseAccountBtn?.addEventListener('mouseenter', () => pendingChoice && previewChoice(pendingChoice.remoteAppearance));
+    chooseAccountBtn?.addEventListener('focus', () => pendingChoice && previewChoice(pendingChoice.remoteAppearance));
+
+    chooseLocalBtn?.addEventListener('click', async () => {
+      if (busy || !pendingChoice || !window.CircuitActors?.playerState) return;
+      busy = true;
+      setControlsDisabled(true);
+      panel.setAttribute('aria-busy', 'true');
+      setMessage('');
+      let nextProfile = pendingChoice.profile;
+      let feedback = '';
+      try {
+        const response = await request('save_appearance', window.CircuitActors.playerState().wirePayload);
+        const payload = await response.json();
+        if (response.ok) {
+          if (payload?.profile) nextProfile = payload.profile;
+          window.CircuitActors.clearLocalDraft();
+        } else {
+          feedback = messages.get(payload.error) ?? unavailable;
+        }
+      } catch {
+        feedback = unavailable;
+      } finally {
+        busy = false;
+        setControlsDisabled(false);
+        panel.removeAttribute('aria-busy');
+      }
+      if (feedback) {
+        setMessage(feedback, 'error');
+        return;
+      }
+      render({ state: 'signed_in', profile: nextProfile, _synced: true }, true);
+    });
+
+    chooseAccountBtn?.addEventListener('click', () => {
+      if (busy || !pendingChoice || !window.CircuitActors?.hydrateAccount) return;
+      window.CircuitActors.hydrateAccount(pendingChoice.profile);
+      render({ state: 'signed_in', profile: pendingChoice.profile, _synced: true }, true);
+    });
 
     return { refresh: () => void send('status', {}, false), render };
   }

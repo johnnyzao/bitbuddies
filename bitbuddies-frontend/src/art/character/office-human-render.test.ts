@@ -63,4 +63,14 @@ describe('local human artwork', () => {
       ...reference, appearance: { ...appearance, bottomStyle: undefined, facialHair: undefined },
     }));
   });
+
+  it('produces distinct frontal portrait frames for idle, glance, blink and smile expressions', () => {
+    const frames = [
+      signature({ ...reference, frame: 0 }),
+      signature({ ...reference, frame: 1, expression: 'glance' }),
+      signature({ ...reference, frame: 1, expression: 'blink' }),
+      signature({ ...reference, frame: 0, expression: 'smile' }),
+    ];
+    expect(new Set(frames).size).toBe(4);
+  });
 });

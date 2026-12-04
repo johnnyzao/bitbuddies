@@ -16,6 +16,7 @@ import { appearanceKey } from '../art/character/appearance';
 import {
   getCircuitPlayerAppearance,
   loadWardrobeSlots,
+  markCircuitPlayerLocalDraft,
   saveCircuitPlayerAppearance,
   saveWardrobeSlots,
   serializeWireAppearance,
@@ -685,6 +686,10 @@ export class WardrobeModal {
     void saveCircuitAccountAppearance({
       appearance: serializeWireAppearance(saved),
       wardrobe: serializeWireWardrobe(this.wardrobeSlots),
+    }).then((account) => {
+      if (account?.state === 'signed_in') {
+        markCircuitPlayerLocalDraft(false);
+      }
     });
     this.originalAppearance = { ...saved };
     this.appearance = { ...saved };

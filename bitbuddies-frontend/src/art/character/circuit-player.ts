@@ -5,6 +5,7 @@ import { bitbuddiesAppearance, comparisonSeeds } from './cast';
 
 export const PLAYER_APPEARANCE_STORAGE_KEY = 'bitbuddies.player.appearance.v1';
 export const PLAYER_WARDROBE_STORAGE_KEY = 'bitbuddies.player.wardrobe.v1';
+export const PLAYER_APPEARANCE_LOCAL_DRAFT_KEY = 'bitbuddies.player.localDraft.v1';
 export const WARDROBE_SLOT_COUNT = 8;
 
 const DEFAULT_SLOT_SEEDS = [0, 2, 6] as const;
@@ -119,6 +120,39 @@ function writeStorage(key: string, value: string): void {
   }
 }
 
+function removeStorage(key: string): void {
+  try {
+    globalThis.localStorage?.removeItem(key);
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
+export function hasStoredCircuitPlayerAppearance(): boolean {
+  const raw = readStorage(PLAYER_APPEARANCE_STORAGE_KEY);
+  if (!raw) return false;
+  try {
+    return sanitizeCircuitAppearance(JSON.parse(raw)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export function markCircuitPlayerLocalDraft(dirty: boolean): void {
+  if (dirty) writeStorage(PLAYER_APPEARANCE_LOCAL_DRAFT_KEY, '1');
+  else removeStorage(PLAYER_APPEARANCE_LOCAL_DRAFT_KEY);
+}
+
+export function hasCircuitPlayerLocalDraft(): boolean {
+  return readStorage(PLAYER_APPEARANCE_LOCAL_DRAFT_KEY) === '1' && hasStoredCircuitPlayerAppearance();
+}
+
+export function sameCircuitAppearance(left: unknown, right: unknown): boolean {
+  const a = sanitizeCircuitAppearance(left);
+  const b = sanitizeCircuitAppearance(right);
+  return Boolean(a && b && appearanceKey(a) === appearanceKey(b));
+}
+
 function loadStoredPlayerAppearance(): Appearance {
   const raw = readStorage(PLAYER_APPEARANCE_STORAGE_KEY);
   if (!raw) return defaultPlayerAppearance();
@@ -148,6 +182,7 @@ export function saveCircuitPlayerAppearance(next: Appearance): Appearance {
   const normalized = sanitizeCircuitAppearance(next) ?? defaultPlayerAppearance();
   circuitPlayerAppearance = normalized;
   writeStorage(PLAYER_APPEARANCE_STORAGE_KEY, JSON.stringify(serializeAppearance(normalized)));
+  markCircuitPlayerLocalDraft(true);
   notifyListeners(normalized);
   return { ...normalized };
 }
@@ -248,11 +283,14 @@ export function hydrateCircuitAccountAppearance(profile: { appearance?: unknown;
 
   if (profile.appearance !== undefined) {
     const nextAppearance = sanitizeCircuitAppearance(profile.appearance);
-    if (nextAppearance && appearanceKey(nextAppearance) !== appearanceKey(circuitPlayerAppearance)) {
-      circuitPlayerAppearance = nextAppearance;
-      writeStorage(PLAYER_APPEARANCE_STORAGE_KEY, JSON.stringify(serializeAppearance(nextAppearance)));
-      notifyListeners(nextAppearance);
-      changed = true;
+    if (nextAppearance) {
+      markCircuitPlayerLocalDraft(false);
+      if (appearanceKey(nextAppearance) !== appearanceKey(circuitPlayerAppearance)) {
+        circuitPlayerAppearance = nextAppearance;
+        writeStorage(PLAYER_APPEARANCE_STORAGE_KEY, JSON.stringify(serializeAppearance(nextAppearance)));
+        notifyListeners(nextAppearance);
+        changed = true;
+      }
     }
   }
 

@@ -1,5 +1,5 @@
 import { tr } from '../../../shared/i18n';
-import type { AccountInfo, AccountUsage, Provider } from '../../../shared/types';
+import type { AccountInfo, AccountUsage, Provider, UsageWindow } from '../../../shared/types';
 import { FIVE_HOURS_MS, formatCountdown, formatResetAt, relativeTime, usageWindowView, WEEK_MS } from './format';
 import type { UsageWindowView } from './format';
 import { PROVIDER_NAME, providerOf } from './provider';
@@ -8,11 +8,24 @@ type QuotaAccount = Pick<AccountInfo, 'provider' | 'usageStatus' | 'usage'>;
 type Fact = [label: string, value: string];
 export type CardState = 'ok' | 'stale' | 'empty' | 'noquota';
 
+export interface LaneReading {
+  view: UsageWindowView | null;
+  resetLabel: string;
+}
+
+export interface GroupReading {
+  id: string;
+  label: string;
+  five: LaneReading;
+  week: LaneReading;
+}
+
 const quotaIssuer: Record<Provider, string> = { claude: 'Anthropic', codex: 'OpenAI', antigravity: 'Gemini' };
 export const SOURCE_LABEL: Record<AccountUsage['source'], string> = {
   cache: tr("Claude Code /usage cache"),
   statusline: tr("live (Claude Code statusline)"),
   codex: tr("Codex files"),
+  antigravity: tr("live (Antigravity statusline)"),
 };
 
 export function sourceLabel(reading: AccountUsage): string {
@@ -26,8 +39,16 @@ function classify(reading: AccountUsage | undefined, hasTotals: boolean, status:
   return hasTotals ? (status === 'ok' ? 'ok' : 'stale') : 'empty';
 }
 
+function hasGroupTotals(reading: AccountUsage | undefined): boolean {
+  return Boolean(reading?.groups?.some(group => Boolean(group.fiveHour ?? group.sevenDay)));
+}
+
 export function cardState(account: QuotaAccount): CardState {
-  return classify(account.usage, Boolean(account.usage?.fiveHour ?? account.usage?.sevenDay), account.usageStatus);
+  return classify(
+    account.usage,
+    Boolean(account.usage?.fiveHour ?? account.usage?.sevenDay) || hasGroupTotals(account.usage),
+    account.usageStatus,
+  );
 }
 
 export function showsUsageAge(account: QuotaAccount): boolean {
@@ -65,9 +86,8 @@ export function codexUsageNote(account: QuotaAccount, now: number): string {
 const laneDuration = { fiveHour: FIVE_HOURS_MS, sevenDay: WEEK_MS, sevenDayOpus: WEEK_MS, sevenDaySonnet: WEEK_MS };
 type Lane = keyof typeof laneDuration;
 
-function readLane(reading: AccountUsage | undefined, lane: Lane, now: number) {
-  const input = reading?.[lane];
-  const view = reading && input ? usageWindowView(input, reading.fetchedAt, now, laneDuration[lane]) : null;
+function readWindow(input: UsageWindow | undefined, fetchedAt: number | undefined, durationMs: number, now: number): LaneReading {
+  const view = fetchedAt != null && input ? usageWindowView(input, fetchedAt, now, durationMs) : null;
   const reset = input?.resetsAt;
   const resetLabel = view?.pct != null && typeof reset === 'number' && Number.isFinite(reset)
     ? tr('Resets {0} ({1})', [formatResetAt(reset, now), formatCountdown(reset, now)])
@@ -75,10 +95,26 @@ function readLane(reading: AccountUsage | undefined, lane: Lane, now: number) {
   return { view, resetLabel };
 }
 
-function identityFacts(account: AccountInfo, provider: Provider, name: string): Fact[] {
+function readLane(reading: AccountUsage | undefined, lane: Lane, now: number): LaneReading {
+  return readWindow(reading?.[lane], reading?.fetchedAt, laneDuration[lane], now);
+}
+
+function readGroups(reading: AccountUsage | undefined, now: number): GroupReading[] {
+  if (!reading?.groups?.length) return [];
+  return reading.groups
+    .filter(group => Boolean(group.fiveHour ?? group.sevenDay))
+    .map(group => ({
+      id: group.id,
+      label: group.label,
+      five: readWindow(group.fiveHour, reading.fetchedAt, FIVE_HOURS_MS, now),
+      week: readWindow(group.sevenDay, reading.fetchedAt, WEEK_MS, now),
+    }));
+}
+
+function identityFacts(account: AccountInfo, provider: Provider, name: string, quotaLabel: string): Fact[] {
   const fields: Fact[] = [
     [tr('Tool'), provider === 'codex' ? name : ''],
-    [tr('Quota'), provider === 'antigravity' ? quotaIssuer[provider] : ''],
+    [tr('Quota'), provider === 'antigravity' ? quotaLabel : ''],
     ['Email', account.email ?? ''],
     [tr('Organization'), account.organization ?? ''],
     [tr('Plan'), account.plan ?? ''],
@@ -127,22 +163,30 @@ export function readUsageCard(account: AccountInfo, now: number) {
   const provider = providerOf(account);
   const name = PROVIDER_NAME[provider];
   const issuer = quotaIssuer[provider];
-  const subtitle = account.plan ? [issuer, tr('{0} plan', [account.plan])].join(' · ') : issuer;
   const reading = account.usage;
-  const hasTotals = Boolean(reading?.fiveHour ?? reading?.sevenDay);
+  const groups = readGroups(reading, now);
+  const quotaLabel = groups.length ? [issuer, ...groups.map(group => group.label)].join(', ') : issuer;
+  const subtitle = account.plan ? [quotaLabel, tr('{0} plan', [account.plan])].join(' · ') : quotaLabel;
+  const hasPrimary = Boolean(reading?.fiveHour ?? reading?.sevenDay);
+  const hasTotals = hasPrimary || groups.length > 0;
   const state = classify(reading, hasTotals, account.usageStatus);
   const age = reading ? relativeTime(reading.fetchedAt, now) : '';
   const five = readLane(reading, 'fiveHour', now);
   const week = readLane(reading, 'sevenDay', now);
-  const totals: Fact[] = hasTotals ? [[tr('5 h session'), five.view?.summary ?? '—'], [tr('Week'), week.view?.summary ?? '—']] : [];
-  const peak = peakReading(five.view, week.view);
+  const primaryTotals: Fact[] = hasPrimary ? [[tr('5 h session'), five.view?.summary ?? '—'], [tr('Week'), week.view?.summary ?? '—']] : [];
+  const groupTotals: Fact[] = groups.flatMap(group => [
+    [tr('{0} (5 h)', [group.label]), group.five.view?.summary ?? '—'],
+    [tr('{0} (week)', [group.label]), group.week.view?.summary ?? '—'],
+  ]);
+  const totals: Fact[] = [...primaryTotals, ...groupTotals];
+  const peak = peakReading(five.view, week.view, ...groups.flatMap(group => [group.five.view, group.week.view]));
   const qualifier = account.name.toLowerCase() === name.toLowerCase() ? '' : ` (${name})`;
   const label = tr("{0}{1}: plan usage", [account.name, qualifier]);
   const title = peak === null ? label : `${label} · ${Math.round(peak)}%`;
-  const reset = Boolean(five.view?.renewed || week.view?.renewed);
+  const reset = Boolean(five.view?.renewed || week.view?.renewed || groups.some(group => group.five.view?.renewed || group.week.view?.renewed));
   return {
-    provider, name, subtitle, state, five, week, label, title,
-    facts: [...identityFacts(account, provider, name), ...usageFacts(reading, state, provider, totals, age, now)],
+    provider, name, subtitle, state, five, week, groups, primaryGroupLabel: groups.length ? issuer : '', label, title,
+    facts: [...identityFacts(account, provider, name, quotaLabel), ...usageFacts(reading, state, provider, totals, age, now)],
     note: provider === 'codex' ? codexNote(state, age) : quotaNote(state, reading, age, reset),
     showSetup: provider === 'claude' && !(state === 'ok' && reading?.source === 'statusline'),
   };

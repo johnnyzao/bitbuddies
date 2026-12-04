@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -249,13 +250,24 @@ function json(response, status, value) {
   response.end(JSON.stringify(value));
 }
 
+export function loadTlsConfig(env = process.env) {
+  const keyPath = env.BITBUDDIES_CIRCUIT_TLS_KEY?.trim();
+  const certPath = env.BITBUDDIES_CIRCUIT_TLS_CERT?.trim();
+  if (!keyPath && !certPath) return undefined;
+  if (!keyPath || !certPath) {
+    throw new Error('Configure both BITBUDDIES_CIRCUIT_TLS_KEY and BITBUDDIES_CIRCUIT_TLS_CERT');
+  }
+  return { key: readFileSync(keyPath), cert: readFileSync(certPath) };
+}
+
 export function createCircuitServer(config) {
   const accounts = config.accountPath ? createAccounts({
     path: config.accountPath, capacity: addresses.length, sendCode: config.sendCode, google: config.google, now: config.now,
   }) : undefined;
   const circuit = createCircuit({ ...config, accounts });
-  return createServer({ headersTimeout: 5_000, requestTimeout: 5_000, maxHeaderSize: 4096 }, async (request, response) => {
+  const handler = async (request, response) => {
     try {
+      if (request.method === 'GET' && request.url === '/health') return json(response, 200, { ok: true });
       const isFrame = request.url === '/v1/circuit/frame';
       const isOffice = accounts && request.url === '/v1/circuit/office';
       const action = accounts && /^\/v1\/circuit\/account\/(request-code|verify-code|choose-name|session|logout|save-appearance|google-available|google-start|google-finish)$/.exec(request.url)?.[1];
@@ -303,7 +315,19 @@ export function createCircuitServer(config) {
     } catch {
       if (!response.headersSent && !response.destroyed) json(response, 500, { error: 'circuit_unavailable' });
     }
-  });
+  };
+  if (config.tls) {
+    if (!config.tls.key || !config.tls.cert) throw new Error('Invalid Circuit TLS configuration');
+    return createHttpsServer({
+      key: config.tls.key,
+      cert: config.tls.cert,
+      minVersion: 'TLSv1.2',
+      headersTimeout: 5_000,
+      requestTimeout: 12_000,
+      maxHeaderSize: 4096,
+    }, handler);
+  }
+  return createServer({ headersTimeout: 5_000, requestTimeout: 5_000, maxHeaderSize: 4096 }, handler);
 }
 
 export function privateBind(host) {
@@ -314,9 +338,11 @@ export function privateBind(host) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const tls = loadTlsConfig(process.env);
   const host = process.env.BITBUDDIES_CIRCUIT_BIND ?? '127.0.0.1';
   const port = Number(process.env.BITBUDDIES_CIRCUIT_PORT ?? 5910);
-  if (!privateBind(host) || !Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid Circuit test bind address');
+  const allowedHost = privateBind(host) || (Boolean(tls) && host === '0.0.0.0');
+  if (!allowedHost || !Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid Circuit test bind address');
   const config = process.env.BITBUDDIES_CIRCUIT_CREDENTIALS_FILE;
   const accountPath = process.env.BITBUDDIES_CIRCUIT_ACCOUNTS;
   const ledgerPath = process.env.BITBUDDIES_CIRCUIT_LEDGER;
@@ -332,6 +358,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       from: process.env.BITBUDDIES_CIRCUIT_MAIL_FROM,
     }),
   };
-  const server = createCircuitServer({ ...settings, ledgerPath });
-  server.listen(port, host, () => process.stdout.write('Circuit lab listening on ' + host + ':' + server.address().port + '\n'));
+  const server = createCircuitServer({ ...settings, ledgerPath, tls });
+  server.listen(port, host, () => {
+    const suffix = tls ? ' (TLS)' : '';
+    process.stdout.write('Circuit lab listening on ' + host + ':' + server.address().port + suffix + '\n');
+  });
 }

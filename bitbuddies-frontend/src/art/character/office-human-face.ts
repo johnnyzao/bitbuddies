@@ -77,7 +77,7 @@ export function paintOfficeHead(b: PixelBuf, req: CharacterFrameRequest, action:
   const x = 5 + action.lean + action.headX;
   const y = 3 + action.torsoY + action.nod;
   const skinDark = mix(a.skin, '#523b40', .32);
-  const closed = pose === 'laugh' || pose === 'sleep';
+  const closed = pose === 'laugh' || pose === 'sleep' || req.expression === 'blink';
   const iris = mix(a.eyes, '#142d42', .18);
   const face = {
     s: a.skin, S: skinDark, L: mix(a.skin, '#fff0d6', .25), D: mix(skinDark, '#493845', .20),
@@ -91,6 +91,17 @@ export function paintOfficeHead(b: PixelBuf, req: CharacterFrameRequest, action:
     D: shade(a.hair, -.12), z: mix(a.hair, a.skin, .27), k: mix(a.skin, '#fff2de', .30),
   };
   b.stamp(faceMap.rows, x + faceMap.x, y + faceMap.y, face);
+  if (view === 'down' && req.expression === 'glance' && !closed) {
+    // Shift both pupils 1 px left while keeping the sclera inside each eye socket.
+    b.set(x + 3, y + 10, face.e);
+    b.set(x + 4, y + 10, face.W);
+    b.set(x + 8, y + 10, face.e);
+    b.set(x + 9, y + 10, face.W);
+    b.set(x + 3, y + 11, face.E);
+    b.set(x + 4, y + 11, face.s);
+    b.set(x + 8, y + 11, face.E);
+    b.set(x + 9, y + 11, face.s);
+  }
   if (view === 'up' && a.hairStyle !== 'bald') {
     // At the nape, the planes taper around each ear; long cuts continue past the collar.
     const short = a.hairStyle === 'buzz' || a.hairStyle === 'mohawk';
@@ -123,6 +134,11 @@ export function paintOfficeHead(b: PixelBuf, req: CharacterFrameRequest, action:
           b.stamp(side ? ['o...oo','oo.ood','ooddd.','.ddd..'] : ['o......oo','oo....ood','.ooooodd.','..dddd..'], x + (side ? 1 : 3), y + 12, whiskers);
           break;
       }
+    }
+    if (view === 'down' && req.expression === 'smile') {
+      b.set(mouthX, y + 13, '#663c47');
+      b.set(mouthX + 1, y + 13, '#efe2cd');
+      b.set(mouthX + 2, y + 13, face.m);
     }
   }
   accessory(b, a, view, x, y);

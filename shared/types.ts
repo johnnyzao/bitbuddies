@@ -251,6 +251,14 @@ export interface UsageWindow {
   resetsAt?: number;
 }
 
+/** An additional quota pool reported under the same account (e.g. Claude & GPT inside Antigravity). */
+export interface UsageGroup {
+  id: string;
+  label: string;
+  fiveHour?: UsageWindow;
+  sevenDay?: UsageWindow;
+}
+
 /** A quota reading with the original capture time and source. */
 export interface AccountUsage {
 
@@ -260,7 +268,9 @@ export interface AccountUsage {
   sevenDayOpus?: UsageWindow;
   sevenDaySonnet?: UsageWindow;
 
-  source: 'cache' | 'statusline' | 'codex';
+  groups?: UsageGroup[];
+
+  source: 'cache' | 'statusline' | 'codex' | 'antigravity';
 
   via?: 'mod' | 'tap';
 

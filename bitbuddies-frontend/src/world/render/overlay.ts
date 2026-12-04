@@ -10,13 +10,13 @@ import type { Camera } from '../camera';
 import type { Character } from '../sim/character';
 import { STORM_LIFT } from '../sim/shell';
 import type { Sim } from '../sim/sim';
-import { TITLE_FONT } from '../typography';
+import { SHORT_LABEL_FONT, TITLE_FONT } from '../typography';
 import { AGENT_BIT_SLOT, LABEL_ICE, LABEL_INK, LABEL_PALE, drawAgentLabelBits } from './agent-label-bits';
 import { drawFxBanner } from './github-fx';
 import { paintOfficeAccountChip, paintOfficeAccountDot } from './office-account-marks';
 import { OfficeActorMarks, type OfficeActorBubble as Bubble } from './office-actor-marks';
 import { OfficeInk } from './office-callout-layout';
-import { NAMEPLATE_FONT as LABEL_FONT, OfficeNameplates, PLATE_MARK_FONT as CHIP_FONT, type OfficeNameplate as Label } from './office-nameplates';
+import { NAMEPLATE_FONT as LABEL_FONT, OfficeNameplates, PLATE_MARK_FONT as CHIP_FONT, hitWidth, type OfficeNameplate as Label } from './office-nameplates';
 import { OfficeHeadSignals } from './office-head-signals';
 import { paintOfficeChatMark } from './office-chat-mark';
 import { paintOfficeCoinLosses } from './office-coin-loss';
@@ -27,7 +27,7 @@ import { OverlayOccupancy } from './overlay-occupancy';
 import type { Renderer } from './renderer';
 
 const UI_FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif';
-const BUBBLE_FONT = `600 11px ${UI_FONT}`;
+const BUBBLE_FONT = `15px ${SHORT_LABEL_FONT}`;
 const FLOAT_FONT = `800 12px ${UI_FONT}`;
 const BADGE_FONT = CHIP_FONT;
 const ROOM_FONT = `600 13px ${TITLE_FONT}`;
@@ -239,7 +239,7 @@ export class Overlay {
     const { head } = label;
     if (!this.names.place(label, this.sx(head.x), this.sy(head.feetY), this.camera.viewW,
       (x,y,w,h) => y >= 0 && y + h <= this.camera.viewH && this.freeSlot(x,y,w,h))) return false;
-    this.place(label.x, label.y, label.w, label.h);
+    this.place(label.x, label.y, hitWidth(label), label.h);
     return true;
   }
 

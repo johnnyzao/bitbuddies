@@ -33,9 +33,14 @@ window.CircuitScene = { mount(root, options = {}) {
   const POLL_MS = 200;
   const movementWindow = .23;
   let movementSinceSend = 0;
+  const serverPanel = window.CircuitServerPanel.mount(root, {
+    ...options.serverPanel,
+    onOpen: () => motion.stop(),
+    onConnectionChanged: () => showAccount(window.CircuitAccount.firstAccountPage()),
+  });
   const motion = window.CircuitMotion.create(canvas, {
     width: net.all.layout.width, height: net.all.layout.height, start: base.start, firstFrame: base.west.art,
-    walkable: street.layout.canStep, active: () => !stopped && connected && !snapshot?.visit && !snapshot?.ownOffice, use: enterNearby,
+    walkable: street.layout.canStep, active: () => !stopped && connected && !serverPanel.open && !snapshot?.visit && !snapshot?.ownOffice, use: enterNearby,
     click(point, run) {
       const { layout } = street;
       const office = snapshot?.offices.find(row => {
@@ -89,14 +94,14 @@ window.CircuitScene = { mount(root, options = {}) {
   doorTarget.addEventListener('click', enterNearby);
   $('leave-visit').addEventListener('click', leave);
   if (options.onOffice) root.addEventListener('keydown', event => {
-    if (stopped || event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey
+    if (stopped || serverPanel.open || event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey
         || event.key.toLowerCase() !== 'e') return;
     event.preventDefault();
     event.stopPropagation();
     enterNearby();
   });
   addEventListener('keydown', event => {
-    if (stopped || event.key !== 'Escape' || event.repeat) return;
+    if (stopped || serverPanel.open || event.key !== 'Escape' || event.repeat) return;
     if (connected && (snapshot?.visit || snapshot?.ownOffice)) {
       event.preventDefault();
       leave();
@@ -137,6 +142,7 @@ window.CircuitScene = { mount(root, options = {}) {
   }
   function updateVisitUi(nearby) {
     const visit = connected && snapshot?.visit;
+    serverPanel.setAvailable(canEnter && !visit && !snapshot?.ownOffice);
     const own = nearby && nearby.id === snapshot.self.id;
     const key = JSON.stringify([visit?.officeId, nearby?.id, nearby?.name, nearby?.visitsOpen, Boolean(pending), notice]);
     if (key === visitKey) return;
@@ -470,6 +476,7 @@ window.CircuitScene = { mount(root, options = {}) {
     try {
       const response = await window.CircuitAccount.request('status');
       if (stopped) return;
+      if (response.status === 404) { showAccount(window.CircuitAccount.firstAccountPage()); return; }
       const info = response.ok ? await response.json() : { state: 'unavailable' };
       // Only the standalone lab couples entry with publishing its test office.
       const needsLabConsent = !options.onOffice && info.state === 'signed_in' && !info.officeShared;
@@ -512,6 +519,7 @@ window.CircuitScene = { mount(root, options = {}) {
   }
   function hide() {
     stopped = true;
+    serverPanel.setAvailable(false);
     returningOwn = false;
     enteringOwn = false;
     optimisticEntry = false;

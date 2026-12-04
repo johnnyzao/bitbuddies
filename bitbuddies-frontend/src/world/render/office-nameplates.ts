@@ -95,13 +95,14 @@ export class OfficeNameplates {
     if (content.account) panelWidth += 13;
     for (const badge of [content.roleWidth, content.providerWidth]) if (badge) panelWidth += badge + 3;
     const { x, width: w } = agentLabelRect(headX, Math.round(panelWidth), viewWidth);
+    const visibleW = hitWidth({ focus: label.focus, w });
     const h = NAMEPLATE_HEIGHT;
     const below = Math.round(feetY + 3);
     const rows = label.prio >= 90 ? [0, h + 4, (h + 4) * 2] : [0, h + 4];
-    for (const row of rows) for (const dx of [0, -20, 20, -45, 45, -72, 72]) {
-      const left = Math.max(2, Math.min(viewWidth - w - 2, x + dx));
+    for (const dx of [0, -12, 12]) for (const row of rows) {
+      const left = Math.max(2, Math.min(viewWidth - visibleW - 2, x + dx));
       const y = below + row;
-      if (!fits(left, y, w, h)) continue;
+      if (!fits(left, y, visibleW, h)) continue;
       Object.assign(label, { x: left, y, w, h });
       return true;
     }

@@ -1,14 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bitbuddiesAppearance, comparisonSeeds } from './cast';
 import {
+  PLAYER_APPEARANCE_LOCAL_DRAFT_KEY,
   PLAYER_APPEARANCE_STORAGE_KEY,
   PLAYER_WARDROBE_STORAGE_KEY,
   WARDROBE_SLOT_COUNT,
   circuitPlayerAppearance,
   getCircuitPlayerAppearance,
+  hasCircuitPlayerLocalDraft,
+  hasStoredCircuitPlayerAppearance,
   hydrateCircuitAccountAppearance,
   loadWardrobeSlots,
+  markCircuitPlayerLocalDraft,
   reloadCircuitPlayerAppearance,
+  sameCircuitAppearance,
   saveCircuitPlayerAppearance,
   saveWardrobeSlots,
   serializeWireAppearance,
@@ -173,5 +178,42 @@ describe('circuit player appearance and wardrobe storage', () => {
     expect(getCircuitPlayerAppearance()).toEqual(remoteAppearance);
 
     unsubscribe();
+  });
+
+  it('tracks local draft edits before Circuit sign-in and clears the draft on sync or hydration', () => {
+    expect(hasStoredCircuitPlayerAppearance()).toBe(false);
+    expect(hasCircuitPlayerLocalDraft()).toBe(false);
+
+    const localLook = {
+      ...bitbuddiesAppearance(comparisonSeeds[1]),
+      look: 'f' as const,
+      topStyle: 'hoodie' as const,
+      top: '#a9e9e9',
+    };
+    saveCircuitPlayerAppearance(localLook);
+    expect(hasStoredCircuitPlayerAppearance()).toBe(true);
+    expect(hasCircuitPlayerLocalDraft()).toBe(true);
+    expect(storage.getItem(PLAYER_APPEARANCE_LOCAL_DRAFT_KEY)).toBe('1');
+
+    const otherLook = {
+      ...bitbuddiesAppearance(comparisonSeeds[3]),
+      look: 'm' as const,
+      topStyle: 'jacket' as const,
+      top: '#405c8a',
+    };
+    expect(sameCircuitAppearance(localLook, serializeWireAppearance(localLook))).toBe(true);
+    expect(sameCircuitAppearance(localLook, serializeWireAppearance(otherLook))).toBe(false);
+
+    // Explicit clear (after server save_appearance confirms).
+    markCircuitPlayerLocalDraft(false);
+    expect(hasCircuitPlayerLocalDraft()).toBe(false);
+    expect(hasStoredCircuitPlayerAppearance()).toBe(true);
+
+    // Editing again sets local draft, and hydrating from account clears it.
+    saveCircuitPlayerAppearance(localLook);
+    expect(hasCircuitPlayerLocalDraft()).toBe(true);
+    hydrateCircuitAccountAppearance({ appearance: serializeWireAppearance(otherLook) });
+    expect(hasCircuitPlayerLocalDraft()).toBe(false);
+    expect(getCircuitPlayerAppearance()).toEqual(otherLook);
   });
 });

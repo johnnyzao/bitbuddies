@@ -78,7 +78,7 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     let config = Arc::new(config::Config::load()?);
     let listener = TcpListener::bind((config.host, config.port)).await?;
     let state = api::App::new(config.clone(), listener.local_addr()?.port());
-    if state.circuit.is_some() {
+    if config.local {
         tokio::spawn(circuit::publish(state.clone()));
     }
     if state.updates.enabled() {

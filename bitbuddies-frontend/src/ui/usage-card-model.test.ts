@@ -67,4 +67,34 @@ describe('account quota card reading', () => {
     const codex = readUsageCard({ ...account, provider: 'codex', usage: { ...usage, source: 'codex' } }, now);
     expect(codex.facts.some(([label]) => /Opus|Sonnet/.test(label))).toBe(false);
   });
+
+  it('includes additional Antigravity quota groups alongside Gemini', () => {
+    const antigravity = readUsageCard({
+      ...account,
+      name: 'Antigravity',
+      plan: 'Google AI Pro',
+      provider: 'antigravity',
+      usage: {
+        source: 'antigravity',
+        via: 'tap',
+        fetchedAt: now,
+        fiveHour: { utilization: 22, resetsAt: now + hour },
+        sevenDay: { utilization: 56, resetsAt: now + 48 * hour },
+        groups: [{
+          id: 'claude',
+          label: 'Claude & GPT',
+          fiveHour: { utilization: 0 },
+          sevenDay: { utilization: 10, resetsAt: now + 72 * hour },
+        }],
+      },
+    }, now);
+    expect(antigravity.subtitle).toBe('Gemini, Claude & GPT · Google AI Pro plan');
+    expect(antigravity.primaryGroupLabel).toBe('Gemini');
+    expect(antigravity.groups).toHaveLength(1);
+    expect(antigravity.groups[0]).toMatchObject({ id: 'claude', label: 'Claude & GPT' });
+    expect(antigravity.facts).toContainEqual(['Quota', 'Gemini, Claude & GPT']);
+    expect(antigravity.facts).toContainEqual(['Claude & GPT (5 h)', '0% used']);
+    expect(antigravity.facts).toContainEqual(['Claude & GPT (week)', expect.stringMatching(/^10% used · resets /)]);
+    expect(antigravity.facts).toContainEqual(['Source', 'live (Antigravity statusline)']);
+  });
 });

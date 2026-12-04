@@ -19,17 +19,22 @@ export function separateCircuitEntry(configured: string | undefined, officeOrigi
   return new URL(entry, officeOrigin).origin === officeOrigin ? undefined : entry;
 }
 
-/** A working Circuit on this office takes precedence over an old pilot URL. */
+/** The office's Circuit and its setup screen take precedence over a legacy pilot URL. */
 export async function circuitFallback(
   configured: string | undefined,
   officeOrigin: string,
   probe: () => Promise<{ status: number }>,
+  probeSetup: () => Promise<{ status: number }>,
 ): Promise<string | undefined> {
   const separate = separateCircuitEntry(configured, officeOrigin);
   if (!separate) return undefined;
   try {
     const { status } = await probe();
-    return status === 403 || status === 404 ? separate : undefined;
+    if (status === 403) return separate;
+    if (status !== 404) return undefined;
+    // An unconfigured local Circuit has no account yet, but can open its setup screen.
+    const setup = await probeSetup();
+    return setup.status === 403 || setup.status === 404 ? separate : undefined;
   } catch {
     // Let the in-office scene offer a retry instead of switching on a transient failure.
     return undefined;

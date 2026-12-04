@@ -92,6 +92,8 @@ export interface FurnitureSprites {
   front?: Sprite;
 }
 
+export type PortraitExpression = 'glance' | 'blink' | 'smile';
+
 export interface CharacterFrameRequest {
   appearance: Appearance;
   dir: Dir;
@@ -100,6 +102,7 @@ export interface CharacterFrameRequest {
   held?: HeldItem;
   seated?: boolean;
   costume?: 'santa' | 'witch' | 'pumpkin' | 'vampire';
+  expression?: PortraitExpression;
 }
 
 export type FloorKind =

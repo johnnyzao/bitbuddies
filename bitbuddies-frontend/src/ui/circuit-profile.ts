@@ -1,46 +1,62 @@
-import portrait from '../../../identity/icones/office-profile.json';
 import { tr } from '../../../shared/i18n';
-import { hydrateCircuitAccountAppearance } from '../art/character/circuit-player';
+import type { Appearance } from '../art/api';
+import {
+  getCircuitPlayerAppearance,
+  hydrateCircuitAccountAppearance,
+  subscribeCircuitPlayerAppearance,
+} from '../art/character/circuit-player';
+import { drawProfilePortraitFrame, PROFILE_PORTRAIT_SEQUENCE } from '../art/office-portraits';
 import { requestCircuitAccount, type CircuitAccount } from './circuit-account';
 import { h, iconButton, setText } from './dom';
-import { ICONS, pixelIcon } from './icons';
+import { ICONS } from './icons';
 
-type ProfileSprite = {
-  frames: readonly (readonly string[])[];
-  durations: readonly number[];
-  colorsDay: Record<string, string>;
-  colorsNight: Record<string, string>;
-};
+const PORTRAIT_SIZE = 32;
 
-function profilePortrait(animate: boolean, sprite: ProfileSprite = portrait) {
+function profilePortrait(animate: boolean, initialAppearance: Appearance) {
   const view = h('span', { class: 'on-call-profile__portrait', attrs: { 'aria-hidden': 'true' } });
   const track = h('span', { class: 'on-call-profile__frames' });
-  const palette = Object.fromEntries(Object.keys(sprite.colorsDay).map(key => [key, `var(--portrait-${key}, var(--portrait-day-${key}))`]));
-  for (const [mode, colors] of [['day', sprite.colorsDay], ['night', sprite.colorsNight]] as const) {
-    for (const [key, color] of Object.entries(colors)) view.style.setProperty(`--portrait-${mode}-${key}`, color);
+  const count = animate ? PROFILE_PORTRAIT_SEQUENCE.length : 1;
+  const canvases: HTMLCanvasElement[] = [];
+  for (let index = 0; index < count; index++) {
+    const canvas = document.createElement('canvas');
+    canvas.className = 'on-call-profile__frame';
+    canvas.width = PORTRAIT_SIZE;
+    canvas.height = PORTRAIT_SIZE;
+    canvases.push(canvas);
+    track.append(canvas);
   }
-  const frames = animate ? sprite.frames : [sprite.frames[0]];
-  track.innerHTML = frames.map(frame => pixelIcon(frame, palette, 'on-call-profile__frame')).join('');
   view.append(track);
-  // The track follows the sprite's timings and keeps the configured pixel size in every theme.
+
+  function render(appearance: Appearance): void {
+    for (let index = 0; index < canvases.length; index++) {
+      drawProfilePortraitFrame(canvases[index], appearance, index);
+    }
+  }
+  render(initialAppearance);
+
+  // The track follows the portrait's 4-frame idle/glance/blink/smile timings at crisp 2x integer pixel scale.
   let movement: Animation | undefined;
-  if (animate) {
-    const duration = sprite.durations.reduce((total, ms) => total + ms, 0);
+  if (animate && typeof track.animate === 'function') {
+    const duration = PROFILE_PORTRAIT_SEQUENCE.reduce((total, step) => total + step.duration, 0);
     let elapsed = 0;
-    const keys = sprite.durations.map((ms, index) => {
-      const frame = { offset: elapsed / duration, transform: `translateX(${-100 * index / frames.length}%)`, easing: 'steps(1, end)' };
-      elapsed += ms;
+    const keys = PROFILE_PORTRAIT_SEQUENCE.map((step, index) => {
+      const frame = { offset: elapsed / duration, transform: `translateX(${-100 * index / count}%)`, easing: 'steps(1, end)' };
+      elapsed += step.duration;
       return frame;
     });
     keys.push({ ...keys[keys.length - 1], offset: 1 });
     movement = track.animate(keys, { duration, iterations: Infinity });
     movement.pause();
   }
-  return { view, setPlaying(next: boolean) {
-    if (!movement) return;
-    if (next) { movement.currentTime = 0; movement.play(); }
-    else movement.pause();
-  } };
+  return {
+    view,
+    render,
+    setPlaying(next: boolean) {
+      if (!movement) return;
+      if (next) { movement.currentTime = 0; movement.play(); }
+      else movement.pause();
+    },
+  };
 }
 
 export function mountCircuitProfile(trigger: HTMLButtonElement, panel: HTMLElement, group: HTMLElement, entry: HTMLButtonElement, backButton: HTMLButtonElement, arrivedFromStreet: () => boolean, announce: (message: string) => void) {
@@ -49,13 +65,19 @@ export function mountCircuitProfile(trigger: HTMLButtonElement, panel: HTMLEleme
   const signOutLabel = tr("Sign out of the Circuit");
   const accountLabel = tr("Circuit account");
   const more = h('span', { class: 'on-call-profile__ellipsis', text: '···', attrs: { 'aria-hidden': 'true' } });
-  const picture = profilePortrait(true);
+  const initialAppearance = getCircuitPlayerAppearance();
+  const picture = profilePortrait(true, initialAppearance);
   picture.view.hidden = true;
   trigger.replaceChildren(more, picture.view);
   const name = h('strong', { class: 'on-call-profile__name' });
-  const heading = h('div', { class: 'on-call-profile__account', hidden: true }, profilePortrait(false).view,
+  const headerPortrait = profilePortrait(false, initialAppearance);
+  const heading = h('div', { class: 'on-call-profile__account', hidden: true }, headerPortrait.view,
     h('div', { class: 'on-call-profile__identity' }, name, h('small', { text: accountLabel })));
   panel.prepend(heading);
+  const unsubscribeAppearance = subscribeCircuitPlayerAppearance((appearance) => {
+    picture.render(appearance);
+    headerPortrait.render(appearance);
+  });
   let signedIn = false;
   let returning = false;
   let pending: Promise<void> | undefined;
@@ -113,5 +135,5 @@ export function mountCircuitProfile(trigger: HTMLButtonElement, panel: HTMLEleme
       .finally(() => { pending = undefined; });
   }
 
-  return { refresh, get pending() { return pending; }, get returning() { return returning; } };
+  return { refresh, dispose: unsubscribeAppearance, get pending() { return pending; }, get returning() { return returning; } };
 }

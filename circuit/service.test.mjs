@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { once } from 'node:events';
 import { addresses, clearPath, walkable } from './geometry.mjs';
-import { createCircuit, createCircuitServer, parseFrame, parseOffice, presenceTtl, privateBind } from './service.mjs';
+import { createCircuit, createCircuitServer, loadTlsConfig, parseFrame, parseOffice, presenceTtl, privateBind } from './service.mjs';
 
 const temporary = resolve(tmpdir());
 export function testRoot(t) {
@@ -244,4 +244,24 @@ test('street frame snapshots broadcast self and peer appearance between accounts
   assert.equal(aliceFrame2.peers.length, 1);
   assert.equal(aliceFrame2.peers[0].id, bruno.profile.id);
   assert.deepEqual(aliceFrame2.peers[0].appearance, brunoAppearance);
+});
+
+test('health endpoint returns ok and TLS config validation rejects partial settings', async t => {
+  const root = testRoot(t);
+  assert.equal(loadTlsConfig({}), undefined);
+  assert.throws(() => loadTlsConfig({ BITBUDDIES_CIRCUIT_TLS_KEY: '/tmp/key.pem' }), /Configure both/);
+  assert.throws(() => loadTlsConfig({ BITBUDDIES_CIRCUIT_TLS_CERT: '/tmp/cert.pem' }), /Configure both/);
+
+  const server = createCircuitServer({
+    accountPath: join(root, 'accounts.json'),
+    ledgerPath: join(root, 'addresses.json'),
+    sendCode: () => {},
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const health = await fetch('http://127.0.0.1:' + server.address().port + '/health');
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { ok: true });
 });

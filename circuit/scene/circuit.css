@@ -50,6 +50,26 @@
 .visit-rooms ul{padding:4px 0 0;list-style:none}
 .visit-rooms li + li{margin-top:4px}
 .circuit-world .scene[data-scene=interior] .quick-nav{display:none}
+.circuit-street-tools{position:fixed;top:12px;right:12px;z-index:4;display:flex;gap:6px;align-items:center}
+.street-server-trigger{background:#182d37;color:#f2fbff;border-color:#718a91;box-shadow:2px 3px 0 #15262b66;
+  font:400 16px/1 "Jersey 15",Jersey,monospace;letter-spacing:.04em;text-transform:uppercase}
+.street-server-trigger:hover{background:#a9e9e9;color:#151c1f;border-color:#386f76}
+.street-server-panel{width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;padding:16px;
+  color:var(--ink);background:var(--panel);border:1px solid var(--border);box-shadow:4px 4px 0 #15262b66}
+.street-server-panel::backdrop{background:#151c1f88}
+.street-server-panel header{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.street-server-panel h2{margin:0}
+.street-server-panel p{margin:8px 0 0}
+.street-server-panel p:empty{display:none}
+.street-server-address{display:grid;gap:4px;margin-top:12px}
+.street-server-address label{font-weight:650}
+.street-server-address input{width:100%;min-width:0;min-height:32px;padding:4px 8px;
+  color:var(--ink);background:var(--bg);border:1px solid var(--border);font:inherit}
+.street-server-address input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.street-server-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.street-server-address .street-server-actions{margin-top:0}
+.street-server-actions input{flex:1 1 11rem}
+.street-server-note{color:var(--muted)}
 .circuit-login{display:grid;align-content:center;gap:14px;min-height:100dvh;width:min(100%,440px)}
 .circuit-account{display:grid;gap:12px;padding:20px;background:var(--panel);border:1px solid var(--border)}
 .circuit-account h1{margin:0;font:500 28px/1 Pixelify,monospace}

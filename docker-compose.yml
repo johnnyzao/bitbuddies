@@ -59,5 +59,56 @@ services:
     # Use a minimal init process to forward signals and reap children.
     init: true
 
+  bitbuddies-circuit:
+    profiles:
+      - circuit
+    build:
+      context: .
+      dockerfile: circuit/Dockerfile
+    image: bitbuddies-circuit:local
+    container_name: bitbuddies-circuit
+    restart: unless-stopped
+    ports:
+      - "${BITBUDDIES_CIRCUIT_HOST_BIND:-0.0.0.0}:${BITBUDDIES_CIRCUIT_HOST_PORT:-5916}:5916"
+    volumes:
+      - "${BITBUDDIES_CIRCUIT_DATA_DIR:-./.runtime/circuit-host}:/data"
+    env_file:
+      - path: "${BITBUDDIES_CIRCUIT_PROVIDERS_FILE:-./.runtime/circuit-host/providers.env}"
+        required: false
+    environment:
+      BITBUDDIES_CIRCUIT_BIND: "0.0.0.0"
+      BITBUDDIES_CIRCUIT_PORT: "5916"
+      BITBUDDIES_CIRCUIT_ACCOUNTS: /data/accounts.json
+      BITBUDDIES_CIRCUIT_LEDGER: /data/account-addresses.json
+      BITBUDDIES_CIRCUIT_TLS_KEY: /data/tls/local-key.pem
+      BITBUDDIES_CIRCUIT_TLS_CERT: /data/tls/local-ca.pem
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+
+  bitbuddies-circuit-tunnel:
+    profiles:
+      - circuit-public
+    image: cloudflare/cloudflared:latest
+    container_name: bitbuddies-circuit-tunnel
+    restart: unless-stopped
+    depends_on:
+      - bitbuddies-circuit
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --url
+      - https://bitbuddies-circuit:5916
+      - --no-tls-verify
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   bitbuddies-data:

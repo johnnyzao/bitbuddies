@@ -3,7 +3,15 @@ import { appearanceKey } from '../../bitbuddies-frontend/src/art/character/appea
 import { bitbuddiesAppearance, comparisonSeeds } from '../../bitbuddies-frontend/src/art/character/cast';
 import {
   getCircuitPlayerAppearance,
+  hasCircuitPlayerLocalDraft,
+  hasStoredCircuitPlayerAppearance,
+  hydrateCircuitAccountAppearance,
+  loadWardrobeSlots,
+  markCircuitPlayerLocalDraft,
+  sameCircuitAppearance,
   sanitizeCircuitAppearance,
+  serializeWireAppearance,
+  serializeWireWardrobe,
   subscribeCircuitPlayerAppearance,
 } from '../../bitbuddies-frontend/src/art/character/circuit-player';
 import { renderOfficeHuman, POSE_DURATION, POSE_FRAMES } from '../../bitbuddies-frontend/src/art/character/office-human-render';
@@ -24,7 +32,7 @@ function appearanceFor(avatar: number): Appearance {
   return avatar === 0 ? getCircuitPlayerAppearance() : otherAppearances[(avatar - 1) % otherAppearances.length] ?? otherAppearances[0];
 }
 
-function draw(ctx: CanvasRenderingContext2D, avatar: number | Appearance, x: number, y: number, dir: Dir, pose: Pose, time: number) {
+function spriteFor(avatar: number | Appearance, dir: Dir, pose: Pose, time: number) {
   const frame = Math.floor(time / POSE_DURATION[pose]) % POSE_FRAMES[pose];
   let resolved: Appearance;
   let key: string;
@@ -52,9 +60,56 @@ function draw(ctx: CanvasRenderingContext2D, avatar: number | Appearance, x: num
     sprite = { canvas, ax, ay };
     cache.set(key, sprite);
   }
+  return sprite;
+}
+
+function draw(ctx: CanvasRenderingContext2D, avatar: number | Appearance, x: number, y: number, dir: Dir, pose: Pose, time: number) {
+  const sprite = spriteFor(avatar, dir, pose, time);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(sprite.canvas, Math.round(x - sprite.ax * scale), Math.round(y - sprite.ay * scale),
     Math.round(sprite.canvas.width * scale), Math.round(sprite.canvas.height * scale));
 }
 
-Object.assign(window, { CircuitActors: { draw } });
+function drawPreview(
+  canvas: HTMLCanvasElement,
+  avatar: number | Appearance = 0,
+  options: { dir?: Dir; pose?: Pose; time?: number } = {},
+) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const sprite = spriteFor(avatar, options.dir ?? 'down', options.pose ?? 'stand', options.time ?? 0);
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.imageSmoothingEnabled = false;
+  const zoom = Math.max(1, Math.floor(Math.min((w - 4) / sprite.canvas.width, (h - 4) / sprite.canvas.height)));
+  const drawW = sprite.canvas.width * zoom;
+  const drawH = sprite.canvas.height * zoom;
+  const drawX = Math.round((w - drawW) / 2);
+  const drawY = Math.round(h - drawH - 2);
+  ctx.drawImage(sprite.canvas, drawX, drawY, drawW, drawH);
+}
+
+function playerState() {
+  const appearance = getCircuitPlayerAppearance();
+  return {
+    appearance,
+    hasStoredAppearance: hasStoredCircuitPlayerAppearance(),
+    hasLocalDraft: hasCircuitPlayerLocalDraft(),
+    wirePayload: {
+      appearance: serializeWireAppearance(appearance),
+      wardrobe: serializeWireWardrobe(loadWardrobeSlots()),
+    },
+  };
+}
+
+Object.assign(window, {
+  CircuitActors: {
+    draw,
+    drawPreview,
+    playerState,
+    sameAppearance: sameCircuitAppearance,
+    hydrateAccount: hydrateCircuitAccountAppearance,
+    clearLocalDraft: () => markCircuitPlayerLocalDraft(false),
+  },
+});

@@ -110,23 +110,29 @@ fn project(value: &Value) -> Interior {
 }
 
 pub(crate) async fn publish(app: Arc<App>) {
-    let Some(circuit) = app.circuit.as_ref().filter(|row| row.credential.is_none()) else {
-        return;
-    };
     let mut timer = tokio::time::interval(Duration::from_secs(3));
     timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    let Ok(url) = circuit.url.join("/v1/circuit/office") else {
-        return;
-    };
     loop {
         timer.tick().await;
+        let Some(circuit) = app
+            .circuit
+            .read()
+            .expect("circuit lock")
+            .clone()
+            .filter(|row| row.credential.is_none())
+        else {
+            continue;
+        };
+        let Ok(url) = circuit.url.join("/v1/circuit/office") else {
+            continue;
+        };
         let Some(token) = circuit.account.sharing_token().await else {
             continue;
         };
         let interior = project(&app.office.lock().expect("office lock").snapshot);
         let reply = circuit
             .client
-            .post(url.clone())
+            .post(url)
             .bearer_auth(&token)
             .timeout(Duration::from_secs(2))
             .json(&interior)

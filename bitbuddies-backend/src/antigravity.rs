@@ -122,26 +122,132 @@ fn absolute_cwd(cwd: &str) -> bool {
         || matches!(b, [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
 }
 
+fn read_bucket(bucket: &Value) -> Option<Value> {
+    if bucket["disabled"] == true {
+        return None;
+    }
+    let fraction = bucket["remaining_fraction"]
+        .as_f64()
+        .filter(|v| (0.0..=1.0).contains(v))?;
+    let mut reading = json!({"utilization": (1.0 - fraction) * 100.0});
+    if let Some(reset) = quota_time(&bucket["reset_time"]).filter(|&reset| reset > 0) {
+        reading["resetsAt"] = json!(reset);
+    }
+    Some(reading)
+}
+
+fn quota_window_slot(key: &str) -> Option<(String, &'static str)> {
+    let lower = key.to_ascii_lowercase();
+    for (suffix, window) in [
+        ("-5h", "fiveHour"),
+        ("_5h", "fiveHour"),
+        ("-five-hour", "fiveHour"),
+        ("_five_hour", "fiveHour"),
+        ("-weekly", "sevenDay"),
+        ("_weekly", "sevenDay"),
+        ("-7d", "sevenDay"),
+        ("_7d", "sevenDay"),
+    ] {
+        if let Some(prefix) = lower.strip_suffix(suffix)
+            && !prefix.is_empty()
+        {
+            return Some((prefix.to_owned(), window));
+        }
+    }
+    None
+}
+
+fn quota_group_meta(prefix: &str) -> (&'static str, String) {
+    match prefix {
+        "claude"
+        | "claude-gpt"
+        | "claude_gpt"
+        | "claude-and-gpt"
+        | "claude_and_gpt"
+        | "3p"
+        | "g3p"
+        | "third-party"
+        | "third_party"
+        | "partner"
+        | "external"
+        | "non-gemini"
+        | "non_gemini"
+        | "other"
+        | "anthropic"
+        | "gpt" => ("claude", "Claude & GPT".to_owned()),
+        _ => {
+            let label = prefix
+                .split(['-', '_'])
+                .filter(|part| !part.is_empty())
+                .map(|part| {
+                    let mut chars = part.chars();
+                    match chars.next() {
+                        Some(first) => format!("{}{}", first.to_ascii_uppercase(), chars.as_str()),
+                        None => String::new(),
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            ("other", if label.is_empty() { "Other".to_owned() } else { label })
+        }
+    }
+}
+
 fn quota(input: &Value) -> Option<Value> {
-    let mut result = json!({"via":"tap"});
+    let buckets = input["quota"].as_object()?;
+    let mut result = json!({"source":"antigravity","via":"tap"});
     let mut found = false;
     for (key, window) in [("gemini-weekly", "sevenDay"), ("gemini-5h", "fiveHour")] {
-        let bucket = &input["quota"][key];
-        let Some(fraction) = bucket["remaining_fraction"]
-            .as_f64()
-            .filter(|v| (0.0..=1.0).contains(v))
-        else {
+        if let Some(reading) = buckets.get(key).and_then(read_bucket) {
+            result[window] = reading;
+            found = true;
+        }
+    }
+    let mut extra: std::collections::BTreeMap<String, (String, Option<Value>, Option<Value>)> =
+        std::collections::BTreeMap::new();
+    for (key, bucket) in buckets {
+        let Some((prefix, window)) = quota_window_slot(key) else {
             continue;
         };
-        if bucket["disabled"] == true {
+        if prefix == "gemini" {
             continue;
         }
-        let mut reading = json!({"utilization":(1.0 - fraction) * 100.0});
-        if let Some(reset) = quota_time(&bucket["reset_time"]) {
-            reading["resetsAt"] = json!(reset);
+        let Some(reading) = read_bucket(bucket) else {
+            continue;
+        };
+        let (canonical_id, label) = quota_group_meta(&prefix);
+        let id = if canonical_id == "other" {
+            prefix
+        } else {
+            canonical_id.to_owned()
+        };
+        let entry = extra.entry(id).or_insert_with(|| (label, None, None));
+        if window == "fiveHour" && entry.1.is_none() {
+            entry.1 = Some(reading);
+        } else if window == "sevenDay" && entry.2.is_none() {
+            entry.2 = Some(reading);
         }
-        result[window] = reading;
-        found = true;
+    }
+    if !extra.is_empty() {
+        let groups: Vec<Value> = extra
+            .into_iter()
+            .filter_map(|(id, (label, five, week))| {
+                (five.is_some() || week.is_some()).then(|| {
+                    let mut group = json!({"id":id,"label":label});
+                    if let Some(reading) = five {
+                        group["fiveHour"] = reading;
+                    }
+                    if let Some(reading) = week {
+                        group["sevenDay"] = reading;
+                    }
+                    group
+                })
+            })
+            .collect();
+        if !groups.is_empty() {
+            result["groups"] = json!(groups);
+            found = true;
+        }
     }
     found.then_some(result)
 }
@@ -394,8 +500,53 @@ pub(crate) fn account(config: &Config, sessions: usize, at: u64) -> Option<Value
             account["plan"] = json!(plan);
         }
         if let Some(mut usage) = row["usage"].as_object().cloned() {
-            usage.retain(|_, window| window["resetsAt"].as_u64().is_none_or(|reset| reset > at));
-            if usage.contains_key("fiveHour") || usage.contains_key("sevenDay") {
+            for window in ["fiveHour", "sevenDay"] {
+                if let Some(obj) = usage.get_mut(window).and_then(Value::as_object_mut)
+                    && obj.get("resetsAt").and_then(Value::as_u64) == Some(0)
+                {
+                    obj.remove("resetsAt");
+                }
+            }
+            usage.retain(|key, window| {
+                key == "groups"
+                    || window["resetsAt"]
+                        .as_u64()
+                        .filter(|&reset| reset > 0)
+                        .is_none_or(|reset| reset > at)
+            });
+            if let Some(groups) = usage.get_mut("groups").and_then(Value::as_array_mut) {
+                groups.retain_mut(|group| {
+                    let Some(obj) = group.as_object_mut() else {
+                        return false;
+                    };
+                    for window in ["fiveHour", "sevenDay"] {
+                        if let Some(win) = obj.get_mut(window).and_then(Value::as_object_mut)
+                            && win.get("resetsAt").and_then(Value::as_u64) == Some(0)
+                        {
+                            win.remove("resetsAt");
+                        }
+                        if obj
+                            .get(window)
+                            .and_then(|w| w["resetsAt"].as_u64())
+                            .is_some_and(|reset| reset > 0 && reset <= at)
+                        {
+                            obj.remove(window);
+                        }
+                    }
+                    obj.contains_key("fiveHour") || obj.contains_key("sevenDay")
+                });
+                if groups.is_empty() {
+                    usage.remove("groups");
+                }
+            }
+            let has_groups = usage
+                .get("groups")
+                .and_then(Value::as_array)
+                .is_some_and(|groups| !groups.is_empty());
+            if usage.contains_key("fiveHour") || usage.contains_key("sevenDay") || has_groups {
+                usage
+                    .entry("source".to_owned())
+                    .or_insert_with(|| json!("antigravity"));
                 usage.insert("fetchedAt".into(), json!(last.min(at)));
                 account["usageStatus"] = json!(if at.saturating_sub(last) > 30 * 60_000 {
                     "stale"
@@ -571,20 +722,34 @@ mod tests {
     }
 
     #[test]
-    fn only_reports_known_fractional_gemini_quota_windows() {
+    fn reports_gemini_and_claude_fractional_quota_windows() {
         let input = json!({"quota":{
             "gemini-weekly":{"remaining_fraction":0.75,"reset_time":"2026-12-05T00:00:00Z"},
             "gemini-5h":{"remaining_fraction":0.1,"disabled":true},
+            "claude-weekly":{"remaining_fraction":0.6,"reset_time":"2026-12-06T00:00:00Z"},
+            "claude-5h":{"remaining_fraction":1.0,"reset_time":"1970-01-01T00:00:00Z"},
             "claude":{"remaining_fraction":0.2},
             "credits":{"remaining_amount":20}
         }});
         let usage = quota(&input).unwrap();
+        assert_eq!(usage["source"], "antigravity");
         assert_eq!(usage["sevenDay"]["utilization"], 25.0);
         assert_eq!(
             usage["sevenDay"]["resetsAt"],
             quota_time(&input["quota"]["gemini-weekly"]["reset_time"]).unwrap()
         );
         assert!(usage["fiveHour"].is_null());
+        let groups = usage["groups"].as_array().unwrap();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0]["id"], "claude");
+        assert_eq!(groups[0]["label"], "Claude & GPT");
+        assert_eq!(groups[0]["fiveHour"]["utilization"], 0.0);
+        assert!(groups[0]["fiveHour"]["resetsAt"].is_null());
+        assert_eq!(groups[0]["sevenDay"]["utilization"], 40.0);
+        assert_eq!(
+            groups[0]["sevenDay"]["resetsAt"],
+            quota_time(&input["quota"]["claude-weekly"]["reset_time"]).unwrap()
+        );
         assert!(quota(&json!({"quota":{"gemini-weekly":{"remaining_fraction":1.1}}})).is_none());
     }
 }

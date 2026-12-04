@@ -18,6 +18,7 @@
     let previousTime = 0;
     let focusDoorMode = false;
     let playerName = '';
+    let playerAppearance = 0;
 
     // Four approved human cast members strolling along Rua-oficina
     const walkers = [
@@ -174,7 +175,8 @@
 
     function drawFigure(walker, time) {
       const pose = walker.moving ? 'walk' : 'stand';
-      actors.draw(ctx, walker.avatar, walker.x, walker.y, walker.dir, pose, time);
+      const avatar = walker.isSelf ? (playerAppearance || 0) : walker.avatar;
+      actors.draw(ctx, avatar, walker.x, walker.y, walker.dir, pose, time);
 
       if (walker.isSelf && playerName) {
         drawPlayerTag(ctx, walker.x, walker.y, playerName);
@@ -266,9 +268,10 @@
       setTheme(mode) {
         themeTarget = mode === 'night' ? 1 : 0;
       },
-      setPlayer({ name = '', focus = false } = {}) {
+      setPlayer({ name = '', focus = false, appearance = 0 } = {}) {
         playerName = name;
         focusDoorMode = focus;
+        playerAppearance = appearance || 0;
       },
     };
   }

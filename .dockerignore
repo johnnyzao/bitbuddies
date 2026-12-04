@@ -18,7 +18,8 @@
 !tools/build-identity-gallery.mjs
 !tools/inventory-rust-licenses.mjs
 !circuit/
-!circuit/motion-core.mjs
+!circuit/Dockerfile
+!circuit/*.mjs
 !circuit/scene/
 !circuit/scene/**
 

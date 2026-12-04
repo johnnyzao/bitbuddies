@@ -6,6 +6,16 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 [versionamento semântico](https://semver.org/lang/pt-BR/): correção sobe o último número (0.2.**1**), novidade sobe o
 do meio (0.**3**.0).
 
+## [Por lançar]
+
+- A rua do Circuit tem um botão «Servidor» para copiar o convite público, mudar de servidor ou desligar a ligação, sem voltar ao escritório.
+- As etiquetas de nome dos agentes mantêm-se centradas por baixo dos pés quando há vizinhos próximos, descendo uma linha em vez de fugir para o lado e ignorando em repouso a margem invisível reservada aos bits `01`.
+- Os balões de atividade e fala dos agentes passam a usar a fonte **Jersey 15** (`15 px`) com alinhamento a píxel inteiro e contraste reforçado em Dia e Noite, mantendo o tamanho compacto com letras mais nítidas.
+- O cartão de quotas do Antigravity passa a mostrar também o grupo **Claude & GPT** (janelas de 5 h e semanal) junto à quota Gemini e identifica a origem da leitura em *Detalhes*.
+- O boneco configurado no Vestuário antes de entrar no Circuit passa a aparecer nos ecrãs de configuração da conta, é guardado automaticamente ao criar uma conta nova e permite escolher entre o boneco local e o da conta quando já existe outro visual guardado.
+- O botão «Voltar ao Circuit» passou para o fundo do menu de perfil, por baixo de «Ajuda», e o retrato animado do perfil passou a mostrar a personagem real do Vestuário com a mesma animação e atualização imediata ao aplicar o visual.
+- O BitBuddies Circuit passa a suportar alojamento direto em Docker (`bitbuddies-circuit` com perfil `circuit`, `restart: unless-stopped` e HTTPS nativo) e publicação pela internet via Cloudflare Tunnel (`npm run circuit:host:public`). Qualquer utilizador pode colar o endereço HTTPS de um amigo diretamente na interface (**Entrar no Circuit → Ligar a um Circuit**) sem terminal nem ficheiros de configuração.
+
 ## [1.0.0]
 
 - As distribuições novas verificam a licença própria do BitBuddies e conservam os avisos de bibliotecas, fontes e recursos de terceiros. O verificador das imagens Docker inspeciona todas as camadas, incluindo as que não são visíveis no contentor final.

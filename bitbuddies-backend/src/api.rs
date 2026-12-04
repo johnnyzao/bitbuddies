@@ -60,7 +60,7 @@ pub struct App {
     pub(crate) pty: Mutex<pty::Terminals>,
     pub(crate) pty_actions: Mutex<()>,
     pub(crate) antigravity_pty: pty::bridge::Server,
-    pub(crate) circuit: Option<crate::circuit::Circuit>,
+    pub(crate) circuit: std::sync::RwLock<Option<Arc<crate::circuit::Circuit>>>,
     pub(crate) updates: updates::Updates,
     hooks: Mutex<HashMap<(String, String), Hook>>,
     host_claude: Mutex<Option<ClaudeReport>>,
@@ -96,7 +96,7 @@ impl App {
             None
         };
         Arc::new(Self {
-            circuit,
+            circuit: std::sync::RwLock::new(circuit.map(Arc::new)),
             updates: updates::Updates::new(config.data.join("updates.json")),
             office: Mutex::new(Office::new(&config, sources::now())),
             stats: Mutex::new(stats::Stats::new(config.data.join("stats"))),
@@ -360,6 +360,13 @@ pub fn router(state: Arc<App>) -> Router {
         )
         .route("/api/host/{kind}/poll", post(jobs::host_poll))
         .route("/api/host/{kind}/ack", post(jobs::host_ack))
+        .route(
+            "/api/circuit/config",
+            get(crate::circuit::get_config)
+                .post(crate::circuit::set_config)
+                .delete(crate::circuit::delete_config)
+                .layer(DefaultBodyLimit::max(2048)),
+        )
         .route("/api/circuit/frame", post(crate::circuit::frame).layer(DefaultBodyLimit::max(1024)))
         .route("/api/circuit/account", post(crate::circuit::account).layer(DefaultBodyLimit::max(16384)))
         .route("/api/agents/{id}", get(agent))

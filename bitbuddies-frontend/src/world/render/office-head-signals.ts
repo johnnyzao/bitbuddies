@@ -13,16 +13,16 @@ import type { HeadInfo } from './renderer';
 type Glyph = Exclude<IconName, 'coin'>;
 type Color = readonly [paper: string, rule: string, text: string];
 const day: Record<BubbleTone, Color> = {
-  alert: ['#ffdb78', '#b68020', '#351f0c'],
-  deliver: ['#e2f0ff', '#7aa7d9', '#17324f'],
-  shell: ['#1d2433', '#74829b', '#b9f6b4'],
-  info: ['#f2fbff', '#3a586a', '#151c1f'],
-  say: ['#f2fbff', '#3a586a', '#151c1f'],
+  alert: ['#ffdb78', '#b68020', '#2b1706'],
+  deliver: ['#e2f0ff', '#5889be', '#102840'],
+  shell: ['#1d2433', '#74829b', '#c6f8c2'],
+  info: ['#f5fcff', '#3a586a', '#0c1317'],
+  say: ['#f5fcff', '#3a586a', '#0c1317'],
 };
 const night: Record<BubbleTone, Color> = { ...day,
-  deliver: ['#273e53', '#7aa7d9', '#e2f0ff'],
-  info: ['#26363f', '#9eb8c2', '#f2fbff'],
-  say: ['#26363f', '#9eb8c2', '#f2fbff'],
+  deliver: ['#273e53', '#7aa7d9', '#eef6ff'],
+  info: ['#22323b', '#9eb8c2', '#ffffff'],
+  say: ['#22323b', '#9eb8c2', '#ffffff'],
 };
 interface Frame {
   time: number; zoom: number; width: number; height: number; dark: boolean;
@@ -113,9 +113,10 @@ export class OfficeHeadSignals {
   reserve(cue: OfficeActorBubble) {
     const mark = this.signals.get(cue);
     if (!mark?.reveal || cue.chip || !cue.text) return false;
-    const width = Math.min(this.frame.width < 480 ? 92 : 128, Math.max(43, Math.ceil(this.ink.width(this.font, cue.text) + 15)));
-    const lines = this.lines(cue.text, width - 14);
-    const height = lines.length > 1 ? 30 : 19;
+    let width = Math.min(this.frame.width < 480 ? 104 : 144, Math.max(46, Math.ceil(this.ink.width(this.font, cue.text) + 17)));
+    if (width % 2 === 1) width += 1;
+    const lines = this.lines(cue.text, width - 16);
+    const height = lines.length > 1 ? 32 : 20;
     const neighbours = [...this.signals.values()].filter(item => item !== mark);
     const nearest = cue.tone === 'alert' ? neighbours.filter(m => m.cue.tone === 'alert')
       .sort((a,b) => Math.abs(a.stable.x - mark.stable.x) - Math.abs(b.stable.x - mark.stable.x))[0] : undefined;
@@ -165,9 +166,13 @@ export class OfficeHeadSignals {
     const clip = s.edge === 'above' ? { x: s.x - 1, y: s.y + (1 - reveal) * s.h, w: s.w + 2, h: reveal * s.h + 1 }
       : { x: s.edge === 'right' ? s.x - 1 : s.x + (1 - reveal) * s.w, y: s.y - 1, w: reveal * s.w + 1, h: s.h + 2 };
     ctx.beginPath(); ctx.rect(clip.x, clip.y, clip.w, clip.h); ctx.clip();
-    ctx.beginPath(); ctx.roundRect(s.x + .5, s.y + .5, s.w - 1, s.h - 1, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = text; ctx.font = this.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    lines.forEach((value,i) => ctx.fillText(value, s.x + s.w / 2, s.y + s.h / 2 + (i - (lines.length - 1) / 2) * 11));
+    ctx.beginPath(); ctx.roundRect(s.x + .5, s.y + .5, s.w - 1, s.h - 1, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = text; ctx.font = this.font; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    lines.forEach((value, i) => {
+      const tx = Math.round(s.x + (s.w - this.ink.width(this.font, value)) / 2);
+      const ty = Math.round(s.y + s.h / 2 + (i - (lines.length - 1) / 2) * 12 + 1);
+      ctx.fillText(value, tx, ty);
+    });
     ctx.restore();
     if (cue.tone === 'alert' && reveal >= .85) this.next.add(cue.ch.id, s.x, s.y, s.w, s.h);
   }

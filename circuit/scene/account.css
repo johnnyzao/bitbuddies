@@ -1020,15 +1020,112 @@ button {
   color: var(--bb-muted);
 }
 
+/* Pre-configured character preview & conflict choice */
+.player-ready-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bb-surface);
+  border: 2px solid var(--bb-action);
+  box-shadow: 2px 2px 0 var(--bb-shadow);
+}
+
+.player-ready-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.player-ready-copy strong {
+  font: 600 15px/1.1 var(--bb-font-title);
+  color: var(--bb-ink);
+}
+
+.player-ready-copy span {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--bb-muted);
+}
+
+.player-preview-canvas {
+  display: block;
+  flex: none;
+  width: 44px;
+  height: 56px;
+  background: var(--bb-bg);
+  border: 1px solid var(--bb-structure);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.player-preview-canvas--lg {
+  width: 60px;
+  height: 76px;
+}
+
 /* Choose name live street tag preview & rules */
 .name-preview-box {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
   background: var(--bb-surface);
   border: 1px solid var(--bb-structure);
+}
+
+.name-preview-copy {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.appearance-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.appearance-option {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 14px 10px 12px;
+  text-align: center;
+  background: var(--bb-surface);
+  color: var(--bb-ink);
+  border: 2px solid var(--bb-structure);
+  box-shadow: 2px 2px 0 var(--bb-shadow);
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, transform 70ms ease, box-shadow 70ms ease;
+}
+
+.appearance-option:hover:not(:disabled),
+.appearance-option:focus-visible {
+  border-color: var(--bb-action);
+  background: var(--bb-bg);
+  outline: none;
+}
+
+.appearance-option:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--bb-shadow);
+}
+
+.appearance-option:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.appearance-option-title {
+  font: 600 15px/1.1 var(--bb-font-title);
+}
+
+.appearance-option-note {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--bb-muted);
 }
 
 .name-preview-label {
@@ -1272,11 +1369,101 @@ button {
     font-size: 22px;
   }
 
-  .account-links-row {
+  .account-links-row,
+  .appearance-choice-grid {
     grid-template-columns: 1fr;
   }
 
   .account-topbar {
     flex-wrap: wrap;
   }
+}
+
+/* Circuit server connection bar & inline connect form */
+.circuit-server-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  background: var(--bb-field);
+  border: 2px solid var(--bb-structure);
+  font-size: 12.5px;
+}
+
+.circuit-server-bar__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.circuit-server-bar__label {
+  font: 400 14px/1 var(--bb-font-label);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bb-muted);
+}
+
+.circuit-server-bar__url {
+  font: 600 12.5px/1.3 ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: var(--bb-ink);
+  word-break: break-all;
+}
+
+.circuit-server-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.circuit-server-mini {
+  border: 1px solid var(--bb-structure);
+  background: var(--bb-bg);
+  color: var(--bb-ink);
+  padding: 5px 9px;
+  font: 400 15px/1 var(--bb-font-label);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.circuit-server-mini:hover {
+  border-color: var(--bb-focus);
+}
+
+.circuit-server-mini--accent {
+  background: var(--bb-action);
+  color: var(--bb-on-action);
+  border-color: var(--bb-action-border);
+}
+
+.circuit-host-share {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--bb-field);
+  border: 2px solid var(--bb-ok);
+  font-size: 12.5px;
+}
+
+.circuit-host-share__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.circuit-host-share__badge {
+  font: 400 14px/1 var(--bb-font-label);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bb-ok);
+}
+
+.circuit-server-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--bb-muted);
 }
