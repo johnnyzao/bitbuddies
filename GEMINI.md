@@ -36,7 +36,7 @@ Usar o prompt correspondente desde a fase de exploração. Aplicar ambos quando 
 
 - Para aplicar a identidade aprovada a um ecrã ou componente novo, começar pelo [guia de design BitBuddies](identity/DESIGN.md).
 - Consultar o [roadmap](ROADMAP.md) e a documentação de design da área antes de alterar uma direção visual existente. Registar a decisão do utilizador quando uma proposta passa a referência.
-- Sempre que o pedido envolver direção artística, perguntar ao utilizador se autoriza o uso do modelo Astra para esse trabalho. Usar o Astra só após confirmação explícita. Em pedidos mistos, aplicar esta regra apenas à parte de direção artística.
+- No Antigravity, sempre que o pedido envolver direção artística ou gerar uma preview, perguntar ao utilizador antes de começar se autoriza o uso do modelo `Gemini 4 Neon (High)` para esse trabalho. Usar `Gemini 4 Neon (High)` só após confirmação explícita. Em pedidos mistos, aplicar esta regra apenas à parte de direção artística ou de preview.
 - O escritório e as prévias atuais, temporárias ou guardadas na identidade, usam o elenco humano. Conservar o [robô ocre e os cinco modelos anteriores](identity/docs/design/ELENCO-AGENTES.md), incluindo silhuetas, cores, sprites e animações, apenas como referência no arquivo histórico. Não reutilizar esses robôs como agentes numa prévia nova ou atual.
 - Desenvolver os recursos a partir da identidade aprovada do BitBuddies. Para componentes herdados, consultar o [relatório de proveniência](docs/PROVENIENCIA.md).
 - Tratar [estudos de marca](identity/docs/design/IDENTIDADE-VISUAL.md) como propostas até decisão explícita. Aplicar escolhas aprovadas aos recursos que forem efetivamente usados pela interface.
