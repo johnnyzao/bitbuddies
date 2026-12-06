@@ -87,6 +87,14 @@ Usar o prompt correspondente desde a fase de exploração. Aplicar ambos quando 
 
 - Consultar o [roadmap](ROADMAP.md) para o histórico da migração para a base Rust e as próximas fases do BitBuddies.
 
+## Coautoria nos commits e branch principal
+
+- Trabalhar e enviar as alterações diretamente para a branch `main`. Não criar branches paralelas salvo pedido explícito do utilizador.
+- Manter sempre a identidade Git do utilizador como autor e acrescentar uma linha `Co-authored-by:` para cada IA que contribuiu de forma efetiva para as alterações incluídas no commit (por exemplo, Claude, Gemini CLI ou Codex).
+- Quando uma sessão retoma, completa ou testa trabalho iniciado por outra IA, incluir **todas** as IAs que contribuíram para esse commit — nunca omitir a IA anterior nem atribuir os créditos apenas a quem faz o commit.
+- Se a sessão apenas executar o commit/push de alterações feitas por outra IA (sem contribuições próprias ao código, testes ou documentação), incluir apenas a IA que produziu essas alterações e **não** acrescentar a própria sessão como coautora.
+- Se houver dúvidas sobre que outra IA contribuiu para alterações pendentes na árvore de trabalho, confirmar com o utilizador antes de criar o commit.
+
 ## Ficheiros temporários e limpeza de testes
 
 - Usa uma pasta temporária isolada por execução, respeitando a convenção do projeto. Não cries ficheiros temporários volumosos. Usa amostras pequenas e limita logs, capturas, exports e outros resultados ao mínimo necessário para validar a alteração.
