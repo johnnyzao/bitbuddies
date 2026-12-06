@@ -217,3 +217,37 @@ describe('circuit player appearance and wardrobe storage', () => {
     expect(getCircuitPlayerAppearance()).toEqual(otherLook);
   });
 });
+
+describe('circuit player appearance across bundled copies', () => {
+  const originalStorage = globalThis.localStorage;
+  const originalWindow = globalThis.window;
+
+  afterEach(() => {
+    Object.defineProperty(globalThis, 'localStorage', { value: originalStorage, configurable: true, writable: true });
+    Object.defineProperty(globalThis, 'window', { value: originalWindow, configurable: true, writable: true });
+    vi.resetModules();
+  });
+
+  it('dresses the street copy when the office copy applies an outfit in the same tab', async () => {
+    Object.defineProperty(globalThis, 'localStorage', { value: createMemoryStorage(), configurable: true, writable: true });
+    Object.defineProperty(globalThis, 'window', { value: new EventTarget(), configurable: true, writable: true });
+    // The released street ships its own copy of the module, as two fresh imports do here.
+    vi.resetModules();
+    const office = await import('./circuit-player');
+    vi.resetModules();
+    const street = await import('./circuit-player');
+    expect(street).not.toBe(office);
+
+    const outfit = { ...bitbuddiesAppearance(comparisonSeeds[2]), lanyard: null };
+    const redraw = vi.fn();
+    street.subscribeCircuitPlayerAppearance(redraw);
+
+    office.saveCircuitPlayerAppearance(outfit);
+
+    expect(sameCircuitAppearance(street.getCircuitPlayerAppearance(), outfit)).toBe(true);
+    expect(redraw).toHaveBeenCalledTimes(1);
+
+    office.saveCircuitPlayerAppearance(outfit);
+    expect(redraw).toHaveBeenCalledTimes(1);
+  });
+});

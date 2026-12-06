@@ -168,10 +168,32 @@ export let circuitPlayerAppearance: Appearance = loadStoredPlayerAppearance();
 
 const listeners = new Set<(appearance: Appearance) => void>();
 
+/**
+ * The released street bundles its own copy of this module, so the office and
+ * the street keep separate state in the same tab. The storage event only
+ * reaches other documents; this event tells every copy in this one.
+ */
+export const PLAYER_APPEARANCE_SYNC_EVENT = 'bitbuddies:player-appearance';
+
 function notifyListeners(appearance: Appearance): void {
   for (const listener of listeners) {
     listener({ ...appearance });
   }
+}
+
+function announceStoredAppearance(): void {
+  try {
+    globalThis.window?.dispatchEvent(new Event(PLAYER_APPEARANCE_SYNC_EVENT));
+  } catch {
+    // Without a window there is no other copy to update.
+  }
+}
+
+function syncFromStorage(): void {
+  const next = loadStoredPlayerAppearance();
+  if (appearanceKey(next) === appearanceKey(circuitPlayerAppearance)) return;
+  circuitPlayerAppearance = next;
+  notifyListeners(next);
 }
 
 export function getCircuitPlayerAppearance(): Appearance {
@@ -184,6 +206,7 @@ export function saveCircuitPlayerAppearance(next: Appearance): Appearance {
   writeStorage(PLAYER_APPEARANCE_STORAGE_KEY, JSON.stringify(serializeAppearance(normalized)));
   markCircuitPlayerLocalDraft(true);
   notifyListeners(normalized);
+  announceStoredAppearance();
   return { ...normalized };
 }
 
@@ -289,6 +312,7 @@ export function hydrateCircuitAccountAppearance(profile: { appearance?: unknown;
         circuitPlayerAppearance = nextAppearance;
         writeStorage(PLAYER_APPEARANCE_STORAGE_KEY, JSON.stringify(serializeAppearance(nextAppearance)));
         notifyListeners(nextAppearance);
+        announceStoredAppearance();
         changed = true;
       }
     }
@@ -331,7 +355,7 @@ export function hydrateCircuitAccountAppearance(profile: { appearance?: unknown;
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('storage', (event) => {
     if (event.key !== PLAYER_APPEARANCE_STORAGE_KEY) return;
-    circuitPlayerAppearance = loadStoredPlayerAppearance();
-    notifyListeners(circuitPlayerAppearance);
+    syncFromStorage();
   });
+  window.addEventListener(PLAYER_APPEARANCE_SYNC_EVENT, syncFromStorage);
 }

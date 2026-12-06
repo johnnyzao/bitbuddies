@@ -644,9 +644,12 @@ export class WardrobeModal {
     if (!slot) return;
     this.activeSlotIndex = index;
     this.appearance = fitToOptions({ ...slot.appearance });
-    this.comparing = false;
+    // Picking a saved outfit dresses the player at once, on the street and in the office.
+    this.commitAppearance();
     this.syncUI();
-    this.showToast(tr("Wearing outfit {0} — {1}", [index + 1, slot.name]));
+    const message = tr("Wearing outfit {0} — {1}", [index + 1, slot.name]);
+    this.showToast(message);
+    this.announce(message);
   }
 
   private saveToSlot(index?: number): void {
@@ -681,7 +684,7 @@ export class WardrobeModal {
     this.showToast(tr("Outfit {0} cleared.", [index + 1]));
   }
 
-  private applyLook(): void {
+  private commitAppearance(): void {
     const saved = saveCircuitPlayerAppearance(this.appearance);
     void saveCircuitAccountAppearance({
       appearance: serializeWireAppearance(saved),
@@ -694,6 +697,10 @@ export class WardrobeModal {
     this.originalAppearance = { ...saved };
     this.appearance = { ...saved };
     this.comparing = false;
+  }
+
+  private applyLook(): void {
+    this.commitAppearance();
     this.celebrateUntil = performance.now() + 950;
 
     if (this.pose !== 'cheer') {
