@@ -240,6 +240,7 @@ pub(crate) async fn account(
     Json(action): Json<Action>,
 ) -> Result<Json<Value>, ApiError> {
     let circuit = local_circuit(&app, address, remote, &headers)?;
+    circuit.ensure_protocol().await?;
     if circuit.credential.is_some() {
         return match action {
             Action::Status | Action::SaveAppearance { .. } => {

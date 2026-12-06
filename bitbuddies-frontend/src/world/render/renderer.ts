@@ -665,7 +665,7 @@ export class Renderer {
 
   private characterImage(actor: Character): Sprite | undefined {
     const request = this.req;
-    const officePlayer = actor === this.sim.visitor;
+    const officePlayer = actor === this.sim.visitor || this.sim.isRemoteVisitor(actor);
     request.appearance = actor.appearance;
     request.dir = actor.dir;
     request.pose = actor.pose;

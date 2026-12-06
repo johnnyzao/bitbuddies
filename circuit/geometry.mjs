@@ -12,6 +12,7 @@ for (const filename of ['layout.js', 'environment-layout.js', 'blocks-layout.js'
 const { all: { layout }, tile, at, levelFor } = context.window.CircuitNetwork;
 export { levelFor };
 export const addresses = Object.freeze(Array.from(layout.doors, door => door.id));
+export const initialOffices = at(0).layout.doors.length;
 export const addressSet = new Set(addresses);
 const doors = new Map(Array.from(layout.doors, door => [door.id, door]));
 export const visitDistance = 24;

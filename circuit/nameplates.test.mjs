@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createContext, runInContext } from 'node:vm';
 
-test('all 38 nameplates anchor to their entrances, not to the roof or main frontage', () => {
+test('all 100 nameplates anchor to their entrances, not to the roof or main frontage', () => {
   const context = createContext({ window: {} });
   for (const file of ['layout', 'environment-layout', 'blocks-layout', 'blocks-art']) {
     const url = new URL('./scene/' + file + '.js', import.meta.url);
@@ -14,7 +14,7 @@ test('all 38 nameplates anchor to their entrances, not to the roof or main front
   const modular = new Map(blocks.flatMap(block => block.buildings.map((building, index) =>
     [building.id, CircuitBlockArt.doorSignAnchor(block, index)])));
   const points = new Map(layout.doors.map(door => [door.id, door.nameplate ?? modular.get(door.id)]));
-  assert.equal(points.size, 38);
+  assert.equal(points.size, 100);
   for (const door of layout.doors) {
     const point = points.get(door.id);
     assert.ok(point && Math.abs(point.x - door.x) <= .5 && point.y < door.y && door.y - point.y < 80, door.id);

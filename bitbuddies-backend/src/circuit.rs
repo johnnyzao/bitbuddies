@@ -17,15 +17,18 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use tokio::sync::Semaphore;
+use tokio::sync::{OnceCell, Semaphore};
 
 mod account;
 pub(crate) use account::account;
 mod visit;
 pub(crate) use visit::publish;
 
-const REPLY_LIMIT: usize = 128 * 1024;
-const MAX_OFFICES: usize = 38;
+const PROTOCOL_VERSION: u8 = 1;
+const INITIAL_OFFICES: usize = 11;
+const MAX_OFFICES: usize = 100;
+const HEALTH_REPLY_LIMIT: usize = 1024;
+const REPLY_LIMIT: usize = 256 * 1024;
 
 pub(crate) struct Circuit {
     client: reqwest::Client,
@@ -35,6 +38,7 @@ pub(crate) struct Circuit {
     credential: Option<String>,
     account: account::LocalAccount,
     inflight: Semaphore,
+    protocol: OnceCell<()>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -45,6 +49,24 @@ struct LocalBridge {
     token: Option<String>,
     #[serde(default)]
     local_ca: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Health {
+    ok: bool,
+    protocol: u8,
+    max_offices: usize,
+    initial_offices: usize,
+}
+
+impl Health {
+    fn compatible(&self) -> bool {
+        self.ok
+            && self.protocol == PROTOCOL_VERSION
+            && self.max_offices == MAX_OFFICES
+            && self.initial_offices == INITIAL_OFFICES
+    }
 }
 
 impl Circuit {
@@ -84,12 +106,7 @@ impl Circuit {
         if credential
             .as_deref()
             .is_some_and(|token| !valid_token(token))
-            || (credential.is_none()
-                && url.scheme() == "http"
-                && !url
-                    .host_str()
-                    .and_then(|host| host.parse::<Ipv4Addr>().ok())
-                    .is_some_and(|ip| ip.is_loopback()))
+            || ((credential.is_some() || url.scheme() == "http") && !loopback_url(&url))
         {
             return Err(invalid());
         }
@@ -121,18 +138,14 @@ impl Circuit {
             local_ca,
             credential,
             inflight: Semaphore::new(1),
+            protocol: OnceCell::new(),
         }))
     }
 
     fn from_remote_url(data: &Path, raw_url: &str) -> io::Result<Self> {
         let invalid = || io::Error::other("Invalid Circuit server URL");
         let url = frame_url(raw_url).ok_or_else(invalid)?;
-        if url.scheme() == "http"
-            && !url
-                .host_str()
-                .and_then(|host| host.parse::<Ipv4Addr>().ok())
-                .is_some_and(|ip| ip.is_loopback())
-        {
+        if url.scheme() == "http" && !loopback_url(&url) {
             return Err(invalid());
         }
         let client = reqwest::Client::builder()
@@ -151,8 +164,52 @@ impl Circuit {
             local_ca: false,
             credential: None,
             inflight: Semaphore::new(1),
+            protocol: OnceCell::new(),
         })
     }
+
+    async fn ensure_protocol(&self) -> Result<(), ApiError> {
+        self.protocol
+            .get_or_try_init(|| async {
+                let url = self.url.join("/health").map_err(|_| unavailable())?;
+                let reply = self
+                    .client
+                    .get(url)
+                    .timeout(Duration::from_secs(4))
+                    .send()
+                    .await
+                    .map_err(|_| unavailable())?;
+                if reply.status() != StatusCode::OK {
+                    return Err(unavailable());
+                }
+                let is_json = reply
+                    .headers()
+                    .get(header::CONTENT_TYPE)
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|value| value.split(';').next())
+                    .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("application/json"));
+                if !is_json {
+                    return Err(incompatible_protocol());
+                }
+                let bytes = read_reply(reply, HEALTH_REPLY_LIMIT)
+                    .await
+                    .map_err(|_| incompatible_protocol())?;
+                let health: Health =
+                    serde_json::from_slice(&bytes).map_err(|_| incompatible_protocol())?;
+                if !health.compatible() {
+                    return Err(incompatible_protocol());
+                }
+                Ok(())
+            })
+            .await
+            .copied()
+    }
+}
+
+fn loopback_url(url: &reqwest::Url) -> bool {
+    url.host_str()
+        .and_then(|host| host.parse::<Ipv4Addr>().ok())
+        .is_some_and(|ip| ip.is_loopback())
 }
 
 fn origin_of(url: &reqwest::Url) -> String {
@@ -238,6 +295,8 @@ pub(crate) struct Frame {
     #[serde(skip_serializing_if = "Option::is_none")]
     position: Option<Position>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    interior: Option<Position>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     command: Option<Command>,
 }
 
@@ -246,6 +305,19 @@ pub(crate) struct Frame {
 struct Peer {
     id: String,
     position: Position,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    appearance: Option<serde_json::Value>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct InteriorPeer {
+    id: String,
+    position: Position,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    owner: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     appearance: Option<serde_json::Value>,
 }
@@ -300,6 +372,8 @@ pub(crate) struct Snapshot {
     visit: Option<Visit>,
     #[serde(rename = "ownOffice", skip_serializing_if = "Option::is_none")]
     own_office: Option<bool>,
+    #[serde(rename = "interiorPeers", skip_serializing_if = "Option::is_none")]
+    interior_peers: Option<Vec<InteriorPeer>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     notice: Option<Notice>,
 }
@@ -435,20 +509,7 @@ pub(crate) async fn set_config(
     }
     let circuit = Circuit::from_remote_url(&app.config.data, &body.url)
         .map_err(|_| error(StatusCode::BAD_REQUEST, "circuit_invalid_url"))?;
-    let health_url = circuit
-        .url
-        .join("/health")
-        .map_err(|_| error(StatusCode::BAD_REQUEST, "circuit_invalid_url"))?;
-    let reply = circuit
-        .client
-        .get(health_url)
-        .timeout(Duration::from_secs(4))
-        .send()
-        .await
-        .map_err(|_| unavailable())?;
-    if !reply.status().is_success() {
-        return Err(unavailable());
-    }
+    circuit.ensure_protocol().await?;
     let bridge = LocalBridge {
         url: circuit.base_url.clone(),
         token: None,
@@ -485,22 +546,29 @@ fn unavailable() -> ApiError {
     error(StatusCode::BAD_GATEWAY, "circuit_unavailable")
 }
 
-async fn bounded_reply<T: serde::de::DeserializeOwned>(
-    mut reply: reqwest::Response,
-) -> Result<T, ApiError> {
+fn incompatible_protocol() -> ApiError {
+    error(StatusCode::BAD_GATEWAY, "circuit_incompatible_protocol")
+}
+
+async fn read_reply(mut reply: reqwest::Response, limit: usize) -> Result<Vec<u8>, ApiError> {
     if reply
         .content_length()
-        .is_some_and(|length| length > REPLY_LIMIT as u64)
+        .is_some_and(|length| length > limit as u64)
     {
         return Err(unavailable());
     }
     let mut bytes = Vec::new();
     while let Some(chunk) = reply.chunk().await.map_err(|_| unavailable())? {
-        if bytes.len() + chunk.len() > REPLY_LIMIT {
+        if chunk.len() > limit - bytes.len() {
             return Err(unavailable());
         }
         bytes.extend_from_slice(&chunk);
     }
+    Ok(bytes)
+}
+
+async fn bounded_reply<T: serde::de::DeserializeOwned>(reply: reqwest::Response) -> Result<T, ApiError> {
+    let bytes = read_reply(reply, REPLY_LIMIT).await?;
     serde_json::from_slice(&bytes).map_err(|_| unavailable())
 }
 
@@ -520,13 +588,14 @@ pub(crate) async fn frame(
     } else {
         false
     };
-    if frame.v != 1 || bad_target {
+    if frame.v != PROTOCOL_VERSION || bad_target {
         return Err(error(StatusCode::BAD_REQUEST, "circuit_invalid_frame"));
     }
     let _permit = circuit
         .inflight
         .try_acquire()
         .map_err(|_| error(StatusCode::TOO_MANY_REQUESTS, "circuit_busy"))?;
+    circuit.ensure_protocol().await?;
     let credential = match &circuit.credential {
         Some(credential) => credential.clone(),
         None => circuit
@@ -557,9 +626,11 @@ pub(crate) async fn frame(
         _ => return Err(unavailable()),
     }
     let snapshot: Snapshot = bounded_reply(reply).await?;
-    if snapshot.v != 1
-        || snapshot.offices.len() > MAX_OFFICES
-        || snapshot.peers.len() >= MAX_OFFICES
+    if snapshot.v != PROTOCOL_VERSION {
+        return Err(incompatible_protocol());
+    }
+    if snapshot.offices.len() > MAX_OFFICES
+        || snapshot.peers.len() + snapshot.interior_peers.as_ref().map_or(0, Vec::len) >= MAX_OFFICES
         || snapshot
             .visit
             .as_ref()
@@ -574,6 +645,78 @@ pub(crate) async fn frame(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::{Router, body::Body, response::IntoResponse, routing::get};
+    use serde_json::{Value, json};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    async fn serve(routes: Router) -> (String, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let task = tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
+        (url, task)
+    }
+
+    #[tokio::test]
+    async fn only_compatible_health_metadata_is_cached() {
+        let replies = Arc::new(AtomicUsize::new(0));
+        let routes = Router::new().route("/health", get({
+            let replies = replies.clone();
+            move || {
+                let replies = replies.clone();
+                async move {
+                    match replies.fetch_add(1, Ordering::Relaxed) {
+                        0 => Json(json!({"ok": true})).into_response(),
+                        1 => Json(json!({"ok": true, "protocol": 2, "maxOffices": 100, "initialOffices": 11})).into_response(),
+                        2 => Json(json!({"ok": true, "protocol": 1, "maxOffices": 38, "initialOffices": 11})).into_response(),
+                        3 => Json(json!({"ok": true, "protocol": 1, "maxOffices": 100, "initialOffices": 12})).into_response(),
+                        4 => Json(json!({"ok": false, "protocol": 1, "maxOffices": 100, "initialOffices": 11})).into_response(),
+                        5 => Json(json!({"ok": true, "protocol": 1, "maxOffices": 100, "initialOffices": 11, "padding": "x".repeat(1024)})).into_response(),
+                        6 => "plain text".into_response(),
+                        _ => Json(json!({"ok": true, "protocol": 1, "maxOffices": 100, "initialOffices": 11})).into_response(),
+                    }
+                }
+            }
+        }));
+        let (url, task) = serve(routes).await;
+        let circuit = Circuit::from_remote_url(Path::new(".runtime/no-circuit-test-state"), &url).unwrap();
+        for _ in 0..7 {
+            let response = circuit.ensure_protocol().await.unwrap_err().into_response();
+            assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+            let bytes = axum::body::to_bytes(response.into_body(), 1024).await.unwrap();
+            assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap()["error"], "circuit_incompatible_protocol");
+        }
+        circuit.ensure_protocol().await.unwrap();
+        circuit.ensure_protocol().await.unwrap();
+        assert_eq!(replies.load(Ordering::Relaxed), 8);
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn the_reply_limit_accepts_256_kib_and_rejects_larger_replies() {
+        let routes = Router::new()
+            .route("/at-limit", get(|| async { format!("\"{}\"", "x".repeat(REPLY_LIMIT - 2)) }))
+            .route("/over-limit", get(|| async { format!("\"{}\"", "x".repeat(REPLY_LIMIT - 1)) }))
+            .route("/chunked", get(|| async {
+                Body::from_stream(async_stream::stream! {
+                    yield Ok::<_, io::Error>(b"\"".to_vec());
+                    yield Ok("x".repeat(REPLY_LIMIT).into_bytes());
+                    yield Ok(b"\"".to_vec());
+                })
+            }));
+        let (url, task) = serve(routes).await;
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let get_reply = |route| client.get(format!("{url}/{route}")).send();
+        let at_limit = bounded_reply::<String>(get_reply("at-limit").await.unwrap()).await.unwrap();
+        assert_eq!(at_limit.len(), REPLY_LIMIT - 2);
+        assert!(128 * 1024 < at_limit.len());
+        let too_large = get_reply("over-limit").await.unwrap();
+        assert_eq!(too_large.content_length(), Some(REPLY_LIMIT as u64 + 1));
+        assert!(bounded_reply::<String>(too_large).await.is_err());
+        let streamed = get_reply("chunked").await.unwrap();
+        assert_eq!(streamed.content_length(), None);
+        assert!(bounded_reply::<String>(streamed).await.is_err());
+        task.abort();
+    }
 
     #[test]
     fn docker_browser_reads_do_not_need_the_origin_header_required_for_writes() {

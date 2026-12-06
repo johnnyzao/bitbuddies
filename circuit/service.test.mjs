@@ -19,9 +19,9 @@ export function testRoot(t) {
   return root;
 }
 
-test('the R09 street exposes 38 unique address IDs and uses the client walking grid', () => {
-  assert.equal(addresses.length, 38);
-  assert.equal(new Set(addresses).size, 38);
+test('the Circuit street exposes 100 unique address IDs and uses the client walking grid', () => {
+  assert.equal(addresses.length, 100);
+  assert.equal(new Set(addresses).size, 100);
   assert.ok(walkable(44, 244));
   assert.ok(!walkable(44, 180));
   assert.ok(clearPath({ x: 44, y: 244 }, { x: 72, y: 244 }));
@@ -135,13 +135,26 @@ test('the office payload allows only room labels and agent names and states', ()
   const rooms = [{ name: 'Project' }];
   const agents = [{ room: 0, name: 'Agent', status: 'working' }];
   assert.deepEqual(parseOffice({ rooms, agents }), { rooms, agents });
+  const rich = {
+    rooms: [{ name: 'Project', slot: 2, seed: 4242 }],
+    agents: [{
+      room: 0, name: 'Agent', status: 'working', kind: 'main', provider: 'claude',
+      look: 'f', seed: 77, appearanceSeed: 88, parts: { hairStyle: 'bob', top: '#1234ab' },
+      activityKind: 'edit',
+    }],
+  };
+  assert.deepEqual(parseOffice(rich), rich);
   for (const candidate of [
     { rooms, agents, officeId: 'other' },
     { rooms: [{ name: 'Project', path: 'private' }], agents },
+    { rooms: [{ name: 'Project', slot: -1 }], agents },
     { rooms, agents: [{ ...agents[0], messages: ['private'] }] },
     { rooms, agents: [{ ...agents[0], terminal: 'private' }] },
     { rooms, agents: [{ ...agents[0], room: 20 }] },
     { rooms, agents: [{ ...agents[0], status: 'private command' }] },
+    { rooms, agents: [{ ...agents[0], activityKind: 'secret' }] },
+    { rooms, agents: [{ ...agents[0], parts: { top: 'not-a-color' } }] },
+    { rooms, agents: [{ ...agents[0], parts: { secret: '#112233' } }] },
   ]) assert.equal(parseOffice(candidate), null);
 });
 
@@ -260,7 +273,7 @@ test('street frame snapshots broadcast self and peer appearance between accounts
   assert.deepEqual(aliceFrame2.peers[0].appearance, brunoAppearance);
 });
 
-test('health endpoint returns ok and TLS config validation rejects partial settings', async t => {
+test('health endpoint advertises the v1 catalog and TLS config validation rejects partial settings', async t => {
   const root = testRoot(t);
   assert.equal(loadTlsConfig({}), undefined);
   assert.throws(() => loadTlsConfig({ BITBUDDIES_CIRCUIT_TLS_KEY: '/tmp/key.pem' }), /Configure both/);
@@ -277,5 +290,31 @@ test('health endpoint returns ok and TLS config validation rejects partial setti
 
   const health = await fetch('http://127.0.0.1:' + server.address().port + '/health');
   assert.equal(health.status, 200);
-  assert.deepEqual(await health.json(), { ok: true });
+  assert.deepEqual(await health.json(), { ok: true, protocol: 1, maxOffices: 100, initialOffices: 11 });
+});
+
+test('interior presence is shared only between members inside the same office', t => {
+  const accounts = { name: id => id.toUpperCase() };
+  let time = 0;
+  const circuit = createCircuit({
+    ledgerPath: join(testRoot(t), 'addresses.json'),
+    accounts,
+    clock: () => time,
+  });
+  const frame = (id, body = {}) => circuit.frame(id, { v: 1, ...body });
+  frame('a'); frame('b');
+  circuit.setOfficeSharing('b', true);
+  for (const [x, y] of [[64, 244], [84, 244], [104, 244], [124, 244], [144, 244], [164, 244], [184, 244], [204, 244], [224, 244], [244, 244], [264, 244], [264, 224], [264, 203]]) {
+    time += 250;
+    frame('b', { position: { x, y, dir: 'up', moving: true } });
+    frame('a', { position: { x, y, dir: 'up', moving: true } });
+  }
+  assert.equal(frame('b', { command: { type: 'enter_own' } }).ownOffice, true);
+  assert.equal(frame('a', { command: { type: 'enter', officeId: 'b' } }).visit.officeId, 'b');
+  time += 200;
+  frame('b', { interior: { x: 120, y: 80, dir: 'down', moving: false } });
+  const fromA = frame('a', { interior: { x: 150, y: 90, dir: 'left', moving: true } });
+  assert.deepEqual(fromA.interiorPeers, [{ id: 'b', name: 'B', owner: true, position: { x: 120, y: 80, dir: 'down', moving: false } }]);
+  const fromB = frame('b', { interior: { x: 120, y: 80, dir: 'down', moving: false } });
+  assert.deepEqual(fromB.interiorPeers, [{ id: 'a', name: 'A', position: { x: 150, y: 90, dir: 'left', moving: true } }]);
 });

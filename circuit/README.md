@@ -1,8 +1,10 @@
 # BitBuddies Circuit · Ensaio de duas instâncias
 
-Para testar a interface e a animação de expansão sem contas nem serviços, usa a [prévia R09 «Proposta UI» arquivada na identidade](../identity/circuit/r09-proposta-ui/README.md).
+O [protocolo HTTP v1](../docs/CIRCUIT-PROTOCOL.md) define a compatibilidade das instalações, as rotas e os dados que atravessam a ligação.
 
-Este ensaio corre no mesmo código do backend Rust do BitBuddies e serve a cena em `/circuit/`. O serviço central é separado. Das 38 moradas fixas da R09, 18 estão abertas de início. A primeira atribuição num novo troço abre-o para todos. Quem já estiver na rua vê o encaixe, o pavimento e as fachadas a aparecer. Quem entrar depois vê o troço concluído. As moradas mantêm-se ao sair ou reiniciar. Só os prédios ocupados têm placas com nomes de jogador. A visita é só de leitura.
+Para testar a simulação de crescimento completo (11 → 100 moradas) sem contas nem serviços, usa a [simulação do catálogo arquivada na identidade](../identity/circuit/catalogo-crescimento/README.md) (ou a [prévia R09 «Proposta UI»](../identity/circuit/r09-proposta-ui/README.md)).
+
+Este ensaio corre no mesmo código do backend Rust do BitBuddies e serve a cena em `/circuit/`. O serviço central é separado. Das 100 moradas do catálogo modular (27 blocos de 3 e 4 lotes), 11 estão abertas de início (Núcleo + 2 blocos). A primeira atribuição num novo troço abre-o para todos. Quem já estiver na rua vê o encaixe, o pavimento e as fachadas a aparecer. Quem entrar depois vê o troço concluído. As moradas mantêm-se ao sair ou reiniciar. Só os prédios ocupados têm placas com nomes de jogador. A visita é só de leitura.
 
 ## Arrancar neste computador
 
@@ -33,13 +35,13 @@ O serviço guarda as contas e os hashes das sessões em `accounts.json` e as mor
 
 `Ctrl+C` no lançador para o ensaio. Se foi lançado em segundo plano, criar o ficheiro vazio `.runtime/circuit-lab/stop` também o para. Retira esse ficheiro antes de voltar a arrancar.
 
-Para testar neste PC sem pedir um código, cria o ficheiro vazio `.runtime/circuit-lab/no-login` e reinicia o lançador. Este modo só se aplica ao ensaio em loopback e mantém os dados das contas intactos. Para voltar aos e-mails de ensaio, retira o ficheiro e reinicia.
+Para testar neste PC sem pedir um código, cria o ficheiro vazio `.runtime/circuit-lab/no-login` e reinicia o lançador, ou corre `node scripts/circuit-lab.mjs --legacy-credentials`. Este modo é só para ensaio em loopback e mantém os dados das contas intactos. Para voltar aos e-mails de ensaio, retira o ficheiro ou a opção e reinicia.
 
 O botão **Entrar no Circuit** monta a rua na própria página do BitBuddies. A rota autónoma `/circuit/` continua disponível para ensaios e para os fluxos de conta. A vista integrada usa as rotas `/api/circuit/*` do mesmo backend que serve o escritório.
 
 Nas páginas de login, registo e retorno do Google, o botão **Voltar ao escritório** usa o Percurso 01 aprovado. A figura humana foi desenhada a partir da pessoa à esquerda da imagem facultada pelo utilizador, `WhatsApp Image 2026-11-23 at 22.56.30.jpeg`, com direção artística do GPT-6.2 Astra. A referência não é incluída no cliente. As poses mantêm o ângulo de três quartos à esquerda e assentam em y=31 na faixa de 64 × 36 px. O [selo de entrada](scene/assets/return-office-01.png) reutiliza o [ícone 01 oficial de 16 px](../identity/assets/brand/bitbuddies/icon-16.png). A animação corre ao passar o rato ou focar pelo teclado. A navegação para o escritório não depende do fim da caminhada.
 
-Para configurar esse backend, usa `BITBUDDIES_CIRCUIT_URL` para o serviço central. A instalação de ensaio sem login pode carregar a sua credencial através de `BITBUDDIES_CIRCUIT_TOKEN_FILE`, montado só de leitura num contentor, ou `BITBUDDIES_CIRCUIT_TOKEN`. Em Docker, as rotas do Circuit exigem que o BitBuddies esteja publicado em loopback e que o pedido venha da origem da aplicação no host. Nunca copies o ficheiro da credencial para o diretório do cliente.
+Para configurar esse backend, usa `BITBUDDIES_CIRCUIT_URL` para o serviço central. A instalação de ensaio sem login pode carregar a sua credencial através de `BITBUDDIES_CIRCUIT_TOKEN_FILE` ou `BITBUDDIES_CIRCUIT_TOKEN`, apenas para uma autoridade em loopback. Em Docker, as rotas do Circuit exigem que o BitBuddies esteja publicado em loopback e que o pedido venha da origem da aplicação no host. Nunca copies o ficheiro da credencial para o diretório do cliente.
 
 Como alternativa às variáveis, o ensaio local pode guardar `url` e `token` em `circuit-bridge.json` no diretório privado de dados do BitBuddies. Em Docker, esse diretório é `/data` e mantém a configuração quando o contentor é substituído. Este ficheiro só é lido se não houver configuração Circuit no ambiente.
 
@@ -79,15 +81,28 @@ Para alojar o Circuit de forma permanente num PC (sem relay separado nem process
 3. Os amigos noutras casas não precisam de terminal nem de copiar ficheiros: abrem o BitBuddies → **Entrar no Circuit** → colam o endereço `https://...` no ecrã **Ligar a um Circuit** → clicam em **Testar e ligar** → criam conta por e-mail e entram na rua partilhada.
 4. Para alojamento apenas na LAN (sem túnel público), usa `npm run circuit:host` e `npm run circuit:join -- <caminho-para-circuit-lan-invite.json>`. Para parar tudo no host, usa `npm run circuit:stop`.
 
-## Teste LAN na instalação da 1.0.0
+## Prova com dois computadores
 
-Este teste espera pela instalação da 1.0.0 no segundo computador. A validação intermédia continua toda neste PC. A configuração abaixo descreve o ensaio e não implica que o instalador final já inclua o fluxo.
+A prova com a instância B noutro computador foi executada e aprovada pelo utilizador. Os passos abaixo ficam como referência para repetir a verificação.
 
-Executa `node scripts/circuit-lab.mjs --legacy-credentials` para repetir o ensaio original. Nesse modo, o endereço central pode ser um IPv4 privado explícito. Define `BITBUDDIES_CIRCUIT_BIND` antes de executar o lançador. O serviço pode também ser iniciado sozinho com `node circuit/service.mjs`, configurando `BITBUDDIES_CIRCUIT_CREDENTIALS_FILE` e `BITBUDDIES_CIRCUIT_LEDGER` para dois ficheiros distintos. O primeiro contém o mapa de IDs para credenciais de teste e o segundo guarda as atribuições.
+Usa duas instalações independentes com uma versão que suporte o protocolo definitivo. A aloja a autoridade em Docker. Atualiza primeiro a autoridade e depois A e B. O escritório de cada PC continua acessível localmente, em loopback. Só a autoridade precisa de aceitar a rede. Configura entrega real de códigos num remetente autorizado e usa duas contas de ensaio distintas, A e B, com endereços que possam receber códigos. Não uses `--legacy-credentials` nem o modo `no-login` nesta prova.
 
-No outro computador, corre o backend com `BITBUDDIES_HOST=127.0.0.1`, `BITBUDDIES_CIRCUIT_URL` a apontar para `http://<IPv4-privado>:5910` e uma credencial de ensaio própria em `BITBUDDIES_CIRCUIT_TOKEN`. Serve o cliente preparado pelo lançador ou copia `circuit/scene` para a subpasta `circuit` do diretório de cliente configurado. Não uses a mesma credencial em duas instâncias abertas. Para testar com B no segundo computador, fecha a página B local antes de abrir a segunda.
+Escolhe um dos percursos e regista qual foi usado:
 
-Só o serviço central precisa de aceitar a rede local. Os backends continuam em loopback. Este ensaio usa HTTP e credenciais de teste numa rede de confiança. Não é uma configuração para publicar na internet.
+- **LAN.** Em A, executa `npm run circuit:host`. Copia para B apenas o `circuit-lan-invite.json` indicado pelo comando. Em B, corre `npm run circuit:join -- <caminho-do-convite>` com o BitBuddies Docker em execução. Numa instalação nativa, acrescenta `--data-dir <pasta-de-dados-do-BitBuddies>` e reinicia essa instalação. O comando de adesão valida o certificado e os metadados v1 antes de guardar a configuração. Se falhar, confirma o IPv4 privado do convite, a versão da autoridade e se B chega à porta HTTPS anunciada.
+- **Túnel HTTPS.** Em A, executa `npm run circuit:host:public` e copia o endereço HTTPS que aparece depois da verificação. Em B, abre **Entrar no Circuit → Ligar a um Circuit**, cola o endereço e escolhe **Testar e ligar**. Como confirmação adicional, corre `curl.exe --fail --silent "<URL-HTTPS>/health"` em B, usando o endereço publicado. A resposta deve indicar `ok=true`, `protocol=1`, `maxOffices=100` e `initialOffices=11`.
+
+| Passo | Resultado esperado |
+| --- | --- |
+| Entrar com A e B em simultâneo | Ambos veem as mesmas duas moradas e os mesmos avatares, com uma única presença por conta. Regista as duas moradas. |
+| Andar e parar nos dois sentidos | Cada PC vê o outro andar e parar. Uma parede ou o limite do pavimento não ficam atravessáveis após correção. |
+| Visitar B a partir de A | A não entra enquanto B tiver visitas fechadas. B ativa **Visitas → Permitir visitas**. A aproxima-se e entra com **E**. A vê a projeção só de leitura, sem acesso ao código, às conversas ou ao terminal de B. |
+| Silenciar a atividade e revogar a visita | Com A dentro e a ligação de B cortada, as salas mantêm-se e a atividade em direto desaparece após cerca de 8 s. Volta a ligar B e fecha as visitas. A regressa à rua sem precisar de atualizar a página. |
+| Desligar e voltar a ligar | Fecha a rua de B com B no exterior. A deixa de ver o avatar após cerca de 2,5 s, mas a morada fica. B volta a abrir e ressurge uma única vez na mesma morada. |
+| Reiniciar só a autoridade | Em A, corre `docker restart bitbuddies-circuit`, mantendo os dados e, se existir, o túnel. A e B recuperam a ligação e as duas moradas não mudam. |
+| Transferir uma conta | Termina a sessão da conta B em B e inicia ali a conta A enquanto esta está aberta em A. O novo PC mantém a morada de A, a sessão anterior é terminada e não aparece um segundo avatar para A. |
+
+Regista data, versão das duas instalações, percurso e resultado de cada passo. Nas falhas, indica em que PC aconteceu e o código HTTP ou a mensagem, sem guardar códigos de acesso nem tokens. A prova de dois processos na mesma máquina não substitui este ensaio. Se foi criado um alojamento apenas para a prova, termina-o com `npm run circuit:stop`.
 
 ## Entrega de e-mail real
 
@@ -118,10 +133,10 @@ Depois da entrada na rua, o backend local envia a `POST /v1/circuit/office` apen
 O fluxo de conta usa `POST /api/circuit/account`. A credencial fica no diretório de dados do backend local, ligada à origem do Circuit que a emitiu, e nunca é enviada ao navegador.
 
 ```powershell
-node --test circuit/accounts.test.mjs circuit/google.test.mjs circuit/service.test.mjs circuit/growth.test.mjs
+node --test circuit/protocol.test.mjs circuit/accounts.test.mjs circuit/google.test.mjs circuit/service.test.mjs circuit/growth.test.mjs
 node --test circuit/street-runtime.test.mjs
 node scripts/build-circuit-scene.mjs --check
-cargo test --locked -p bitbuddies-backend circuit::tests
+cargo test --locked -p bitbuddies-backend circuit::
 node scripts/circuit-smoke.mjs
 node scripts/circuit-account-smoke.mjs
 node scripts/circuit-google-smoke.mjs

@@ -53,6 +53,6 @@ test('ripples continue past the old map edge and do not reset when the camera ch
       assert.equal(walkable(x, y), false);
     }
   }
-  assert.equal(net.layout.doors.length, 18);
-  assert.equal(net.all.layout.doors.length, 38);
+  assert.equal(net.layout.doors.length, 11);
+  assert.equal(net.all.layout.doors.length, 100);
 });

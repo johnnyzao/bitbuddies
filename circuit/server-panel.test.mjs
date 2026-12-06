@@ -75,7 +75,7 @@ test('managed servers keep invite access but do not offer edits', async () => {
 test('switching stays on the street on error and resumes the account flow on success', async () => {
   const { view, get, act, requests, changes } = setup([
     json({ configured: true, url: config.url }),
-    json({ error: 'circuit_unavailable' }, 502), json(config),
+    json({ error: 'circuit_incompatible_protocol' }, 502), json(config),
   ]);
   view.setAvailable(true);
   await act('');
@@ -87,6 +87,7 @@ test('switching stays on the street on error and resumes the account flow on suc
   get('next').value = 'https://example.test';
   await act('form', 'submit');
   assert.equal(view.open, true);
+  assert.match(get('status').textContent, /não é compatível/u);
   assert.deepEqual(changes, []);
   await act('form', 'submit');
   assert.equal(view.open, false);

@@ -34,8 +34,11 @@ function paths(level) {
   };
 }
 
-test('18 initial addresses grow to the same 38 reachable live doors without moving old lots', () => {
-  const counts = [18, 21, 25, 28, 31, 35, 38];
+test('11 initial addresses grow to 100 reachable live doors without moving old lots', () => {
+  const counts = [
+    11, 15, 18, 21, 25, 28, 31, 35, 38,
+    41, 45, 48, 52, 56, 60, 63, 67, 70, 74, 77, 81, 85, 89, 93, 96, 100,
+  ];
   for (const [level, count] of counts.entries()) {
     const { layout } = net.at(level);
     assert.deepEqual(layout.doors.map(door => door.id), addresses.slice(0, count));
@@ -49,19 +52,21 @@ test('18 initial addresses grow to the same 38 reachable live doors without movi
       assert.equal(walkable(door.x, door.y, level), false);
       assert.equal(levelFor([door.id]), level + 1);
     }
-    const delta = next.direction === 'east' ? [10, 0] : next.direction === 'west' ? [-10, 0] : [0, 10];
+    const delta = next.direction === 'east' ? [10, 0]
+      : next.direction === 'west' ? [-10, 0]
+      : next.direction === 'north' ? [0, -10] : [0, 10];
     const { x, y } = next.port;
     assert.ok(walkable(x - delta[0], y - delta[1], level));
     assert.ok(walkable(x + delta[0], y + delta[1], level + 1));
   }
   assert.equal(net.layout.width, 1696);
-  assert.equal(net.all.layout.width, 2464);
+  assert.equal(net.all.layout.width, 4384);
 });
 
-test('the 19th assignment opens its block on the server and stays open after a restart', t => {
+test('the 12th assignment opens its block on the server and stays open after a restart', t => {
   const root = mkdtempSync(join(tmpdir(), 'bitbuddies-circuit-growth-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const ids = Array.from({ length: 19 }, (_, i) => 'office-' + i);
+  const ids = Array.from({ length: 12 }, (_, i) => 'office-' + i);
   const credentials = Object.fromEntries(ids.map(id => [id, randomBytes(32).toString('base64url')]));
   let now = 0;
   const options = { credentials, ledgerPath: join(root, 'ledger.json'), clock: () => now };
@@ -71,15 +76,15 @@ test('the 19th assignment opens its block on the server and stays open after a r
     now += 250;
     return server.frame(ids[0], { v: 1, position: { ...point, dir: 'right', moving: true } });
   };
-  for (const id of ids.slice(0, 18)) view(id);
+  for (const id of ids.slice(0, 11)) view(id);
   assert.equal(levelFor(view(ids[0]).offices.map(row => row.addressId)), 0);
   const { x, y } = net.growth[0].port;
-  const route = paths(0)(p => p.x === x - 8 && p.y === y);
+  const route = paths(0)(p => Math.abs(p.x - x) <= 8 && Math.abs(p.y - (y + 16)) <= 8);
   assert.ok(route.length);
   for (const point of route) assert.equal(move(point).corrected, false);
-  const across = { x: x + 8, y };
+  const across = { x, y: y - 8 };
   assert.equal(move(across).corrected, true);
-  assert.equal(view(ids.at(-1)).self.addressId, 'e1');
+  assert.equal(view(ids.at(-1)).self.addressId, 'd1');
   assert.equal(move(across).corrected, false);
   assert.equal(view(ids[0]).self.addressId, 'home');
   server = createCircuit(options);
@@ -96,10 +101,12 @@ test('R09 reveals the seam, advances the paving and staggers the facades in all 
     assert.deepEqual(growth.roadMask(event, initial), []);
     const half = growth.sample(event, 600);
     const covers = (x, y) => growth.roadMask(event, half).some(rect => contains(rect, x, y));
-    assert.ok(covers(event.port.x, event.port.y) || covers(event.port.x - 1, event.port.y));
+    assert.ok(covers(event.port.x, event.port.y) || covers(event.port.x - 1, event.port.y) || covers(event.port.x, event.port.y - 1));
     const { ox, oy, width, height } = event.block;
     const far = event.direction === 'east' ? [ox + width - 8, event.port.y]
-      : event.direction === 'west' ? [ox + 8, event.port.y] : [event.port.x, oy + height - 8];
+      : event.direction === 'west' ? [ox + 8, event.port.y]
+      : event.direction === 'north' ? [event.port.x, oy + 8]
+      : [event.port.x, oy + height - 8];
     assert.equal(covers(...far), false);
     const fronts = growth.sample(event, 950).offices;
     assert.ok(fronts.some(p => p > 0) && fronts.some(p => p < 1));

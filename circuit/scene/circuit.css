@@ -43,12 +43,8 @@
 .door-target:focus-visible{outline:2px solid #a9e9e9;outline-offset:1px}
 .door-target:disabled{cursor:wait}
 .door-actions{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:3;max-width:calc(100% - 24px)}
-.door-actions p:not(:empty),.visit-rooms{color:var(--ink);background:var(--panel);border:1px solid var(--border);padding:6px 10px}
+.door-actions p:not(:empty){color:var(--ink);background:var(--panel);border:1px solid var(--border);padding:6px 10px}
 .door-actions p{margin:0}
-.visit-rooms{position:absolute;top:12px;left:12px;z-index:2;max-width:calc(100% - 24px);max-height:calc(100% - 72px);overflow:auto}
-.visit-rooms p,.visit-rooms ul{margin:0}
-.visit-rooms ul{padding:4px 0 0;list-style:none}
-.visit-rooms li + li{margin-top:4px}
 .circuit-world .scene[data-scene=interior] .quick-nav{display:none}
 .circuit-street-tools{position:fixed;top:12px;right:12px;z-index:4;display:flex;gap:6px;align-items:center}
 .street-server-trigger{background:#182d37;color:#f2fbff;border-color:#718a91;box-shadow:2px 3px 0 #15262b66;

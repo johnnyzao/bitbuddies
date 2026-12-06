@@ -5,6 +5,7 @@ import { homedir, networkInterfaces, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
+import { healthReplyLimit, isCircuitHealth } from '../circuit/protocol.mjs';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const defaultDataDir = process.env.BITBUDDIES_CIRCUIT_DATA_DIR || join(homedir(), '.bitbuddies', 'circuit');
@@ -127,13 +128,29 @@ function probeHealth(urlString, caPem) {
       path: url.pathname,
       method: 'GET',
       ...(caPem ? { ca: caPem } : {}),
-      timeout: 4000,
+      signal: AbortSignal.timeout(4000),
     }, res => {
-      res.resume();
-      resolveProbe(res.statusCode === 200);
+      const isJson = res.headers['content-type']?.split(';')[0].trim().toLowerCase() === 'application/json';
+      if (res.statusCode !== 200 || !isJson || Number(res.headers['content-length']) > healthReplyLimit) {
+        res.destroy();
+        resolveProbe(false);
+        return;
+      }
+      const chunks = [];
+      let bytes = 0;
+      res.on('data', chunk => {
+        bytes += chunk.length;
+        if (bytes <= healthReplyLimit) chunks.push(chunk);
+        else { res.destroy(); resolveProbe(false); }
+      });
+      res.on('error', () => resolveProbe(false));
+      res.on('aborted', () => resolveProbe(false));
+      res.on('end', () => {
+        try { resolveProbe(isCircuitHealth(JSON.parse(Buffer.concat(chunks).toString('utf8')))); }
+        catch { resolveProbe(false); }
+      });
     });
     req.on('error', () => resolveProbe(false));
-    req.on('timeout', () => { req.destroy(); resolveProbe(false); });
     req.end();
   });
 }
@@ -275,19 +292,18 @@ async function hostCommand(args) {
   run('docker', ['compose', ...profiles, 'up', '-d', '--build', ...services], { env: composeEnv });
 
   const healthy = await waitForHealth(`https://127.0.0.1:${port}`, caPem);
-  if (!healthy) fail('bitbuddies-circuit started but did not respond to HTTPS /health on 127.0.0.1:' + port);
+  if (!healthy) fail('No compatible Circuit v1 /health response on https://127.0.0.1:' + port);
 
   let publicUrl = null;
-  let publicHealthy = false;
   if (isPublic) {
     process.stdout.write('Waiting for Cloudflare Tunnel HTTPS address...\n');
     publicUrl = await waitForTunnelUrl();
     if (!publicUrl) fail('bitbuddies-circuit-tunnel started but did not publish a trycloudflare.com URL.');
+    if (!await waitForHealth(publicUrl, undefined, 10)) fail('The tunnel did not return a compatible Circuit v1 /health response.');
     writeFileSync(join(dataDir, 'circuit-host-public.json'), JSON.stringify({ url: publicUrl }) + '\n', { mode: 0o600 });
     if (dockerContainerExists('bitbuddies')) {
       writeContainerFile('bitbuddies', '/data/circuit-host-public.json', JSON.stringify({ url: publicUrl }) + '\n');
     }
-    publicHealthy = await waitForHealth(publicUrl, undefined, 10);
   }
 
   const dockerResult = configureDockerBitbuddies(`https://${dockerGatewayIp}:${port}`, caPem);
@@ -342,7 +358,7 @@ async function joinCommand(args) {
   process.stdout.write(`Checking Circuit host at ${invite.url}...\n`);
   const reachable = await probeHealth(invite.url, invite.ca);
   if (!reachable) {
-    fail(`Could not reach ${invite.url}/health with the invite certificate. Check that the host is running and port ${parsedUrl.port || 443} is open on the LAN.`);
+    fail(`No compatible Circuit v1 /health response from ${invite.url} with the invite certificate. Check the host version and whether port ${parsedUrl.port || 443} is reachable on the LAN.`);
   }
 
   if (dataDirFlag) {

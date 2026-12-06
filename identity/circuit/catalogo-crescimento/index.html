@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-PT" data-mode="day">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BitBuddies Circuit · Simulação de Crescimento (11 → 100)</title>
+  <link rel="icon" href="assets/icon-32.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="map-art.js"></script>
+  <script defer src="layout.js"></script>
+  <script defer src="environment-layout.js"></script>
+  <script defer src="blocks-layout.js"></script>
+  <script defer src="extension-art.js"></script>
+  <script defer src="blocks-art.js"></script>
+  <script defer src="hinged-door.js"></script>
+  <script defer src="door-art.js"></script>
+  <script defer src="landscape-art.js"></script>
+  <script defer src="street-art.js"></script>
+  <script defer src="growth.js"></script>
+  <script defer src="blocks-world.js"></script>
+  <script defer src="preview.js"></script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <img src="assets/icon-32.png" alt="">
+        <div>
+          <h1>BitBuddies Circuit · Catálogo de Troços</h1>
+          <p>Arranca com Núcleo + 2 blocos (11 moradas) e expande em troços de 3 e 4 lotes até 100.</p>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="btn-play" type="button" class="btn btn--primary">▶ Simular entradas</button>
+        <button id="btn-speed" type="button" class="btn" title="Velocidade da simulação">2×</button>
+        <button id="btn-user" type="button" class="btn">+1 utilizador</button>
+        <button id="btn-block" type="button" class="btn">+1 bloco</button>
+        <button id="btn-full" type="button" class="btn">Ir para 100</button>
+        <button id="btn-reset" type="button" class="btn">Reiniciar</button>
+        <span class="divider"></span>
+        <button id="btn-cam" type="button" class="btn btn--active">Câmara: Seguir bloco</button>
+        <button id="btn-theme" type="button" class="btn">Dia / Noite</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <canvas id="stage" aria-label="Mapa BitBuddies Circuit em crescimento"></canvas>
+
+      <aside class="hud-left">
+        <section class="card">
+          <div class="stats-grid">
+            <div class="stat">
+              <span class="stat__label">Utilizadores</span>
+              <span id="stat-users" class="stat__value">1 / 100</span>
+            </div>
+            <div class="stat">
+              <span class="stat__label">Moradas abertas</span>
+              <span id="stat-open" class="stat__value">11 / 100</span>
+            </div>
+            <div class="stat">
+              <span class="stat__label">Blocos</span>
+              <span id="stat-blocks" class="stat__value">2 / 27</span>
+            </div>
+          </div>
+
+          <div class="progress-wrap">
+            <div class="progress-head">
+              <span id="stat-phase">Fase inicial (Núcleo + 2 blocos)</span>
+              <span id="stat-pct">1%</span>
+            </div>
+            <div class="progress-bar">
+              <div id="bar-open" class="progress-open" style="width: 11%"></div>
+              <div id="bar-users" class="progress-fill" style="width: 1%"></div>
+            </div>
+          </div>
+
+          <div id="badge-limit" class="badge-limit">
+            Limite de 100 moradas atingido · 27 blocos completos (grelha 9 × 3).
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="feed-title">
+            <span>Entradas no Circuit</span>
+            <span id="feed-next">Próximo bloco no membro #12</span>
+          </div>
+          <ul id="feed" class="feed-list"></ul>
+        </section>
+      </aside>
+
+      <div class="minimap-card">
+        <div class="minimap-head">
+          <span>Minimapa (clica para mover)</span>
+          <span id="mini-dims">1696 × 1168</span>
+        </div>
+        <canvas id="mini" width="240" height="112"></canvas>
+      </div>
+
+      <div class="hint">
+        Arrasta o mapa para explorar · Roda do rato para zoom · Espaço pausa/retoma
+      </div>
+    </main>
+  </div>
+</body>
+</html>

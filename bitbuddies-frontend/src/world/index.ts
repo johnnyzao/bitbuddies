@@ -1,7 +1,12 @@
 // Office world: connects simulation, rendering, camera and input,
 // and implements the WorldApi contract consumed by UI.
-import type { Rect } from '../art/api';
-import { getCircuitPlayerAppearance, subscribeCircuitPlayerAppearance } from '../art/character/circuit-player';
+import type { Dir, Rect } from '../art/api';
+import {
+  getCircuitPlayerAppearance, sanitizeCircuitAppearance, subscribeCircuitPlayerAppearance,
+} from '../art/character/circuit-player';
+import { appearanceKey } from '../art/character/appearance';
+import { bitbuddiesAppearance } from '../art/character/cast';
+import { hash32 } from '../../../shared/hash';
 import { officeArt } from '../art/office-art';
 import type { OfficeStore } from '../net/store';
 import { DEFAULT_WORLD_OPTIONS, seasonalThemeFor, type SocialEvent, type SoundCue, type WorldApi, type WorldOptions, type WorldPlayback } from './api';
@@ -44,12 +49,30 @@ export interface ReviewScreenWorld extends OfficeSurfaceWorld {
 
 type OfficePlayer = { name: string; onReceptionExit(): void };
 
+export interface OfficePlayerPosition {
+  x: number;
+  y: number;
+  dir: Dir;
+  moving: boolean;
+}
+
+export interface RemoteInteriorPeer {
+  id: string;
+  name?: string;
+  owner?: boolean;
+  position: OfficePlayerPosition;
+  appearance?: unknown;
+}
+
 export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: CreateWorldOptions = {}): WorldApi & {
   debug: WorldDebug;
   meetingBoard: OfficeSurfaceWorld;
   planningBook: OfficeSurfaceWorld;
   reviewScreen: ReviewScreenWorld;
   setOfficePlayer(player: OfficePlayer | null): void;
+  getOfficePlayerPosition(): OfficePlayerPosition | null;
+  focusVisitor(): void;
+  setRemoteVisitors(peers: readonly RemoteInteriorPeer[]): void;
 } {
   let options: WorldOptions = { ...DEFAULT_WORLD_OPTIONS };
   const demoSeed = store.mock ? Number(new URLSearchParams(globalThis.location?.search).get('patioSeed')) >>> 0 : 0;
@@ -311,6 +334,40 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
       if (player === officePlayer) return;
       officePlayer = player;
       syncOfficePlayer();
+    },
+    getOfficePlayerPosition: () => {
+      const v = current.sim.visitor;
+      if (!v) return null;
+      return { x: Math.round(v.x), y: Math.round(v.y), dir: v.dir, moving: v.pose === 'walk' };
+    },
+    focusVisitor: () => {
+      if (current.sim.visitor) lens.focusAgent(VISITOR_ID, { follow: true });
+    },
+    setRemoteVisitors: peers => {
+      const now = Date.now();
+      const mapped = peers.map(peer => {
+        const id = `visita:peer:${peer.id}`;
+        const name = peer.name || peer.id;
+        const appearance = sanitizeCircuitAppearance(peer.appearance)
+          ?? bitbuddiesAppearance(hash32(id));
+        const info = {
+          ...visitorInfo({ name, look: appearance.look }, now, ''),
+          id,
+          sessionId: id,
+          seed: hash32(id),
+        };
+        return {
+          id,
+          info,
+          appearance,
+          appearanceKey: appearanceKey(appearance),
+          x: peer.position.x,
+          y: peer.position.y,
+          dir: peer.position.dir,
+          moving: peer.position.moving,
+        };
+      });
+      current.sim.setRemoteVisitors(mapped, now);
     },
     onSound: (cb) => {
       soundCbs.add(cb);

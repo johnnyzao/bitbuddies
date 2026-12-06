@@ -16,6 +16,7 @@
     ['circuit_google_unavailable', 'O acesso com Google não está disponível nesta instalação.'],
     ['circuit_google_use_email', 'Para este endereço, confirma a conta com um código de e-mail.'],
     ['circuit_invalid_appearance', 'Não foi possível guardar o visual do boneco. Tenta novamente.'],
+    ['circuit_incompatible_protocol', 'Este servidor não é compatível com esta versão do Circuit.'],
   ]);
   const unavailable = 'Não foi possível contactar o Circuit. Tenta novamente.';
   const registrationSeen = 'bitbuddies-circuit-registration-seen';

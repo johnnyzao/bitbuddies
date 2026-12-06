@@ -39,6 +39,7 @@
     const { block, port, direction } = event;
     if (direction === 'east') return port.x + Math.round(block.width * stone);
     if (direction === 'west') return port.x - Math.round(block.width * stone);
+    if (direction === 'north') return port.y - Math.round(block.height * stone);
     return port.y + Math.round(block.height * stone);
   }
   function roadMask(event, state) {
@@ -51,11 +52,15 @@
         const x = Math.max(a.x, edge);
         return { ...a, x, w: a.x + a.w - x };
       }
+      if (direction === 'north') {
+        const y = Math.max(a.y, edge);
+        return { ...a, y, h: a.y + a.h - y };
+      }
       return { ...a, h: Math.min(a.h, edge - a.y) };
     }).filter(a => a.w > 0 && a.h > 0);
   }
   function accent(ctx,event,state,ms,theme,network){
-    const {port,block,direction}=event, horizontal=direction!=='south', night=theme==='night';
+    const {port,block,direction}=event, horizontal=direction==='east'||direction==='west', night=theme==='night';
     const r=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h);};
     ctx.save();
     const alpha=ctx.globalAlpha;
@@ -79,12 +84,12 @@
       const mask=roadMask(event,state);
       ctx.globalAlpha=alpha*state.head*.76;
       for(let pos=min;pos<max;pos+=3){
-        const x=horizontal?line+(direction==='west'?1:-2):pos,y=horizontal?pos:line-2;
+        const x=horizontal?line+(direction==='west'?1:-2):pos,y=horizontal?pos:line+(direction==='north'?1:-2);
         if(!network.layout.canStep(x,y)||!mask.some(a=>network.layout.contains(a,x,y)))continue;
         r(x,y,horizontal?2:3,horizontal?3:2,hue);
         if((pos+Math.round(ms/30))%7===0){
           ctx.globalAlpha=alpha*state.head*.36;
-          r(x+(horizontal?(direction==='west'?7:-7):-2),y-(horizontal?3:7),2,2,hue);
+          r(x+(horizontal?(direction==='west'?7:-7):-2),y+(horizontal?-3:(direction==='north'?7:-7)),2,2,hue);
           ctx.globalAlpha=alpha*state.head*.76;
         }
       }

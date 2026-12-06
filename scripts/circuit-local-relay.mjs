@@ -10,7 +10,7 @@ const validPort = value => Number.isInteger(value) && value >= 1 && value <= 655
 if (!keyFile || !certificateFile || !validPort(port) || !validPort(upstream) || port === upstream) {
   throw new Error('Expected TLS key, certificate, loopback listener port and authority port');
 }
-const allowed = /^\/v1\/circuit\/(frame|office|account\/(session|logout|request-code|verify-code|choose-name|save-appearance|google-available|google-start|google-finish))$/;
+const allowed = /^\/v1\/circuit\/(frame|office(?:\/sharing)?|account\/(session|logout|request-code|verify-code|choose-name|save-appearance|google-available|google-start|google-finish))$/;
 const limit = 128 * 1024;
 const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 const server = createServer({
@@ -21,18 +21,19 @@ const server = createServer({
     if (!outgoing.headersSent) outgoing.writeHead(status, headers);
     outgoing.end(JSON.stringify({ error }));
   };
-  if (incoming.method !== 'POST' || !allowed.test(incoming.url ?? '')) return reject(404, 'unknown_route');
-  if (incoming.headers.origin || incoming.headers['sec-fetch-site']) return reject(403, 'backend_only');
+  const health = incoming.method === 'GET' && incoming.url === '/health';
+  if (!health && (incoming.method !== 'POST' || !allowed.test(incoming.url ?? ''))) return reject(404, 'unknown_route');
+  if (!health && (incoming.headers.origin || incoming.headers['sec-fetch-site'])) return reject(403, 'backend_only');
   if (Number(incoming.headers['content-length']) > limit) return reject(413, 'body_too_large');
   const upstreamRequest = request({
-    hostname: '127.0.0.1', port: upstream, path: incoming.url, method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
+    hostname: '127.0.0.1', port: upstream, path: incoming.url, method: incoming.method,
+    headers: health ? {} : {
+      ...(incoming.headers['content-type'] && { 'Content-Type': incoming.headers['content-type'] }),
       ...(incoming.headers.authorization && { Authorization: incoming.headers.authorization }),
     },
   }, response => {
     if (outgoing.destroyed || outgoing.writableEnded) return response.resume();
-    outgoing.writeHead(response.statusCode ?? 502, headers);
+    outgoing.writeHead(response.statusCode ?? 502, { ...headers, 'Content-Type': response.headers['content-type'] ?? 'application/octet-stream' });
     response.on('error', () => outgoing.destroy());
     response.pipe(outgoing);
   });

@@ -16,6 +16,7 @@ window.CircuitServerPanel = { mount(root, options) {
     disconnecting: 'A desligar do servidor…',
     invalid: 'Usa um endereço HTTPS válido.',
     unreachable: 'Não foi possível ligar a esse servidor Circuit.',
+    incompatible: 'Este servidor não é compatível com esta versão do Circuit.',
     managed: 'Este servidor Circuit é gerido pela configuração desta instalação.',
     disconnectFailed: 'Não foi possível desligar deste servidor.',
     copied: 'Convite copiado.',
@@ -109,6 +110,7 @@ window.CircuitServerPanel = { mount(root, options) {
         const { error } = await response.json().catch(() => ({}));
         if (panel.open && version === openVersion) {
           feedback(error === 'circuit_invalid_url' ? messages.invalid
+            : error === 'circuit_incompatible_protocol' ? messages.incompatible
             : error === 'circuit_managed_by_env' ? messages.managed : failure);
         }
         return;

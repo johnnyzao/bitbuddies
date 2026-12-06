@@ -199,11 +199,8 @@ try {
     offices => offices[other.self.id]?.some(room => room.name === 'Fixture project'));
   const command = { type: 'enter', officeId: other.self.id };
   if (page) {
-    await page.goto(reopened.url + '/circuit/');
-    // The standalone lab requires consent even when the account previously entered through the native office.
-    const consent = page.locator('#circuit-enter');
-    await page.locator('#circuit-enter:visible, .scene[data-connected=true]').first().waitFor();
-    if (await consent.isVisible()) await consent.click();
+    await page.goto(reopened.url + '/?view=circuit');
+    await page.locator('.scene[data-connected=true]').waitFor();
     await page.locator('#roof-labels').getByRole('button', { name: 'Boreal · escritório', exact: true }).click();
     const visit = page.getByRole('button', { name: 'Visitar Boreal', exact: true });
     await visit.waitFor();
@@ -214,16 +211,16 @@ try {
       }),
       visit.click(),
     ]);
-    await page.getByRole('button', { name: 'Fixture project', exact: true }).waitFor();
+    await page.locator('#bitbuddies-circuit-visit').waitFor();
     await page.getByText('Atividade em direto', { exact: true }).waitFor();
     const live = (await observed.json()).visit.interior;
-    assert.deepEqual(live.rooms, [{ name: 'Fixture project' }]);
+    assert.deepEqual(live.rooms.map(room => room.name), ['Fixture project']);
     assert.doesNotMatch(JSON.stringify(live), /Private fixture|c1060000|"path"|"recent"|"terminal"|"sessionId"/);
     assert.equal(await page.getByText(/Private fixture conversation/).count(), 0);
     await b.close();
     await page.getByText(/sem atividade em direto/).waitFor();
-    await page.getByRole('button', { name: 'Fixture project', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Voltar à rua', exact: true }).click();
+    await page.locator('#bitbuddies-circuit-visit').waitFor({ state: 'detached' });
     await page.goto('about:blank');
   } else {
     const move = (body) => post(reopened, '/api/circuit/frame', { v: 1, ...body }).then(payload);
@@ -233,7 +230,7 @@ try {
       assert.equal((await move({ position: { x, y, dir: 'up', moving: true } })).corrected, false);
     }
     const live = (await move({ command })).visit.interior;
-    assert.deepEqual(live.rooms, [{ name: 'Fixture project' }]);
+    assert.deepEqual(live.rooms.map(room => room.name), ['Fixture project']);
     assert.ok(live.agents.length > 0);
     assert.doesNotMatch(JSON.stringify(live), /Private fixture|541000|c1060000|"path"|"recent"|"terminal"|"sessionId"/);
     await b.close();

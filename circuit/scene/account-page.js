@@ -351,6 +351,8 @@
       if (!response.ok) {
         if (payload.error === 'circuit_invalid_url') {
           message.textContent = 'Endereço inválido. Usa um URL https:// válido (ex.: https://nome.trycloudflare.com).';
+        } else if (payload.error === 'circuit_incompatible_protocol') {
+          message.textContent = 'Este servidor não é compatível com esta versão do Circuit.';
         } else if (payload.error === 'circuit_managed_by_env') {
           message.textContent = 'Este servidor Circuit está fixado por variável de ambiente.';
         } else {

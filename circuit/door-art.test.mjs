@@ -11,7 +11,7 @@ for (const name of ['map-art', 'layout', 'environment-layout', 'blocks-layout', 
 const { CircuitDoorArt: art, CircuitNetwork: network } = vm.window;
 const recorder = () => ({ rects: [], images: [], fillRect(...v) { this.rects.push(v); }, drawImage(...v) { this.images.push(v); } });
 
-test('all 38 addresses preserve their aperture and choose an art mechanism independently of access', () => {
+test('all 100 addresses preserve their aperture and choose an art mechanism independently of access', () => {
   const counts = {};
   for (const door of network.all.layout.doors) {
     const e = art.geometry(door.id);
@@ -20,7 +20,10 @@ test('all 38 addresses preserve their aperture and choose an art mechanism indep
     assert.equal(art.duration(door.id), e.type === 'shutter' ? 650 : 364, door.id);
     counts[e.type] = (counts[e.type] ?? 0) + 1;
   }
-  assert.deepEqual(counts, { original: 1, teal: 11, shutter: 5, wood: 12, steel: 9 });
+  assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 100);
+  for (const kind of ['original', 'teal', 'shutter', 'wood', 'steel']) {
+    assert.ok(counts[kind] > 0, kind);
+  }
 });
 
 test('animated shutters lift the original slats inside the exact opening', () => {

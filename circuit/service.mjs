@@ -4,7 +4,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addresses, addressSet, atDoor, levelFor, reachableStep, spawnFor } from './geometry.mjs';
+import { addresses, addressSet, atDoor, initialOffices, levelFor, reachableStep, spawnFor } from './geometry.mjs';
+import { protocolVersion } from './protocol.mjs';
 import { createAccounts } from './accounts.mjs';
 import { circuitMail } from './mail.mjs';
 import { circuitGoogle } from './google.mjs';
@@ -21,13 +22,21 @@ const record = value => value !== null && typeof value === 'object' && !Array.is
 const keys = (value, allowed) => Object.keys(value).every(key => allowed.includes(key));
 
 export function parseFrame(value) {
-  if (!record(value) || !keys(value, ['v', 'position', 'command']) || value.v !== 1) return null;
-  const frame = { v: 1 };
+  if (!record(value) || !keys(value, ['v', 'position', 'command', 'interior']) || value.v !== protocolVersion) return null;
+  const frame = { v: protocolVersion };
   if (Object.hasOwn(value, 'position')) {
     const p = value.position;
     if (!record(p) || !keys(p, ['x', 'y', 'dir', 'moving']) ||
         !Number.isFinite(p.x) || !Number.isFinite(p.y) || !directions.has(p.dir) || typeof p.moving !== 'boolean') return null;
     frame.position = { x: p.x, y: p.y, dir: p.dir, moving: p.moving };
+  }
+  if (Object.hasOwn(value, 'interior')) {
+    const p = value.interior;
+    if (!record(p) || !keys(p, ['x', 'y', 'dir', 'moving']) ||
+        !Number.isFinite(p.x) || !Number.isFinite(p.y) ||
+        p.x < -2000 || p.x > 10000 || p.y < -2000 || p.y > 10000 ||
+        !directions.has(p.dir) || typeof p.moving !== 'boolean') return null;
+    frame.interior = { x: p.x, y: p.y, dir: p.dir, moving: p.moving };
   }
   if (Object.hasOwn(value, 'command')) {
     const c = value.command;
@@ -42,17 +51,55 @@ export function parseFrame(value) {
 }
 
 const statuses = new Set(['working', 'waiting', 'idle', 'shell', 'done']);
+const agentKinds = new Set(['main', 'sub']);
+const providers = new Set(['claude', 'codex', 'antigravity']);
+const looks = new Set(['f', 'm']);
+const activityKinds = new Set([
+  'prompt', 'think', 'respond', 'read', 'search', 'edit', 'write', 'run', 'test', 'git', 'web',
+  'browser', 'plan', 'delegate', 'communicate', 'ask', 'mcp', 'skill', 'wait', 'error', 'compact',
+  'done', 'other',
+]);
+const partEnums = {
+  hairStyle: new Set(['short', 'buzz', 'spiky', 'side_part', 'curly', 'afro', 'bob', 'long', 'ponytail', 'bun', 'pigtails', 'mohawk', 'bald', 'wavy']),
+  topStyle: new Set(['tshirt', 'hoodie', 'shirt_tie', 'sweater', 'jacket', 'blouse', 'polo']),
+  bottomStyle: new Set(['pants', 'shorts', 'skirt']),
+  accessory: new Set(['none', 'glasses', 'sunglasses', 'headphones', 'cap', 'beanie', 'earrings', 'bow']),
+  facialHair: new Set(['none', 'stubble', 'beard', 'mustache', 'goatee']),
+};
+const partColors = new Set(['skin', 'hair', 'eyes', 'top', 'topAccent', 'bottom', 'shoes', 'accessoryColor']);
+const hexColor = /^#[0-9a-fA-F]{6}$/;
+const roomKeySet = new Set(['name', 'slot', 'seed']);
+const agentKeySet = new Set(['room', 'name', 'status', 'kind', 'provider', 'look', 'seed', 'appearanceSeed', 'parts', 'activityKind']);
+const uint32 = value => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 const label = value => typeof value === 'string' && value.length > 0 && value.length <= 160 &&
   [...value].length <= 80 && !/\p{Cc}/u.test(value);
-const validRooms = rooms => Array.isArray(rooms) && rooms.length <= 64 &&
-  rooms.every(room => record(room) && keys(room, ['name']) && label(room.name));
+const validParts = value => record(value) && Object.entries(value).every(([key, raw]) => {
+  if (typeof raw !== 'string') return false;
+  if (partEnums[key]) return partEnums[key].has(raw);
+  if (partColors.has(key)) return hexColor.test(raw);
+  return false;
+});
+const validRoom = room => record(room) && Object.keys(room).every(key => roomKeySet.has(key)) &&
+  label(room.name) &&
+  (room.slot === undefined || uint32(room.slot)) &&
+  (room.seed === undefined || uint32(room.seed));
+const validRooms = rooms => Array.isArray(rooms) && rooms.length <= 64 && rooms.every(validRoom);
+const validAgent = (agent, roomCount) => record(agent) &&
+  Object.keys(agent).every(key => agentKeySet.has(key)) &&
+  Number.isInteger(agent.room) && agent.room >= 0 && agent.room < roomCount &&
+  label(agent.name) && statuses.has(agent.status) &&
+  (agent.kind === undefined || agentKinds.has(agent.kind)) &&
+  (agent.provider === undefined || providers.has(agent.provider)) &&
+  (agent.look === undefined || looks.has(agent.look)) &&
+  (agent.seed === undefined || uint32(agent.seed)) &&
+  (agent.appearanceSeed === undefined || uint32(agent.appearanceSeed)) &&
+  (agent.parts === undefined || validParts(agent.parts)) &&
+  (agent.activityKind === undefined || activityKinds.has(agent.activityKind));
 
 export function parseOffice(value) {
   if (!record(value) || !keys(value, ['rooms', 'agents']) || !validRooms(value.rooms) ||
       !Array.isArray(value.agents) || value.agents.length > 128 ||
-      value.agents.some(agent => !record(agent) || !keys(agent, ['room', 'name', 'status']) ||
-        !Number.isInteger(agent.room) || agent.room < 0 || agent.room >= value.rooms.length ||
-        !label(agent.name) || !statuses.has(agent.status))) return null;
+      value.agents.some(agent => !validAgent(agent, value.rooms.length))) return null;
   return value;
 }
 
@@ -238,7 +285,15 @@ export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = 
         }
         break;
     }
-    clients.set(id, { at, position, visit, ownOffice, credit });
+    const insideOffice = visit ?? (ownOffice ? id : undefined);
+    const sameInterior = insideOffice && insideOffice === (previous?.visit ?? (previous?.ownOffice ? id : undefined));
+    const interior = insideOffice
+      ? (input.interior ?? (sameInterior ? previous?.interior : undefined))
+      : undefined;
+    const interiorAt = insideOffice
+      ? (input.interior ? at : (sameInterior ? previous?.interiorAt : undefined))
+      : undefined;
+    clients.set(id, { at, position, visit, ownOffice, credit, interior, interiorAt });
     const ownAppearance = accounts?.appearance?.(id);
     const peers = Array.from(clients)
       .filter(([peer, state]) => peer !== id && !state.ownOffice && !state.visit)
@@ -246,9 +301,25 @@ export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = 
         const peerAppearance = accounts?.appearance?.(peer);
         return { id: peer, position: state.position, ...(peerAppearance && { appearance: peerAppearance }) };
       });
+    const interiorPeers = insideOffice
+      ? Array.from(clients)
+        .filter(([peer, state]) => peer !== id && state.interior && at - (state.interiorAt ?? 0) < presenceTtl
+          && (state.visit === insideOffice || (peer === insideOffice && state.ownOffice)))
+        .map(([peer, state]) => {
+          const peerName = accounts?.name?.(peer);
+          const peerAppearance = accounts?.appearance?.(peer);
+          return {
+            id: peer,
+            position: state.interior,
+            ...(peerName && { name: peerName }),
+            ...(peer === insideOffice && { owner: true }),
+            ...(peerAppearance && { appearance: peerAppearance }),
+          };
+        })
+      : [];
     const live = visit && liveOffices.get(visit);
     return {
-      v: 1, self: { id, addressId, position, ...(ownAppearance && { appearance: ownAppearance }) }, corrected, peers,
+      v: protocolVersion, self: { id, addressId, position, ...(ownAppearance && { appearance: ownAppearance }) }, corrected, peers,
       offices: officeRows(ledger).map(row => ({
         ...row, visitsOpen: visitable(row.id),
         ...(accounts ? (accounts.name(row.id) && { name: accounts.name(row.id) }) : { name: 'Oficina ' + row.id.toUpperCase() }),
@@ -257,6 +328,7 @@ export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = 
         interior: { rooms: rooms.get(visit), ...(live && { agents: live.agents }) },
       }) } }),
       ...(ownOffice && { ownOffice: true }),
+      ...(interiorPeers.length > 0 && { interiorPeers }),
       ...(notice && { notice }),
     };
   }
@@ -285,7 +357,9 @@ export function createCircuitServer(config) {
   const circuit = createCircuit({ ...config, accounts });
   const handler = async (request, response) => {
     try {
-      if (request.method === 'GET' && request.url === '/health') return json(response, 200, { ok: true });
+      if (request.method === 'GET' && request.url === '/health') return json(response, 200, {
+        ok: true, protocol: protocolVersion, maxOffices: addresses.length, initialOffices,
+      });
       const isFrame = request.url === '/v1/circuit/frame';
       const isOffice = accounts && request.url === '/v1/circuit/office';
       const isSharing = accounts && request.url === '/v1/circuit/office/sharing';
@@ -368,6 +442,10 @@ export function privateBind(host) {
   return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 }
 
+export function loopbackBind(host) {
+  return privateBind(host) && host.startsWith('127.');
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const tls = loadTlsConfig(process.env);
   const host = process.env.BITBUDDIES_CIRCUIT_BIND ?? '127.0.0.1';
@@ -380,6 +458,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (Boolean(config) === Boolean(accountPath) || !ledgerPath || resolve(config ?? accountPath) === resolve(ledgerPath)) {
     throw new Error('Use either Circuit accounts or test credentials, with a separate address ledger');
   }
+  if (config && !loopbackBind(host)) throw new Error('Circuit test credentials require a loopback bind address');
   const settings = config ? { credentials: JSON.parse(readFileSync(config, 'utf8')) } : {
     accountPath, google: circuitGoogle({
       clientId: process.env.BITBUDDIES_CIRCUIT_GOOGLE_CLIENT_ID, clientSecret: process.env.BITBUDDIES_CIRCUIT_GOOGLE_CLIENT_SECRET,

@@ -119,6 +119,15 @@ export class Sim {
   private readonly animatePets: boolean;
   /** The returning Circuit player is not part of the simulated roster. */
   visitor: Character | null = null;
+  readonly remoteVisitors = new Map<string, {
+    ch: Character;
+    fromX: number;
+    fromY: number;
+    toX: number;
+    toY: number;
+    at: number;
+    appearanceKey: string;
+  }>();
   officePlayerAtReceptionExit = false;
   visitorIntent: VisitorIntent = { ...NO_INTENT };
   /** `storage` of wallets: null = memory only (timelapse does not touch the real money). */
@@ -446,7 +455,10 @@ export class Sim {
   private readonly rosterServices: OfficeRosterServices<Character> = {
     refresh: actor => { this.refreshMode(actor); },
     advance: (actor, delta, time) => { advanceOfficeActor(this.actorClock, actor, delta, time); },
-    advancePlayer: (delta, time) => { if (this.visitor) this.runVisitor(this.visitor, delta, time); },
+    advancePlayer: (delta, time) => {
+      if (this.visitor) this.runVisitor(this.visitor, delta, time);
+      this.advanceRemoteVisitors(delta, time);
+    },
     release: id => { this.spots.releaseAll(id); },
     maintain: time => maintainOffice(this.maintenance, time),
   };
@@ -662,12 +674,87 @@ export class Sim {
   /** Draw the controlled character after the simulated agents. */
   *people(): IterableIterator<Character> {
     yield* this.chars.values();
+    for (const remote of this.remoteVisitors.values()) {
+      if (!remote.ch.gone) yield remote.ch;
+    }
     if (this.visitor && !this.visitor.gone) yield this.visitor;
+  }
+
+  /** Whether an actor is a remote Circuit player visiting or owning this office. */
+  isRemoteVisitor(actor: Character): boolean {
+    const entry = this.remoteVisitors.get(actor.id);
+    return entry?.ch === actor;
   }
 
   /** A character designed by the id (agent or visitor). */
   person(id: string): Character | undefined {
-    return this.chars.get(id) ?? (this.visitor?.id === id ? this.visitor : undefined);
+    return this.chars.get(id)
+      ?? (this.visitor?.id === id ? this.visitor : undefined)
+      ?? this.remoteVisitors.get(id)?.ch;
+  }
+
+  /** Synchronize remote Circuit players currently inside this office. */
+  setRemoteVisitors(
+    peers: readonly {
+      id: string;
+      info: AgentInfo;
+      appearance: Appearance;
+      appearanceKey: string;
+      x: number;
+      y: number;
+      dir: 'up' | 'down' | 'left' | 'right';
+      moving: boolean;
+    }[],
+    now: number,
+  ): void {
+    const live = new Set<string>();
+    for (const peer of peers) {
+      live.add(peer.id);
+      const existing = this.remoteVisitors.get(peer.id);
+      if (existing && existing.appearanceKey === peer.appearanceKey) {
+        const ch = existing.ch;
+        ch.info = peer.info;
+        ch.dir = peer.dir;
+        ch.setPose(peer.moving ? 'walk' : 'stand');
+        const jump = Math.hypot(peer.x - ch.x, peer.y - ch.y) > 48;
+        existing.fromX = jump ? peer.x : ch.x;
+        existing.fromY = jump ? peer.y : ch.y;
+        existing.toX = peer.x;
+        existing.toY = peer.y;
+        existing.at = now;
+        if (jump) {
+          ch.x = peer.x;
+          ch.y = peer.y;
+        }
+        continue;
+      }
+      const ch = new Character(peer.info, peer.appearance);
+      ch.x = peer.x;
+      ch.y = peer.y;
+      ch.dir = peer.dir;
+      ch.setPose(peer.moving ? 'walk' : 'stand');
+      this.remoteVisitors.set(peer.id, {
+        ch,
+        fromX: peer.x,
+        fromY: peer.y,
+        toX: peer.x,
+        toY: peer.y,
+        at: now,
+        appearanceKey: peer.appearanceKey,
+      });
+    }
+    for (const id of this.remoteVisitors.keys()) {
+      if (!live.has(id)) this.remoteVisitors.delete(id);
+    }
+  }
+
+  private advanceRemoteVisitors(dt: number, now: number): void {
+    for (const remote of this.remoteVisitors.values()) {
+      remote.ch.animT += dt * 1000;
+      const k = Math.max(0, Math.min(1, (now - remote.at) / 200));
+      remote.ch.x = remote.fromX + (remote.toX - remote.fromX) * k;
+      remote.ch.y = remote.fromY + (remote.toY - remote.fromY) * k;
+    }
   }
 
   /** A player returning from the Circuit starts inside reception. */

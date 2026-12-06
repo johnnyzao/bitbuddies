@@ -18,15 +18,20 @@ import '../../../circuit/scene/blocks-world.js';
 import '../../../circuit/scene/ambience.js';
 import '../../../circuit/scene/actors-source';
 import '../../../circuit/scene/motion-source';
-import '../../../circuit/scene/visit-art.js';
 import '../../../circuit/scene/roof-labels.js';
 import '../../../circuit/scene/account.js';
 import '../../../circuit/scene/server-panel.js';
 import '../../../circuit/scene/visits-panel.js';
 import '../../../circuit/scene/circuit.js';
 
-type View = { show(): void; hide(): void };
-type Options = { onOffice(player?: { name: string }): Promise<void>; onAccount(path: string): void; daylight(): DaylightMode };
+type View = { show(): void; hide(): void; leaveVisit(): void };
+type Options = {
+  onOffice(player?: { name: string }): Promise<void>;
+  onVisit?(visit: unknown): void;
+  interiorPosition?(): unknown;
+  onAccount(path: string): void;
+  daylight(): DaylightMode;
+};
 function serverPanelText() {
   return {
     labels: {
@@ -50,6 +55,7 @@ function serverPanelText() {
       disconnecting: tr("Disconnecting from the server…"),
       invalid: tr("Use a valid HTTPS address."),
       unreachable: tr("Could not connect to that Circuit server."),
+      incompatible: tr("This server is not compatible with this Circuit version."),
       managed: tr("This Circuit server is managed by this installation."),
       disconnectFailed: tr("Could not disconnect from this server."),
       copied: tr("Invite copied."),
@@ -159,6 +165,9 @@ export function mountCircuitView(options: Options): View {
     hide() {
       scene.hide();
       host.hidden = true;
+    },
+    leaveVisit() {
+      scene.leaveVisit();
     },
   };
 }

@@ -1,5 +1,29 @@
 'use strict';
-window.CircuitScene = { mount(root, options = {}) {
+const CIRCUIT_FRAME_VERSION = 1;
+
+window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
+  if (data?.v !== CIRCUIT_FRAME_VERSION || initialOffices !== 11 || knownAddresses.size !== 100 ||
+      !Array.isArray(data.offices) || data.offices.length > knownAddresses.size ||
+      !Array.isArray(data.peers) || typeof data.corrected !== 'boolean') return false;
+  const interiorPeers = data.interiorPeers ?? [];
+  if (!Array.isArray(interiorPeers) || data.peers.length + interiorPeers.length >= knownAddresses.size) return false;
+  const positionsMatch = p => Number.isFinite(p?.x) && Number.isFinite(p.y) &&
+    ['up', 'down', 'left', 'right'].includes(p.dir) && typeof p.moving === 'boolean';
+  const offices = new Map(), assigned = new Set();
+  for (const row of data.offices) {
+    if (typeof row?.id !== 'string' || offices.has(row.id) || !knownAddresses.has(row.addressId) || assigned.has(row.addressId)) return false;
+    offices.set(row.id, row.addressId);
+    assigned.add(row.addressId);
+  }
+  if (!data.self || !offices.has(data.self.id) || offices.get(data.self.id) !== data.self.addressId || !positionsMatch(data.self.position)) return false;
+  if (data.visit && (!offices.has(data.visit.officeId) || offices.get(data.visit.officeId) !== data.visit.addressId)) return false;
+  const seen = new Set([data.self.id]);
+  for (const row of [...data.peers, ...interiorPeers]) {
+    if (!offices.has(row?.id) || seen.has(row.id) || !positionsMatch(row.position)) return false;
+    seen.add(row.id);
+  }
+  return true;
+}, mount(root, options = {}) {
   const $ = id => root.getElementById(id);
   const canvas = $('map'), ctx = canvas.getContext('2d');
   const scene = root.querySelector('.scene'), stage = root.querySelector('.stage');
@@ -9,6 +33,8 @@ window.CircuitScene = { mount(root, options = {}) {
   const modeRoot = root instanceof Document ? root.documentElement : root.host;
   const mini = $('mini'), miniCtx = mini.getContext('2d');
   const net = window.CircuitNetwork, { base } = net;
+  const knownAddresses = new Set(net.all.layout.doors.map(door => door.id));
+  const initialOffices = net.at(0).layout.doors.length;
   let street = net.at(0);
   const growth = window.CircuitGrowth.create();
   const world = window.CircuitBlockWorld, ambience = window.CircuitAmbience;
@@ -18,10 +44,9 @@ window.CircuitScene = { mount(root, options = {}) {
     [building.id, window.CircuitBlockArt.doorSignAnchor(block, index)])));
   const nameplateFor = door => door.nameplate ?? moduleNameplates.get(door.id);
   const peerTracks = new Map();
-  const agentStatus = { working: 'a trabalhar', waiting: 'à espera', idle: 'em pausa', shell: 'à espera do terminal', done: 'concluído' };
   let mode = 'auto';
   let snapshot, connected = false, previousFrame = 0, miniProjection, stopped = true, animation;
-  let miniKey = '', pollTimer, pending, visitKey, rosterKey, visitRoom = 0, visitOffice, notice;
+  let miniKey = '', pollTimer, pending, visitKey, visitSyncKey = '', notice;
   let canEnter = false, accountSignedIn = false, accessVersion = 0;
   const returnKey = 'bitbuddies:circuit:own-office';
   const fromOffice = !options.onOffice && new URLSearchParams(location.search).get('from') === 'office';
@@ -97,7 +122,6 @@ window.CircuitScene = { mount(root, options = {}) {
   }
   const leave = () => queue({ type: snapshot?.ownOffice ? 'return_own' : 'leave' });
   doorTarget.addEventListener('click', enterNearby);
-  $('leave-visit').addEventListener('click', leave);
   if (options.onOffice) root.addEventListener('keydown', event => {
     if (stopped || modalOpen() || event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey
         || event.key.toLowerCase() !== 'e') return;
@@ -153,9 +177,8 @@ window.CircuitScene = { mount(root, options = {}) {
     if (key === visitKey) return;
     visitKey = key;
     scene.dataset.scene = visit ? 'interior' : 'street';
-    canvas.setAttribute('aria-label', visit ? 'Interior só de leitura. Prime Escape para voltar à rua.' :
+    canvas.setAttribute('aria-label',
       'Mapa BitBuddies Circuit. Usa as setas para andar e E para interagir junto de uma porta.');
-    const leaveButton = $('leave-visit');
     const message = {
       visit_unavailable: 'A visita não está disponível.',
       visit_too_far: 'Aproxima-te da porta para visitar.',
@@ -165,10 +188,8 @@ window.CircuitScene = { mount(root, options = {}) {
       doorTarget.setAttribute('aria-label', own ? 'Entrar pela porta do teu escritório' : 'Visitar ' + nearby.name);
     }
     doorTarget.disabled = Boolean(pending);
-    leaveButton.hidden = !visit;
-    leaveButton.disabled = Boolean(pending);
     $('visit-status').textContent = message;
-    $('door-actions').hidden = !connected || (leaveButton.hidden && !message);
+    $('door-actions').hidden = !connected || !message;
   }
 
   function animateDoors(activeId, ms) {
@@ -199,41 +220,33 @@ window.CircuitScene = { mount(root, options = {}) {
     }
     return { x: hintX, y: hintY, scale: hintScale };
   }
-  function updateRoster(visit) {
-    const interior = visit?.interior;
-    $('visit-rooms').hidden = !interior;
-    if (visitOffice !== visit?.officeId) { visitOffice = visit?.officeId; visitRoom = 0; }
-    if (!interior?.rooms[visitRoom]) visitRoom = 0;
-    const key = JSON.stringify([visitOffice, interior?.rooms, interior?.agents, visitRoom]);
-    if (key === rosterKey) return;
-    rosterKey = key;
-    $('visit-live').textContent = !interior?.rooms.length
-      ? 'Sem salas de projeto ou agentes ativos.'
-      : interior.agents ? 'Atividade em direto' : 'Último estado do escritório · sem atividade em direto';
-    const list = $('visit-roster');
-    const focused = root.activeElement?.dataset.visitRoom;
-    list.replaceChildren(...(interior?.rooms ?? []).map((room, index) => {
-      const row = document.createElement('li'), button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'control';
-      button.dataset.visitRoom = String(index);
-      button.textContent = room.name;
-      button.setAttribute('aria-pressed', String(index === visitRoom));
-      button.onclick = () => { visitRoom = index; updateRoster(snapshot?.visit); };
-      row.append(button);
-      const agents = (interior.agents ?? []).filter(agent => agent.room === index);
-      if (visitRoom === index && agents.length) {
-        const group = document.createElement('ul');
-        for (const agent of agents) {
-          const item = document.createElement('li');
-          item.textContent = agent.name + ' · ' + (agentStatus[agent.status] ?? '');
-          group.append(item);
-        }
-        row.append(group);
+  function syncVisit(data) {
+    const visit = data?.visit;
+    if (!visit) {
+      if (visitSyncKey) {
+        visitSyncKey = '';
+        options.onVisit?.(null);
       }
-      return row;
-    }));
-    if (focused !== undefined) list.querySelector('[data-visit-room="' + focused + '"]')?.focus({ preventScroll: true });
+      return;
+    }
+    if (!options.onVisit) {
+      hide();
+      location.assign('/?view=circuit');
+      return;
+    }
+    const officeName = data.offices?.find(office => office.id === visit.officeId)?.name ?? visit.officeId;
+    const visitorName = data.offices?.find(office => office.id === data.self?.id)?.name ?? '';
+    const payload = {
+      officeId: visit.officeId,
+      officeName,
+      visitorName,
+      ...(visit.interior ? { interior: visit.interior } : {}),
+      ...(data.interiorPeers ? { interiorPeers: data.interiorPeers } : {}),
+    };
+    const key = JSON.stringify(payload);
+    if (key === visitSyncKey) return;
+    visitSyncKey = key;
+    options.onVisit(payload);
   }
   function peerAt(track, time) {
     const k = Math.max(0, Math.min(1, (time - track.at) / POLL_MS));
@@ -270,7 +283,11 @@ window.CircuitScene = { mount(root, options = {}) {
     const start = performance.now(), wasConnected = connected, command = pending, version = accessVersion;
     const { x, y, dir, moving } = motion.player;
     movementSinceSend = 0;
-    const frame = wasConnected ? { v: 1, position: { x, y, dir, moving } } : { v: 1 };
+    const frame = wasConnected ? { v: CIRCUIT_FRAME_VERSION, position: { x, y, dir, moving } } : { v: CIRCUIT_FRAME_VERSION };
+    if (wasConnected && snapshot?.visit && options.interiorPosition) {
+      const interiorPos = options.interiorPosition();
+      if (interiorPos) frame.interior = interiorPos;
+    }
     // Opening the street from the native office also resumes an account that
     // was parked at its door before this document or instance opened.
     if (!wasConnected && (returnPending || options.onOffice)) frame.command = { type: 'return_own' };
@@ -285,9 +302,13 @@ window.CircuitScene = { mount(root, options = {}) {
       });
       if (stopped || version !== accessVersion) return;
       if (response.status === 401) { showAccount('login'); return; }
-      if (!response.ok) throw new Error('Circuit unavailable');
       const data = await response.json();
       if (stopped || version !== accessVersion) return;
+      if (data?.error === 'circuit_incompatible_protocol' || (response.ok && !window.CircuitScene.validSnapshot(data, knownAddresses, initialOffices))) {
+        setAccess('incompatible');
+        return;
+      }
+      if (!response.ok) throw new Error('Circuit unavailable');
       const { position } = data.self;
       returningOwn = false;
       optimisticEntry = false;
@@ -328,7 +349,7 @@ window.CircuitScene = { mount(root, options = {}) {
       if (data.notice) notice = data.notice;
       updatePeers(data.peers, performance.now());
       roofs.sync(data);
-      updateRoster(data.visit);
+      syncVisit(data);
       updateConnection(true);
       if (leaving || (!wasConnected && (position.x !== base.start.x || position.y !== base.start.y))) {
         // A newly mounted street has not sized its canvas before the first frame.
@@ -340,7 +361,7 @@ window.CircuitScene = { mount(root, options = {}) {
         returningOwn = false;
         optimisticEntry = false;
         updateConnection(false);
-        updateRoster(undefined);
+        syncVisit(undefined);
       }
     } finally {
       if (pollAbort === controller) pollAbort = undefined;
@@ -406,12 +427,6 @@ window.CircuitScene = { mount(root, options = {}) {
     ctx.imageSmoothingEnabled = false;
     const hint = placeDoorHint(activeDoor);
     if (visit) {
-      window.CircuitVisitArt.draw(ctx, palette);
-      for (const [index, agent] of (visit.interior?.agents ?? []).filter(agent => agent.room === visitRoom).slice(0, 12).entries()) {
-        const x = 132 + (index % 6) * 74, y = 204 + Math.floor(index / 6) * 57;
-        const pose = agent.status === 'working' ? 'type' : 'stand';
-        window.CircuitActors.draw(ctx, index % 4, x, y, 'down', pose, time);
-      }
       animation = requestAnimationFrame(frame);
       return;
     }
@@ -460,7 +475,9 @@ window.CircuitScene = { mount(root, options = {}) {
     $('circuit-return-local').hidden = state !== 'notice';
     $('circuit-entry-status').textContent = state === 'notice'
       ? 'Ao entrar, os membros podem visitar o teu escritório e ver as salas, os nomes dos projetos e a atividade dos agentes. Código, terminais e conversas não são partilhados.'
-      : 'Não foi possível contactar o Circuit.';
+      : state === 'incompatible'
+        ? options.serverPanel?.messages?.incompatible ?? 'Este servidor não é compatível com esta versão do Circuit.'
+        : 'Não foi possível contactar o Circuit.';
     $('circuit-retry').hidden = canEnter || state === 'notice';
     accessVersion++;
     clearTimeout(pollTimer);
@@ -470,11 +487,13 @@ window.CircuitScene = { mount(root, options = {}) {
       return;
     }
     updateConnection(false);
+    optimisticEntry = false;
+    returningOwn = false;
     snapshot = undefined;
     pending = undefined;
     notice = undefined;
     roofs.sync(undefined);
-    updateRoster(undefined);
+    syncVisit(undefined);
   }
   let checking = false;
   async function checkAccess() {
@@ -485,7 +504,8 @@ window.CircuitScene = { mount(root, options = {}) {
       const response = await window.CircuitAccount.request('status');
       if (stopped) return;
       if (response.status === 404) { showAccount(window.CircuitAccount.firstAccountPage()); return; }
-      const info = response.ok ? await response.json() : { state: 'unavailable' };
+      const payload = await response.json().catch(() => ({}));
+      const info = response.ok ? payload : { state: payload.error === 'circuit_incompatible_protocol' ? 'incompatible' : 'unavailable' };
       // Only the standalone lab couples entry with publishing its test office.
       const needsLabConsent = !options.onOffice && info.state === 'signed_in' && !info.officeShared;
       setAccess(needsLabConsent ? 'notice' : info.state);
@@ -540,8 +560,9 @@ window.CircuitScene = { mount(root, options = {}) {
     doorAges.clear();
     doorTarget.hidden = true;
     updateConnection(false);
+    syncVisit(undefined);
     clearTimeout(pollTimer);
     cancelAnimationFrame(animation);
   }
-  return { show, hide };
+  return { show, hide, leaveVisit: leave };
 } };

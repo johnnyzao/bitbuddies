@@ -5,7 +5,7 @@ import { basename, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseEnv } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { privateBind } from '../circuit/service.mjs';
+import { loopbackBind, privateBind } from '../circuit/service.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const envClean = () => Object.fromEntries(Object.entries(process.env)
@@ -77,6 +77,7 @@ function providerSettings(root) {
 
 export async function startService({ root, credentials, providers = {}, bind = '127.0.0.1', port }) {
   if (!privateBind(bind)) throw new Error('Choose a loopback or private IPv4 address for Circuit');
+  if (credentials && !loopbackBind(bind)) throw new Error('Circuit test credentials require a loopback bind address');
   if (credentials && Object.keys(providers).length) throw new Error('Real Circuit providers cannot run in the no-login lab mode');
   const identity = credentials ? {
     BITBUDDIES_CIRCUIT_CREDENTIALS_FILE: credentials.path,
@@ -128,7 +129,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const binary = resolve(process.env.BITBUDDIES_CIRCUIT_BINARY ?? defaultBinary);
   mkdirSync(root, { recursive: true, mode: 0o700 });
   const bind = process.env.BITBUDDIES_CIRCUIT_BIND ?? '127.0.0.1';
-  const localNoLogin = bind === '127.0.0.1' && existsSync(join(root, 'no-login'));
+  const localNoLogin = loopbackBind(bind) && existsSync(join(root, 'no-login'));
   const credentials = process.argv.includes('--legacy-credentials') || localNoLogin ? labCredentials(root) : undefined;
   const providers = providerSettings(root);
   const stopFile = join(root, 'stop');
