@@ -1,7 +1,7 @@
 // Design of the world by frame: outer layer -> floors -> wall paredes/itens -> entities
 // sorted by depth -> lighting and darkness -> icons. Pass in screen space (text
 // clear) is in overlay.ts .
-import { withOfficeFixture } from './office-fixture-space';
+import { officeFixtureOrigin, withOfficeFixture } from './office-fixture-space';
 import { TILE, type ArtModule, type CharacterFrameRequest, type IconName, type Rect, type ScreenMode, type Sprite } from '../../art/api';
 import { isBitBuddiesProcessIcon } from '../../art/bitbuddies-processes';
 import type { SeasonalTheme, WorldOptions } from '../api';
@@ -548,6 +548,15 @@ export class Renderer {
 
   whiteboardFrameRect(areaId: string): { x: number; y: number; w: number; h: number } | null {
     return officeBoardFrame(this.art, this.areas.get(areaId));
+  }
+
+  meetingBookRect(areaId: string): Rect | null {
+    const table = this.areas.get(areaId)?.furniture.find(item => item.kind === 'meeting_table');
+    const sprite = table && furnitureSprites(this.art, table)?.base;
+    const book = sprite?.rects?.book;
+    if (!table || !sprite || !book) return null;
+    const origin = officeFixtureOrigin(table, sprite);
+    return { ...book, x: origin.x + book.x, y: origin.y + book.y };
   }
 
   private readonly signs = new OfficeSignContrast();

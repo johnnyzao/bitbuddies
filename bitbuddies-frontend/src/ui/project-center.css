@@ -1,3 +1,9 @@
+.ui-meeting-launch.cp-book-launch { min-width: 0; min-height: 0; }
+.cp-book-launch::after { content: none; }
+@media (pointer: coarse) {
+  .ui-meeting-launch.cp-book-launch { min-width: 44px; min-height: 44px; }
+}
+
 .cp-workspace, .cp-workspace *, .cp-workspace *::before, .cp-workspace *::after { box-sizing: border-box; }
 .cp-workspace {
   --frame: var(--bitbuddies-color-structure);

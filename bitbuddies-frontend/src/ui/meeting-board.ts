@@ -1,10 +1,10 @@
 import { tr } from '../../../shared/i18n';
 import type { Rect } from '../art/api';
-import type { MeetingBoardWorld } from '../world';
+import type { OfficeSurfaceWorld } from '../world';
 import { brandMark } from './brand';
 import { h } from './dom';
 import { connectMeetingNotes } from './meeting-notes';
-import { WALL_PANEL_OPEN_MS as APPROACH_MS, WALL_PANEL_CLOSE_MS as RETURN_MS, WALL_PANEL_EASING, wallPanelTransform } from './wall-panel-motion';
+import { WALL_PANEL_OPEN_MS as APPROACH_MS, WALL_PANEL_CLOSE_MS as RETURN_MS, WALL_PANEL_EASING, wallPanelFrames } from './wall-panel-motion';
 import './meeting-board.css';
 
 function template(): string {
@@ -93,7 +93,7 @@ function template(): string {
     </div>`;
 }
 
-export function mountMeetingBoard(world: MeetingBoardWorld, mock: boolean): void {
+export function mountMeetingBoard(world: OfficeSurfaceWorld, mock: boolean): void {
   const label = tr("Open the planning room board");
   const launch = h('button', { type: 'button', class: 'ui-meeting-launch', title: label, hidden: true,
     attrs: { 'aria-label': label, 'aria-haspopup': 'dialog', 'aria-controls': 'meeting-board' } });
@@ -124,13 +124,12 @@ export function mountMeetingBoard(world: MeetingBoardWorld, mock: boolean): void
 
   const animate = (direction: 'open' | 'close', source: Rect, duration: number, done: () => void) => {
     const revision = ++generation;
-    const from = wallPanelTransform(source, panel.getBoundingClientRect());
     const track = (element: Element, frames: Keyframe[], easing = 'linear') =>
       element.animate(direction === 'open' ? frames : [...frames].reverse().map(({ offset, ...values }) => ({
         ...values, ...(offset == null ? {} : { offset: 1 - offset }),
       })), { duration, fill: 'both', easing });
     tracks = [
-      track(panel, [{ transform: from }, { transform: 'none' }], WALL_PANEL_EASING),
+      track(panel, wallPanelFrames(source, panel.getBoundingClientRect()), WALL_PANEL_EASING),
       track(veil, [{ opacity: 0 }, { opacity: 1 }]),
       ...[...panel.children].map(element => track(element, [{ opacity: 0 }, { opacity: 0, offset: .36 }, { opacity: 1, offset: .85 }, { opacity: 1 }])),
     ];

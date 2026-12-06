@@ -1,8 +1,15 @@
+import type { Rect } from '../art/api';
+import type { OfficeSurfaceWorld } from '../world';
+import { WALL_PANEL_CLOSE_MS, WALL_PANEL_EASING, WALL_PANEL_OPEN_MS, wallPanelFrames } from './wall-panel-motion';
 import './popup-shell.css';
+
+export type PopupOrigin = { rect: Rect; approach: OfficeSurfaceWorld['approach'] };
 
 /** The office window from Identity R03. Replay uses the same shell without blocking the map. */
 export class PopupShell {
   private motion?: Animation;
+  private origin?: Rect;
+  private returnCamera?: (duration: number) => void;
 
   constructor(
     private readonly el: HTMLDialogElement,
@@ -28,7 +35,7 @@ export class PopupShell {
     });
   }
 
-  show(): void {
+  show(origin?: PopupOrigin): void {
     if (this.el.open) return;
     if (this.modal) {
       if (typeof this.el.showModal === 'function') this.el.showModal();
@@ -38,7 +45,14 @@ export class PopupShell {
     } else {
       this.el.setAttribute('open', '');
     }
-    const motion = this.play([
+    let motion: Animation | undefined;
+    if (origin && typeof this.el.animate === 'function') {
+      const target = this.el.getBoundingClientRect();
+      this.origin = origin.rect;
+      this.setSurfaceVeil(WALL_PANEL_OPEN_MS);
+      this.returnCamera = origin.approach({ x: target.left + target.width / 2, y: target.top + target.height / 2 }, WALL_PANEL_OPEN_MS);
+      motion = this.play(wallPanelFrames(origin.rect, target), WALL_PANEL_OPEN_MS, WALL_PANEL_EASING);
+    } else motion = this.play([
       { transform: 'translateY(8px) scale(.98)', opacity: 0 },
       { offset: .72, transform: 'translateY(-1px) scale(1)', opacity: 1 },
       { transform: 'translateY(0) scale(1)', opacity: 1 },
@@ -55,21 +69,32 @@ export class PopupShell {
       if (typeof this.el.close === 'function') this.el.close();
       else this.el.removeAttribute('open');
     };
-    if (immediate || typeof this.el.animate !== 'function') {
+    // Like the planning board, an interrupted approach returns immediately.
+    if (immediate || typeof this.el.animate !== 'function' || (this.origin && this.motion && !this.el.dataset.closing)) {
+      this.returnCamera?.(0);
       this.reset();
+      this.clearOrigin();
       finishClose();
       return;
     }
     if (this.el.dataset.closing) return;
-    // Sample the current pose so closing during the entrance does not jump.
-    const { transform, opacity } = getComputedStyle(this.el);
     this.el.dataset.closing = 'true';
-    const motion = this.play([
-      { transform, opacity },
-      { transform: 'translateY(4px) scale(.98)', opacity: 0 },
-    ], 125);
+    let motion: Animation | undefined;
+    if (this.origin) {
+      this.setSurfaceVeil(WALL_PANEL_CLOSE_MS);
+      this.returnCamera?.(WALL_PANEL_CLOSE_MS);
+      motion = this.play(wallPanelFrames(this.origin, this.el.getBoundingClientRect()).reverse(), WALL_PANEL_CLOSE_MS, WALL_PANEL_EASING);
+    } else {
+      // Sample the current pose so closing during the entrance does not jump.
+      const { transform, opacity } = getComputedStyle(this.el);
+      motion = this.play([
+        { transform, opacity },
+        { transform: 'translateY(4px) scale(.98)', opacity: 0 },
+      ], 125);
+    }
     if (!motion) {
       this.reset();
+      this.clearOrigin();
       finishClose();
       return;
     }
@@ -77,16 +102,28 @@ export class PopupShell {
       if (this.motion !== motion) return;
       finishClose();
       this.reset();
+      this.clearOrigin();
     }, () => {});
   }
 
-  private play(frames: Keyframe[], duration: number): Animation | undefined {
+  private setSurfaceVeil(duration: number): void {
+    this.el.dataset.surface = '';
+    this.el.style.setProperty('--bb-popup-surface-duration', `${duration}ms`);
+  }
+
+  private clearOrigin(): void {
+    this.origin = this.returnCamera = undefined;
+    delete this.el.dataset.surface;
+    this.el.style.removeProperty('--bb-popup-surface-duration');
+  }
+
+  private play(frames: Keyframe[], duration: number, easing?: string): Animation | undefined {
     this.motion?.cancel();
     if (typeof this.el.animate !== 'function') {
       this.motion = undefined;
       return undefined;
     }
-    return this.motion = this.el.animate(frames, { duration, fill: 'both' });
+    return this.motion = this.el.animate(frames, { duration, fill: 'both', easing });
   }
 
   private reset(): void {

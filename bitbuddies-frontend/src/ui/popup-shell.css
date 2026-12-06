@@ -25,6 +25,10 @@ body > .bb-popup {
   animation: bb-popup-veil 125ms linear reverse both;
 }
 
+.bb-popup[data-surface]::backdrop {
+  animation-duration: var(--bb-popup-surface-duration);
+}
+
 @keyframes bb-popup-veil {
   from { opacity: 0; }
   to { opacity: 1; }

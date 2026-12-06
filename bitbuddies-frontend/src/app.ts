@@ -38,7 +38,7 @@ export function start(entryUrl?: string): void {
       () => fetch('/api/circuit/config', { signal: AbortSignal.timeout(4000), cache: 'no-store' }),
     ), () => loadPrefs(safeLocalStorage()).daylight)
     : undefined;
-  createUI(uiRoot, store, world, world.reviewScreen, fromCircuit, circuit);
+  createUI(uiRoot, store, world, fromCircuit, circuit);
   if (fromCircuit) restoreStandaloneCircuitPlayer(world);
   if (params.get('view') === 'circuit') void circuit?.show();
   else if (circuit) scheduleCircuitPrewarm(loadCircuitView);
