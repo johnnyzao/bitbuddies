@@ -240,6 +240,13 @@ export class HelpDialog {
       ),
       h('p', { class: 'ui-help__lead', text: tr("If the account has no reading yet, try the setup options below.") }),
       createUsageSetup(),
+      h(
+        'p',
+        { class: 'ui-help__lead' },
+        ...richText(
+          tr("Antigravity CLI (`agy`): BitBuddies configures the status line automatically on host startup. If `agy` was already open, restart it or run `/statusline on` once, then `/usage` for an immediate reading."),
+        ),
+      ),
     );
     this.sections.set('usage', el);
     return el;

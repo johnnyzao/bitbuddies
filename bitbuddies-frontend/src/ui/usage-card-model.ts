@@ -139,6 +139,16 @@ function usageFacts(reading: AccountUsage | undefined, state: CardState, provide
   return [...totals, ...specials, ...availability, ...receipt];
 }
 
+function antigravityNote(state: CardState, reading: AccountUsage | undefined, reset: boolean): string {
+  if (!reading || state === 'empty') {
+    return tr("BitBuddies configures Antigravity CLI automatically on host startup. If agy was already open, restart it or run /statusline on, then /usage.");
+  }
+  if (state === 'stale') {
+    return tr("This is a past reading. Open or restart agy (or run /statusline on) and run /usage to refresh.");
+  }
+  return reset ? tr("At least one usage period ended after the last update.") : '';
+}
+
 function quotaNote(state: CardState, reading: AccountUsage | undefined, age: string, reset: boolean): string {
   if (!reading) return tr("No usage numbers for this account yet.");
   switch (state) {
@@ -187,7 +197,11 @@ export function readUsageCard(account: AccountInfo, now: number) {
   return {
     provider, name, subtitle, state, five, week, groups, primaryGroupLabel: groups.length ? issuer : '', label, title,
     facts: [...identityFacts(account, provider, name, quotaLabel), ...usageFacts(reading, state, provider, totals, age, now)],
-    note: provider === 'codex' ? codexNote(state, age) : quotaNote(state, reading, age, reset),
+    note: provider === 'codex'
+      ? codexNote(state, age)
+      : provider === 'antigravity'
+        ? antigravityNote(state, reading, reset)
+        : quotaNote(state, reading, age, reset),
     showSetup: provider === 'claude' && !(state === 'ok' && reading?.source === 'statusline'),
   };
 }
