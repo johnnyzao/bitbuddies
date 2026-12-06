@@ -44,6 +44,27 @@
 }
 .ui-btn .ui-px-icon { color: var(--ui-muted); }
 .ui-btn.is-on .ui-px-icon { color: var(--ui-accent); }
+.ui-btn--dismiss {
+  border-color: color-mix(in srgb, var(--lv-crit) 46%, var(--ui-line-strong));
+  background-color: color-mix(in srgb, var(--lv-crit) 8%, var(--ui-bg-soft));
+  color: color-mix(in srgb, var(--lv-crit) 78%, var(--ui-text));
+  --bitbuddies-control-ink: currentColor;
+}
+.ui-btn--dismiss .ui-px-icon { color: currentColor; }
+.ui-btn--dismiss:hover:enabled {
+  background-color: color-mix(in srgb, var(--lv-crit) 16%, transparent);
+  border-color: color-mix(in srgb, var(--lv-crit) 66%, transparent);
+  color: color-mix(in srgb, var(--lv-crit) 86%, var(--ui-text));
+}
+.ui-btn--dismiss.is-danger {
+  background-color: color-mix(in srgb, var(--lv-crit) 20%, transparent);
+  border-color: color-mix(in srgb, var(--lv-crit) 76%, transparent);
+  color: #842326;
+  font-weight: 650;
+}
+:root[data-theme='noite'] .ui-btn--dismiss.is-danger {
+  color: #ffd0d0;
+}
 :is(.ui-btn, .ui-icon-btn--sm) .ui-px-icon { inline-size: 14px; block-size: 14px; }
 .ui-btn--primary {
   --office-button-height: 36px;

@@ -67,6 +67,11 @@ export async function stopAgent(agentId: string): Promise<void> {
   await postPty(`/api/agents/${encodeURIComponent(agentId)}/stop`, {});
 }
 
+/** Dismiss the agent from the live office until reopened from history or resumed in the terminal. */
+export async function dismissAgent(agentId: string): Promise<void> {
+  await postPty(`/api/agents/${encodeURIComponent(agentId)}/dismiss`, {});
+}
+
 export async function closePty(id: string): Promise<void> {
   await postPty(`/api/pty/${encodeURIComponent(id)}/close`, {});
 }

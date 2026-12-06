@@ -53,6 +53,8 @@ fn cast_name(seed: u32, look: &str) -> &'static str {
 }
 
 const CODEX_HOOK_PROFILES: &str = "codex-hook-profiles.json";
+const DISMISSED_SESSIONS: &str = "dismissed-sessions.json";
+const DISMISSED_TTL_MS: u64 = 14 * 86_400_000;
 
 pub struct Office {
     pub snapshot: Value,
@@ -68,6 +70,7 @@ pub struct Office {
     aliases: BTreeMap<String, String>,
     names: CharacterLedger,
     codex_hook_profiles: BTreeSet<String>,
+    dismissed: BTreeMap<String, u64>,
     statusline: QuotaLedger,
     character_notices: Vec<Value>,
     seats: SeatingIndex,
@@ -96,6 +99,9 @@ impl Office {
             read_json(&config.data.join(CODEX_HOOK_PROFILES), 2 * 1024 * 1024)
                 .and_then(|value| serde_json::from_value(value).ok())
                 .unwrap_or_default();
+        let dismissed = read_json(&config.data.join(DISMISSED_SESSIONS), 2 * 1024 * 1024)
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default();
         let mut state = Self {
             snapshot: json!({"rev":0,"rooms":[],"agents":[],"accounts":[]}),
             feed: Vec::new(),
@@ -105,6 +111,7 @@ impl Office {
             aliases,
             names,
             codex_hook_profiles,
+            dismissed,
             statusline: QuotaLedger::default(),
             character_notices: Vec::new(),
             permissions: BTreeMap::new(),
@@ -136,7 +143,59 @@ impl Office {
         }
     }
 
+    pub(crate) fn dismiss(&mut self, config: &Config, id: &str, at: u64) -> bool {
+        let mut latest = at;
+        let mut found = self.agent(id).is_some();
+        for session in &self.sessions {
+            if session.agent.as_deref() == Some(id) {
+                found = true;
+                latest = latest.max(session.data.last).max(session.data.status_since);
+            }
+        }
+        if !found {
+            return false;
+        }
+        self.dismissed.insert(id.to_owned(), latest);
+        self.dismissed
+            .retain(|_, ts| at.saturating_sub(*ts) <= DISMISSED_TTL_MS);
+        self.permissions.remove(id);
+        if let Err(error) = atomic_json(
+            &config.data.join(DISMISSED_SESSIONS),
+            &json!(self.dismissed),
+        ) {
+            eprintln!("Could not save dismissed sessions: {error}");
+        }
+        true
+    }
+
     pub fn project(&mut self, config: &Config, at: u64) -> (bool, Vec<Value>, Vec<Value>) {
+        if !self.dismissed.is_empty() {
+            let mut changed = false;
+            for session in &self.sessions {
+                let Some(agent) = session.agent.as_deref() else {
+                    continue;
+                };
+                if self
+                    .dismissed
+                    .get(agent)
+                    .is_some_and(|&dismissed_at| session.data.last > dismissed_at)
+                {
+                    self.dismissed.remove(agent);
+                    changed = true;
+                }
+            }
+            let before = self.dismissed.len();
+            self.dismissed
+                .retain(|_, ts| at.saturating_sub(*ts) <= DISMISSED_TTL_MS);
+            if changed || self.dismissed.len() != before {
+                if let Err(error) = atomic_json(
+                    &config.data.join(DISMISSED_SESSIONS),
+                    &json!(self.dismissed),
+                ) {
+                    eprintln!("Could not save dismissed sessions: {error}");
+                }
+            }
+        }
         let mut mapped = BTreeMap::new();
         let mut paths = BTreeMap::new();
         let roster =
@@ -145,6 +204,15 @@ impl Office {
             });
         for entry in &roster.ordered {
             let (session, id, room_id) = (entry.session, entry.agent, entry.room.clone());
+            if self.dismissed.contains_key(id) {
+                continue;
+            }
+            if let Some(parent) = session.data.parent.as_deref() {
+                let parent_id = format!("{}:{parent}", session.account);
+                if self.dismissed.contains_key(&parent_id) {
+                    continue;
+                }
+            }
             let retained = self
                 .agent(id)
                 .is_some_and(|agent| agent["status"] != "offline");

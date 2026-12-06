@@ -2129,5 +2129,9 @@
   "Message delivered to the session.": "Mensaje entregado a la sesión.",
   "Not delivered.": "No entregado.",
   "Could not ask coordinator for synthesis: {0}": "No se pudo pedir la síntesis al coordinador: {0}",
-  "Synthesis requested from {0}.": "Síntesis solicitada a {0}."
+  "Synthesis requested from {0}.": "Síntesis solicitada a {0}.",
+  "Dismiss": "Despedir",
+  "Dismiss this session from the office. Reopen it from history or resume it in the terminal.": "Despedir esta sesión de la oficina. Vuelve a abrirla desde el historial o en el terminal con resume.",
+  "End active?": "¿Cerrar activa?",
+  "Dismissing…": "Despidiendo…"
 }

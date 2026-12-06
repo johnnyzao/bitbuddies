@@ -1,6 +1,7 @@
 // Details drawer (right): selected agent or room. Codex agent: "Codex" seal, texts from it (where
 // answer, the terminal, approval in place of permission mode, no cost) and the hint of the Codex hooks.
 import type { Activity, AgentInfo, FeedItem, RoomInfo, ShellJob, TaskItem } from '../../../shared/types';
+import { isDemoId } from '../../../shared/timeline';
 import { CharacterEditor } from './character-editor';
 import { attachScrollbar } from './component-motion';
 import { MessageComposer } from './composer';
@@ -23,7 +24,7 @@ import { PermissionCard } from './permission';
 import { mountRoomDrawerHeading } from './room-drawer-heading';
 import { canRenameRoom } from './roomrename';
 import { accountChipLabel, accountProvider, CODEX_LIVE_HINT, providerOf } from './provider';
-import { ptyControllable } from './ptyapi';
+import { dismissAgent as dismissAgentRequest, ptyControllable } from './ptyapi';
 import { DrawerRoster } from './drawer-roster';
 import { SessionActivity } from './session-activity';
 import { SocialSection } from './social';
@@ -115,7 +116,7 @@ class AgentView {
       changed: () => this.ctx.invalidate(),
     });
     this.character = new CharacterEditor(ctx);
-    this.summary = new DrawerPersonSummary(ctx, this.character.button);
+    this.summary = new DrawerPersonSummary(ctx, this.character.button, (agent) => this.dismissAgent(agent));
 
     // Terminal: The conversation of the session as Claude Code shows, live (only with local access).
     this.termLabel = h('span', { class: 'ui-term-cta__label', text: tr("Open terminal") });
@@ -228,6 +229,15 @@ class AgentView {
 
   toggleFollow(): void { this.summary.toggleFollow(); }
 
+  private async dismissAgent(agent: AgentInfo): Promise<void> {
+    try {
+      await dismissAgentRequest(agent.id);
+      this.ctx.announce(tr("{0}: session ended.", [agent.name]));
+    } catch (error) {
+      this.ctx.announce(tr("Couldn't end it: {0}", [error instanceof Error ? error.message : String(error)]));
+    }
+  }
+
   render(): void {
     const { current: live, report: a } = this.subject.read(id => this.ctx.agent(id));
     if (!a) return;
@@ -241,7 +251,8 @@ class AgentView {
     this.el.classList.toggle('is-gone', !live);
     const members = this.ctx.store.snapshot?.agents ?? [];
     const { status, since, wait, jobs } = agentCommands(a, !!live, members, now);
-    this.summary.render({ agent: a, current: !!live, project: room, account, status, since, now });
+    const canDismiss = !!live && a.kind === 'main' && !isDemoId(a.id) && !this.ctx.store.replaying && !this.ctx.store.mock;
+    this.summary.render({ agent: a, current: !!live, project: room, account, status, since, now, canDismiss });
     this.goals.agent(this.goalPanel, a, room);
     this.renderTerminalButton(!!live);
 

@@ -345,6 +345,7 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/pty/{id}/resize", post(pty::resize))
         .route("/api/pty/{id}/close", post(pty::close))
         .route("/api/agents/{id}/stop", post(pty::stop))
+        .route("/api/agents/{id}/dismiss", post(dismiss_agent))
         .route("/api/agents/{id}/takeover", post(pty::takeover))
         .route("/api/spawn", get(jobs::spawn_status).post(jobs::spawn))
         .route("/api/spawn/folders", get(jobs::folders))
@@ -977,6 +978,40 @@ fn change_character(state: Arc<App>, id: String, character: Option<Value>) -> Ap
     }
     state.publish(&mut office, sources::now());
     Ok(Json(json!({"ok":true})))
+}
+
+async fn dismiss_agent(
+    State(state): State<Arc<App>>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    if id.is_empty() || id.starts_with("demo:") {
+        return Err(bad_input());
+    }
+    let at = sources::now();
+    let owned_antigravity = {
+        let mut office = state.office.lock().expect("office lock");
+        let pty_id = office
+            .ptys
+            .iter()
+            .find(|pty| {
+                pty["agentId"].as_str() == Some(id.as_str())
+                    && pty["provider"].as_str() == Some("antigravity")
+                    && pty["exitedAt"].is_null()
+            })
+            .and_then(|pty| pty["id"].as_str().map(str::to_owned));
+        if !office.dismiss(&state.config, &id, at) {
+            return Err(not_found());
+        }
+        state.publish(&mut office, at);
+        pty_id
+    };
+    if let Some(pty_id) = owned_antigravity {
+        let _ = pty::bridge::close(&state, pty_id).await;
+    }
+    if state.config.claude_bin.is_some() {
+        let _ = pty::stop(State(state.clone()), Path(id), Json(json!({}))).await;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn history(State(state): State<Arc<App>>) -> ApiResult {

@@ -8,6 +8,7 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- A ficha do agente inclui agora o botão **Dispensar** (junto de «Seguir» e «Centrar») com ícone 16 × 16 px de porta de saída em vermelho, contorno de aviso e confirmação inline em dois cliques. Encerra/dispensa a sessão do escritório (`POST /api/agents/{id}/dismiss`) em Antigravity, Codex e Claude Code, mantendo-a no histórico e voltando a entrar apenas se for retomada com nova atividade.
 - Adicionada a **Sala de Inteligência** ao escritório (a nascente da Sala de Planeamento, em posição reservada que nunca sobrepõe salas de projeto) e a **Central de Inteligência**, acessível a partir da sala, da barra do escritório e do botão «Enviar a todos» na Central de Projetos. Envia pedidos reais a todos os agentes selecionados nos modos Dividir tarefas, Conselho e Revisão cruzada, acompanha entregas, respostas e pedidos de aprovação reais, e permite pedir uma síntese ao coordenador.
 - O Centro de chats do escritório passa a ter uma vista ampla que respeita os painéis à volta, com os retratos e os separadores numa só faixa, e outra compacta, com seletores de motor. Conserva o histórico e o monitor de atividade, equipa e utilização. A troca de sessão mantém a barra e os filtros no lugar.
 - O Centro de chats mostra os ícones dos motores, reutiliza o medidor de quotas do escritório e anima o fecho de «Atividade e equipa». O indicador Bits anima apenas o pensamento em direto e o Compacto fica centrado com a altura do Amplo.

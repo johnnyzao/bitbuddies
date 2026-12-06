@@ -8,6 +8,7 @@ import { formatClock, relativeTime } from './format';
 import { ICONS } from './icons';
 import { roleLabel, statusLabel } from './model';
 import { providerOf } from './provider';
+import { TerminalConfirmation } from './terminal-confirmation';
 import { createAccountChip, createProviderTag, createStatusDot, updateAccountChip, updateProviderTag, updateStatusDot } from './widgets';
 
 interface PersonSummaryFrame {
@@ -18,7 +19,10 @@ interface PersonSummaryFrame {
   status: AgentStatus;
   since: number;
   now: number;
+  canDismiss?: boolean;
 }
+
+export type DrawerDismissHandler = (agent: AgentInfo) => Promise<void>;
 
 export function drawerCenterButton(io: Pick<UiContext, 'focusSelection'>, subject: 'agent' | 'room'): HTMLButtonElement {
   const title = subject === 'agent' ? tr('Move the camera to the agent') : tr('Move the camera to the room');
@@ -52,12 +56,29 @@ export class DrawerPersonSummary {
     text: h('span', { class: 'ui-status__text' }),
     since: h('span', { class: 'ui-status__since' }),
     follow: h('button', { class: 'ui-btn', type: 'button', title: tr('Camera follows the agent (F)'), attrs: { 'aria-pressed': 'false' } }),
+    dismiss: h('button', {
+      class: 'ui-btn ui-btn--dismiss',
+      type: 'button',
+      hidden: true,
+      title: tr('Dismiss this session from the office. Reopen it from history or resume it in the terminal.'),
+    }),
+    dismissLabel: h('span', { text: tr('Dismiss') }),
   };
+  private readonly confirmation: TerminalConfirmation<string>;
   private roomId: string | null = null;
+  private agent: AgentInfo | null = null;
+  private agentStatus: AgentStatus = 'idle';
+  private canDismiss = false;
+  private dismissing = false;
   readonly heading: HTMLElement;
   readonly tail: readonly HTMLElement[];
 
-  constructor(private readonly io: Pick<UiContext, 'world' | 'select' | 'focusSelection' | 'invalidate'>, editButton: HTMLElement) {
+  constructor(
+    private readonly io: Pick<UiContext, 'world' | 'select' | 'focusSelection' | 'invalidate'>,
+    editButton: HTMLElement,
+    private readonly onDismiss?: DrawerDismissHandler,
+  ) {
+    this.confirmation = new TerminalConfirmation(4000, () => io.invalidate());
     const p = this.profile;
     const i = this.identity;
     const s = this.presence;
@@ -77,13 +98,36 @@ export class DrawerPersonSummary {
     s.follow.append(glyph, h('span', { text: tr('Follow') }));
     s.follow.addEventListener('click', () => this.toggleFollow());
     const center = drawerCenterButton(io, 'agent');
+    const dismissGlyph = h('span', { attrs: { 'aria-hidden': 'true' } });
+    dismissGlyph.innerHTML = ICONS.dismiss;
+    s.dismiss.append(dismissGlyph, s.dismissLabel);
+    s.dismiss.addEventListener('click', () => void this.triggerDismiss());
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && this.agent && this.confirmation.isArmed(this.agent.id)) {
+        this.confirmation.reset();
+        this.io.invalidate();
+      }
+    });
+    document.addEventListener('click', (event) => {
+      if (this.agent && this.confirmation.isArmed(this.agent.id) && event.target instanceof Node && !s.dismiss.contains(event.target)) {
+        this.confirmation.reset();
+        this.io.invalidate();
+      }
+    });
     const states = h('span', { class: 'ui-status__label' }, s.glyph, s.text, s.since);
-    const controls = h('span', { class: 'ui-status__actions' }, s.follow, center);
+    const controls = h('span', { class: 'ui-status__actions' }, s.follow, center, s.dismiss);
     this.tail = [p.session, p.departed, h('div', { class: 'ui-status' }, states, controls)];
   }
 
-  render({ agent, current, project, account, status, since, now }: PersonSummaryFrame): void {
+  render({ agent, current, project, account, status, since, now, canDismiss = false }: PersonSummaryFrame): void {
     const { profile: p, identity: i, presence: s } = this;
+    if (this.agent?.id !== agent.id) {
+      this.confirmation.reset();
+      this.dismissing = false;
+    }
+    this.agent = agent;
+    this.agentStatus = status;
+    this.canDismiss = canDismiss && !!this.onDismiss;
     this.roomId = agent.roomId;
     const labels = agentProject(agent, project, account);
     const session = agent.title ?? '';
@@ -105,6 +149,47 @@ export class DrawerPersonSummary {
     setTitle(i.project, labels.projectHint);
     setTitle(s.since, tr('Since {0}', [formatClock(since)]));
     this.followAppearance(this.io.world.getOptions().followSelected);
+    this.renderDismiss();
+  }
+
+  private renderDismiss(): void {
+    const { dismiss, dismissLabel } = this.presence;
+    const visible = this.canDismiss || this.dismissing;
+    setHidden(dismiss, !visible);
+    if (!visible) {
+      this.confirmation.reset();
+      return;
+    }
+    const armed = !!this.agent && this.confirmation.isArmed(this.agent.id);
+    dismiss.disabled = this.dismissing;
+    dismiss.classList.toggle('is-danger', armed);
+    if (this.dismissing) setAttr(dismiss, 'aria-busy', 'true');
+    else dismiss.removeAttribute('aria-busy');
+    setText(
+      dismissLabel,
+      this.dismissing
+        ? tr('Dismissing…')
+        : armed
+          ? (this.agentStatus === 'working' ? tr('End active?') : tr('Confirm?'))
+          : tr('Dismiss'),
+    );
+  }
+
+  private async triggerDismiss(): Promise<void> {
+    const agent = this.agent;
+    if (!agent || !this.onDismiss || !this.canDismiss || this.dismissing) return;
+    if (!this.confirmation.accept(agent.id)) return;
+    const targetId = agent.id;
+    this.dismissing = true;
+    this.renderDismiss();
+    this.io.invalidate();
+    try {
+      await this.onDismiss(agent);
+    } finally {
+      if (this.agent?.id === targetId) this.dismissing = false;
+      this.renderDismiss();
+      this.io.invalidate();
+    }
   }
 
   toggleFollow(): void {
