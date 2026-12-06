@@ -76,7 +76,9 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'));
 }
 
-export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi, reviewScreen?: import('../world').ReviewScreenWorld, fromCircuit = false, circuit?: { readonly active: boolean; readonly arrivedFromStreet: boolean; show(): Promise<void> }): void {
+export function createUI(root: HTMLElement, store: OfficeStore,
+  world: WorldApi & Pick<ReturnType<typeof import('../world').createWorld>, 'planningBook' | 'reviewScreen'>,
+  fromCircuit = false, circuit?: { readonly active: boolean; readonly arrivedFromStreet: boolean; show(): Promise<void> }): void {
   installControlFeedback(root);
   const preferences = connectOfficePreferences(
     store.mock ? null : safeLocalStorage(),
@@ -170,7 +172,7 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   // ---------------------------------------------------------------- componentes
   const sound = new SoundControl(ctx);
   const notifier = new Notifier(ctx, sound.board);
-  topbar = new TopBar(ctx, fromCircuit, circuit);
+  topbar = new TopBar(ctx, fromCircuit, circuit, world.planningBook);
   sidebar = new Sidebar(ctx);
   // Interactive terminal (Claude Code for real, within the browser): open, take over and terminate sessions.
   const pty = new PtyPanel(ctx, () => terminal.close());
@@ -196,7 +198,7 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   ctx.terminals = router;
   // Deliveries: what the agents have finished (group's first button: it's what you use most on your phone).
   const deliveries = new Deliveries(ctx, terminal);
-  if (reviewScreen) mountReviewRoom(reviewScreen, store, delivery => deliveries.openDelivery(delivery));
+  mountReviewRoom(world.reviewScreen, store, delivery => deliveries.openDelivery(delivery));
   topbar.addPanelButton(deliveries.button, tr("Deliveries"));
   const link = typeof location === 'undefined' ? undefined : officeLink(new URL(location.href));
   if (link) {

@@ -11,6 +11,7 @@ import { TIMELAPSE_ICONS } from './timelapse';
 import { focusPermission } from './permission';
 import { UsageCards } from './usage';
 import { ProjectCenter } from './project-center';
+import type { OfficeSurfaceWorld } from '../world';
 import { CodexWorkspace } from './codex-workspace';
 import { attachVersionChip } from './version';
 import { wordmark } from './widgets';
@@ -73,7 +74,7 @@ export class TopBar implements UiComponent {
   private readonly projects: ProjectCenter;
   private readonly panelGroup: HTMLElement;
 
-  constructor(private ctx: UiContext, fromCircuit = false, circuit?: { readonly arrivedFromStreet: boolean; show(): Promise<void> }) {
+  constructor(private ctx: UiContext, fromCircuit = false, circuit?: { readonly arrivedFromStreet: boolean; show(): Promise<void> }, planningBook?: OfficeSurfaceWorld) {
     const mark = brandMark(32);
 
     this.counters = new OfficeCounterBoard(ctx);
@@ -124,6 +125,7 @@ export class TopBar implements UiComponent {
     this.footer = h('div', { class: 'on-call-launches' }, companions);
     this.projects = new ProjectCenter(ctx, new CodexWorkspace(ctx));
     ctx.root.append(this.projects.el);
+    if (planningBook) this.projects.mountBook(planningBook);
     let circuitProfile: ReturnType<typeof mountCircuitProfile> | undefined;
     let openingCircuit = false;
     const openCircuit = async (event: MouseEvent) => {

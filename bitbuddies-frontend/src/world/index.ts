@@ -32,12 +32,12 @@ export interface CreateWorldOptions {
   onDaylight?: (night: number) => void;
 }
 
-export interface MeetingBoardWorld {
+export interface OfficeSurfaceWorld {
   onPosition(listener: (rect: Rect | null) => void): void;
   approach(target: { x: number; y: number }, duration: number): (duration: number) => void;
 }
 
-export interface ReviewScreenWorld extends MeetingBoardWorld {
+export interface ReviewScreenWorld extends OfficeSurfaceWorld {
   setDeliveries(deliveries: readonly ReviewDelivery[]): void;
   activeDelivery(): string | undefined;
 }
@@ -46,7 +46,8 @@ type OfficePlayer = { name: string; onReceptionExit(): void };
 
 export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: CreateWorldOptions = {}): WorldApi & {
   debug: WorldDebug;
-  meetingBoard: MeetingBoardWorld;
+  meetingBoard: OfficeSurfaceWorld;
+  planningBook: OfficeSurfaceWorld;
   reviewScreen: ReviewScreenWorld;
   setOfficePlayer(player: OfficePlayer | null): void;
 } {
@@ -66,12 +67,12 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
   const roomMenuCbs = new Set<(roomId: string, at: { x: number; y: number }) => void>();
   /** Rendering and pointer updates pause while the canvas is covered by another scene. */
   let suspended = false;
-  const surfacePositions = new Map<string, (rect: Rect | null) => void>();
+  const surfacePositions = new Map<() => Rect | null, (rect: Rect | null) => void>();
   let reviewPending = false;
   const abort = new AbortController();
 
-  const projectSurface = (areaId: string, listener: (rect: Rect | null) => void) => {
-    listener(suspended ? null : visibleSurface(camera, current.renderer.whiteboardFrameRect(areaId)));
+  const projectSurface = (bounds: () => Rect | null, listener: (rect: Rect | null) => void) => {
+    listener(suspended ? null : visibleSurface(camera, bounds()));
   };
 
   // ------------------------------------------------------------------ viewport size and pixel ratio
@@ -198,7 +199,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
       const { visitor, visitorIntent } = current.sim;
       if (visitor && (visitorIntent.dx || visitorIntent.dy) && camera.follow !== VISITOR_ID) followVisitor();
       lens.advance(real, realDt);
-      for (const [areaId, listener] of surfacePositions) projectSurface(areaId, listener);
+      for (const [bounds, listener] of surfacePositions) projectSurface(bounds, listener);
       current.renderer.reviewPending = reviewPending && !playback;
       current.renderer.frame(now, dt, options);
       interaction.scanPointer();
@@ -256,18 +257,18 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
     if (officePlayer !== null) syncOfficePlayer();
   };
 
-  const boardSurface = (areaId: string): MeetingBoardWorld => ({
+  const officeSurface = (bounds: () => Rect | null): OfficeSurfaceWorld => ({
       onPosition(listener) {
-        surfacePositions.set(areaId, listener);
-        projectSurface(areaId, listener);
+        surfacePositions.set(bounds, listener);
+        projectSurface(bounds, listener);
       },
       approach(target, duration) {
-        const board = current.renderer.whiteboardFrameRect(areaId);
-        if (!board) return () => {};
+        const surface = bounds();
+        if (!surface) return () => {};
         const previous = { x: camera.x, y: camera.y, zoom: camera.zoom, follow: camera.follow, moved: lens.moved };
         const zoom = Math.min(6, Math.max(camera.zoom * 1.32, camera.viewH / 218, 2));
-        const x = board.x + board.w / 2 - (target.x - camera.viewW / 2) / zoom;
-        const y = board.y + board.h / 2 - (target.y - camera.viewH / 2) / zoom;
+        const x = surface.x + surface.w / 2 - (target.x - camera.viewW / 2) / zoom;
+        const y = surface.y + surface.h / 2 - (target.y - camera.viewH / 2) / zoom;
         lens.moved = true;
         camera.follow = null;
         putCamera(camera, { x, y, zoom }, Date.now(), duration);
@@ -351,9 +352,10 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
     get debug() {
       return current.debug;
     },
-    meetingBoard: boardSurface(PLANNING_ID),
+    meetingBoard: officeSurface(() => current.renderer.whiteboardFrameRect(PLANNING_ID)),
+    planningBook: officeSurface(() => current.renderer.meetingBookRect(PLANNING_ID)),
     reviewScreen: {
-      ...boardSurface(REVIEW_ID),
+      ...officeSurface(() => current.renderer.whiteboardFrameRect(REVIEW_ID)),
       setDeliveries(deliveries) {
         reviewPending = deliveries.length > 0;
         if (!playback) current.sim.social.setReviewDeliveries(deliveries, Date.now());

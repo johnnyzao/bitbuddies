@@ -75,7 +75,7 @@ export interface Rect {
 }
 
 export type SpriteRectName = 'screen' | 'board' | 'frame' | 'glass' | 'face' | 'tv' | 'sign' | 'art' | 'glow'
-  | 'screen2';
+  | 'screen2' | 'book';
 
 export interface Sprite {
   canvas: HTMLCanvasElement;

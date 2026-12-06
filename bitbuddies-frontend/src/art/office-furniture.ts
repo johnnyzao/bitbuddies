@@ -63,6 +63,8 @@ const windows: Partial<Record<FurnitureKind, Record<string, Rect>>> = {
   floor_lamp: { glow: { x: 8, y: 2, w: 7, h: 8 } },
   vending_machine: { glow: { x: 5, y: 8, w: 19, h: 22 } },
 };
+// The open book in the second branch of the original meeting-table drawing.
+const meetingBook = { x: 23, y: 2, w: 37, h: 17 };
 const monitorAt = [21,18,25,16,23,25];
 const cache = new Map<string, FurnitureSprites>();
 
@@ -143,7 +145,8 @@ function draw(kind: FurnitureKind, fit: ReturnType<typeof officeFurnitureFit>): 
   const x = (n: number) => Math.round(n * width / drawing.width);
   const y = (n: number) => Math.round(n * height / drawing.height);
   const transform = (r: Rect): Rect => ({ x: x(r.x), y: y(r.y), w: Math.max(1, x(r.x + r.w) - x(r.x)), h: Math.max(1, y(r.y + r.h) - y(r.y)) });
-  const areas = kind === 'desk' ? { screen: { x: monitorAt[detail] + 3, y: 2, w: 16, h: 7 } } : windows[kind];
+  const areas = kind === 'desk' ? { screen: { x: monitorAt[detail] + 3, y: 2, w: 16, h: 7 } }
+    : kind === 'meeting_table' && detail === 0 ? { book: meetingBook } : windows[kind];
   const rects = areas && Object.fromEntries(Object.entries(areas).map(([id, r]) => [id, transform(r)]));
   const ax = Math.floor(width / 2), ay = height - bottom;
   const base = { canvas, ax, ay, rects };

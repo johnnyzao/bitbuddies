@@ -8,6 +8,7 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- O livro em cima da mesa da Sala de Planeamento abre a Central de Projetos com a mesma aproximação do quadro. Ao fechar, a câmara regressa à vista anterior.
 - O botão «Visitas» na rua do Circuit permite abrir o próprio escritório em modo só de leitura. Fechar as visitas devolve os visitantes à rua e retira os dados partilhados.
 - A rua do Circuit tem um botão «Servidor» para copiar o convite público, mudar de servidor ou desligar a ligação, sem voltar ao escritório.
 - As etiquetas de nome dos agentes mantêm-se centradas por baixo dos pés quando há vizinhos próximos, descendo uma linha em vez de fugir para o lado e ignorando em repouso a margem invisível reservada aos bits `01`.

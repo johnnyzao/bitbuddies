@@ -1,4 +1,6 @@
 import { tr } from '../../../shared/i18n';
+import type { Rect } from '../art/api';
+import type { OfficeSurfaceWorld } from '../world';
 import { brandMark } from './brand';
 import { PROJECT_CENTER_ICON } from './office-menu-art';
 import { tabAction, type CodexWorkspace } from './codex-workspace';
@@ -6,7 +8,7 @@ import { attachScrollbar, ChoiceMenu, componentMotion } from './component-motion
 import type { UiContext } from './context';
 import { h, iconButton, setHidden, setText } from './dom';
 import { normalizeSearch } from './format';
-import { PopupShell } from './popup-shell';
+import { PopupShell, type PopupOrigin } from './popup-shell';
 import { ProjectComposer, type Attachment } from './project-composer';
 import { createProjectIcon, paintProjectIcon, ProjectIconEditor } from './project-icons';
 import './project-center.css';
@@ -142,10 +144,35 @@ export class ProjectCenter {
     });
   }
 
-  private open(): void {
+  mountBook(book: OfficeSurfaceWorld): void {
+    const label = tr("Project Center");
+    const launch = h('button', { type: 'button', class: 'ui-meeting-launch cp-book-launch', title: label, hidden: true,
+      attrs: { 'aria-label': label, 'aria-haspopup': 'dialog', 'aria-controls': this.el.id } });
+    document.body.append(launch);
+    let position: Rect | null = null;
+    book.onPosition(rect => {
+      const previous = position;
+      position = this.workspace.available() ? rect : null;
+      setHidden(launch, !position);
+      if (!position || (position.x === previous?.x && position.y === previous.y
+        && position.w === previous.w && position.h === previous.h)) return;
+      const { x, y, w, h } = position;
+      launch.style.left = `${x + w / 2}px`;
+      launch.style.top = `${y + h / 2}px`;
+      launch.style.width = `${w}px`;
+      launch.style.height = `${h}px`;
+      launch.style.setProperty('--meeting-asset-w', `${w}px`);
+      launch.style.setProperty('--meeting-asset-h', `${h}px`);
+    });
+    launch.addEventListener('click', () => {
+      if (position) this.open({ rect: position, approach: book.approach });
+    });
+  }
+
+  private open(origin?: PopupOrigin): void {
     if (!this.workspace.available() || this.el.open) return;
     this.el.dataset.view = 'projects';
-    this.shell.show();
+    this.shell.show(origin);
     this.button.setAttribute('aria-expanded', 'true');
     this.render();
     this.search.focus();

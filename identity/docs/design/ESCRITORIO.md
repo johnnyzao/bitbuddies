@@ -74,6 +74,8 @@ A televisão usa a moldura fina e o vidro preto do protótipo aprovado. O painel
 
 A Sala de Planeamento fica do outro lado do corredor. A entrada central liga à mesa de quatro lugares e às duas luminárias. O quadro marfim fica à direita da porta e abre a superfície pontilhada de notas do BitBuddies Legacy. A barra lateral inclui a secção fixa Geral e permite criar ou apagar outras secções. As secções, as notas, as cores e as posições guardam-se no navegador.
 
+O livro aberto em cima da mesa é um atalho para a Central de Projetos. Usa a aproximação do quadro, centrada no livro, e devolve a câmara à vista anterior ao fechar. A Central continua acessível pela barra do escritório.
+
 ### Cartões de quota
 
 As quotas aparecem a meio do espaço entre a câmara centrada e o controlo no canto direito. Um clique num ícone de quota abre o cartão da conta. Em ecrãs estreitos os ícones passam para a segunda fila, à direita da câmara. O Circuito de bits e a Fita de bits ficam sozinhos no rodapé.
