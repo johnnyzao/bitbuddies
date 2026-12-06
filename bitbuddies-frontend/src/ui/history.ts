@@ -37,7 +37,7 @@ function decodeSession(value: unknown): RecentSession[] {
     size: number(size) ?? 0,
     projectDir: text(projectDir) ?? '',
     open: open === true,
-    ...(provider === 'codex' && { provider: 'codex' }),
+    ...(provider === 'codex' || provider === 'antigravity' ? { provider } : {}),
     ...(label && { title: label }),
     ...(path && { project: path }),
     ...(start !== undefined && { firstAt: start }),

@@ -3,7 +3,7 @@ import type { AccessInfo, AccountInfo, AgentInfo, Provider, RoomInfo } from '../
 import { formatDateTime, formatDuration, formatInt, formatTokens, formatUSD, permissionLabel, plural, prettyModel, relativeTime } from './format';
 import { activityFallback, shellBoxText, shellStage, shellWaitIn, sortByUrgency, visibleShells } from './model';
 import { codexApprovalLabel, providerOf } from './provider';
-import { ANTIGRAVITY_TERMINAL_HINT, TERMINAL_UNAVAILABLE_HINT } from './terminal';
+import { TERMINAL_UNAVAILABLE_HINT } from './terminal';
 
 type TerminalInputs = {
   id: string;
@@ -16,18 +16,15 @@ type TerminalInputs = {
   takeover: boolean;
   replay: boolean;
   access: Pick<AccessInfo, 'terminal' | 'remote'>;
-  /** An Antigravity session run by BitBuddies over ACP, with a readable transcript. */
-  acp?: boolean;
 };
 
 /** Present server-controlled terminal availability without granting any new capability. */
 export function terminalInDrawer(input: TerminalInputs) {
-  const { id, provider, live, feature, transcript, openId, interactive, takeover, replay, access, acp } = input;
+  const { id, provider, live, feature, transcript, openId, interactive, takeover, replay, access } = input;
   const label = tr("Open terminal");
-  if (provider === 'antigravity' && !interactive && !acp) {
-    return { enabled: false, expanded: false, label, badge: '', hint: ANTIGRAVITY_TERMINAL_HINT };
-  }
-  const available = feature && (access.terminal || (provider === 'antigravity' && interactive && !access.remote));
+  const available = feature && (provider === 'antigravity' && !interactive
+    ? transcript && access.terminal
+    : access.terminal || (provider === 'antigravity' && interactive && !access.remote));
   const expanded = openId === id;
   const route = id ? interactive ? 'interactive' : !transcript && takeover ? 'external' : 'read' : 'none';
   const badges = { none: '', interactive: tr("interactive"), external: tr("in another terminal"), read: tr("live") };

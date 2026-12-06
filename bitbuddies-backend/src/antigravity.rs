@@ -1,3 +1,7 @@
+mod external;
+
+pub(crate) use external::DOCKER_BRAIN;
+
 use crate::{
     config::{Config, Provider, setting_os},
     host_hooks::home,
@@ -86,6 +90,13 @@ fn usage_dir(data: Option<&Path>) -> Option<PathBuf> {
         .or_else(|| home().map(|home| home.join(".bitbuddies/usage")))
         .or_else(|| data.map(|data| data.join("usage")))
         .map(|root| root.join("antigravity"))
+}
+
+pub(crate) fn transcript_root(home: &Path) -> Option<PathBuf> {
+    let path = home.canonicalize().ok()?;
+    let expected = external::brain(&path);
+    let root = expected.canonicalize().ok()?;
+    (root.is_dir() && expected == root).then_some(root)
 }
 
 fn windows_status_command(exe: &str) -> String {
@@ -341,7 +352,19 @@ pub(crate) fn sessions(config: &Config, at: u64) -> Vec<Session> {
     let Some(dir) = usage_dir(Some(&config.data)) else {
         return vec![];
     };
-    read_sessions(&dir, at)
+    let brain = if !config.terminal {
+        None
+    } else if config.docker {
+        PathBuf::from(DOCKER_BRAIN).canonicalize().ok()
+    } else {
+        home().and_then(|home| transcript_root(&home))
+    };
+    read_sessions_with_brain(&dir, at, brain.as_deref())
+}
+
+#[cfg(test)]
+fn read_sessions(dir: &Path, at: u64) -> Vec<Session> {
+    read_sessions_with_brain(dir, at, None)
 }
 
 fn session_key(path: &Path) -> Option<&str> {
@@ -432,7 +455,7 @@ pub(crate) fn managed_agent(config: &Config, key: &str, at: u64) -> Option<Strin
     (row.managed && valid_key(&row.id)).then(|| format!("{ACCOUNT}:{}", row.id))
 }
 
-fn read_sessions(dir: &Path, at: u64) -> Vec<Session> {
+fn active_presence(dir: &Path, at: u64) -> std::collections::BTreeMap<String, (u64, Presence, String)> {
     let mut current = std::collections::BTreeMap::new();
     for entry in fs::read_dir(dir)
         .into_iter()
@@ -466,6 +489,10 @@ fn read_sessions(dir: &Path, at: u64) -> Vec<Session> {
         }
     }
     current
+}
+
+fn read_sessions_with_brain(dir: &Path, at: u64, brain: Option<&Path>) -> Vec<Session> {
+    active_presence(dir, at)
         .into_values()
         .map(|(last, row, key)| {
             let mut data = Transcript::default();
@@ -476,6 +503,7 @@ fn read_sessions(dir: &Path, at: u64) -> Vec<Session> {
             // A repeated status-line invocation is a presence refresh, not agent work.
             data.last = data.status_since;
             data.model = row.model;
+            let mut size = 0;
             if row.acp {
                 data.acp = true;
                 if let Some(log) = acp_transcript(&transcript_path(dir, &key)) {
@@ -486,6 +514,13 @@ fn read_sessions(dir: &Path, at: u64) -> Vec<Session> {
                         data.activities = vec![log["activity"].clone()];
                     }
                 }
+            } else if let Some((log, bytes)) = brain
+                .and_then(|brain| external::read(brain, &row.id, data.start))
+            {
+                data.entries = log["entries"].as_array().cloned().unwrap_or_default();
+                data.truncated = log["truncated"] == true;
+                data.title = text(&log["title"], 500);
+                size = bytes;
             }
             Session {
                 account: ACCOUNT.into(),
@@ -493,7 +528,7 @@ fn read_sessions(dir: &Path, at: u64) -> Vec<Session> {
                 agent: Some(format!("{ACCOUNT}:{}", row.id)),
                 id: row.id,
                 file: None,
-                size: 0,
+                size,
                 data,
             }
         })
@@ -935,6 +970,56 @@ mod tests {
             assert!(read_sessions(&dir, now()).is_empty());
         });
         let _ = fs::remove_dir_all(&dir);
+        if let Err(failure) = result {
+            std::panic::resume_unwind(failure)
+        }
+    }
+
+    #[test]
+    fn reads_only_the_matching_active_external_conversation() {
+        let root = std::env::temp_dir().join(format!("bitbuddies-agy-chat-{}", unique_id()));
+        fs::create_dir(&root).unwrap();
+        let result = std::panic::catch_unwind(|| {
+            let dir = root.join("usage");
+            fs::create_dir(&dir).unwrap();
+            let brain = root.join("brain");
+            let id = "external-test";
+            let logs = brain.join(id).join(".system_generated").join("logs");
+            fs::create_dir_all(&logs).unwrap();
+            fs::write(logs.join("transcript.jsonl"), concat!(
+                r#"{"step_index":1,"type":"USER_INPUT","source":"USER_EXPLICIT","content":"Hello"}"#, "\n",
+                r#"{"step_index":2,"type":"PLANNER_RESPONSE","source":"MODEL","content":"Hi"}"#, "\n"
+            )).unwrap();
+            let at = now();
+            report(&dir, &json!({
+                "product":"antigravity","conversation_id":id,"cwd":"C:/Projects/bitbuddies",
+                "agent_state":"idle","transcript_path":"C:/private/other-conversation.jsonl"
+            }), at, None).unwrap();
+
+            let brain = brain.canonicalize().unwrap();
+            let sessions = read_sessions_with_brain(&dir, at, Some(&brain));
+            assert_eq!(sessions.len(), 1);
+            assert_eq!(sessions[0].agent.as_deref(), Some(".antigravity:external-test"));
+            assert_eq!(sessions[0].data.entries[1]["text"], "Hi");
+            assert_eq!(sessions[0].title().map(String::as_str), Some("Hello"));
+            assert!(!sessions[0].data.acp);
+
+            use std::io::Write;
+            let mut transcript = fs::OpenOptions::new()
+                .append(true)
+                .open(logs.join("transcript.jsonl"))
+                .unwrap();
+            writeln!(
+                transcript,
+                r#"{{"step_index":3,"type":"USER_INPUT","source":"USER_EXPLICIT","content":"Next"}}"#
+            ).unwrap();
+            drop(transcript);
+            let updated = read_sessions_with_brain(&dir, at, Some(&brain));
+            assert_eq!(updated[0].data.entries[2]["text"], "Next");
+
+            assert!(read_sessions_with_brain(&dir, at + PRESENCE_MS + 5_000, Some(&brain)).is_empty());
+        });
+        fs::remove_dir_all(&root).unwrap();
         if let Err(failure) = result {
             std::panic::resume_unwind(failure)
         }

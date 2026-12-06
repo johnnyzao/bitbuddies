@@ -32,13 +32,20 @@ describe('office terminal window routing', () => {
     expect(pty.openAgent).toHaveBeenCalledWith('third');
   });
 
-  it('continues Antigravity externally and keeps denied or unknown keyboard routes closed', () => {
+  it('opens the transcript for an external Antigravity terminal without taking over', () => {
     const { agent, pty, transcript, permissions, announce, route } = fixture();
     agent.provider = 'antigravity';
     route.open('first');
-    route.keyboard('first');
-    expect(announce.mock.calls).toEqual([['external'], ['external']]);
-    agent.provider = 'claude';
+    route.keyboard('second');
+    expect(transcript.open.mock.calls).toEqual([['first', undefined], ['second']]);
+    permissions.advertised = false;
+    route.open('third');
+    expect(pty.openAgent).not.toHaveBeenCalled();
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it('keeps denied or unknown keyboard routes closed', () => {
+    const { pty, transcript, permissions, announce, route } = fixture();
     pty.enabled = false;
     permissions.permitted = false;
     route.keyboard('first');

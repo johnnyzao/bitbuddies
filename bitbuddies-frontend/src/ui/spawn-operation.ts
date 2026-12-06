@@ -6,6 +6,7 @@ export type HostLaunchReply = {
   error?: string;
   how?: 'cli' | 'app';
   note?: string;
+  jobId?: string;
 };
 
 type LaunchRequest = { folder: string; prompt: string; files: readonly File[] };

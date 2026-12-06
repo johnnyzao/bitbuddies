@@ -9,12 +9,16 @@ const origin = new URL(process.argv[2] ?? 'http://127.0.0.1:5847/').origin;
 const bundle = process.argv[3] && resolve(process.argv[3]);
 const scratch = await mkdtemp(fileURLToPath(new URL('../.runtime/check-agent-dismiss-', import.meta.url)));
 const env = { ...process.env, TMP: scratch, TEMP: scratch, TMPDIR: scratch };
-const id = 'dismiss-fixture';
 let browser;
 
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true, env });
-  for (const [hour, absenceFirst] of [['12h', false], ['03h', true]]) {
+  const scenarios = ['codex', 'antigravity', 'claude'].flatMap(provider => [
+    { provider, hour: '12h', absenceFirst: false },
+    { provider, hour: '03h', absenceFirst: true },
+  ]);
+  for (const { provider, hour, absenceFirst } of scenarios) {
+    const id = 'dismiss-fixture-' + provider;
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.setDefaultTimeout(6000);
     if (bundle) await page.route(url => url.origin === origin && (url.pathname === '/' || url.pathname.startsWith('/bundle/')), route => {
@@ -42,8 +46,8 @@ try {
     const now = Date.now();
     const room = { id: 'dismiss-project', name: 'Dismiss test', path: '/fixtures/dismiss', slot: 0, seed: 1, createdAt: now };
     const agent = {
-      id, kind: 'main', provider: 'codex', roomId: room.id, name: 'Dismiss fixture',
-      look: 'm', role: 'Developer', sessionId: id, account: 'fixture', status: 'idle',
+      id, kind: 'main', provider, roomId: room.id, name: 'Dismiss fixture',
+      look: 'm', role: 'Developer', sessionId: id, account: '.' + provider, status: 'idle',
       startedAt: now, statusSince: now, lastEventAt: now, recent: [], tasks: [], stats: { subagents: 0 }, seed: 2,
     };
     let rev = 0;
@@ -107,7 +111,7 @@ try {
     await button.waitFor({ state: 'hidden' });
     await page.close();
   }
-  console.log('Agent dismiss passed in day and night: pending, failure, success in both event orders, resume, and ordinary departure.');
+  console.log('Codex, Antigravity and Claude dismiss passed in day and night: pending, failure, success in both event orders, resume, and ordinary departure.');
 } finally {
   try { await browser?.close(); }
   finally { await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }

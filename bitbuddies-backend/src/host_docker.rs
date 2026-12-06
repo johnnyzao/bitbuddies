@@ -199,6 +199,9 @@ fn generate(root: &Path, home: &Path) -> io::Result<()> {
     if let Ok(usage) = local_usage(home) {
         mounts.push(mount(&usage, "/usage"));
     }
+    if let Some(brain) = crate::antigravity::transcript_root(home) {
+        mounts.push(mount(&brain, crate::antigravity::DOCKER_BRAIN));
+    }
     let env = |list: &[String]| {
         if list.is_empty() {
             "/nonexistent".into()

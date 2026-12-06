@@ -3,7 +3,7 @@ import type { TerminalRouter } from './context';
 
 type Agent = Pick<AgentInfo, 'kind' | 'provider' | 'acp'>;
 
-/** An Antigravity session outside BitBuddies: no terminal or transcript to open here. */
+/** A terminal we can observe but cannot attach an interactive window to. */
 const external = (agent: Agent | undefined) => agent?.provider === 'antigravity' && !agent.acp;
 type Interactive = {
   readonly isOpen: boolean; readonly agentId: string | null; readonly enabled: boolean;
@@ -25,7 +25,7 @@ type OfficeTerminal = {
   advertised(): boolean;
   replaying(): boolean;
   permitted(): boolean;
-  announce(reason: 'external' | 'blocked' | 'unselected' | 'absent'): void;
+  announce(reason: 'blocked' | 'unselected' | 'absent'): void;
 };
 
 /** Choose the window for a request without bypassing the access rules in either window. */
@@ -48,8 +48,7 @@ export class OfficeTerminalRoute implements TerminalRouter {
 
   open(id: string, opener?: HTMLElement | null): void {
     const agent = this.office.agent(id);
-    if (external(agent) && !this.interactive(id)) { this.office.announce('external'); return; }
-    if (this.interactive(id) || (this.interactiveEnabled && agent?.kind === 'main' && !agent.acp && !this.readOnlyOffered())) {
+    if (this.interactive(id) || (this.interactiveEnabled && agent?.kind === 'main' && !agent.acp && !external(agent) && !this.readOnlyOffered())) {
       this.interactiveWindow.openAgent(id);
     } else {
       this.interactiveWindow.close();
@@ -65,12 +64,10 @@ export class OfficeTerminalRoute implements TerminalRouter {
 
   keyboard(id: string | null): void {
     const agent = id === null ? undefined : this.office.agent(id);
-    if (id !== null && external(agent)) {
-      if (this.interactive(id)) this.toggle(id);
-      else this.office.announce('external');
+    if (id !== null && (this.interactive(id) || (this.interactiveEnabled && agent?.kind === 'main' && !external(agent)))) {
+      this.toggle(id);
       return;
     }
-    if (id !== null && this.interactiveEnabled && agent?.kind === 'main') { this.toggle(id); return; }
     if (id === null && this.interactiveWindow.isOpen) { this.interactiveWindow.close(); return; }
     if (this.transcript.isOpen && (id === null || this.transcript.agentId === id)) { this.transcript.close(); return; }
     if (id === null) this.office.announce('unselected');

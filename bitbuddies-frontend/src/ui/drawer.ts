@@ -314,7 +314,6 @@ class AgentView {
       interactive: !!this.id && (router?.interactive(this.id) ?? false),
       takeover: this.pty.enabled && ptyControllable(this.last),
       replay: this.ctx.store.replaying,
-      acp: this.last?.acp === true,
     });
     const heldFocus = this.termBtn === document.activeElement;
     setHidden(this.termBtn,!view.enabled);

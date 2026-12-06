@@ -28,7 +28,7 @@ const ENGINE_NAME: Record<Engine, string> = { codex: 'Codex', claude: 'Claude Co
 
 /** A Claude Code session started in the background, until it shows up in the office. */
 /** A background session that is starting: Claude Code is found by folder, Antigravity by its agent id. */
-interface ClaudeLaunch { project: string; path: string; since: number; reveal: boolean; agentId?: string }
+interface ClaudeLaunch { project: string; path: string; since: number; reveal: boolean; agentId?: string; jobId?: string }
 const CLAUDE_REVEAL_MS = 120_000;
 
 function storedEngines(): Record<string, Engine> {
@@ -331,7 +331,7 @@ export class ProjectCenter {
     this.composer.focus();
   }
 
-  /** Opens the office terminal on the Claude Code session once it reaches the office. */
+  /** Opens a background conversation once its agent reaches the office. */
   private revealClaude(): boolean {
     const launch = this.claudeLaunch;
     if (!launch) return false;
@@ -345,6 +345,7 @@ export class ProjectCenter {
     if (!launch.reveal || launch.project !== this.project) return false;
     this.recess(false);
     this.ctx.select({ type: 'agent', id: agent.id }, { focus: true });
+    this.ctx.terminals?.open(agent.id);
     return true;
   }
 
@@ -357,6 +358,7 @@ export class ProjectCenter {
     return (this.ctx.store.snapshot?.agents ?? [])
       .filter(agent => agent.kind === 'main' && (agent.provider ?? 'claude') === 'claude'
         && agent.status !== 'offline' && agent.startedAt >= launch.since
+        && (!launch.jobId || agent.claudeJobId === launch.jobId)
         && rooms.some(room => room.id === agent.roomId && projectPathKey(room.path) === path))
       .sort((a, b) => a.startedAt - b.startedAt)[0];
   }
@@ -481,19 +483,27 @@ export class ProjectCenter {
       for (const file of attachments) {
         ids.push((await spawnRequest<{ id: string }>('/attachments', { name: file.name, data: file.data })).id);
       }
-      let reply = await spawnRequest<HostLaunchReply>('', { folder: path, prompt: text, ...(ids.length ? { attachments: ids } : {}) });
+      let reply = await spawnRequest<HostLaunchReply>('', { folder: path, prompt: text, inOffice: true, ...(ids.length ? { attachments: ids } : {}) });
       const until = Date.now() + 90_000;
       while ((reply.status === 'queued' || reply.status === 'sent') && Date.now() < until) {
         await new Promise(resolve => setTimeout(resolve, 700));
         reply = await spawnRequest<HostLaunchReply>('/' + encodeURIComponent(reply.id));
       }
-      if (reply.status !== 'opened') throw new Error(reply.error || tr("Claude Code did not start the session."));
+      if (reply.status !== 'opened') {
+        if (reply.error === 'claude workspace not trusted') {
+          throw new Error(tr("Open Claude Code in this project, review the workspace trust prompt, then retry here."));
+        }
+        if (reply.error === 'claude background launch not confirmed') {
+          throw new Error(tr("Claude Code did not start the session."));
+        }
+        throw new Error(reply.error || tr("Claude Code did not start the session."));
+      }
       if (reply.how === 'app') {
         // The CLI was unavailable and the Claude app opened instead: there is no background session to follow.
         this.problem = reply.note || tr("The session opened in the Claude app.");
         return true;
       }
-      this.claudeLaunch = { project, path, since, reveal: this.el.open && this.project === project };
+      this.claudeLaunch = { project, path, since, reveal: this.el.open && this.project === project, jobId: reply.jobId };
       return true;
     } catch (error) {
       this.problem = error instanceof Error ? error.message : tr("Could not send the request.");

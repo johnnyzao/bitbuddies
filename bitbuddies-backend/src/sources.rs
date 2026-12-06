@@ -113,6 +113,7 @@ pub struct Transcript {
     pub status: &'static str,
     pub status_since: u64,
     pub registry_status: Option<&'static str>,
+    pub(crate) claude_job_id: Option<String>,
     pub model: Option<String>,
     pub branch: Option<String>,
     pub entries: Vec<Value>,
@@ -952,6 +953,10 @@ fn process_exists(session: &ClaudeRegistration) -> bool {
 
 fn apply_claude_registration(mut session: Session, record: &Value) -> Session {
     session.agent = Some(format!("{}:{}", session.account, record["pid"]));
+    session.data.claude_job_id = record["jobId"]
+        .as_str()
+        .filter(|id| crate::jobs::valid_job_id(id))
+        .map(str::to_owned);
     session.data.cwd = record["cwd"].as_str().unwrap_or_default().to_owned();
     session.data.start = record["startedAt"].as_u64().unwrap_or(session.data.start);
     session.data.last = session

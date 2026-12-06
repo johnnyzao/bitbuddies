@@ -46,7 +46,7 @@ impl Queue {
     fn lane(self) -> Lane {
         let (path, query, key, reply_limit, wait) = match self {
             Self::Codex => ("/api/codex/bridge", "", "messages", SMALL_REPLY, false),
-            Self::Spawn => ("/api/host/spawn", "?limit=1", "spawns", 8 * jobs::ATTACHMENT_BODY, false),
+            Self::Spawn => ("/api/host/spawn", "?limit=1&claude_office=1", "spawns", 8 * jobs::ATTACHMENT_BODY, false),
             Self::Antigravity => ("/api/host/antigravity", "?limit=4", "jobs", SMALL_REPLY, false),
             Self::Dictation => ("/api/host/dictation", "?wait=1&limit=1", "dictations", jobs::AUDIO_BODY, true),
             Self::File => ("/api/host/files", "?wait=1", "files", SMALL_REPLY, true),

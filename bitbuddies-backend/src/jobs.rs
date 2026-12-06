@@ -7,7 +7,7 @@ mod process;
 mod tests;
 mod voice;
 
-pub(crate) use claude::launch_host;
+pub(crate) use claude::{launch_host, valid_job_id};
 pub use files::ATTACHMENT_BODY;
 pub(crate) use voice::{AUDIO_BODY, Whisper, transcribe_host};
 
@@ -246,6 +246,7 @@ pub async fn spawn(
         let launch = Launch {
             target,
             attachments,
+            in_office: body["inOffice"] == true,
         };
         if bridge {
             jobs.starts.start(&id, folder, Some(launch), at);
@@ -407,6 +408,7 @@ fn render<R>(
 pub struct BridgeQuery {
     wait: Option<String>,
     limit: Option<usize>,
+    claude_office: Option<String>,
 }
 
 enum Channel {
@@ -440,13 +442,18 @@ pub async fn host_poll(
     let limit = query.limit.unwrap_or(usize::MAX).max(1);
     match Channel::select(&state, &kind)? {
         Channel::Spawn => {
-            let batch = state
-                .jobs
-                .lock()
-                .expect("jobs lock")
-                .starts
-                .checkout(now(), limit);
-            let spawns: Vec<_> = batch.into_iter().map(|(id, job)| job.handoff(id)).collect();
+            let mut jobs = state.jobs.lock().expect("jobs lock");
+            let at = now();
+            let supported = query.claude_office.as_deref() == Some("1");
+            let mut spawns = Vec::new();
+            for (id, job) in jobs.starts.checkout(at, limit) {
+                if job.in_office && !supported {
+                    // Legacy helpers open the desktop app on a failed background launch.
+                    jobs.starts.finish(&id, Err("claude office host helper unavailable".into()), true, at);
+                } else {
+                    spawns.push(job.handoff(id));
+                }
+            }
             Ok(Json(json!({"spawns":spawns})))
         }
         Channel::Dictation => {
@@ -525,6 +532,7 @@ pub async fn host_ack(
                     Some(Opened {
                         how,
                         note: reply["note"].as_str().map(|note| clean(note, 300)),
+                        job_id: reply["jobId"].as_str().filter(|id| valid_job_id(id)).map(str::to_owned),
                     })
                 });
                 jobs.starts.finish(id, outcome, true, at);

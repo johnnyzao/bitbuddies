@@ -116,6 +116,7 @@ export interface AgentStats {
 
 /** The current office projection of a main session or subagent. */
 export interface AgentInfo {
+  claudeJobId?: string;
 
   /** Opaque identifier. Use it as supplied instead of deriving it from the room or display name. */
   id: string;

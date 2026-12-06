@@ -1018,16 +1018,26 @@ async fn history(State(state): State<Arc<App>>) -> ApiResult {
     ensure_terminal(&state)?;
     let office = state.office.lock().expect("office lock");
     let mut seen = HashSet::new();
-    let sessions: Vec<_> = office
+    let mut sessions: Vec<_> = office
         .sessions
         .iter()
-        .filter(|s| s.file.is_some() && s.data.parent.is_none() && seen.insert((&s.account, &s.id)))
+        .filter(|s| has_history(s) && seen.insert((&s.account, &s.id)))
+        .collect();
+    sessions.sort_by_key(|s| std::cmp::Reverse(s.data.last));
+    let sessions: Vec<_> = sessions
+        .into_iter()
         .take(sources::MAX_HISTORY)
         .map(Session::history)
         .collect();
     Ok(Json(
         json!({"sessions":sessions,"days":sources::HISTORY_DAYS,"limit":sources::MAX_HISTORY}),
     ))
+}
+
+fn has_history(session: &Session) -> bool {
+    session.data.parent.is_none()
+        && (session.file.is_some()
+            || (session.provider == Provider::Antigravity && !session.data.entries.is_empty()))
 }
 
 enum TerminalTarget {
@@ -1053,7 +1063,7 @@ impl TerminalTarget {
         let session = office.sessions.iter().find(|s| match self {
             Self::Agent(id) => s.agent.as_ref() == Some(id),
             Self::History(account, id, _) => {
-                &s.account == account && &s.id == id && s.file.is_some() && s.data.parent.is_none()
+                &s.account == account && &s.id == id && has_history(s)
             }
         })?;
         Some((session.data.entries.clone(), session.data.truncated))

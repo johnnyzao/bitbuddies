@@ -69,7 +69,7 @@ import { SettingsDialog } from './settings';
 import { ShiftHandoff } from './shift-handoff';
 import { Sidebar } from './sidebar';
 import { SoundControl } from './sound';
-import { ANTIGRAVITY_TERMINAL_HINT, TERMINAL_UNAVAILABLE_HINT, TerminalPanel } from './terminal';
+import { TERMINAL_UNAVAILABLE_HINT, TerminalPanel } from './terminal';
 import { PtyPanel } from './pty';
 import { TimelapsePlayer } from './timelapse';
 import { TopBar } from './topbar';
@@ -193,8 +193,7 @@ export function createUI(root: HTMLElement, store: OfficeStore,
     replaying: () => store.replaying,
     permitted: () => access().terminal,
     announce: reason => {
-      const notice = reason === 'external' ? ANTIGRAVITY_TERMINAL_HINT
-        : reason === 'blocked' ? `${TERMINAL_UNAVAILABLE_HINT}.`
+      const notice = reason === 'blocked' ? `${TERMINAL_UNAVAILABLE_HINT}.`
         : reason === 'absent' ? tr("The agent has already left the office.")
         : tr("Select an agent to open the terminal.");
       ctx.announce(notice);

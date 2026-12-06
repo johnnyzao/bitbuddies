@@ -108,9 +108,43 @@ async fn launch_redeems_only_valid_batches_in_the_order_selected() {
     assert_eq!(
         json_body(poll().await).await["spawns"],
         json!([{
-            "id":ticket["id"],"folder":"C:/synthetic/project","prompt":"Demo","files":[
+            "id":ticket["id"],"folder":"C:/synthetic/project","prompt":"Demo","inOffice":false,"files":[
                 {"name":"other.txt","data":"Mg=="},{"name":"notes.txt","data":"MQ=="}
             ]
         }])
     );
+}
+
+#[tokio::test]
+async fn office_claude_starts_only_reach_helpers_that_preserve_the_office() {
+    let mut fixture = Fixture::new();
+    fixture.config.spawn = true;
+    fixture.config.docker = true;
+    let (_, app) = fixture.app();
+    let poll = |path| request(&app, Method::POST, path, Some(json!({})));
+    let queue = || request(
+        &app, Method::POST, "/api/spawn",
+        Some(json!({"folder":"C:/synthetic/project","prompt":"Keep this draft","inOffice":true})),
+    );
+    let old = "/api/host/spawn/poll";
+    let supported = "/api/host/spawn/poll?claude_office=1";
+    poll(old).await;
+    let legacy = json_body(queue().await).await;
+    assert_eq!(json_body(poll(old).await).await["spawns"], json!([]));
+    let path = format!("/api/spawn/{}", legacy["id"].as_str().unwrap());
+    let failed = json_body(request(&app, Method::GET, &path, None).await).await;
+    assert_eq!(failed["status"], "failed");
+    assert_eq!(failed["error"], "claude office host helper unavailable");
+
+    let ticket = json_body(queue().await).await;
+    let job = json_body(poll(supported).await).await;
+    assert_eq!(job["spawns"][0]["id"], ticket["id"]);
+    assert_eq!(job["spawns"][0]["inOffice"], true);
+    request(&app, Method::POST, "/api/host/spawn/ack",
+        Some(json!({"results":[{"id":ticket["id"],"ok":true,"how":"cli","jobId":"claude-job"}]})),
+    ).await;
+    let path = format!("/api/spawn/{}", ticket["id"].as_str().unwrap());
+    let started = json_body(request(&app, Method::GET, &path, None).await).await;
+    assert_eq!(started["status"], "opened");
+    assert_eq!(started["jobId"], "claude-job");
 }

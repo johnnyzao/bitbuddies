@@ -64,11 +64,13 @@ fn checked_folder(path: &Path) -> Option<PathBuf> {
 pub(super) struct Launch {
     pub target: Target,
     pub attachments: Vec<Upload>,
+    pub in_office: bool,
 }
 
 pub(super) struct Opened {
     pub how: &'static str,
     pub note: Option<String>,
+    pub job_id: Option<String>,
 }
 
 impl Opened {
@@ -76,6 +78,9 @@ impl Opened {
         let mut value = json!({"how":self.how});
         if let Some(note) = &self.note {
             value["note"] = json!(note);
+        }
+        if let Some(id) = &self.job_id {
+            value["jobId"] = json!(id);
         }
         value
     }
@@ -87,10 +92,21 @@ pub(super) enum BackgroundCheck {
     Receipt,
 }
 
+enum Background {
+    Started(Option<String>),
+    Untrusted,
+    Failed,
+}
+
+pub(crate) fn valid_job_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 128
+        && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
 impl Launch {
     pub fn handoff(&self, id: String) -> Value {
         let files: Vec<_> = self.attachments.iter().map(Upload::handoff).collect();
-        json!({"id":id,"folder":self.target.display_folder(),"prompt":self.target.prompt,"files":files})
+        json!({"id":id,"folder":self.target.display_folder(),"prompt":self.target.prompt,"files":files,"inOffice":self.in_office})
     }
 
     pub async fn run(
@@ -102,7 +118,7 @@ impl Launch {
         self.dispatch(bin, root, check, background, open_app).await
     }
 
-    async fn dispatch<F: Future<Output = bool>, G: Future<Output = bool>>(
+    async fn dispatch<F: Future<Output = Background>, G: Future<Output = bool>>(
         self,
         bin: Option<&Path>,
         root: &Path,
@@ -113,17 +129,22 @@ impl Launch {
         let Self {
             target,
             attachments,
+            in_office,
         } = self;
+        if in_office && bin.is_none() {
+            return Err("Claude Code CLI unavailable");
+        }
+        let check = if in_office { BackgroundCheck::Receipt } else { check };
         let Target { folder, prompt } = target;
         let prompt =
             prepare(root, prompt, attachments).map_err(|_| "could not save attachments")?;
-        if let Some(bin) = bin
-            && run_cli(background_command(bin, &folder, &prompt), check).await
-        {
-            return Ok(Opened {
-                how: "cli",
-                note: None,
-            });
+        if let Some(bin) = bin {
+            match run_cli(background_command(bin, &folder, &prompt), check).await {
+                Background::Started(job_id) => return Ok(Opened { how: "cli", note: None, job_id }),
+                Background::Untrusted if in_office => return Err("claude workspace not trusted"),
+                Background::Failed if in_office => return Err("claude background launch not confirmed"),
+                _ => {}
+            }
         }
         // Build the registered app URI on the machine that owns the folder and files.
         let uri = format!(
@@ -136,7 +157,7 @@ impl Launch {
         }
         let note = (bin.is_some() && matches!(check, BackgroundCheck::Receipt))
             .then(|| "Claude Code did not start the session in the background.".into());
-        Ok(Opened { how: "app", note })
+        Ok(Opened { how: "app", note, job_id: None })
     }
 }
 
@@ -158,6 +179,7 @@ pub(crate) async fn launch_host(
     Ok(Launch {
         target,
         attachments,
+        in_office: job["inOffice"] == true,
     }
     .run(bin, root, BackgroundCheck::Receipt)
     .await?
@@ -180,38 +202,54 @@ fn background_command(bin: &Path, folder: &Path, prompt: &str) -> Command {
     command
 }
 
-async fn background(mut command: Command, check: BackgroundCheck) -> bool {
+async fn background(mut command: Command, check: BackgroundCheck) -> Background {
     let deadline = Duration::from_secs(30);
     if matches!(check, BackgroundCheck::ExitStatus) {
-        return run(command, deadline).await;
+        return if run(command, deadline).await { Background::Started(None) } else { Background::Failed };
     }
-    let Ok(mut process) = command.stdout(Stdio::piped()).spawn() else {
-        return false;
+    let Ok(mut process) = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() else {
+        return Background::Failed;
     };
-    let Some(stdout) = process.stdout.take() else {
-        return false;
+    let (Some(stdout), Some(stderr)) = (process.stdout.take(), process.stderr.take()) else {
+        return Background::Failed;
     };
-    let mut output = Vec::new();
-    const LIMIT: u64 = 1024 * 1024;
-    matches!(
-        tokio::time::timeout(deadline, async {
-            stdout.take(LIMIT + 1).read_to_end(&mut output).await?;
-            if output.len() as u64 > LIMIT {
-                return Ok(false);
-            }
-            Ok::<_, std::io::Error>(process.wait().await?.success() && has_receipt(&output))
-        })
-        .await,
-        Ok(Ok(true))
-    )
+    match tokio::time::timeout(deadline, async {
+        let (out, err) = tokio::try_join!(read_launch_output(stdout), read_launch_output(stderr))?;
+        let exited = process.wait().await?.success();
+        Ok::<_, std::io::Error>(launch_result(exited, &out, &err))
+    }).await {
+        Ok(Ok(result)) => result,
+        _ => Background::Failed,
+    }
 }
 
-fn has_receipt(output: &[u8]) -> bool {
-    String::from_utf8_lossy(output)
-        .split_once("backgrounded")
-        .and_then(|(_, text)| text.trim_start().strip_prefix('·'))
-        .and_then(|text| text.trim_start().bytes().next())
-        .is_some_and(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+async fn read_launch_output(source: impl tokio::io::AsyncRead + Unpin) -> std::io::Result<Vec<u8>> {
+    const LIMIT: u64 = 1024 * 1024;
+    let mut output = Vec::new();
+    source.take(LIMIT + 1).read_to_end(&mut output).await?;
+    if output.len() as u64 > LIMIT {
+        return Err(std::io::Error::other("Claude launcher output exceeded its limit"));
+    }
+    Ok(output)
+}
+
+fn launch_result(success: bool, stdout: &[u8], stderr: &[u8]) -> Background {
+    for output in [stdout, stderr] {
+        let text = String::from_utf8_lossy(output);
+        if !success && text.lines().any(|line| line.trim_start().starts_with("Workspace not trusted.")) {
+            return Background::Untrusted;
+        }
+        if success
+            && let Some(id) = text.lines().find_map(|line| {
+                line.trim_start().strip_prefix("backgrounded")?
+                    .trim_start().strip_prefix('·')?
+                    .split_whitespace().next().filter(|id| valid_job_id(id))
+            })
+        {
+            return Background::Started(Some(id.to_owned()));
+        }
+    }
+    Background::Failed
 }
 
 #[cfg(windows)]
@@ -260,6 +298,7 @@ mod tests {
         let result = Launch {
             target,
             attachments,
+            in_office: false,
         }
         .dispatch(
             Some(&missing_cli),
@@ -306,8 +345,8 @@ mod tests {
         .unwrap();
         assert_eq!(result.how, "app");
         assert!(result.note.is_some());
-        assert!(has_receipt("backgrounded · fake-id · test".as_bytes()));
-        assert!(!has_receipt(b"backgrounded without a receipt"));
+        assert!(matches!(launch_result(true, "backgrounded · fake-id · test".as_bytes(), b""), Background::Started(Some(id)) if id == "fake-id"));
+        assert!(matches!(launch_result(true, b"backgrounded without a receipt", b""), Background::Failed));
     }
 
     #[tokio::test]
@@ -322,6 +361,7 @@ mod tests {
         let outcome = Launch {
             target,
             attachments,
+            in_office: false,
         }
         .dispatch(
             None,
@@ -350,6 +390,7 @@ mod tests {
         let result = Launch {
             target,
             attachments,
+            in_office: false,
         }
         .dispatch(
             Some(&bin),
@@ -369,13 +410,33 @@ mod tests {
                 let (text, prepared) = args[4].split_once("\n- ").unwrap();
                 assert!(text.starts_with("--draft\n\nAttachments from BitBuddies"));
                 assert_eq!(std::fs::read(prepared).unwrap(), b"test");
-                std::future::ready(true)
+                std::future::ready(Background::Started(None))
             },
             |_| async { panic!("a successful CLI launch must not fall back to the app") },
         )
         .await
         .unwrap();
         assert_eq!(result.how, "cli");
+    }
+
+    #[tokio::test]
+    async fn an_untrusted_office_launch_never_opens_the_desktop_app() {
+        let fixture = Fixture::new();
+        let launch = Launch {
+            target: Target::from_request(&json!({"folder":fixture.root,"prompt":"Keep this draft"}), false).unwrap(),
+            attachments: vec![],
+            in_office: true,
+        };
+        assert_eq!(launch.handoff("job".into())["inOffice"], true);
+        let outcome = launch.dispatch(
+            Some(Path::new("claude")), &fixture.root, BackgroundCheck::ExitStatus,
+            |_, check| {
+                assert!(matches!(check, BackgroundCheck::Receipt));
+                std::future::ready(launch_result(false, b"", b"Workspace not trusted. Run Claude in this directory."))
+            },
+            |_| async { panic!("do not forward an office prompt to the desktop app") },
+        ).await;
+        assert_eq!(outcome.err(), Some("claude workspace not trusted"));
     }
 }
 

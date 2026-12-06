@@ -30,13 +30,15 @@ describe('agent drawer model', () => {
     expect(terminalInDrawer({ ...session, live: false }).enabled).toBe(false);
   });
 
-  it('offers Antigravity terminals only when they are already managed by BitBuddies', () => {
+  it('opens external Antigravity transcripts without granting an interactive terminal', () => {
     expect(terminalInDrawer({ ...session, openId: 's', feature: false })).toMatchObject({
       enabled: true, expanded: true, label: 'Close terminal',
     });
     expect(terminalInDrawer({ ...session, interactive: false, provider: 'antigravity' })).toMatchObject({
-      enabled: false, expanded: false, badge: '', label: 'Open terminal',
+      enabled: true, expanded: false, badge: 'live', label: 'Open terminal',
     });
+    expect(terminalInDrawer({ ...session, transcript: false, provider: 'antigravity' }).enabled).toBe(false);
+    expect(terminalInDrawer({ ...session, provider: 'antigravity', access: { remote: true, terminal: false } }).enabled).toBe(false);
     expect(terminalInDrawer({ ...session, interactive: true, provider: 'antigravity' })).toMatchObject({
       enabled: true, expanded: false, badge: 'interactive',
     });
