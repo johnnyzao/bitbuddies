@@ -183,6 +183,12 @@ html[data-theme="dia"] .cp-workspace {
 .cp-skill-title span, .cp-skill-description { font-size: 0.84em; color: var(--muted); }
 .cp-skill-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .cp-compose-bar { justify-content: space-between; gap: 8px; margin-top: 4px; }
+/* New session: the R01 engine picker and Send form one split button. */
+.cp-split { display: inline-flex; flex: none; align-items: stretch; min-width: 0; }
+.cp-split .cp-engine { min-width: 9.5rem; }
+.cp-split .cp-engine > .bb-choice__trigger { height: 100%; border-start-end-radius: 0; border-end-end-radius: 0; border-inline-end-width: 0; }
+.cp-split .cp-engine .bb-choice__menu { width: max-content; }
+.cp-split > .cp-primary { border-start-start-radius: 0; border-end-start-radius: 0; }
 .cp-compose-tools { gap: 4px; }
 .cp-tool-button { border-color: transparent; color: var(--muted) !important; min-height: 36px; }
 .cp-tool-button:hover, .cp-tool-button[aria-expanded="true"] { color: var(--ink) !important; }

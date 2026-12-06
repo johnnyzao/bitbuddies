@@ -201,7 +201,8 @@ impl Config {
             claude_bin: (pty && !docker)
                 .then(|| executable("BITBUDDIES_CLAUDE_BIN", "claude"))
                 .flatten(),
-            spawn: messages && pty,
+            // In Docker the host helper starts Claude Code on the computer that owns the folders.
+            spawn: messages && (pty || docker),
             whisper: (messages && !docker)
                 .then(|| crate::jobs::Whisper::find(&home))
                 .flatten(),

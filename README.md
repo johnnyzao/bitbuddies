@@ -78,7 +78,7 @@ Usa <kbd>/</kbd> para procurar um agente ou projeto, <kbd>O</kbd> para voltar à
 ### Central de Projetos
 
 1. Abre a **Central de Projetos** e escolhe a pasta onde queres trabalhar.
-2. Cria uma sessão de **Codex** e envia o primeiro pedido. O BitBuddies inicia o Codex nessa pasta.
+2. Escolhe o motor no botão ao lado de **Enviar** (**Codex** ou **Claude Code**) e envia o primeiro pedido. O BitBuddies inicia a sessão nessa pasta e abre-a no terminal do escritório.
 3. Alterna entre os separadores para acompanhar conversas independentes. O histórico permite consultar sessões anteriores, e o replay percorre a atividade gravada pelo servidor.
 
 ## Regras do escritório
@@ -87,7 +87,7 @@ Usa <kbd>/</kbd> para procurar um agente ou projeto, <kbd>O</kbd> para voltar à
 
 - **A sala agrupa o trabalho por projeto.** Duas sessões abertas no mesmo projeto aparecem na mesma sala, mas cada uma conserva a sua conversa e o seu estado. Os subagentes identificados na sessão aparecem associados ao agente que os chamou.
 - **A sala nem sempre é a pasta de arranque.** Se abrires o Codex na raiz `Projects` e as alterações a ficheiros apontarem para um só projeto, o BitBuddies pode mostrar a sessão nessa sala. Se as alterações abrangerem vários projetos, a sessão fica na sala da raiz e indica os projetos detetados. A pasta de trabalho do Codex não muda.
-- **Abrir um separador não inicia o Codex.** Na Central de Projetos, **Nova sessão Codex** prepara a conversa na pasta escolhida. O processo só é iniciado ao enviares o primeiro pedido. Em Docker, a ponte local inicia-o no computador onde estão as tuas pastas.
+- **Escolher um projeto não inicia nenhum motor.** Na Central de Projetos, o motor escolhido só arranca quando envias o primeiro pedido. O Codex e o Claude Code correm em segundo plano na pasta do projeto, e a conversa continua no terminal do escritório. Em Docker, a ponte local inicia-os no computador onde estão as tuas pastas.
 
 ### Estados e pedidos de intervenção
 
@@ -135,7 +135,7 @@ cargo run --locked
 Abre [http://127.0.0.1:4747/](http://127.0.0.1:4747/). O servidor serve o cliente compilado e acompanha os perfis locais do Codex e do Claude Code.
 
 - **Pastas.** A Central usa `Projects` na pasta pessoal, quando disponível. Define `BITBUDDIES_PROJECTS_DIR` para escolher outra pasta.
-- **Conversas.** Para iniciar sessões de Codex na Central, disponibiliza `codex` no `PATH` ou configura `BITBUDDIES_CODEX_BIN`.
+- **Conversas.** Para iniciar sessões de Codex na Central, disponibiliza `codex` no `PATH` ou configura `BITBUDDIES_CODEX_BIN`. Para o Claude Code, disponibiliza `claude` no `PATH` ou configura `BITBUDDIES_CLAUDE_BIN`.
 - **Integrações.** O [guia do servidor Rust](docs/RUST-PORT.md) reúne os passos para Docker, perfis adicionais, hooks e terminais.
 
 ### Com Docker
