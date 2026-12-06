@@ -9,7 +9,8 @@ function fixture() {
   const pty = { isOpen: false, agentId: null as string | null, enabled: true,
     antigravityAvailable: false, newAntigravity: vi.fn(async () => {}), showAntigravity: vi.fn(),
     ptyOf: vi.fn((): unknown => undefined), openAgent: vi.fn(), close: vi.fn(), newSession: vi.fn(async () => {}) };
-  const transcript = { isOpen: false, agentId: null as string | null, open: vi.fn(), close: vi.fn() };
+  const transcript = { isOpen: false, agentId: null as string | null, open: vi.fn(), close: vi.fn(),
+    openStartingCodex: vi.fn(), finishStartingCodex: vi.fn(() => true) };
   const route = new OfficeTerminalRoute({
     agent: id => id === 'missing' ? undefined : agent,
     advertised: () => permissions.advertised, replaying: () => permissions.replaying,
@@ -19,6 +20,24 @@ function fixture() {
 }
 
 describe('office terminal window routing', () => {
+  it('opens the acknowledged launch before an agent exists and respects transcript access', () => {
+    const { pty, transcript, route, permissions } = fixture();
+    const launch = { id: 'tab', project: 'example', text: 'First prompt', at: 1 };
+    const leaveProjects = vi.fn();
+    permissions.permitted = false;
+    expect(route.openStartingCodex(launch, leaveProjects)).toBe(false);
+    expect(leaveProjects).not.toHaveBeenCalled();
+    permissions.permitted = true;
+    expect(route.openStartingCodex(launch, leaveProjects)).toBe(true);
+    expect(leaveProjects).toHaveBeenCalledBefore(transcript.openStartingCodex);
+    expect(pty.close).toHaveBeenCalledOnce();
+    expect(transcript.openStartingCodex).toHaveBeenCalledWith(launch, undefined);
+    expect(route.finishStartingCodex('tab', 'new-agent')).toBe(true);
+    expect(transcript.finishStartingCodex).toHaveBeenCalledWith('tab', 'new-agent');
+    permissions.replaying = true;
+    expect(route.finishStartingCodex('tab', 'new-agent')).toBe(false);
+  });
+
   it('prefers an existing PTY, then an offered transcript, then an interactive main session', () => {
     const { pty, transcript, route, permissions } = fixture();
     route.open('first');

@@ -7,7 +7,7 @@ import { brandMark } from './brand';
 import { PROJECT_CENTER_ICON } from './office-menu-art';
 import { tabAction, type CodexWorkspace } from './codex-workspace';
 import { attachScrollbar, ChoiceMenu, componentMotion } from './component-motion';
-import type { UiContext } from './context';
+import type { StartingCodexChat, UiContext } from './context';
 import { h, iconButton, setHidden, setText } from './dom';
 import { normalizeSearch } from './format';
 import { PopupShell, type PopupOrigin } from './popup-shell';
@@ -30,6 +30,8 @@ const ENGINE_NAME: Record<Engine, string> = { codex: 'Codex', claude: 'Claude Co
 /** A background session that is starting: Claude Code is found by folder, Antigravity by its agent id. */
 interface ClaudeLaunch { project: string; path: string; since: number; reveal: boolean; agentId?: string; jobId?: string }
 const CLAUDE_REVEAL_MS = 120_000;
+const CODEX_REVEAL_MS = 45_000;
+interface CodexLaunch { chat: StartingCodexChat; reveal: boolean; opened: boolean; seen: boolean }
 
 function storedEngines(): Record<string, Engine> {
   try {
@@ -89,7 +91,7 @@ export class ProjectCenter {
   private showAll = false;
   private project = '';
   private problem = '';
-  private launches = new Map<string, { id: string; reveal: boolean }>();
+  private launches = new Map<string, CodexLaunch>();
   private rowsKey = '';
   private projectsLoading = false;
 
@@ -231,7 +233,8 @@ export class ProjectCenter {
 
   render(): void {
     const selection = this.ctx.selection();
-    this.workspace.track(this.el.open, selection?.type === 'agent' ? this.ctx.agent(selection.id) : undefined);
+    this.workspace.track(this.el.open || this.launches.size > 0, selection?.type === 'agent' ? this.ctx.agent(selection.id) : undefined);
+    if (this.workspace.available() && this.revealCodex()) return;
     if (!this.el.open) return;
     if (!this.workspace.available()) {
       this.recess(false);
@@ -241,24 +244,13 @@ export class ProjectCenter {
     const data = this.workspace.data;
     const mock = this.ctx.store.mock;
     const projects = mock ? (this.ctx.store.snapshot?.rooms.map(room => room.name) ?? []) : (data?.projects ?? []);
-    for (const [project, launch] of this.launches) {
-      const tab = data?.tabs.find(tab => tab.id === launch.id);
-      if (!tab && data && !this.workspace.refreshError) this.launches.delete(project);
-      const agent = tab && this.workspace.agentFor(tab);
-      if (agent) this.launches.delete(project);
-      if (agent && launch.reveal && project === this.project) {
-        this.recess(false);
-        this.ctx.select({ type: 'agent', id: agent.id }, { focus: true });
-        return;
-      }
-    }
     if (this.revealClaude()) return;
 
     this.renderProjects(projects);
     const project = projects.includes(this.project) ? this.project : '';
     const engine = this.renderEngines(project);
     const launch = this.launches.get(project);
-    const starting = launch && data?.tabs.find(tab => tab.id === launch.id);
+    const starting = launch && data?.tabs.find(tab => tab.id === launch.chat.id);
     const codexPending = !!launch && starting?.status !== 'idle';
     const claudePending = this.claudeStarting || this.claudeLaunch?.project === project;
     const pending = engine === 'codex' ? codexPending : claudePending;
@@ -332,6 +324,35 @@ export class ProjectCenter {
   }
 
   /** Opens a background conversation once its agent reaches the office. */
+  private revealCodex(): boolean {
+    const data = this.workspace.data;
+    for (const [project, launch] of this.launches) {
+      const { chat } = launch;
+      const tab = data?.tabs.find(tab => tab.id === chat.id);
+      if (tab) launch.seen = true;
+      const agent = tab && this.workspace.agentFor(tab);
+      if (agent) {
+        this.launches.delete(project);
+        if (launch.opened) {
+          if (!this.ctx.terminals?.finishStartingCodex(chat.id, agent.id)) continue;
+        } else {
+          if (!launch.reveal || !this.el.open || project !== this.project) continue;
+          this.recess(false);
+          this.ctx.terminals?.open(agent.id);
+        }
+        this.ctx.select({ type: 'agent', id: agent.id }, { focus: true });
+        return true;
+      }
+      const error = tab?.status === 'idle' ? tab.error : undefined;
+      if (error || (!tab && launch.seen && data && !this.workspace.refreshError) || this.ctx.now() - chat.at >= CODEX_REVEAL_MS) {
+        chat.error = error || tr("The terminal could not be opened. Check that you have local access and that the session is still running.");
+        this.launches.delete(project);
+        this.ctx.invalidate();
+      }
+    }
+    return false;
+  }
+
   private revealClaude(): boolean {
     const launch = this.claudeLaunch;
     if (!launch) return false;
@@ -454,13 +475,16 @@ export class ProjectCenter {
     if (engine !== 'codex') return false;
     if (!this.el.open || !this.workspace.available() || !this.workspace.ready || this.workspace.busy) return false;
     const launch = this.launches.get(project);
-    const tab = launch && this.workspace.data?.tabs.find(tab => tab.id === launch.id);
+    const tab = launch && this.workspace.data?.tabs.find(tab => tab.id === launch.chat.id);
     if (launch && tab?.status !== 'idle') return false;
     this.problem = '';
     try {
-      const { id } = await this.workspace.act<{ id: string }>('', { project, text, attachments, skills, effort: this.effort.value(project) });
+      const { id } = await this.workspace.start({ project, text, attachments, skills, effort: this.effort.value(project) });
       this.effort.sync('', false);
-      this.launches.set(project, { id, reveal: this.el.open && this.project === project });
+      const chat = { id, project, text, at: this.ctx.now() };
+      const reveal = this.el.open && !this.el.dataset.closing && this.project === project && this.workspace.available();
+      const opened = reveal && !!this.ctx.terminals?.openStartingCodex(chat, () => this.recess(false), this.button);
+      this.launches.set(project, { chat, reveal: reveal && !opened, opened, seen: false });
       this.ctx.invalidate();
       return true;
     } catch (error) {
@@ -547,7 +571,7 @@ export class ProjectCenter {
     this.problem = '';
     try {
       await this.workspace.act(tabAction(tab.id, 'close'), {});
-      if (this.launches.get(tab.project)?.id === tab.id) this.launches.delete(tab.project);
+      if (this.launches.get(tab.project)?.chat.id === tab.id) this.launches.delete(tab.project);
     } catch (error) {
       this.problem = error instanceof Error ? error.message : tr("Could not send the request.");
     } finally {

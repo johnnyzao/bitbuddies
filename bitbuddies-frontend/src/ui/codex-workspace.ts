@@ -144,13 +144,17 @@ export class CodexWorkspace {
     return request<EffortCatalog>('/effort', { project });
   }
 
-  async act<T>(path: string, data: object): Promise<T> {
+  start(data: object): Promise<{ id: string }> {
+    return this.act('', data, false);
+  }
+
+  async act<T>(path: string, data: object, waitForRefresh = true): Promise<T> {
     this.busy = true;
     this.ctx.invalidate();
     try {
       const result = await request<T>(path, data);
-      await this.refresh;
-      await this.load();
+      const refresh = (this.refresh ?? Promise.resolve()).then(() => this.load());
+      if (waitForRefresh) await refresh;
       return result;
     } finally {
       this.busy = false;

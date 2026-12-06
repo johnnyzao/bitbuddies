@@ -1,5 +1,5 @@
 import type { AgentInfo } from '../../../shared/types';
-import type { TerminalRouter } from './context';
+import type { StartingCodexChat, TerminalRouter } from './context';
 
 type Agent = Pick<AgentInfo, 'kind' | 'provider' | 'acp'>;
 
@@ -18,6 +18,8 @@ type Interactive = {
 type Transcript = {
   readonly isOpen: boolean; readonly agentId: string | null;
   open(id: string, opener?: HTMLElement | null): void;
+  openStartingCodex(launch: StartingCodexChat, opener?: HTMLElement): void;
+  finishStartingCodex(launchId: string, agentId: string): boolean;
   close(): void;
 };
 type OfficeTerminal = {
@@ -45,6 +47,19 @@ export class OfficeTerminalRoute implements TerminalRouter {
   showAntigravity(terminal: string): void { this.interactiveWindow.showAntigravity(terminal); }
 
   private readOnlyOffered(): boolean { return this.office.advertised() && !this.office.replaying(); }
+
+  openStartingCodex(launch: StartingCodexChat, beforeOpen: () => void, opener?: HTMLElement): boolean {
+    if (!this.readOnlyOffered() || !this.office.permitted()) return false;
+    beforeOpen();
+    this.interactiveWindow.close();
+    this.transcript.openStartingCodex(launch, opener);
+    return true;
+  }
+
+  finishStartingCodex(launchId: string, agentId: string): boolean {
+    if (!this.readOnlyOffered() || !this.office.permitted() || this.interactiveWindow.isOpen) return false;
+    return this.transcript.finishStartingCodex(launchId, agentId);
+  }
 
   open(id: string, opener?: HTMLElement | null): void {
     const agent = this.office.agent(id);

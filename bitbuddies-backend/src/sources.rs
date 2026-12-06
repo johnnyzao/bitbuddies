@@ -385,24 +385,69 @@ fn files(home: &Path, provider: Provider) -> Vec<FileEntry> {
                     .filter(|id| valid_id(id))
                     .map(str::to_owned)
             };
-            if let Some(id) = id
-                && let Ok(path) = entry.path().canonicalize()
-                && path.starts_with(home)
-                && let Ok(meta) = path.metadata()
-                && meta.is_file()
-            {
-                result.push(FileEntry {
-                    id,
-                    path,
-                    size: meta.len(),
-                    modified: mtime(&meta),
-                    archived,
-                });
+            if let Some(file) = id.and_then(|id| transcript_entry(home, &entry, id, archived)) {
+                result.push(file);
             }
         }
     }
     sort_files(&mut result);
     result
+}
+
+fn transcript_entry(
+    home: &Path,
+    entry: &fs::DirEntry,
+    id: String,
+    archived: bool,
+) -> Option<FileEntry> {
+    let path = entry.path().canonicalize().ok()?;
+    if !path.starts_with(home) {
+        return None;
+    }
+    let meta = path.metadata().ok().filter(Metadata::is_file)?;
+    Some(FileEntry {
+        id,
+        path,
+        size: meta.len(),
+        modified: mtime(&meta),
+        archived,
+    })
+}
+
+fn recent_codex_transcripts(home: &Path, at: u64, pending: &HashSet<&str>) -> Vec<FileEntry> {
+    let sessions = home.join("sessions");
+    let mut directories = vec![sessions.clone()];
+    if let Ok(now) = OffsetDateTime::from_unix_timestamp((at / 1_000) as i64) {
+        let day = now.date();
+        // Rollouts are filed by the writer's calendar, which can differ from UTC.
+        for day in [day.previous_day(), Some(day), day.next_day()]
+            .into_iter()
+            .flatten()
+        {
+            directories.push(
+                sessions
+                    .join(format!("{:04}", day.year()))
+                    .join(format!("{:02}", u8::from(day.month())))
+                    .join(format!("{:02}", day.day())),
+            );
+        }
+    }
+    let mut found = Vec::new();
+    for directory in directories {
+        if directory.canonicalize().ok().as_deref() != Some(directory.as_path()) {
+            continue;
+        }
+        for entry in fs::read_dir(&directory).into_iter().flatten().flatten() {
+            if let Some(id) = entry.file_name().to_str().and_then(codex_rollout_id)
+                && pending.contains(id.as_str())
+                && entry.file_type().is_ok_and(|kind| kind.is_file())
+                && let Some(file) = transcript_entry(home, &entry, id, false)
+            {
+                found.push(file);
+            }
+        }
+    }
+    found
 }
 
 fn sort_files(files: &mut [FileEntry]) {
@@ -420,10 +465,22 @@ pub(crate) struct FileIndex {
     refreshed: Option<u64>,
     entries: Vec<FileEntry>,
     by_id: HashMap<String, Vec<usize>>,
-    missing: HashSet<String>,
+    missing: HashMap<String, u64>,
 }
 
 impl FileIndex {
+    fn index_live_files(&mut self) {
+        self.by_id.clear();
+        for (position, file) in self
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, file)| !file.archived)
+        {
+            self.by_id.entry(file.id.clone()).or_default().push(position);
+        }
+    }
+
     pub(crate) fn candidates(
         &mut self,
         home: &Path,
@@ -435,7 +492,7 @@ impl FileIndex {
         let new_id = live_ids
             .iter()
             .flatten()
-            .any(|id| !self.by_id.contains_key(*id) && !self.missing.contains(*id));
+            .any(|id| !self.by_id.contains_key(*id) && !self.missing.contains_key(*id));
         if new_id
             || self
                 .refreshed
@@ -443,24 +500,35 @@ impl FileIndex {
         {
             self.refreshed = Some(at);
             self.entries = files(home, provider);
-            self.by_id.clear();
-            for (position, file) in self
-                .entries
+            self.index_live_files();
+        } else if provider == Provider::Codex && !self.missing.is_empty() {
+            // Codex can publish the writer lock before creating the first rollout. Retry just
+            // those IDs in the recent session folders, without walking the archive again.
+            let pending = live_ids
                 .iter()
-                .enumerate()
-                .filter(|(_, file)| !file.archived)
-            {
-                self.by_id
-                    .entry(file.id.clone())
-                    .or_default()
-                    .push(position);
+                .flatten()
+                .copied()
+                .filter(|id| {
+                    self.missing
+                        .get(*id)
+                        .and_then(|first| at.checked_sub(*first))
+                        .is_some_and(|age| age < FILE_INDEX_REFRESH)
+                })
+                .collect::<HashSet<_>>();
+            if !pending.is_empty() {
+                let found = recent_codex_transcripts(home, at, &pending);
+                if !found.is_empty() {
+                    self.entries.extend(found);
+                    sort_files(&mut self.entries);
+                    self.index_live_files();
+                }
             }
         }
         self.missing = live_ids
             .iter()
             .flatten()
             .filter(|id| !self.by_id.contains_key(**id))
-            .map(|id| (*id).to_owned())
+            .map(|id| ((*id).to_owned(), self.missing.get(*id).copied().unwrap_or(at)))
             .collect();
 
         let mut positions = HashSet::new();
@@ -2565,5 +2633,40 @@ mod index_tests {
             scan(&mut index, at + 1 + FILE_INDEX_REFRESH, HashSet::from([id])).len(),
             2
         );
+    }
+
+    #[test]
+    fn discovers_a_codex_rollout_written_after_its_lock_without_rescanning_history() {
+        let fixture = crate::tests::Fixture::new();
+        let home = fixture.root.canonicalize().unwrap();
+        let sessions = home.join("sessions");
+        let archives = home.join("archived_sessions");
+        fs::create_dir_all(sessions.join("2026/12/01")).unwrap();
+        fs::create_dir(&archives).unwrap();
+        let id = "07fd108f-991d-4c45-8b04-a34413623cda";
+        let live = sessions.join(format!("2026/12/01/rollout-2026-12-01T00-00-00-{id}.jsonl"));
+        let archived_id = "4cc7d92d-936e-4be4-a8c0-0ff4d235a7b0";
+        let historical = archives.join(format!("rollout-2026-11-30T00-00-00-{archived_id}.jsonl"));
+        // The host is already on December 1 while the scanner is still on November 30.
+        let at = OffsetDateTime::parse("2026-11-30T23:59:58Z", &Rfc3339)
+            .unwrap()
+            .unix_timestamp() as u64
+            * 1_000;
+        let mut index = FileIndex::default();
+        let scan = |index: &mut FileIndex, at| {
+            index.candidates(&home, Provider::Codex, at, Some(HashSet::from([id])), false)
+        };
+        assert!(scan(&mut index, at).is_empty());
+        assert!(scan(&mut index, at + 850).is_empty());
+        fs::write(&live, b"first turn").unwrap();
+        fs::write(&historical, b"history").unwrap();
+        let rows = scan(&mut index, at + 1_700);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, id);
+        assert_eq!(scan(&mut index, at + 2_550)[0].id, id);
+        assert_eq!(index.refreshed, Some(at));
+        assert_eq!(index.entries.len(), 1);
+        scan(&mut index, at + FILE_INDEX_REFRESH);
+        assert!(index.entries.iter().any(|entry| entry.archived && entry.id == archived_id));
     }
 }

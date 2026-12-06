@@ -12,6 +12,14 @@ export interface UiComponent {
 
 export type PanelName = 'sidebar' | 'feed';
 
+export interface StartingCodexChat {
+  readonly id: string;
+  readonly project: string;
+  readonly text: string;
+  readonly at: number;
+  error?: string;
+}
+
 /**
  * A terminal window only, per agent: interactive when the session runs inside BitBuddies (pty); otherwise read
  * (with "Take it from here" to become interactive). Mounted in ui/index.ts.
@@ -20,6 +28,8 @@ export interface TerminalRouter {
   /** Agent with the terminal open (either one of the two), or null. */
   readonly openAgentId: string | null;
   open(agentId: string, opener?: HTMLElement | null): void;
+  openStartingCodex(launch: StartingCodexChat, beforeOpen: () => void, opener?: HTMLElement): boolean;
+  finishStartingCodex(launchId: string, agentId: string): boolean;
   toggle(agentId: string, opener?: HTMLElement | null): void;
   /** This agent's terminal would be interactive. */
   interactive(agentId: string): boolean;

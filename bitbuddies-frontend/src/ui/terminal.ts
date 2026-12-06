@@ -5,7 +5,7 @@ import { ChatEngineBadge, ChatMonitor, ChatNavigation } from './chat-center';
 import './chat-center.css';
 import { attachScrollbar } from './component-motion';
 import { MessageComposer } from './composer';
-import type { UiComponent, UiContext } from './context';
+import type { StartingCodexChat, UiComponent, UiContext } from './context';
 import { h, iconButton, setAttr, setHidden, setText, setTitle, setVariant } from './dom';
 import { calendarDayDiff, formatClock, formatDateTime, formatDuration, formatElapsed, relativeTime } from './format';
 import { ICONS } from './icons';
@@ -104,7 +104,8 @@ export interface TerminalControl {
   toggle(agentId: string, opener?: HTMLElement | null): void;
 }
 
-type Target = { type: 'live'; id: string } | { type: 'archive'; id: string; session: RecentSession };
+type Target = { type: 'live'; id: string } | { type: 'archive'; id: string; session: RecentSession }
+  | { type: 'starting-codex'; id: string; launch: StartingCodexChat };
 const focusedElement = () => document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
 class TranscriptFooter {
@@ -167,6 +168,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private readonly provider = new ChatEngineBadge();
   private readonly reconnecting = h('span', { class: 'ui-term__reconn', role: 'status', hidden: true, text: tr("reconnecting…") });
   private readonly alertText = h('span', { class: 'ui-term__alert-text' });
+  private readonly retry = h('button', { type: 'button', class: 'ui-btn ui-btn--sm', text: tr("Try again"), on: { click: () => this.connect() } });
   private readonly alert: HTMLElement;
   private readonly stream: TranscriptStream;
   private readonly viewport: TranscriptViewport;
@@ -201,8 +203,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
         this.updateFooter();
       },
     });
-    this.alert = h('div', { class: 'ui-term__alert', role: 'alert', hidden: true }, this.alertText,
-      h('button', { type: 'button', class: 'ui-btn ui-btn--sm', text: tr("Try again"), on: { click: () => this.connect() } }));
+    this.alert = h('div', { class: 'ui-term__alert', role: 'alert', hidden: true }, this.alertText, this.retry);
     this.viewport = new TranscriptViewport(this.alert, () => ctx.now(), () => this.readReply(), message => ctx.announce(message));
     this.actions = pty && new TermActions(ctx, pty, true);
     this.tabs = new TermTabs(ctx, true);
@@ -295,6 +296,16 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.select({ type: 'live', id }, opener);
   }
 
+  openStartingCodex(launch: StartingCodexChat, opener = focusedElement()): void {
+    this.select({ type: 'starting-codex', id: launch.id, launch }, opener);
+  }
+
+  finishStartingCodex(launchId: string, agentId: string): boolean {
+    if (this.target?.type !== 'starting-codex' || this.target.id !== launchId) return false;
+    this.select({ type: 'live', id: agentId }, null, true);
+    return true;
+  }
+
   openSession(session: RecentSession, opener = focusedElement()): void {
     if (session.open && session.agentId && this.ctx.agent(session.agentId)) this.open(session.agentId, opener);
     else this.select({ type: 'archive', id: sessionKey(session.account, session.sessionId), session }, opener);
@@ -346,14 +357,21 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.composer.render(live, target.id);
     this.viewport.setLiveThinking(this.connection === 'open' && live?.status === 'working' && !this.ctx.store.replaying);
     this.updateFooter(live);
-    const title = target.type === 'archive' ? target.session.title?.trim() || tr('Untitled session') : this.latestAgent?.title?.trim() || this.latestAgent?.name || '';
+    const title = target.type === 'archive' ? target.session.title?.trim() || tr('Untitled session')
+      : target.type === 'starting-codex' ? target.launch.project : this.latestAgent?.title?.trim() || this.latestAgent?.name || '';
     setText(this.caption, title);
     setTitle(this.caption, title);
-    this.monitor.render(live, title, this.connection === 'open' ? tr('Connected') : this.connection === 'failed' ? tr('Connection unavailable') : tr('reconnecting…'));
+    const status = target.type === 'starting-codex' ? target.launch.error || tr("Starting the {0} session…", ['Codex'])
+      : this.connection === 'open' ? tr('Connected') : this.connection === 'failed' ? tr('Connection unavailable') : tr('reconnecting…');
+    this.monitor.render(live, title, status);
+    if (target.type === 'starting-codex') {
+      setHidden(this.alert, !target.launch.error);
+      if (target.launch.error) setText(this.alertText, target.launch.error);
+    }
     this.readReply();
   }
 
-  private select(target: Target, opener: HTMLElement | null): void {
+  private select(target: Target, opener: HTMLElement | null, keepTranscript = false): void {
     if (opener && !this.el.contains(opener)) this.previousFocus = opener;
     if (this.target?.type !== target.type || this.target.id !== target.id) {
       const switching = !this.el.hidden;
@@ -363,8 +381,14 @@ export class TerminalPanel implements UiComponent, TerminalControl {
       this.stream.close();
       this.target = target;
       this.latestAgent = undefined;
-      this.connection = 'connecting';
-      this.viewport.begin(target.type === 'archive');
+      this.setConnection('connecting');
+      setHidden(this.retry, target.type === 'starting-codex');
+      // The first live transcript frame replaces the queued prompt in the same window.
+      if (!keepTranscript) this.viewport.begin(target.type === 'archive');
+      if (target.type === 'starting-codex' && target.launch.text) {
+        const { id, at, text } = target.launch;
+        this.viewport.snapshot({ agentId: id, entries: [{ kind: 'user', id, at, text }], truncated: false });
+      }
       this.el.classList.toggle('is-session', target.type === 'archive');
       if (this.el.hidden) this.movable.restore();
       this.el.hidden = false;
@@ -375,21 +399,21 @@ export class TerminalPanel implements UiComponent, TerminalControl {
       this.layout();
       this.connect();
       this.render();
-      if (switching) {
+      if (!keepTranscript && switching) {
         const selected = this.tabs.el.querySelector<HTMLElement>('[aria-selected="true"]');
         if (selected) this.animate(selected, [{ boxShadow: 'inset 0 2px var(--bitbuddies-color-action)' }, { boxShadow: 'inset 0 2px var(--bitbuddies-color-focus)' }], 116);
         this.animate(this.viewport.scroll, [{ opacity: .62, translate: '8px 0' }, { opacity: 1, translate: 'none' }], 192, 34);
-      } else {
+      } else if (!keepTranscript) {
         this.animate(this.el, [{ opacity: .34, transform: 'translateY(8px) scale(.98)' }, { opacity: 1, transform: 'none' }], 230);
       }
       this.ctx.invalidate();
     }
-    this.viewport.focus();
+    if (!keepTranscript) this.viewport.focus();
   }
 
   private connect(): void {
     const target = this.target;
-    if (!target) return;
+    if (!target || target.type === 'starting-codex') return;
     const url = target.type === 'archive' ? sessionTerminalUrl(target.session.account, target.session.sessionId) : terminalUrl(target.id);
     this.stream.open(url);
   }
@@ -407,13 +431,14 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private paintHeader(target: Target, live: AgentInfo | undefined): void {
     const archive = target.type === 'archive' ? target.session : undefined;
     const agent = archive ? undefined : this.latestAgent;
-    const name = archive ? archive.title?.trim() || tr("Untitled session") : agent?.name ?? tr("Agent");
+    const starting = target.type === 'starting-codex' ? target.launch : undefined;
+    const name = archive ? archive.title?.trim() || tr("Untitled session") : starting?.project ?? agent?.name ?? tr("Agent");
     const officeRoom = agent && this.ctx.store.room(agent.roomId);
     setHidden(this.account, !archive);
     if (archive) updateAccountChip(this.account, this.ctx.account(archive.account), archive.account, archive.provider);
     setText(this.title, name);
     setTitle(this.title, archive ? name : '');
-    this.provider.render(archive || agent ? providerOf(archive ?? agent) : undefined);
+    this.provider.render(starting ? 'codex' : archive || agent ? providerOf(archive ?? agent) : undefined);
     setHidden(this.role, !agent);
     if (agent) {
       setVariant(this.role, 'ui-role--', agent.kind);
@@ -425,7 +450,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     setTitle(this.room, archive ? archive.project ?? archive.projectDir : officeRoom?.path ?? '');
     setHidden(this.room, !archive && !officeRoom);
     setAttr(this.el, 'aria-label', archive ? tr("Session {0} terminal", [name]) : tr("{0}'s terminal", [name]));
-    this.el.classList.toggle('is-gone', !archive && !live);
+    this.el.classList.toggle('is-gone', !starting && !archive && !live);
   }
 
   private readReply(): void {
@@ -442,7 +467,11 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const target = this.target;
     if (!target) return;
     const now = this.ctx.now();
-    if (target.type === 'archive') {
+    if (target.type === 'starting-codex') {
+      const status = { kind: target.launch.error ? 'ended' : 'working', text: target.launch.error ? tr('Connection unavailable')
+        : tr("Starting the {0} session…", ['Codex']) } as const;
+      this.footer.update(status, 'codex', now);
+    } else if (target.type === 'archive') {
       const lastAt = Math.max(target.session.lastAt, this.viewport.latest);
       const text = sessionEndedText(lastAt, now);
       this.footer.update({ kind: 'ended', text }, providerOf(target.session), now, text + ' (' + formatDateTime(lastAt) + ')');
