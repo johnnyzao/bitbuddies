@@ -8,7 +8,7 @@ O estudo do Vela comparou Quarteirão, Bairro costeiro e Campus com moradas de d
 
 ### Maya e Rybo · companheiros em estudo
 
-Em 4 de dezembro de 2026, o utilizador aprovou a **Maya da variante 3** e o **Rybo da variante 5** da [prancha de comparação](../../../.runtime/previews/maya-rybo/index.html), baseada nos retratos digitais fornecidos. As pranchas originais geradas por ImageGen estão conservadas em [Maya](../../assets/agents/concept/maya-rybo/maya-prancha.png) e [Rybo](../../assets/agents/concept/maya-rybo/rybo-prancha.png); a numeração conta da esquerda para a direita. Esta escolha fixa a referência visual de cada animal; as animações provisórias dessa prancha foram rejeitadas. A presença e as interações dos animais no escritório continuam em estudo, sem integração no jogo.
+Em 4 de dezembro de 2026, o utilizador aprovou a **Maya da variante 3** e o **Rybo da variante 5** da prévia local de comparação, baseada nos retratos digitais fornecidos. As pranchas originais geradas por ImageGen estão conservadas em [Maya](../../assets/agents/concept/maya-rybo/maya-prancha.png) e [Rybo](../../assets/agents/concept/maya-rybo/rybo-prancha.png); a numeração conta da esquerda para a direita. Esta escolha fixa a referência visual de cada animal; as animações provisórias dessa prancha foram rejeitadas. A presença e as interações dos animais no escritório continuam em estudo, sem integração no jogo.
 
 ### Interior dos escritórios pessoais
 
