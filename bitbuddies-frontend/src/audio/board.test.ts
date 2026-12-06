@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SoundBoard } from './board';
 import { DEFAULT_SOUND_SETTINGS } from './scheduler';
-import { makeNoise, playVoice } from './synth';
+import { createEcho, makeNoise, playVoice } from './synth';
 
-vi.mock('./synth', () => ({ makeNoise: vi.fn(() => null), playVoice: vi.fn() }));
+const echo = { shared: true };
+vi.mock('./synth', () => ({ createEcho: vi.fn(() => echo), makeNoise: vi.fn(() => null), playVoice: vi.fn() }));
 
 class BrowserAudio {
   static open: BrowserAudio[] = [];
@@ -43,11 +44,12 @@ describe('office audio resource', () => {
     expect(context.limiter.threshold.value).toBe(-18);
     expect(context.limiter.connect).toHaveBeenCalledWith(context.destination);
     expect(makeNoise).toHaveBeenCalledTimes(1);
+    expect(createEcho).toHaveBeenCalledWith(context, context.limiter);
     expect(sound.play('chime')).toBe(false);
     context.ready?.();
     await first;
     expect(sound.play('chime', { pan: -0.5 })).toBe(true);
-    expect(playVoice).toHaveBeenCalledWith(context, context.limiter, 'chime', 4.01, expect.objectContaining({ gain: 0.36, pan: -0.5 }));
+    expect(playVoice).toHaveBeenCalledWith(context, context.limiter, 'chime', 4.01, expect.objectContaining({ gain: 0.36, pan: -0.5, echo }));
     sound.configure(false, DEFAULT_SOUND_SETTINGS);
     expect(sound.play('elevator')).toBe(false);
   });

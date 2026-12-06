@@ -1,10 +1,11 @@
 import { SoundScheduler, type SoundKind, type SoundSettings } from './scheduler';
-import { makeNoise, playVoice } from './synth';
+import { createEcho, makeNoise, playVoice } from './synth';
 
 interface AudioGraph {
   context: AudioContext;
   output: AudioNode;
   noise: AudioBuffer | null;
+  echo: AudioNode;
   resuming?: Promise<void>;
 }
 
@@ -16,7 +17,7 @@ function audioGraph(Context: typeof AudioContext): AudioGraph {
     limiter.knee.value = 12;
     limiter.ratio.value = 6;
     limiter.connect(context.destination);
-    return { context, output: limiter, noise: makeNoise(context) };
+    return { context, output: limiter, noise: makeNoise(context), echo: createEcho(context, limiter) };
   } catch (error) {
     void context.close().catch(() => undefined);
     throw error;
@@ -58,12 +59,12 @@ export class SoundBoard {
   play(kind: SoundKind, opts: { gain?: number; pan?: number; count?: number } = {}): boolean {
     const graph = this.graph;
     if (!graph || graph.context.state !== 'running') return false;
-    const { context, output, noise } = graph;
+    const { context, output, noise, echo } = graph;
     const hidden = typeof document !== 'undefined' && document.hidden;
     const gain = this.scheduler.decide(kind, performance.now(), { hidden, gain: opts.gain });
     if (gain === null) return false;
     try {
-      playVoice(context, output, kind, context.currentTime + 0.01, { gain, pan: opts.pan, count: opts.count, rng: Math.random, noise });
+      playVoice(context, output, kind, context.currentTime + 0.01, { gain, pan: opts.pan, count: opts.count, rng: Math.random, noise, echo });
       return true;
     } catch {
       return false;
