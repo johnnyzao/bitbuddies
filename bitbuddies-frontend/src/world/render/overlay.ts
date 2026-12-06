@@ -8,6 +8,7 @@ import { drawCoinReward, coinRewardBounds, coinRewardScale } from '../../art/coi
 import type { WorldOptions } from '../api';
 import type { Camera } from '../camera';
 import type { Character } from '../sim/character';
+import { petNames } from '../sim/office-pet-clips';
 import { STORM_LIFT } from '../sim/shell';
 import type { Sim } from '../sim/sim';
 import { SHORT_LABEL_FONT, TITLE_FONT } from '../typography';
@@ -16,7 +17,10 @@ import { drawFxBanner } from './github-fx';
 import { paintOfficeAccountChip, paintOfficeAccountDot } from './office-account-marks';
 import { OfficeActorMarks, type OfficeActorBubble as Bubble } from './office-actor-marks';
 import { OfficeInk } from './office-callout-layout';
-import { NAMEPLATE_FONT as LABEL_FONT, OfficeNameplates, PLATE_MARK_FONT as CHIP_FONT, hitWidth, type OfficeNameplate as Label } from './office-nameplates';
+import {
+  NAMEPLATE_FONT as LABEL_FONT, NAMEPLATE_IDLE_FILL, NAMEPLATE_IDLE_TEXT, OfficeNameplates,
+  PLATE_MARK_FONT as CHIP_FONT, hitWidth, showDefaultNameplates, type OfficeNameplate as Label,
+} from './office-nameplates';
 import { OfficeHeadSignals } from './office-head-signals';
 import { paintOfficeChatMark } from './office-chat-mark';
 import { paintOfficeCoinLosses } from './office-coin-loss';
@@ -48,7 +52,8 @@ export class Overlay {
   private readonly actorMarks: OfficeActorMarks;
   private readonly headSignals: OfficeHeadSignals;
   private readonly landmarks: OfficeRoomLandmarks;
-  private readonly freeSlot = (x: number, y: number, w: number, h: number) => !this.placed.covers(x, y, w, h);
+  private readonly freeNameplateSlot = (x: number, y: number, w: number, h: number) =>
+    y >= 0 && y + h <= this.camera.viewH && !this.placed.covers(x, y, w, h);
   private readonly placed = new OverlayOccupancy();
   /** Transformation world -> screen (px CSS ) of the current frame. */
   private k = 1;
@@ -156,6 +161,7 @@ export class Overlay {
       showNames: opts.showNames, bubbleMode: opts.bubbles, scale: this.k, originX: this.ox, originY: this.oy,
       width: camera.viewW, height: camera.viewH,
     });
+    if (showDefaultNameplates(opts.showNames, zoom)) this.drawPetNames();
     this.drawChats(now);
     const notices = this.sim.social.floaters;
     if (notices.length) {
@@ -237,10 +243,37 @@ export class Overlay {
   /** Widths of the parts of the label. The "CODEX" seal (like the "SUB") only appears out of compact mode. */
   private placeLabel(label: Label): boolean {
     const { head } = label;
-    if (!this.names.place(label, this.sx(head.x), this.sy(head.feetY), this.camera.viewW,
-      (x,y,w,h) => y >= 0 && y + h <= this.camera.viewH && this.freeSlot(x,y,w,h))) return false;
+    if (!this.names.place(label, this.sx(head.x), this.sy(head.feetY), this.camera.viewW, this.freeNameplateSlot)) return false;
     this.place(label.x, label.y, hitWidth(label), label.h);
     return true;
+  }
+
+  private drawPetNames(): void {
+    for (const pet of this.sim.pets.all) {
+      const name = petNames[pet.id];
+      const frame = this.names.placePet(name, this.sx(Math.round(pet.x)), this.sy(Math.round(pet.y)),
+        this.camera.viewW, this.freeNameplateSlot);
+      if (!frame) continue;
+      const { x, y, w, h } = frame;
+      this.place(x, y, w, h);
+      this.paintNameplate(x, y, w, h, NAMEPLATE_IDLE_FILL);
+      this.paintNameplateName(name, x + 5, y + h / 2 + .5, NAMEPLATE_IDLE_TEXT);
+    }
+  }
+
+  private paintNameplate(x: number, y: number, w: number, h: number, fill: string): void {
+    const { ctx } = this;
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, h / 2);
+    ctx.fill();
+  }
+
+  private paintNameplateName(name: string, x: number, y: number, color: string): void {
+    const { ctx } = this;
+    ctx.font = LABEL_FONT;
+    ctx.fillStyle = color;
+    ctx.fillText(name, x, y);
   }
 
   private drawLabel(label: Label, selectedAge: number): void {
@@ -253,13 +286,10 @@ export class Overlay {
     const middle = y + h / 2;
     const baseline = middle + 0.5;
     const waiting = ch.mode === 'wait';
-    const fill = selected ? LABEL_ICE : showingBits ? LABEL_INK : waiting ? 'rgba(120,78,0,0.92)' : 'rgba(22,26,38,0.82)';
+    const fill = selected ? LABEL_ICE : showingBits ? LABEL_INK : waiting ? 'rgba(120,78,0,0.92)' : NAMEPLATE_IDLE_FILL;
     const tagWidth = showingBits ? w : baseWidth;
 
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.roundRect(x, y, tagWidth, h, 7.5);
-    ctx.fill();
+    this.paintNameplate(x, y, tagWidth, h, fill);
     if (showingBits) {
       ctx.lineWidth = 1;
       ctx.strokeStyle = selected ? LABEL_INK : LABEL_ICE;
@@ -272,9 +302,7 @@ export class Overlay {
       paintOfficeAccountChip(ctx, pen, middle, account, codex, CHIP_FONT);
       pen += 13;
     }
-    ctx.font = LABEL_FONT;
-    ctx.fillStyle = selected ? LABEL_INK : showingBits ? LABEL_PALE : '#f5f7fb';
-    ctx.fillText(ch.info.name, pen + 1, baseline);
+    this.paintNameplateName(ch.info.name, pen + 1, baseline, selected ? LABEL_INK : showingBits ? LABEL_PALE : NAMEPLATE_IDLE_TEXT);
     pen += nameWidth + 4;
     const badge = ch.appearance.lanyard ?? '#f2b33d';
     if (role) {

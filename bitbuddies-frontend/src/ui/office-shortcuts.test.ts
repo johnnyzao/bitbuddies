@@ -14,6 +14,24 @@ describe('office shortcuts', () => {
     expect(chooseOfficeAction('L', { ...office, mock: true })).toBeUndefined();
   });
 
+  it('only registers capabilities provided by the current office', () => {
+    const port = new EventTarget();
+    const overview = vi.fn();
+    const release = attachOfficeShortcuts(port, {
+      modalEscape: () => false, editing: () => false, followsText: () => false,
+      mock: false, closeOffice: [], perform: { overview },
+    });
+    const press = (key: string, extra = {}) => port.dispatchEvent(
+      Object.assign(new Event('keydown', { cancelable: true }), { key, ...extra }),
+    );
+    for (const key of ['T', 'L', 'M', 'P']) expect(press(key)).toBe(true);
+    expect(press('j', { altKey: true, code: 'KeyJ' })).toBe(true);
+    expect(press('O')).toBe(false);
+    expect(overview).toHaveBeenCalledOnce();
+    release();
+    expect(press('O')).toBe(true);
+  });
+
   it('does not close more than one visible layer or override a modal escape', () => {
     const port = new EventTarget();
     const top = vi.fn(() => false);

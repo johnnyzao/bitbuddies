@@ -1,7 +1,7 @@
 // Sidebar: search, filter on account and the list of rooms -> agents -> subagents.
 import type { AgentInfo } from '../../../shared/types';
 import type { Selection } from '../world/api';
-import type { UiComponent, UiContext } from './context';
+import type { UiComponent, OfficeViewContext } from './context';
 import { DockRoomList } from './dock-cards';
 import { DockDrag } from './dock-drag';
 import { mountDockFilters } from './dock-filters';
@@ -37,7 +37,7 @@ export class Sidebar implements UiComponent {
   private clearBtn: HTMLButtonElement;
   private revealed: Selection = null;
 
-  constructor(private ctx: UiContext) {
+  constructor(private ctx: OfficeViewContext) {
     this.input = h('input', {
       class: 'ui-search__input',
       type: 'search',
@@ -58,6 +58,7 @@ export class Sidebar implements UiComponent {
     const list = h('div', { class: 'ui-rooms', role: 'list', attrs: { 'aria-label': tr("Rooms") } });
     this.scroller.append(list);
     this.rooms = new DockRoomList(list, {
+      readOnly: !!ctx.visit,
       roomSelected: id => {
         const selection = this.ctx.selection();
         return selection?.type === 'room' && selection.id === id;
@@ -69,11 +70,14 @@ export class Sidebar implements UiComponent {
         const bounds = trigger.getBoundingClientRect();
         this.ctx.renameRoom(id, { x: bounds.left + 12, y: bounds.bottom + 4 });
       },
-      dragRoom: (id, trigger) => this.drag.attach(trigger, () => ({kind:'room', id})),
-      dragAgent: (node, current) => this.drag.attach(node, () => {
-        const person = current();
-        return { kind: 'agent', id: person.id, room: person.roomId };
-      }),
+      dragRoom: (id, trigger) => { if (!ctx.visit) this.drag.attach(trigger, () => ({ kind: 'room', id })); },
+      dragAgent: (node, current) => {
+        if (ctx.visit) return;
+        this.drag.attach(node, () => {
+          const person = current();
+          return { kind: 'agent', id: person.id, room: person.roomId };
+        });
+      },
       account: id => this.ctx.account(id),
       openAgent: id => this.selectAgent(id),
       paintAgent: (row, actor) => this.updateRow(row, actor),
@@ -94,7 +98,7 @@ export class Sidebar implements UiComponent {
     });
     this.empty = h('div', { class: 'ui-side__empty', hidden: true }, this.emptyText, this.clearBtn);
     this.scroller.append(this.empty);
-    this.rail = attachScrollbar(this.scroller, tr("Rooms and agents"));
+    this.rail = attachScrollbar(this.scroller, tr("Rooms and agents"), ctx.signal);
 
     const close = iconButton(ICONS.close, tr("Close Bit Circuit"), () => ctx.togglePanel('sidebar', false), 'ui-side__close bb-press');
     this.el = h(

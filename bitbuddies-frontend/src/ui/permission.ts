@@ -54,7 +54,7 @@ export function nextPermissionAgent(agents: readonly AgentInfo[], currentId?: st
 }
 
 /** Select the agent and ask the card to appear (roll to him and get the focus). */
-export function focusPermission(ctx: UiContext, agentId: string): void {
+export function focusPermission(ctx: Pick<UiContext, 'select' | 'root'>, agentId: string): void {
   ctx.select({ type: 'agent', id: agentId }, { focus: true });
   ctx.root.dispatchEvent(new CustomEvent(PERMISSION_FOCUS_EVENT, { detail: agentId }));
 }

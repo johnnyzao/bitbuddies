@@ -1,8 +1,8 @@
-export type OfficeAction = 'search' | 'help' | 'follow' | 'terminal' | 'replay' | 'permission' | 'overview' | 'day' | 'dock' | 'feed';
+export type OfficeAction = 'search' | 'help' | 'follow' | 'terminal' | 'replay' | 'permission' | 'overview' | 'avatar' | 'day' | 'dock' | 'feed';
 
 const keymap = new Map<string, OfficeAction>([
   ['/', 'search'], ['?', 'help'], ['f', 'follow'], ['t', 'terminal'], ['l', 'replay'], ['p', 'permission'],
-  ['o', 'overview'], ['m', 'day'], ['[', 'dock'], [']', 'feed'],
+  ['o', 'overview'], ['c', 'avatar'], ['m', 'day'], ['[', 'dock'], [']', 'feed'],
 ]);
 
 type KeyState = {
@@ -23,7 +23,7 @@ type Shortcuts = {
   modalEscape: () => boolean;
   closeOffice: Array<() => boolean>;
   mock: boolean;
-  perform: Record<OfficeAction, () => void>;
+  perform: Partial<Record<OfficeAction, () => void>>;
 };
 
 export function attachOfficeShortcuts(port: EventTarget, config: Shortcuts): () => void {
@@ -31,7 +31,7 @@ export function attachOfficeShortcuts(port: EventTarget, config: Shortcuts): () 
     const event = raw as KeyboardEvent;
     if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
     if (event.altKey) {
-      if (event.code === 'KeyJ' && !event.repeat && !event.shiftKey && !config.followsText(event.target) && !config.editing() && !config.modalEscape()) {
+      if (event.code === 'KeyJ' && !event.repeat && !event.shiftKey && !config.followsText(event.target) && !config.editing() && !config.modalEscape() && config.perform.permission) {
         event.preventDefault();
         config.perform.permission();
       }
@@ -44,9 +44,10 @@ export function attachOfficeShortcuts(port: EventTarget, config: Shortcuts): () 
     const action = chooseOfficeAction(event.key, {
       typing: config.followsText(event.target), editorOpen: config.editing(), mock: config.mock,
     });
-    if (!action) return;
+    const perform = action && config.perform[action];
+    if (!perform) return;
     event.preventDefault();
-    config.perform[action]();
+    perform();
   };
   port.addEventListener('keydown', keydown);
   return () => port.removeEventListener('keydown', keydown);

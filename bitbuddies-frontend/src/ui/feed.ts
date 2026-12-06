@@ -3,7 +3,7 @@ import { partsKey } from '../../../shared/appearance';
 import type { AgentInfo, FeedItem } from '../../../shared/types';
 import { access, isLoopbackHostname } from '../net/access';
 import { attachScrollbar } from './component-motion';
-import type { UiComponent, UiContext } from './context';
+import type { UiComponent, OfficeViewContext } from './context';
 import { h, setHidden, setText } from './dom';
 import { attachFeedHeader } from './feed-header';
 import { FeedLedger } from './feed-ledger';
@@ -57,7 +57,7 @@ export class FeedPanel implements UiComponent {
   /** Appearance/account of agents with saved events (feed survives the agent's exit). */
   private meta = new Map<string, FeedAgentMeta>();
 
-  constructor(private ctx: UiContext) {
+  constructor(private ctx: OfficeViewContext) {
     this.list = h('ol', { class: 'ui-feed__list', role: 'log', attrs: { 'aria-label': tr("Recent events"), 'aria-live': 'off' } });
     this.rows = attachFeedRows(this.list, ctx, {
       describe: feedText,
@@ -65,15 +65,15 @@ export class FeedPanel implements UiComponent {
       appearance: (id, initial) => this.meta.get(id) ?? (initial ? this.metaFromStore(id) : undefined),
     });
     this.empty = h('p', { class: 'ui-feed__empty', text: tr("Check this feed for what the agents are doing.") });
-    const replay = createSessionReplay();
+    const replay = ctx.visit ? undefined : createSessionReplay();
     const eventsId = 'ui-feed-events';
     const scroller = this.scroller = h('div', { class: 'ui-feed__scroll', attrs: { id: eventsId } }, this.list, this.empty);
     this.head = attachFeedHeader(eventsId, {
       toggle: () => ctx.togglePanel('feed'),
       follow: () => this.resume(),
-      replay: () => void replay.open(),
+      replay: () => void replay?.open(),
     });
-    const feedScroll = attachScrollbar(scroller, tr("Bit Tape"));
+    const feedScroll = attachScrollbar(scroller, tr("Bit Tape"), ctx.signal);
     scroller.addEventListener('scroll', () => {
       this.viewport.measure(scroller);
       this.ctx.invalidate();
@@ -92,14 +92,15 @@ export class FeedPanel implements UiComponent {
     scroller.addEventListener('mouseenter', () => pointer(true));
     scroller.addEventListener('mouseleave', () => pointer(false));
 
-    ctx.store.on('feed', (fresh) => {
+    const offFeed = ctx.store.on('feed', (fresh) => {
       this.appendPending(fresh);
       ctx.invalidate();
     });
+    ctx.signal?.addEventListener('abort', offFeed, { once: true });
     this.ledger.seed(ctx.store.feed);
     this.pruneMeta();
     // Matches and bets resolved in the office (social life) enter the feed as local events.
-    ctx.world.onSocialEvent?.(event => {
+    if (!ctx.visit) ctx.world.onSocialEvent?.(event => {
       const actor = ctx.agent(event.agentId);
       if (actor) {
         this.appendPending([socialFeedLine(event, actor)]);
@@ -135,7 +136,7 @@ export class FeedPanel implements UiComponent {
     );
     this.head.update({
       heldCount: open && this.viewport.held ? newCount : 0,
-      replayAvailable: open && !access().remote && isLoopbackHostname(location.hostname) &&
+      replayAvailable: !this.ctx.visit && open && !access().remote && isLoopbackHostname(location.hostname) &&
         !this.ctx.store.mock && !this.ctx.store.replaying,
       mutedAccounts: hidden.map(id => this.ctx.account(id)?.name ?? id),
       latest: latest ? `${latest.agentName}: ${latest.activity.icon} ${feedText(latest)}` : '',

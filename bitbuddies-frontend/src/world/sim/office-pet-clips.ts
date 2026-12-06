@@ -1,5 +1,6 @@
 export const petIds = ['maya', 'rybo'] as const;
 export type PetId = typeof petIds[number];
+export const petNames: Readonly<Record<PetId, string>> = { maya: 'Maya', rybo: 'Rybo' };
 
 export const petRows = {
   idle: 0, walk: 1, food: 2, belly: 3, bark: 4, sit: 5, sleep: 6,

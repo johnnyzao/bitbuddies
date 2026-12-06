@@ -6,6 +6,8 @@ import { DEFAULT_WORLD_OPTIONS } from '../api';
 import { FOOT_DX, FOOT_DY, TILE } from '../constants';
 import { assembleBuilding, type BuildingLayout } from '../layout/building';
 import { LOUNGE_ID, RECEPTION_ID } from '../layout/core';
+import { columnsFor, inRect } from '../layout/geometry';
+import { layoutProjectRoom } from '../layout/room';
 import type { AreaLayout } from '../layout/types';
 import { FREE, WalkGrid } from '../path/grid';
 import { officePetFrame, officePetWalkFrame, petClipDuration, PET_WALK_CYCLE_PX, type PetAction } from './office-pet-clips';
@@ -33,8 +35,8 @@ it('runs both residents through floor-only walks and distinct rest spots in an e
   const pets = new OfficePets(27);
   const actions = new Map<string, Set<PetAction>>();
   const seats = new Map<string, Set<string>>();
-  for (let elapsed = 0; elapsed <= 180_000; elapsed += 100) {
-    pets.update(office, noAgents, start + elapsed, .1);
+  for (let elapsed = 0; elapsed <= 300_000; elapsed += 200) {
+    pets.update(office, noAgents, start + elapsed, .2);
     for (const pet of pets.all) {
       expect(office.grid.get(...cell(pet))).toBe(FREE);
       expect(pet.audience).toBeUndefined();
@@ -48,6 +50,69 @@ it('runs both residents through floor-only walks and distinct rest spots in an e
   for (const [id, seen] of actions) {
     expect(seen).toEqual(new Set(['idle', 'walk', 'sit', 'sleep']));
     expect(seats.get(id)!.size).toBeGreaterThan(1);
+  }
+});
+
+it('gives each dog repeated stops in every room of a multi-project office', () => {
+  const slots = [0, 2, 3, 4];
+  const projects = slots.map(slot => layoutProjectRoom({ id: `project-${slot}`, slot, seed: 39 + slot }));
+  const office = assembleBuilding(columnsFor(slots), projects, 0, 27);
+  const rooms = [...office.core, ...projects];
+  const pets = new OfficePets(27);
+  const stops = new Map<string, number>();
+  const walking = new Set<string>();
+  const corridor = new Set<string>();
+  for (let elapsed = 0; elapsed <= 1_200_000; elapsed += 200) {
+    pets.update(office, noAgents, start + elapsed, .2);
+    for (const pet of pets.all) {
+      const position = cell(pet);
+      if (inRect(office.corridor.rect, ...position)) corridor.add(pet.id);
+      if (pet.action === 'walk') {
+        walking.add(pet.id);
+        continue;
+      }
+      if (!walking.delete(pet.id)) continue;
+      const room = rooms.find(area => inRect(area.rect, ...position));
+      if (!room) continue;
+      const key = `${pet.id}/${room.id}`;
+      stops.set(key, (stops.get(key) ?? 0) + 1);
+    }
+  }
+  for (const { id } of pets.all) {
+    expect(corridor.has(id)).toBe(true);
+    for (const room of rooms) expect(stops.get(`${id}/${room.id}`) ?? 0, `${id}/${room.id}`).toBeGreaterThanOrEqual(2);
+  }
+});
+
+it('skips a project until it opens and leaves when it is no longer available', () => {
+  const sim = new Sim(officeArt, () => DEFAULT_WORLD_OPTIONS, null, { patioSeed: 27 });
+  const info = { id: 'studio', name: 'Studio', slot: 0, path: '/test/studio', seed: 41, createdAt: start };
+  sim.applySnapshot({ rev: 1, serverTime: start, rooms: [info], agents: [], accounts: [],
+    meta: { demo: false, startedAt: start, version: 'test-fixture', sources: [] } }, start);
+  const studio = sim.rooms.get(info.id)!;
+  let now = start;
+  const inStudio = (pet: Parameters<typeof cell>[0]) => inRect(studio.layout.rect, ...cell(pet));
+  const step = () => sim.pets.update(sim.building, noAgents, now += 200, .2);
+
+  studio.setPhase('building', now);
+  for (let frame = 0; frame < 2_500; frame++) {
+    step();
+    expect(sim.pets.all.some(inStudio)).toBe(false);
+  }
+
+  studio.setPhase('ready', now);
+  const deadline = now + 500_000;
+  while (now < deadline && !sim.pets.all.some(pet => pet.action !== 'walk' && inStudio(pet))) step();
+  const resident = sim.pets.all.find(pet => pet.action !== 'walk' && inStudio(pet));
+  expect(resident).toBeDefined();
+
+  studio.listed = false;
+  const leaveBy = now + 60_000;
+  while (now < leaveBy && sim.pets.all.some(inStudio)) step();
+  expect(sim.pets.all.some(inStudio)).toBe(false);
+  for (let frame = 0; frame < 2_500; frame++) {
+    step();
+    expect(sim.pets.all.some(inStudio)).toBe(false);
   }
 });
 

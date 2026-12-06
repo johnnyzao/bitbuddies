@@ -4,7 +4,7 @@ import { isLoopbackHostname, loadAccess } from './net/access';
 import { connectOffice } from './net/office-connection';
 import { OfficeStore } from './net/store';
 import { createWorld } from './world';
-import { createUI } from './ui';
+import { mountUi } from './ui';
 import { createDaylightPalette } from './ui/daylight-palette';
 import { mountMeetingBoard } from './ui/meeting-board';
 import { circuitFallback } from './ui/circuit-entry';
@@ -36,9 +36,9 @@ export function start(entryUrl?: string): void {
         body: JSON.stringify({ action: 'status' }), signal: AbortSignal.timeout(7000), cache: 'no-store',
       }),
       () => fetch('/api/circuit/config', { signal: AbortSignal.timeout(4000), cache: 'no-store' }),
-    ), () => loadPrefs(safeLocalStorage()).daylight)
+    ), () => loadPrefs(safeLocalStorage()).daylight, onDaylight)
     : undefined;
-  createUI(uiRoot, store, world, fromCircuit, circuit);
+  mountUi(uiRoot, world, { kind: 'owner', store, fromCircuit, circuit });
   if (fromCircuit) restoreStandaloneCircuitPlayer(world);
   if (params.get('view') === 'circuit') void circuit?.show();
   else if (circuit) scheduleCircuitPrewarm(loadCircuitView);

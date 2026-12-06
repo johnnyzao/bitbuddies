@@ -556,7 +556,7 @@ export const INSTALL_MODES = {
     label: 'Docker + Ponte local',
     badge: 'Contentor isolado',
     summary: 'Prepara montagens só de leitura e liga a ponte local ao computador para abrir sessões na pasta Projects.',
-    code: 'npm run docker:up\n# Windows (após 1.ª config): start-bitbuddies.cmd',
+    code: 'npm run docker:up',
     note: 'A ponte local executa os motores no host sem expor credenciais ao contentor.',
   },
 };
@@ -901,7 +901,7 @@ export const I18N_DATA = {
             {
               num: '02',
               title: 'Arrancar Docker + Ponte no host',
-              desc: 'Cria as montagens só de leitura e liga a ponte local. No Windows, após a 1.ª configuração, podes abrir start-bitbuddies.cmd.',
+              desc: 'Cria as montagens só de leitura e liga a ponte local.',
               cmd: 'npm run docker:up',
             },
             {
@@ -1322,7 +1322,7 @@ export const I18N_DATA = {
           label: 'Docker + Local bridge',
           badge: 'Isolated container',
           summary: 'Prepares read-only profile mounts and connects the host bridge to launch sessions in your Projects folder.',
-          code: 'npm run docker:up\n# Windows (after first setup): start-bitbuddies.cmd',
+          code: 'npm run docker:up',
           note: 'The local bridge runs engines on the host without exposing credentials to the container.',
         },
       },
@@ -1394,7 +1394,7 @@ export const I18N_DATA = {
             {
               num: '02',
               title: 'Start Docker + host bridge',
-              desc: 'Sets up read-only mounts and connects the host bridge. On Windows, after initial setup, double-click start-bitbuddies.cmd anytime.',
+              desc: 'Sets up read-only mounts and connects the host bridge.',
               cmd: 'npm run docker:up',
             },
             {

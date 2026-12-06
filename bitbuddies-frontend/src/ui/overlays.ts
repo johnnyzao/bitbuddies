@@ -1,5 +1,5 @@
 // Status layers: loading splash, empty office and lost connection notice.
-import type { UiComponent, UiContext } from './context';
+import type { OfficeViewContext, UiComponent, UiContext } from './context';
 import { h, setAttr, setHidden, setText } from './dom';
 import { emptyOffice, OfficeAvailability, OfficeWakeup } from './office-availability';
 import { emptyOverlayReading, offlineCopy, splashReading } from './office-overlay-content';
@@ -68,7 +68,7 @@ export class Splash implements UiComponent {
 }
 
 /** Connected and without any session: the "empty office" card appears (and the panels do not repeat the warning). */
-export function officeIsEmpty(ctx: UiContext): boolean {
+export function officeIsEmpty(ctx: OfficeViewContext): boolean {
   return emptyOffice(ctx.store);
 }
 

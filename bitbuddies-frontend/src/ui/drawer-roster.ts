@@ -1,5 +1,5 @@
 import type { AgentInfo } from '../../../shared/types';
-import type { UiContext } from './context';
+import type { OfficeViewContext } from './context';
 import { h, KeyedList } from './dom';
 import { createAgentRow, updateAgentRow, type AgentRowFrame } from './rows';
 
@@ -8,7 +8,7 @@ export class DrawerRoster {
   readonly el = h('div', { class: 'ui-team' });
   private readonly rows: KeyedList<AgentRowFrame>;
 
-  constructor(private readonly ctx: UiContext) {
+  constructor(private readonly ctx: OfficeViewContext) {
     const open = (id: string) => ctx.select({ type: 'agent', id }, { focus: true });
     this.rows = new KeyedList(this.el, {
       key: frame => frame.actor.id,

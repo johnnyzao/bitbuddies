@@ -24,7 +24,8 @@ import '../../../circuit/scene/server-panel.js';
 import '../../../circuit/scene/visits-panel.js';
 import '../../../circuit/scene/circuit.js';
 
-type View = { show(): void; hide(): void; leaveVisit(): void };
+type SceneView = { show(): void; hide(): void; leaveVisit(): void };
+type View = SceneView & { setVisiting(active: boolean): void };
 type Options = {
   onOffice(player?: { name: string }): Promise<void>;
   onVisit?(visit: unknown): void;
@@ -84,7 +85,7 @@ declare global {
   interface Window { CircuitScene: { mount(root: ShadowRoot, options: Options & {
     serverPanel: ReturnType<typeof serverPanelText>;
     visitsPanel: ReturnType<typeof visitsPanelText>;
-  }): View } }
+  }): SceneView } }
 }
 
 export function mountCircuitView(options: Options): View {
@@ -157,6 +158,8 @@ export function mountCircuitView(options: Options): View {
   const scene = window.CircuitScene.mount(root, { ...options, serverPanel: serverPanelText(), visitsPanel: visitsPanelText() });
   return {
     show() {
+      host.style.visibility = '';
+      host.inert = false;
       streetKeys.clear();
       host.hidden = false;
       scene.show();
@@ -168,6 +171,11 @@ export function mountCircuitView(options: Options): View {
     },
     leaveVisit() {
       scene.leaveVisit();
+    },
+    setVisiting(active) {
+      host.style.visibility = active ? 'hidden' : '';
+      host.inert = active;
+      if (!active && !host.hidden) canvas.focus({ preventScroll: true });
     },
   };
 }

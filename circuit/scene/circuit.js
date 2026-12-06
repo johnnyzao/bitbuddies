@@ -120,7 +120,12 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
     if (office.id === snapshot.self.id) queue({ type: 'enter_own' });
     else if (office.visitsOpen) queue({ type: 'enter', officeId: office.id });
   }
-  const leave = () => queue({ type: snapshot?.ownOffice ? 'return_own' : 'leave' });
+  const leave = () => {
+    // The native reception keeps reporting contact until its exit transition
+    // finishes. The authoritative frame has already removed the visit by then.
+    if (snapshot?.ownOffice) queue({ type: 'return_own' });
+    else if (snapshot?.visit) queue({ type: 'leave' });
+  };
   doorTarget.addEventListener('click', enterNearby);
   if (options.onOffice) root.addEventListener('keydown', event => {
     if (stopped || modalOpen() || event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey
@@ -131,6 +136,8 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
   });
   addEventListener('keydown', event => {
     if (stopped || modalOpen() || event.key !== 'Escape' || event.repeat) return;
+    // In the native interior, Escape belongs to the office panels first.
+    if (snapshot?.visit && options.onVisit) return;
     if (connected && (snapshot?.visit || snapshot?.ownOffice)) {
       event.preventDefault();
       leave();

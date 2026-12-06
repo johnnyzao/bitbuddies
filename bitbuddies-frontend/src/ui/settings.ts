@@ -1,7 +1,7 @@
 // Settings window: office options, warnings, demo mode and version information.
 import { access, remoteLogout } from '../net/access';
 import { attachScrollbar, ChoiceMenu } from './component-motion';
-import type { UiComponent, UiContext } from './context';
+import type { OfficeViewContext, UiComponent, UiContext } from './context';
 import { h, iconButton, setHidden } from './dom';
 import { ICONS } from './icons';
 import { notificationState, type Notifier } from './notify';
@@ -25,28 +25,27 @@ export class SettingsDialog implements UiComponent {
   readonly el: HTMLDialogElement;
   private readonly shell: PopupShell;
   private readonly fields: ReturnType<typeof mountSettingsFields>;
-  private soundGroup: SoundSettingsGroup;
+  private soundGroup?: SoundSettingsGroup;
   private demoGroup: HTMLElement;
   /** Only on the mobile page (remote door with login): leave this device. */
   private remoteGroup: HTMLElement;
   private logoutBtn: HTMLButtonElement;
-  private about: AboutGroup;
+  private about?: AboutGroup;
   private readonly actions: SettingsActions;
   private anchor: HTMLElement | null = null;
 
   constructor(
-    private ctx: UiContext,
-    notifier: Notifier,
-    sound: SoundControl,
+    private ctx: OfficeViewContext,
+    private owner?: { ctx: UiContext; notifier: Notifier; sound: SoundControl },
   ) {
     this.actions = new SettingsActions({
-      demoAllowed: () => !ctx.store.mock && !access().remote,
-      demoActive: () => !!ctx.store.liveSnapshot?.meta.demo,
-      putDemo: on => ctx.store.setDemo(on),
+      demoAllowed: () => !!owner && !ctx.store.mock && !access().remote,
+      demoActive: () => !!owner?.ctx.store.liveSnapshot?.meta.demo,
+      putDemo: async on => await owner?.ctx.store.setDemo(on) ?? false,
       notificationsOn: () => ctx.prefs.browserNotifications,
-      requestNotifications: () => notifier.enableBrowserNotifications(),
+      requestNotifications: async () => await owner?.notifier.enableBrowserNotifications() ?? 'unsupported',
       setNotifications: browserNotifications => ctx.updatePrefs({ browserNotifications }),
-      remote: () => access().remote,
+      remote: () => !!owner && access().remote,
       signOut: () => remoteLogout(),
       refresh: () => ctx.invalidate(),
     });
@@ -56,8 +55,8 @@ export class SettingsDialog implements UiComponent {
     }, {
       demo: () => void this.toggleDemo(),
       notifications: () => void this.toggleNotifications(),
-    });
-    this.soundGroup = new SoundSettingsGroup(ctx, sound);
+    }, ctx.signal);
+    this.soundGroup = owner ? new SoundSettingsGroup(owner.ctx, owner.sound) : undefined;
 
     const languagePreference = getLocalePreference();
     const language = new ChoiceMenu(
@@ -115,7 +114,7 @@ export class SettingsDialog implements UiComponent {
       ),
     );
 
-    this.about = new AboutGroup(ctx);
+    this.about = owner ? new AboutGroup(owner.ctx) : undefined;
 
     const close = iconButton(ICONS.close, tr("Close settings"), () => this.hide(), 'ui-icon-btn--sm');
     const body = h(
@@ -128,19 +127,14 @@ export class SettingsDialog implements UiComponent {
         h('h3', { text: tr("Office") }),
         ...this.fields.office,
       ),
-      h(
-        'div',
-        { class: 'ui-set-group' },
-        h('h3', { text: tr("Alerts") }),
-        this.fields.alerts,
-      ),
-      this.soundGroup.el,
-      languageGroup,
-      this.demoGroup,
-      this.remoteGroup,
-      this.about.el,
+      owner ? h('div', { class: 'ui-set-group' }, h('h3', { text: tr("Alerts") }), this.fields.alerts) : null,
+      this.soundGroup?.el,
+      owner ? languageGroup : null,
+      owner ? this.demoGroup : null,
+      owner ? this.remoteGroup : null,
+      this.about?.el,
     );
-    const scroll = attachScrollbar(body, tr("Settings"));
+    const scroll = attachScrollbar(body, tr("Settings"), ctx.signal);
     this.el = h(
       'dialog',
       { class: 'ui-dialog ui-settings', attrs: { 'aria-labelledby': 'ui-settings-title', id: 'ui-settings' } },
@@ -148,6 +142,7 @@ export class SettingsDialog implements UiComponent {
       scroll.el,
     );
     this.shell = new PopupShell(this.el, () => this.hide());
+    ctx.signal?.addEventListener('abort', () => this.hide(true), { once: true });
     this.el.addEventListener('close', () => {
       language.close(false, true);
       if (!this.isOpen) this.anchor?.setAttribute('aria-expanded', 'false');
@@ -170,7 +165,7 @@ export class SettingsDialog implements UiComponent {
   showAbout(anchor: HTMLElement): void {
     if (!this.isOpen) this.toggle(anchor);
     this.render();
-    requestAnimationFrame(() => this.about.highlight());
+    requestAnimationFrame(() => this.about?.highlight());
   }
 
   hide(immediate = false): void {
@@ -184,16 +179,16 @@ export class SettingsDialog implements UiComponent {
   render(): void {
     const remote = access().remote;
     this.fields.render({
-      demo: Boolean(this.ctx.store.liveSnapshot?.meta.demo),
+      demo: Boolean(this.owner?.ctx.store.liveSnapshot?.meta.demo),
       demoPending: this.actions.demoPending,
       notifications: notificationState(),
       notificationPending: this.actions.notificationPending,
     });
-    this.soundGroup.render();
+    this.soundGroup?.render();
     setHidden(this.demoGroup, this.ctx.store.mock || remote);
     setHidden(this.remoteGroup, !remote);
     this.logoutBtn.disabled = this.actions.logoutPending;
-    this.about.render();
+    this.about?.render();
   }
 
   private async toggleNotifications(): Promise<void> {

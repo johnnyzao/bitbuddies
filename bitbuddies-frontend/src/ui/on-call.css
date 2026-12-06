@@ -588,4 +588,4 @@
     bottom: calc(var(--on-call-edge) + var(--on-call-journal-height) + var(--on-call-journal-bottom));
   }
 }
-#ui[hidden], .has-native-circuit #world { display: none; }
+#ui[hidden] { display: none; }

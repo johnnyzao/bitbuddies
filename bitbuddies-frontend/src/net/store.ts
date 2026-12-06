@@ -18,6 +18,10 @@ export interface StoreEvents extends StreamMessages {
   update: { build: string; current: string };
 }
 
+/** Rendering ports shared by the private office and a network-free Circuit visit. */
+export type OfficeViewStore = Pick<OfficeStore,
+  'snapshot' | 'mock' | 'replaying' | 'connection' | 'agent' | 'room' | 'feed' | 'on'>;
+
 export interface StoreOptions {
   mock?: boolean;
   search?: string;

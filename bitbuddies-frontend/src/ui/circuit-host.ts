@@ -2,7 +2,8 @@ import type { createWorld, RemoteInteriorPeer } from '../world';
 import type { DaylightMode } from '../world/api';
 import type { mountCircuitView } from './circuit-view';
 import { createCircuitTransition } from './circuit-transition';
-import { mountCircuitVisit, type CircuitVisitHandle, type CircuitVisitState } from './circuit-visit';
+import { mountCircuitVisit, type CircuitVisitHandle } from './circuit-visit';
+import type { CircuitVisitState } from './circuit-visit-store';
 
 type OfficeWorld = Pick<
   ReturnType<typeof createWorld>,
@@ -16,6 +17,7 @@ export function mountCircuitHost(
   loadView: () => Promise<{ mountCircuitView: MountCircuitView }>,
   fallback: () => Promise<string | undefined>,
   daylight: () => DaylightMode,
+  onDaylight: (night: number) => void,
 ) {
   const transition = createCircuitTransition();
   const params = new URLSearchParams(location.search);
@@ -85,7 +87,7 @@ export function mountCircuitHost(
 
   function applyVisit(next: CircuitVisitState | null) {
     latestVisit = next;
-    if (next && activeVisit && activeVisitOfficeId === next.officeId) {
+    if (next && activeVisit && activeVisitOfficeId === next.officeId && !transition.running) {
       activeVisit.update(next);
       return;
     }
@@ -97,6 +99,7 @@ export function mountCircuitHost(
           activeVisit?.destroy();
           activeVisit = undefined;
           activeVisitOfficeId = undefined;
+          view?.setVisiting(false);
         });
         return;
       }
@@ -108,9 +111,13 @@ export function mountCircuitHost(
         activeVisit?.destroy();
         activeVisitOfficeId = target.officeId;
         activeVisit = mountCircuitVisit(target, {
+          homeCanvas: canvas,
+          homeUi: uiRoot,
+          onDaylight,
           getWorldOptions: () => world.getOptions(),
           onLeave: () => view?.leaveVisit(),
         });
+        view?.setVisiting(true);
       });
       if (latestVisit && latestVisit.officeId === activeVisitOfficeId) {
         activeVisit?.update(latestVisit);
@@ -119,6 +126,7 @@ export function mountCircuitHost(
           activeVisit?.destroy();
           activeVisit = undefined;
           activeVisitOfficeId = undefined;
+          view?.setVisiting(false);
         });
       }
     });

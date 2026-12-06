@@ -1,6 +1,6 @@
 // Context shared between interface components.
 import type { AccountInfo, AgentInfo } from '../../../shared/types';
-import type { OfficeStore } from '../net/store';
+import type { OfficeStore, OfficeViewStore } from '../net/store';
 import type { Selection, WorldApi } from '../world/api';
 import type { UiPrefs } from './prefs';
 import type { ProjectIcons } from './project-icons';
@@ -46,8 +46,19 @@ export interface TerminalRouter {
 
 export type HelpSection = 'usage' | 'codex';
 
-export interface UiContext {
-  readonly store: OfficeStore;
+export interface OfficeVisitUi {
+  readonly officeName: string;
+  readonly visitorName: string;
+  onLeave(): void;
+  focusVisitor(): void;
+}
+
+export type OfficeViewContext = UiContext<OfficeViewStore>;
+
+export interface UiContext<Store extends OfficeViewStore = OfficeStore> {
+  readonly store: Store;
+  readonly visit?: OfficeVisitUi;
+  readonly signal?: AbortSignal;
   readonly projectIcons: ProjectIcons;
   /** Terminal window (defined after the panels exist). */
   terminals?: TerminalRouter;

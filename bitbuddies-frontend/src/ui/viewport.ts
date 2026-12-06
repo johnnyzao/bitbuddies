@@ -19,13 +19,15 @@ export class FreeArea {
     private world: WorldApi,
     panels: FreeAreaPanels,
     private flags: () => PanelFlags,
+    private signal?: AbortSignal,
   ) {
     this.focus = new ViewportFocus(active => {
       panels.drawer.classList.toggle('is-opening', active);
       if (!active) this.sync();
     }, () => this.refocusClippedAgent());
-    this.surface = attachViewportSurface(panels, () => this.schedule());
-    observeCameraFocus(() => this.clearIntent(), () => this.onDoubleActivate());
+    this.surface = attachViewportSurface(panels, () => this.schedule(), signal);
+    signal?.addEventListener('abort', () => { this.frame.cancel(); this.focus.closeGuard(); }, { once: true });
+    observeCameraFocus(() => this.clearIntent(), () => this.onDoubleActivate(), signal);
   }
 
   /** Margins currently reported to the world. */
@@ -43,6 +45,7 @@ export class FreeArea {
   }
 
   sync({ refocus = true }: { refocus?: boolean } = {}): void {
+    if (this.signal?.aborted) return;
     this.frame.cancel();
     const flags = this.flags();
     const geometry = this.surface.read();

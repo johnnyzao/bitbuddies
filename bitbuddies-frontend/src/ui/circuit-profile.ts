@@ -51,6 +51,7 @@ function profilePortrait(animate: boolean, initialAppearance: Appearance) {
   return {
     view,
     render,
+    dispose: () => movement?.cancel(),
     setPlaying(next: boolean) {
       if (!movement) return;
       if (next) { movement.currentTime = 0; movement.play(); }
@@ -136,4 +137,21 @@ export function mountCircuitProfile(trigger: HTMLButtonElement, panel: HTMLEleme
   }
 
   return { refresh, dispose: unsubscribeAppearance, get pending() { return pending; }, get returning() { return returning; } };
+}
+
+/** Render the visitor's own Circuit identity without loading any office account data. */
+export function mountVisitorProfile(trigger: HTMLButtonElement, panel: HTMLElement, visitorName: () => string, signal?: AbortSignal) {
+  const appearance = getCircuitPlayerAppearance();
+  const picture = profilePortrait(true, appearance);
+  const header = profilePortrait(false, appearance);
+  const name = h('strong', { class: 'on-call-profile__name' });
+  trigger.classList.add('on-call-menu__trigger--profile');
+  trigger.setAttribute('aria-label', tr("Profile menu"));
+  trigger.replaceChildren(picture.view);
+  picture.setPlaying(true);
+  panel.prepend(h('div', { class: 'on-call-profile__account' }, header.view,
+    h('div', { class: 'on-call-profile__identity' }, name, h('small', { text: tr("Circuit account") }))));
+  const unsubscribe = subscribeCircuitPlayerAppearance(next => { picture.render(next); header.render(next); });
+  signal?.addEventListener('abort', () => { unsubscribe(); picture.dispose(); }, { once: true });
+  return () => setText(name, visitorName() || tr("Visitor"));
 }

@@ -8,7 +8,7 @@ import { appearanceKey } from '../art/character/appearance';
 import { bitbuddiesAppearance } from '../art/character/cast';
 import { hash32 } from '../../../shared/hash';
 import { officeArt } from '../art/office-art';
-import type { OfficeStore } from '../net/store';
+import type { OfficeViewStore } from '../net/store';
 import { DEFAULT_WORLD_OPTIONS, seasonalThemeFor, type SocialEvent, type SoundCue, type WorldApi, type WorldOptions, type WorldPlayback } from './api';
 import { loadWorldAssets } from './assets';
 import { Camera } from './camera';
@@ -67,7 +67,7 @@ export interface RemoteInteriorPeer {
   appearance?: unknown;
 }
 
-export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: CreateWorldOptions = {}): WorldApi & {
+export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewStore, 'mock' | 'snapshot' | 'on'>, o: CreateWorldOptions = {}): WorldApi & {
   debug: WorldDebug;
   meetingBoard: OfficeSurfaceWorld;
   planningBook: OfficeSurfaceWorld;

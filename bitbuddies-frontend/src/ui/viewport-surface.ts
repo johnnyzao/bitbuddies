@@ -32,20 +32,21 @@ function mountProbes(root: HTMLElement) {
   return probes;
 }
 
-export function attachViewportSurface(panels: FreeAreaPanels, invalidate: () => void) {
+export function attachViewportSurface(panels: FreeAreaPanels, invalidate: () => void, signal?: AbortSignal) {
   const { root, topbar, summary, sidebar, drawer, feed } = panels;
   const [open, closed, gap] = mountProbes(root);
   const view = root.ownerDocument.defaultView ?? window;
   const style = root.style;
   let toast: { bottom: number; width: number } | undefined;
 
-  view.addEventListener('resize', invalidate);
+  view.addEventListener('resize', invalidate, { signal });
   feed.addEventListener('transitionend', event => {
     if (event.target === feed) invalidate();
-  });
+  }, { signal });
   if (typeof ResizeObserver === 'function') {
     const observer = new ResizeObserver(invalidate);
     [topbar, open, gap, sidebar, drawer].forEach(node => observer.observe(node));
+    signal?.addEventListener('abort', () => observer.disconnect(), { once: true });
   }
 
   return {

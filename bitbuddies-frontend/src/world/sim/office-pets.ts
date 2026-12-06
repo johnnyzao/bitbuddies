@@ -17,6 +17,7 @@ type Rest = 'idle' | 'sit' | 'sleep';
 type Visit = { actorId: string; kind: PetInteraction };
 type Destination = { tile: Tile; rest: Rest; visit?: Visit };
 type Route = { steps: number[]; index: number; destination: Destination };
+type RoomStops = { area: AreaLayout; tiles: Tile[] };
 
 export interface OfficePet {
   readonly id: PetId;
@@ -36,15 +37,17 @@ interface Resident extends OfficePet {
   turns: number;
   interactions: number;
   nextVisit: number;
+  roamNext: boolean;
+  roomVisits: Map<string, number>;
   route?: Route;
   lastStop?: Tile;
 }
 
 const MOVE_SPEED = 14;
-const MAX_RANGE = 12 * TILE;
+const VISIT_RANGE = 12 * TILE;
 const MAX_REACH = 31;
 const MIN_REACH = 11;
-const MAX_ROUTE = 19 * 2;
+const MAX_VISIT_ROUTE = 19 * 2;
 const restActions: readonly Rest[] = ['sit', 'idle', 'sleep', 'sit', 'idle'];
 const interactions: readonly PetInteraction[] = ['food', 'belly', 'bark'];
 
@@ -95,14 +98,15 @@ export class OfficePets {
   private layout?: BuildingLayout;
   private grid?: WalkGrid;
   private finder?: PathFinder;
-  private stops: Tile[] = [];
+  private rooms: RoomStops[] = [];
 
-  constructor(seed: number) {
+  constructor(seed: number, private readonly projectIsOpen: (area: AreaLayout) => boolean = () => true) {
     this.residents = petIds.map((id, i) => {
       const random = mulberry32((seed ^ (0x4ab1e5ab + i * 0x2545f491)) >>> 0);
       return {
         id, random, turns: i, interactions: i, tile: { x: 0, y: 0 },
         x: 0, y: 0, facing: i ? 'left' : 'right', since: 0, until: 0, action: 'idle', nextVisit: 0, walkDistance: 0,
+        roamNext: false, roomVisits: new Map(),
       };
     });
   }
@@ -121,7 +125,7 @@ export class OfficePets {
     const grid = this.grid = new WalkGrid(floor.w, floor.h, floor.version, floor.minX, floor.minY);
     if (this.finder) this.finder.setGrid(grid);
     else this.finder = new PathFinder(grid);
-    const rooms = [...layout.core.filter(area => area.kind !== 'restroom'), ...layout.rooms];
+    const rooms = [...layout.core, ...layout.rooms];
     for (const area of [...rooms, layout.corridor]) {
       const { x, y, w, h } = area.rect;
       for (let ty = Math.max(y, rect.y); ty < Math.min(y + h, rect.y + rect.h); ty++) {
@@ -132,25 +136,29 @@ export class OfficePets {
     }
 
     const occupiedSpots = new Set(layout.spots.map(spot => tileKey({ x: spot.tx, y: spot.ty })));
-    this.stops = rooms.flatMap(({ rect: { x, y, w, h } }) => {
-      const result: Tile[] = [];
+    this.rooms = rooms.map(area => {
+      const { x, y, w, h } = area.rect;
+      const tiles: Tile[] = [];
       for (let ty = y + 3; ty < y + h - 2; ty++) for (let tx = x + 1; tx < x + w - 1; tx++) {
         const tile = { x: tx, y: ty };
-        if (grid.get(tx, ty) === FREE && !occupiedSpots.has(tileKey(tile))) result.push(tile);
+        if (grid.get(tx, ty) === FREE && !occupiedSpots.has(tileKey(tile))) tiles.push(tile);
       }
-      return result;
+      return { area, tiles };
     });
+    const roomIds = new Set(rooms.map(room => room.id));
     for (const [i, pet] of this.residents.entries()) {
+      for (const id of pet.roomVisits.keys()) if (!roomIds.has(id)) pet.roomVisits.delete(id);
       const tile = tileAt(pet);
       if (first || !grid.walkable(tile.x, tile.y)) {
-        const home = rooms.find(area => area.id === (i ? LOUNGE_ID : RECEPTION_ID));
-        const candidates = first && home ? this.stops.filter(stop => tileIn(home, stop)) : [];
+        const home = this.rooms.find(({ area }) => area.id === (i ? LOUNGE_ID : RECEPTION_ID));
+        const candidates = first && home ? home.tiles : [];
         const landing = candidates[Math.floor(pet.random() * candidates.length)] ??
-          grid.nearestWalkable(tile.x, tile.y, floor.w + floor.h) ?? this.stops[0];
+          grid.nearestWalkable(tile.x, tile.y, floor.w + floor.h);
         if (landing) place(pet, landing);
+        if (first && home && landing && tileIn(home.area, landing)) pet.roomVisits.set(home.area.id, now);
         this.settle(pet, 'idle', now, 1_400 + i * 1_300);
-      } else if (pet.route) {
-        // A room may have moved or been removed. No waypoint survives a new grid.
+      } else if (pet.route && !this.routeStillWalkable(pet.route, grid)) {
+        // Keep long walks across unrelated office changes, but discard removed waypoints.
         place(pet, tile);
         this.settle(pet, 'idle', now, 850);
       }
@@ -164,7 +172,10 @@ export class OfficePets {
     for (const pet of this.residents) {
       if (pet.route) {
         const destination = pet.route.destination;
-        if (destination.visit && !this.visitGuest(pet, destination.visit, characters, now)) {
+        if (!this.canStopAt(destination.tile)) {
+          place(pet, pet.tile);
+          this.settle(pet, 'idle', now, 0);
+        } else if (destination.visit && !this.visitGuest(pet, destination.visit, characters, now)) {
           // Finish the current step on floor before giving the dog a new plan.
           if (this.walk(pet, dt, true)) this.settle(pet, 'idle', now, 700);
         } else if (this.walk(pet, dt)) {
@@ -175,12 +186,17 @@ export class OfficePets {
       if (pet.audience && (!mayVisit(pet.audience, now) || characters.get(pet.audience.id) !== pet.audience || distance(pet, pet.audience) > MAX_REACH)) {
         this.settle(pet, 'idle', now, 700);
       }
-      if (now < pet.until) continue;
+      const shouldLeave = !this.canStopAt(pet.tile);
+      if (now < pet.until && (!shouldLeave || pet.action === 'idle')) continue;
 
-      if (now >= pet.nextVisit && this.planVisit(pet, characters, now)) continue;
+      if (!shouldLeave && !pet.roamNext && now >= pet.nextVisit && this.planVisit(pet, characters, now)) continue;
       const rest = restActions[pet.turns++ % restActions.length];
-      if (this.planRoam(pet, rest, characters, now)) continue;
-      this.settle(pet, rest, now);
+      if (this.planRoam(pet, rest, characters, now)) {
+        pet.roamNext = false;
+        continue;
+      }
+      if (shouldLeave) this.settle(pet, 'idle', now, 850);
+      else this.settle(pet, rest, now);
     }
   }
 
@@ -193,11 +209,23 @@ export class OfficePets {
   private route(pet: Resident, destination: Destination, now: number): boolean {
     const steps: number[] = [];
     if (!this.finder?.find(pet.tile.x, pet.tile.y, destination.tile.x, destination.tile.y, steps) ||
-        (steps.length === 0 && !destination.visit) || steps.length > MAX_ROUTE) return false;
+        (destination.visit ? steps.length > MAX_VISIT_ROUTE : steps.length === 0)) return false;
     pet.route = { steps, index: 0, destination };
     pet.audience = undefined;
     setAction(pet, steps.length ? 'walk' : 'idle', now, 0);
     return true;
+  }
+
+  private routeStillWalkable(route: Route, grid: WalkGrid): boolean {
+    for (let i = route.index; i < route.steps.length; i += 2) {
+      if (!grid.walkable(route.steps[i], route.steps[i + 1])) return false;
+    }
+    return true;
+  }
+
+  private canStopAt(tile: Tile): boolean {
+    const project = this.layout?.rooms.find(room => tileIn(room, tile));
+    return !project || this.projectIsOpen(project);
   }
 
   private walk(pet: Resident, dt: number, stopAfterStep = false): boolean {
@@ -223,25 +251,36 @@ export class OfficePets {
   }
 
   private occupied(tile: Tile, pet: Resident, characters: ReadonlyMap<string, PetGuest>): boolean {
-    return this.residents.some(other => other !== pet && (sameTile(other.tile, tile) || sameTile(other.route?.destination.tile, tile))) ||
-      [...characters.values()].some(actor => actor.visible && !actor.inside && actor.tx === tile.x && actor.ty === tile.y);
+    if (this.residents.some(other => other !== pet && (sameTile(other.tile, tile) || sameTile(other.route?.destination.tile, tile)))) return true;
+    for (const actor of characters.values()) {
+      if (actor.visible && !actor.inside && actor.tx === tile.x && actor.ty === tile.y) return true;
+    }
+    return false;
   }
 
   private planRoam(pet: Resident, rest: Rest, characters: ReadonlyMap<string, PetGuest>, now: number): boolean {
-    const nearby = this.stops.filter(tile => {
-      const space = distance(pet, footAt(tile));
-      return space >= TILE * 2 && space <= MAX_RANGE && !sameTile(pet.lastStop, tile);
-    });
-    for (let attempt = 0; attempt < 9 && nearby.length; attempt++) {
-      const [tile] = nearby.splice(Math.floor(pet.random() * nearby.length), 1);
-      if (!this.occupied(tile, pet, characters) && this.route(pet, { tile, rest }, now)) return true;
+    const grid = this.grid!;
+    const reachable = grid.reachableFrom(pet.tile.x, pet.tile.y);
+    const age = ({ area }: RoomStops) => pet.roomVisits.get(area.id) ?? -Infinity;
+    const proximity = ({ area: { rect } }: RoomStops) => Math.abs(rect.x + rect.w / 2 - pet.tile.x) +
+      Math.abs(rect.y + rect.h / 2 - pet.tile.y);
+    // Choose a room, not a random tile across the building. Large or near rooms cannot monopolize a tour.
+    const rooms = this.rooms.filter(({ area }) => area.kind !== 'room' || this.projectIsOpen(area))
+      .sort((a, b) => age(a) - age(b) || proximity(a) - proximity(b));
+    for (const { tiles } of rooms) {
+      const distanceFromPet = (tile: Tile) => Math.abs(tile.x - pet.tile.x) + Math.abs(tile.y - pet.tile.y);
+      const candidates = tiles.filter(tile => reachable[grid.index(tile.x, tile.y)] &&
+        distanceFromPet(tile) >= 2 && !sameTile(pet.lastStop, tile) && !this.occupied(tile, pet, characters))
+        .sort((a, b) => distanceFromPet(a) - distanceFromPet(b));
+      const tile = candidates[Math.floor(pet.random() * Math.min(candidates.length, 6))];
+      if (tile && this.route(pet, { tile, rest }, now)) return true;
     }
     return false;
   }
 
   private planVisit(pet: Resident, characters: ReadonlyMap<string, PetGuest>, now: number): boolean {
     const eligible = [...characters.values()].filter(actor =>
-      mayVisit(actor, now) && distance(actor, pet) <= MAX_RANGE &&
+      mayVisit(actor, now) && distance(actor, pet) <= VISIT_RANGE && this.canStopAt(tileAt(actor)) &&
       !this.residents.some(other => other !== pet && (other.audience === actor || other.route?.destination.visit?.actorId === actor.id)),
     ).sort((a, b) => distance(a, pet) - distance(b, pet));
     for (const actor of eligible.slice(0, 4)) {
@@ -250,9 +289,10 @@ export class OfficePets {
       for (const [dx, dy] of [[side, 0], [-side, 0], [side, 1], [-side, 1], [side, -1], [-side, -1]]) {
         const tile = { x: actor.tx + dx, y: actor.ty + dy };
         const reach = distance(footAt(tile), actor);
-        if (reach < MIN_REACH || reach > MAX_REACH || this.occupied(tile, pet, characters)) continue;
+        if (reach < MIN_REACH || reach > MAX_REACH || !this.canStopAt(tile) || this.occupied(tile, pet, characters)) continue;
         if (this.route(pet, { tile, rest: 'idle', visit: { actorId: actor.id, kind } }, now)) {
           pet.nextVisit = now + 19_000 + 18_000 * pet.random();
+          pet.roamNext = true;
           return true;
         }
       }
@@ -278,6 +318,8 @@ export class OfficePets {
       setAction(pet, visit.kind, now, petClipDuration(visit.kind));
     } else {
       pet.lastStop = pet.tile;
+      const room = this.rooms.find(({ area }) => tileIn(area, pet.tile));
+      if (room) pet.roomVisits.set(room.area.id, now);
       this.settle(pet, destination.rest, now);
     }
   }

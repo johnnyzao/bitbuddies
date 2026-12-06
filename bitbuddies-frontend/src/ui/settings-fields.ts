@@ -16,6 +16,7 @@ function choose<K extends OfficeChoice>(
   label: string,
   values: ReadonlyArray<readonly [Value<K>, string]>,
   hint?: string,
+  signal?: AbortSignal,
 ): ChoiceField {
   const radios = h('div', { class: 'ui-seg', role: 'radiogroup', attrs: { 'aria-label': label } });
   const options = values.map(([value, text]) => ({
@@ -23,7 +24,7 @@ function choose<K extends OfficeChoice>(
     button: h('button', { type: 'button', role: 'radio', class: 'ui-seg__opt', attrs: { 'aria-checked': 'false' }, text }),
   }));
   radios.append(...options.map(option => option.button));
-  const syncMotion = attachSegmentedMotion(radios);
+  const syncMotion = attachSegmentedMotion(radios, signal);
   const apply = (value: Value<K>) => {
     for (const option of options) {
       const selected = option.value === value;
@@ -65,7 +66,7 @@ interface SwitchReading {
   notificationPending: boolean;
 }
 
-export function mountSettingsFields(port: FieldPort, commands: { demo(): void; notifications(): void }) {
+export function mountSettingsFields(port: FieldPort, commands: { demo(): void; notifications(): void }, signal?: AbortSignal) {
   const names = optionSwitch(tr("Show names"), tr("A name tag above each character."), () => port.change({ showNames: !port.read().showNames }));
   const notificationsHint = tr("Show a desktop alert for requests that need your reply while this tab is in the background.");
   const notifications = optionSwitch(tr("Browser notifications"), notificationsHint, commands.notifications);
@@ -73,16 +74,16 @@ export function mountSettingsFields(port: FieldPort, commands: { demo(): void; n
 
   const bubbles = choose(port, 'bubbles', tr("Activity bubbles"), [
     ['all', tr("All")], ['important', tr("Important")], ['none', tr("None")],
-  ]);
+  ], undefined, signal);
   const liveliness = choose(port, 'liveliness', tr("Movement around the office"), [
     ['calm', tr("Relaxed")], ['normal', tr("Normal")], ['lively', tr("Lively")],
-  ]);
+  ], undefined, signal);
   const daylight = choose(port, 'daylight', tr("Day/night cycle"), [
     ['auto', tr("Automatic")], ['day', tr("Always day")], ['night', tr("Always night")],
-  ], tr("Automatic lighting follows this computer's clock, including the sky and the light through the windows."));
+  ], tr("Automatic lighting follows this computer's clock, including the sky and the light through the windows."), signal);
   const theme = choose(port, 'theme', tr("Office theme"), [
     ['auto', tr("Automatic")], ['none', tr("None")], ['christmas', tr("Christmas")], ['halloween', tr("Halloween")],
-  ], tr("Use the seasonal office in October and from November 1 through December 26. Pick None to keep the everyday office all year."));
+  ], tr("Use the seasonal office in October and from November 1 through December 26. Pick None to keep the everyday office all year."), signal);
   const fields = [theme, bubbles, liveliness, daylight];
   return {
     theme: theme.row,

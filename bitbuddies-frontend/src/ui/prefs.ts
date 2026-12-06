@@ -45,15 +45,17 @@ export function connectOfficePreferences(
   storage: StorageLike | null,
   applyWorld: (options: Partial<WorldOptions>) => void,
   invalidate: () => void,
+  visit = false,
 ) {
   let snapshot = loadPrefs(storage);
+  if (visit) snapshot.hiddenAccounts = [];
   const apply = () => applyWorld(worldOptionsFrom(snapshot));
   return {
     read: () => snapshot,
     start: apply,
     change(patch: Partial<UiPrefs>) {
       snapshot = { ...snapshot, ...patch };
-      savePrefs(storage, snapshot);
+      if (!visit) savePrefs(storage, snapshot);
       apply();
       invalidate();
     },

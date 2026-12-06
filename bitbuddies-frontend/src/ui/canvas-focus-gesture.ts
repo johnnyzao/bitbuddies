@@ -34,20 +34,21 @@ function typing(target: EventTarget | null): boolean {
       target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement);
 }
 
-export function observeCameraFocus(manual: () => void, centered: () => void): void {
+export function observeCameraFocus(manual: () => void, centered: () => void, signal?: AbortSignal): void {
   const gesture = new CanvasFocusGesture();
   const canvas = (target: EventTarget | null) => target instanceof HTMLCanvasElement;
+  const capture = { capture: true, signal };
   const position = (event: PointerEvent) => ({ x: event.clientX, y: event.clientY });
-  addEventListener('pointerdown', event => gesture.press(canvas(event.target) ? position(event) : undefined), true);
-  addEventListener('pointermove', event => { if (gesture.drag(position(event), event.buttons)) manual(); }, true);
+  addEventListener('pointerdown', event => gesture.press(canvas(event.target) ? position(event) : undefined), capture);
+  addEventListener('pointermove', event => { if (gesture.drag(position(event), event.buttons)) manual(); }, capture);
   addEventListener('pointerup', event => {
     const pos = canvas(event.target) && event.pointerType !== 'mouse' ? position(event) : undefined;
-    if (gesture.release(pos, performance.now())) queueMicrotask(centered);
-  }, true);
-  addEventListener('dblclick', event => { if (canvas(event.target)) centered(); });
-  addEventListener('wheel', event => { if (canvas(event.target)) manual(); }, { capture: true, passive: true });
+    if (gesture.release(pos, performance.now())) queueMicrotask(() => { if (!signal?.aborted) centered(); });
+  }, capture);
+  addEventListener('dblclick', event => { if (canvas(event.target)) centered(); }, { signal });
+  addEventListener('wheel', event => { if (canvas(event.target)) manual(); }, { ...capture, passive: true });
   addEventListener('keydown', event => {
     if (!event.ctrlKey && !event.metaKey && !event.altKey && !typing(event.target) &&
       cameraKeys.has(event.key.length === 1 ? event.key.toLowerCase() : event.key)) manual();
-  }, true);
+  }, capture);
 }

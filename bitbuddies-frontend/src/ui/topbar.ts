@@ -1,6 +1,6 @@
 // Top bar: brand, connection, counters, use on account and control buttons.
 import { access, isLoopbackHostname } from '../net/access';
-import type { UiComponent, UiContext } from './context';
+import type { OfficeViewContext, UiComponent, UiContext } from './context';
 import { OfficeCounterBoard } from './office-counter-board';
 import { OfficeLinkIndicator } from './office-link-indicator';
 import { h, iconButton, setHidden, setStyleVar, setText } from './dom';
@@ -19,7 +19,7 @@ import type { DemoPermissionKind } from '../../../shared/demo/permission';
 import { tr } from '../../../shared/i18n';
 import { brandMark } from './brand';
 import { officeReturnHref } from './office-demo';
-import { mountCircuitProfile } from './circuit-profile';
+import { mountCircuitProfile, mountVisitorProfile } from './circuit-profile';
 import { OPEN_WARDROBE_EVENT, WardrobeModal } from './wardrobe-modal';
 
 const WARDROBE_ICON = pixelIcon([
@@ -55,24 +55,34 @@ export class TopBar implements UiComponent {
   readonly summary: HTMLElement;
   private readonly connection = new OfficeLinkIndicator();
   private readonly counters: OfficeCounterBoard;
-  private usage: UsageCards;
+  private usage?: UsageCards;
   private readonly cameraGroup: HTMLElement;
-  private readonly version: ReturnType<typeof attachVersionChip>;
+  private readonly version?: ReturnType<typeof attachVersionChip>;
   private readonly dockCount = h('span', { class: 'on-call-count' });
   private readonly summaryButton: HTMLButtonElement;
   private readonly toolsButton: HTMLButtonElement;
   private readonly tools: HTMLElement;
   private restoreToolsFocus = false;
   private readonly popupTools = new Set<HTMLElement>();
-  private timelapseBtn: HTMLButtonElement;
+  private timelapseBtn?: HTMLButtonElement;
   readonly settingsBtn: HTMLButtonElement;
-  private readonly wardrobe: WardrobeModal;
   private readonly wardrobeBtn: HTMLButtonElement;
-  private readonly projects: ProjectCenter;
-  private readonly intelligence: IntelligenceCenter;
+  private readonly projects?: ProjectCenter;
+  private readonly intelligence?: IntelligenceCenter;
+  private readonly updateProfile?: () => void;
+  private readonly visitorFocus: HTMLButtonElement;
   private readonly panelGroup: HTMLElement;
 
-  constructor(private ctx: UiContext, fromCircuit = false, circuit?: { readonly arrivedFromStreet: boolean; show(): Promise<void> }, planningBook?: OfficeSurfaceWorld, intelligenceTable?: OfficeSurfaceWorld) {
+  constructor(private ctx: OfficeViewContext, private owner?: {
+    ctx: UiContext;
+    fromCircuit: boolean;
+    circuit?: { readonly arrivedFromStreet: boolean; show(): Promise<void> };
+    planningBook: OfficeSurfaceWorld;
+    intelligenceTable: OfficeSurfaceWorld;
+    focusVisitor(): void;
+  }) {
+    const { visit, signal } = ctx;
+    const { fromCircuit, circuit, planningBook, intelligenceTable } = owner ?? {};
     const mark = brandMark(32);
 
     this.counters = new OfficeCounterBoard(ctx);
@@ -80,31 +90,38 @@ export class TopBar implements UiComponent {
     this.summaryButton = iconButton(ICONS.chevronDown, tr("Office summary"), () => this.setSummary(this.summary.inert), 'on-call-counter-toggle');
     this.summaryButton.setAttribute('aria-controls', this.summary.id);
     this.summaryButton.setAttribute('aria-expanded', 'false');
-    this.usage = new UsageCards(ctx);
+    if (owner) this.usage = new UsageCards(owner.ctx);
 
     this.dockButton = iconButton(ICONS.sidebar, tr("Bit Circuit"), () => ctx.togglePanel('sidebar'), 'ui-panel on-call-launch');
     this.dockButton.setAttribute('aria-controls', 'ui-sidebar');
     this.dockButton.setAttribute('aria-expanded', String(ctx.isPanelOpen('sidebar')));
     this.dockButton.append(h('strong', { text: tr("Bit Circuit") }), this.dockCount);
-    this.timelapseBtn = iconButton(TIMELAPSE_ICONS.timelapse, tr("Timelapse: replay the day (L)"), () => ctx.toggleTimelapse(), 'ui-btn-timelapse');
-    this.timelapseBtn.setAttribute('aria-haspopup', 'dialog');
-    this.timelapseBtn.setAttribute('aria-controls', 'ui-timelapse');
+    if (owner) {
+      this.timelapseBtn = iconButton(TIMELAPSE_ICONS.timelapse, tr("Timelapse: replay the day (L)"), () => ctx.toggleTimelapse(), 'ui-btn-timelapse');
+      this.timelapseBtn.setAttribute('aria-haspopup', 'dialog');
+      this.timelapseBtn.setAttribute('aria-controls', 'ui-timelapse');
+    }
     this.settingsBtn = iconButton(ICONS.settings, tr("Settings"), () => ctx.toggleSettings());
     this.settingsBtn.setAttribute('aria-haspopup', 'dialog');
     this.settingsBtn.setAttribute('aria-controls', 'ui-settings');
     this.settingsBtn.setAttribute('aria-expanded', 'false');
-    this.wardrobe = new WardrobeModal(msg => ctx.announce(msg));
-    document.body.append(this.wardrobe.el);
-    window.addEventListener(OPEN_WARDROBE_EVENT, () => this.wardrobe.show());
-    this.wardrobeBtn = iconButton(WARDROBE_ICON, tr("Wardrobe"), () => this.wardrobe.show(), 'ui-btn-wardrobe');
+    if (owner) {
+      const wardrobe = new WardrobeModal(msg => ctx.announce(msg));
+      document.body.append(wardrobe.el);
+      window.addEventListener(OPEN_WARDROBE_EVENT, () => wardrobe.show(), { signal });
+    }
+    this.wardrobeBtn = iconButton(WARDROBE_ICON, tr("Wardrobe"),
+      () => window.dispatchEvent(new CustomEvent(OPEN_WARDROBE_EVENT)), 'ui-btn-wardrobe');
     this.wardrobeBtn.setAttribute('aria-haspopup', 'dialog');
     this.wardrobeBtn.setAttribute('aria-controls', 'ui-wardrobe');
-    this.version = attachVersionChip(ctx, this.settingsBtn);
-    const status = h('div', { class: 'ui-topbar__status' }, this.connection.el, this.version.el, this.connection.demo);
+    this.version = owner ? attachVersionChip(owner.ctx, this.settingsBtn) : undefined;
+    const status = h('div', { class: 'ui-topbar__status' }, this.connection.el, this.version?.el, this.connection.demo);
+    this.visitorFocus = iconButton(ICONS.center, tr("Center on my avatar (C)"), () => this.focusVisitor());
     const viewGroup = h(
       'div',
       { class: 'ui-panel ui-btn-group on-call-camera', role: 'group', attrs: { 'aria-label': tr("Camera") } },
       iconButton(ICONS.overview, tr("Center view (O)"), () => ctx.camera('overview')),
+      this.visitorFocus,
       iconButton(ICONS.zoomOut, tr("Zoom out (−)"), () => ctx.camera('zoomOut')),
       iconButton(ICONS.zoomIn, tr("Zoom in (+)"), () => ctx.camera('zoomIn')),
     );
@@ -116,12 +133,14 @@ export class TopBar implements UiComponent {
       : null;
     const companions = h('div', { class: 'on-call-companions' }, this.dockButton, demoReturn);
     this.footer = h('div', { class: 'on-call-launches' }, companions);
-    this.intelligence = new IntelligenceCenter(ctx);
-    ctx.root.append(this.intelligence.el);
-    if (intelligenceTable) this.intelligence.mountTable(intelligenceTable);
-    this.projects = new ProjectCenter(ctx, new CodexWorkspace(ctx), draft => this.intelligence.open(undefined, draft));
-    ctx.root.append(this.projects.el);
-    if (planningBook) this.projects.mountBook(planningBook);
+    if (owner) {
+      this.intelligence = new IntelligenceCenter(owner.ctx);
+      ctx.root.append(this.intelligence.el);
+      if (intelligenceTable) this.intelligence.mountTable(intelligenceTable);
+      this.projects = new ProjectCenter(owner.ctx, new CodexWorkspace(owner.ctx), draft => this.intelligence?.open(undefined, draft));
+      ctx.root.append(this.projects.el);
+      if (planningBook) this.projects.mountBook(planningBook);
+    }
     let circuitProfile: ReturnType<typeof mountCircuitProfile> | undefined;
     let openingCircuit = false;
     const openCircuit = async (event: MouseEvent) => {
@@ -147,9 +166,9 @@ export class TopBar implements UiComponent {
     const entryButton = circuit
       ? iconButton(ICONS.circuitEnter, tr("Enter the Circuit"), openCircuit, 'ui-btn-circuit on-call-circuit-entry')
       : null;
-    const returnButton = circuit
-      ? iconButton(ICONS.circuitReturn, tr("Back to the Circuit"), openCircuit, 'ui-btn-circuit on-call-profile__return')
-      : null;
+    const returnButton = visit
+      ? iconButton(ICONS.circuitReturn, tr("Return to street"), () => { this.setTools(false); visit.onLeave(); }, 'ui-btn-circuit on-call-profile__return')
+      : circuit ? iconButton(ICONS.circuitReturn, tr("Back to the Circuit"), openCircuit, 'ui-btn-circuit on-call-profile__return') : null;
     if (entryButton && returnButton) {
       entryButton.dataset.manualControlFeedback = returnButton.dataset.manualControlFeedback = '';
       returnButton.hidden = true;
@@ -165,25 +184,25 @@ export class TopBar implements UiComponent {
     const helpButton = iconButton(ICONS.help, tr("Help (?)"), () => ctx.openHelp());
     helpButton.setAttribute('aria-haspopup', 'dialog');
     helpButton.setAttribute('aria-controls', 'ui-help');
-    for (const button of [this.projects.button, this.intelligence.button, this.timelapseBtn, this.wardrobeBtn, this.settingsBtn, helpButton]) this.popupTools.add(button);
+    for (const button of [this.projects?.button, this.intelligence?.button, this.timelapseBtn, this.wardrobeBtn, this.settingsBtn, helpButton]) if (button) this.popupTools.add(button);
     this.panelGroup = h(
       'div',
       { class: 'ui-btn-group', role: 'group', attrs: { 'aria-label': tr("Panels") } },
-      this.projects.button,
-      this.intelligence.button,
+      this.projects?.button,
+      this.intelligence?.button,
       this.timelapseBtn,
       this.wardrobeBtn,
       this.settingsBtn,
       helpButton,
       returnButton,
     );
-    this.labelTool(this.projects.button, tr("Project Center"));
-    this.labelTool(this.intelligence.button, tr("Intelligence Center"));
-    this.labelTool(this.timelapseBtn, tr("Replay the day"));
+    if (this.projects) this.labelTool(this.projects.button, tr("Project Center"));
+    if (this.intelligence) this.labelTool(this.intelligence.button, tr("Intelligence Center"));
+    if (this.timelapseBtn) this.labelTool(this.timelapseBtn, tr("Replay the day"));
     this.labelTool(this.wardrobeBtn, tr("Wardrobe"));
     this.labelTool(this.settingsBtn, tr("Settings"));
     this.labelTool(helpButton, tr("Help"));
-    if (returnButton) this.labelTool(returnButton, tr("Back to the Circuit"));
+    if (returnButton) this.labelTool(returnButton, visit ? tr("Return to street") : tr("Back to the Circuit"));
     this.tools = h('div', { class: 'ui-panel on-call-menu__body', attrs: { id: 'office-tools', 'data-expanded': 'false' } }, this.panelGroup);
     this.tools.inert = true;
     this.toolsButton = h('button', { type: 'button', class: 'ui-icon-btn on-call-menu__trigger', text: '···', attrs: {
@@ -193,7 +212,9 @@ export class TopBar implements UiComponent {
       this.setTools(open);
       if (open) circuitProfile?.refresh();
     } } });
-    if (entryButton && returnButton && circuit) {
+    if (visit) {
+      this.updateProfile = mountVisitorProfile(this.toolsButton, this.tools, () => visit.visitorName, signal);
+    } else if (entryButton && returnButton && circuit) {
       circuitProfile = mountCircuitProfile(this.toolsButton, this.tools, this.panelGroup, entryButton, returnButton, () => fromCircuit || circuit.arrivedFromStreet, ctx.announce);
       if (url.searchParams.get('view') !== 'circuit') circuitProfile.refresh();
       ctx.root.addEventListener('office-arrival', circuitProfile.refresh);
@@ -231,7 +252,7 @@ export class TopBar implements UiComponent {
     }, true);
     document.addEventListener('pointerdown', event => {
       if (!menu.contains(event.target as Node)) this.setTools(false);
-    });
+    }, { signal });
 
     this.el = h(
       'header',
@@ -248,7 +269,7 @@ export class TopBar implements UiComponent {
         this.summaryButton,
         this.summary,
       ),
-      h('div', { class: 'ui-topbar__right' }, demoActions, viewGroup, this.usage.el, menu, entryButton),
+      h('div', { class: 'ui-topbar__right' }, demoActions, viewGroup, this.usage?.el, menu, entryButton),
     );
     if (typeof ResizeObserver === 'function') {
       const observer = new ResizeObserver(() => {
@@ -261,6 +282,7 @@ export class TopBar implements UiComponent {
         setStyleVar(this.ctx.root, '--on-call-companions-width', `${companions.offsetWidth}px`);
       });
       footerObserver.observe(companions, { box: 'border-box' });
+      signal?.addEventListener('abort', () => { observer.disconnect(); footerObserver.disconnect(); }, { once: true });
     }
   }
 
@@ -326,26 +348,40 @@ export class TopBar implements UiComponent {
     const { store } = this.ctx;
     const snap = store.snapshot;
 
-    this.connection.update(store.connection, Boolean(snap?.meta.demo));
+    this.connection.update(store.connection, Boolean(snap?.meta.demo), this.ctx.visit?.officeName);
+    this.updateProfile?.();
+    setHidden(this.visitorFocus, !this.ctx.visit && !this.owner?.fromCircuit && !this.owner?.circuit?.arrivedFromStreet);
     this.counters.refresh();
 
-    this.usage.render();
-    this.version.render();
+    this.usage?.render();
+    this.version?.render();
     this.toolsButton.classList.toggle('has-update', this.settingsBtn.classList.contains('has-update'));
-    setHidden(this.projects.button, store.mock || access().remote || !isLoopbackHostname(location.hostname) || store.replaying);
-    this.projects.render();
-    setHidden(this.intelligence.button, store.replaying);
-    this.intelligence.render();
+    if (this.projects) {
+      setHidden(this.projects.button, store.mock || access().remote || !isLoopbackHostname(location.hostname) || store.replaying);
+      this.projects.render();
+    }
+    if (this.intelligence) {
+      setHidden(this.intelligence.button, store.replaying);
+      this.intelligence.render();
+    }
 
     this.dockButton.setAttribute('aria-expanded', String(this.ctx.isPanelOpen('sidebar')));
     const agents = snap?.agents.length ?? 0;
     setText(this.dockCount, `${formatInt(agents)} ${agents === 1 ? tr("agent") : tr("agents")}`);
-    this.timelapseBtn.setAttribute('aria-expanded', String(this.ctx.isTimelapseOpen()));
-    setHidden(this.timelapseBtn, store.mock);
+    if (this.timelapseBtn) {
+      this.timelapseBtn.setAttribute('aria-expanded', String(this.ctx.isTimelapseOpen()));
+      setHidden(this.timelapseBtn, store.mock);
+    }
+  }
+
+  focusVisitor(): void {
+    if (this.visitorFocus.hidden) return;
+    if (this.ctx.visit) this.ctx.visit.focusVisitor();
+    else this.owner?.focusVisitor();
   }
 
   private simulateRequest(kind: DemoPermissionKind): void {
-    const id = this.ctx.store.simulateRequest(kind);
+    const id = this.owner?.ctx.store.simulateRequest(kind);
     if (id) focusPermission(this.ctx, id);
     else this.ctx.announce(tr("No demo agents are available for this request."));
   }

@@ -12,6 +12,8 @@ Em 4 de dezembro de 2026, o utilizador aprovou a **Maya da variante 3** e o **Ry
 
 Há um exemplar de cada cão em todos os escritórios jogáveis, mesmo quando não há agentes. Circulam pelo chão livre, sem ocupar lugares dos agentes, e alternam entre repouso, sentar e dormir deitados em pontos diferentes. Junto de agentes em pausa, podem receber comida, pedir festas mostrando a barriga ou ladrar. Retomar o trabalho termina a interação visual sem alterar a sessão nem a agenda do agente. A rotina é local à simulação do escritório. Não há comandos manuais, recompensas ou mudanças nas visitas do Circuit ou no replay.
 
+A Maya começa na receção e o Rybo na sala de convívio. Cada cão alterna as paragens pelas zonas comuns e pelas salas de projeto abertas, dando prioridade às salas que ainda não visitou ou que visitou há mais tempo. Salas em construção, a fechar ou em mudança de endereço não são destinos.
+
 Na comparação na sala de convívio, foi aprovada a redução de 20% face à primeira instalação. Cada píxel do atlas corresponde a meio píxel do mundo, cerca de 18 px de altura em pé, sem alterar a escala dos agentes. A sombra acompanha os pontos de contacto de cada fotograma e a passada avança com a distância real percorrida.
 
 ### Interior dos escritórios pessoais

@@ -239,7 +239,7 @@ Abre [http://127.0.0.1:4747/](http://127.0.0.1:4747/). O servidor serve o client
 
 ### Com Docker
 
-Com Node.js, Rust e o Docker em execução, usa `npm run docker:up` na raiz do repositório para preparar as montagens dos perfis e iniciar o contentor. Abre o endereço indicado pelo comando. No Windows, depois da primeira configuração, podes usar [`start-bitbuddies.cmd`](start-bitbuddies.cmd). [Portas, volumes e ponte local](docs/RUST-PORT.md#integrações-opcionais)
+Com Node.js, Rust e o Docker em execução, usa `npm run docker:up` na raiz do repositório para preparar as montagens dos perfis e iniciar o contentor. Abre o endereço indicado pelo comando. [Portas, volumes e ponte local](docs/RUST-PORT.md#integrações-opcionais)
 
 ## Integrações
 

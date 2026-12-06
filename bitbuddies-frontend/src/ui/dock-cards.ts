@@ -14,6 +14,7 @@ interface TerminalMark { open: boolean; interactive: boolean }
 interface CardActions {
   roomSelected(id: string): boolean;
   openRoom(id: string): void;
+  readOnly?: boolean;
   renameRoom(id: string, trigger: HTMLButtonElement, event: MouseEvent): void;
   dragRoom(id: string, trigger: HTMLButtonElement): void;
   dragAgent(node: HTMLElement, current: () => AgentInfo): void;
@@ -27,7 +28,7 @@ interface CardActions {
 class AgentCard {
   readonly el;
   private readonly row;
-  private readonly terminal;
+  private readonly terminal?: HTMLButtonElement;
   private readonly heading;
   private readonly caption = h('span', { class: 'ui-subs__caption' });
   private readonly children;
@@ -37,11 +38,13 @@ class AgentCard {
   constructor(node: AgentNode, private readonly actions: CardActions) {
     this.current = node.agent;
     this.row = createAgentRow(node.agent, actions.openAgent);
-    this.terminal = h('button', { type: 'button', class: 'ui-node__term', on:{ click: event => {
-      event.stopPropagation();
-      actions.toggleTerminal(this.current, this.terminal);
-    } } });
-    this.terminal.innerHTML = ICONS.terminal;
+    if (!actions.readOnly) {
+      const terminal = this.terminal = h('button', { type: 'button', class: 'ui-node__term', on: { click: event => {
+        event.stopPropagation();
+        actions.toggleTerminal(this.current, terminal);
+      } } });
+      terminal.innerHTML = ICONS.terminal;
+    }
     this.heading = h('div', { class: 'ui-node__head' }, this.row, this.terminal);
     actions.dragAgent(this.heading, () => this.current);
     const list = h('ul', { class: 'ui-subs__list' });
@@ -59,9 +62,9 @@ class AgentCard {
     this.heading.dataset.id = actor.id;
     this.heading.dataset.room = actor.roomId;
     this.actions.paintAgent(this.row, actor);
-    const terminal = this.actions.terminal(actor);
-    setHidden(this.terminal, terminal === null);
-    if (terminal) {
+    const terminal = this.terminal && this.actions.terminal(actor);
+    if (this.terminal) setHidden(this.terminal, !terminal);
+    if (terminal && this.terminal) {
       this.terminal.classList.toggle('is-on', terminal.open);
       this.terminal.classList.toggle('is-live', terminal.interactive);
       const tip = terminal.open ? tr("Close the terminal") : tr("Open {0}'s terminal ({1})", [actor.name, terminal.interactive ? tr("interactive") : tr("live")]);
@@ -98,7 +101,8 @@ class RoomCard {
       click: () => actions.openRoom(roomId),
       contextmenu: event => actions.renameRoom(roomId, this.trigger, event as MouseEvent),
     }}, h('span', { class: 'ui-room__swatch', attrs: { 'aria-hidden': 'true' } }),
-    h('span', { class: 'ui-room__line' }, this.name, this.count, badges), this.path, this.tasks);
+    h('span', { class: 'ui-room__line' }, this.name, this.count, actions.readOnly ? null : badges),
+      actions.readOnly ? null : this.path, actions.readOnly ? null : this.tasks);
     actions.dragRoom(roomId, this.trigger);
     if (Number.isFinite(group.room.seed)) setStyleVar(this.trigger, '--room', roomTheme(group.room.seed).accent);
     this.el = h('section', { class: 'ui-room', role: 'listitem' }, this.trigger, list);
@@ -133,7 +137,7 @@ class RoomCard {
     setText(this.name, room.name);
     setText(this.count, String(people));
     setText(this.path, shortPath(room.path));
-    this.badges.sync(group.accounts.map(id => ({ id, account: this.actions.account(id) })));
+    if (!this.actions.readOnly) this.badges.sync(group.accounts.map(id => ({ id, account: this.actions.account(id) })));
     setHidden(this.tasks, tasks.total < 1);
     if (tasks.total) {
       setText(this.total, tr("{0}/{1} tasks", [tasks.completed, tasks.total]));

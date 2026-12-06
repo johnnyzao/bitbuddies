@@ -20,6 +20,7 @@ export interface MovableOptions {
   enabled?: () => boolean;
   onChange?: (floating: boolean) => void;
   onMove?: () => void;
+  signal?: AbortSignal;
 }
 
 export function limitWindowBox(box: WindowBox, width: number, height: number, strip: number): WindowBox {
@@ -96,6 +97,7 @@ export class Movable {
       el.append(grip);
     }
     this.restore();
+    const { signal } = opts;
     addEventListener('resize', () => {
       if (!this.allowed()) this.useDock(true);
       else if (this.placement) this.showAt(this.placement);
@@ -103,8 +105,13 @@ export class Movable {
         const saved = this.memory.read();
         if (saved) this.makeFloating(saved, true);
       }
-    });
-    if (typeof ResizeObserver === 'function') new ResizeObserver(() => this.adoptNativeSize()).observe(el);
+    }, { signal });
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.adoptNativeSize()) : undefined;
+    observer?.observe(el);
+    signal?.addEventListener('abort', () => {
+      observer?.disconnect();
+      if (this.pendingWrite !== undefined) clearTimeout(this.pendingWrite);
+    }, { once: true });
   }
 
   get floating(): boolean { return this.placement !== null; }

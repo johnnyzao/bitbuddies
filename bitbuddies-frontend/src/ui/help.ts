@@ -111,7 +111,7 @@ export class HelpDialog {
   private readonly sections = new Map<HelpSection, HTMLElement>();
   private readonly anchor = new HelpAnchor();
 
-  constructor() {
+  constructor(visit = false, signal?: AbortSignal) {
     const close = iconButton(ICONS.close, tr("Close help"), () => this.shell.close(), 'ui-icon-btn--sm');
     const statusList = h('ul', { class: 'ui-legend' });
     for (const [status, description] of STATUS_HELP) {
@@ -120,7 +120,10 @@ export class HelpDialog {
       statusList.append(h('li', {}, dot, h('strong', { text: STATUS_LABEL[status] }), h('span', { text: description })));
     }
     const iconList = guideLegend('ui-icon-legend', ICON_HELP);
-    const shortcuts = h('dl', { class: 'ui-shortcuts' }, ...SHORTCUTS.flatMap(([k, text]) => [h('dt', {}, keys(k)), h('dd', { text })]));
+    const available = visit ? SHORTCUTS.filter(([keys]) => !['T', 'Ctrl+F', 'L', 'P', 'M', 'Esc'].includes(keys[0])) : SHORTCUTS;
+    const entries: [string[], string][] = visit
+      ? [...available, [['C'], tr("Center on my avatar (C)")], [['Esc'], tr("Return to street")]] : available;
+    const shortcuts = h('dl', { class: 'ui-shortcuts' }, ...entries.flatMap(([k, text]) => [h('dt', {}, keys(k)), h('dd', { text })]));
 
     const body = h(
       'div',
@@ -128,9 +131,9 @@ export class HelpDialog {
       h('section', { class: 'ui-help__intro' }, h('p', { text: INTRO })),
       h('section', {}, h('h3', { text: 'Status' }), statusList),
       h('section', {}, h('h3', { text: tr("Activities") }), iconList),
-      this.shellSection(),
-      this.socialSection(),
-      this.githubSection(),
+      visit ? null : this.shellSection(),
+      visit ? null : this.socialSection(),
+      visit ? null : this.githubSection(),
       h(
         'section',
         {},
@@ -141,7 +144,7 @@ export class HelpDialog {
           h('li', { text: tr("Drag an empty part of the floor plan to pan. Scroll or pinch to change the zoom.") }),
           h('li', { text: tr("Select a character or room to open its card. A double click brings the camera closer.") }),
           h('li', { text: tr("Point at a character for a quick look at its current activity.") }),
-          h('li', {
+          ...(visit ? [] : [h('li', {
             text: tr("From an agent card, open its terminal to read the current session. Terminal access depends on how this BitBuddies instance is configured."),
           }),
           h('li', {
@@ -152,14 +155,14 @@ export class HelpDialog {
           }),
           h('li', {
             text: tr("To handle Claude permissions from the office, install the BitBuddies permissions plugin with npm run mod:install. Open the request from the agent card to review the action. If you also answer in Claude, the first answer received takes effect."),
-          }),
+          })]),
         ),
         shortcuts,
       ),
-      this.usageSection(),
-      this.codexSection(),
+      visit ? null : this.usageSection(),
+      visit ? null : this.codexSection(),
     );
-    const scroll = attachScrollbar(body, tr("Guide to your BitBuddies office"));
+    const scroll = attachScrollbar(body, tr("Guide to your BitBuddies office"), signal);
     this.el = h(
       'dialog',
       { class: 'ui-dialog ui-help', attrs: { id: 'ui-help', 'aria-labelledby': 'ui-help-title' } },
@@ -168,6 +171,7 @@ export class HelpDialog {
     );
     this.shell = new PopupShell(this.el, () => this.shell.close());
     this.el.addEventListener('close', () => this.anchor.clear());
+    signal?.addEventListener('abort', () => this.shell.close(true), { once: true });
   }
 
   open(section?: HelpSection): void {

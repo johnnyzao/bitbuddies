@@ -75,8 +75,9 @@ export class DrawerPersonSummary {
   readonly tail: readonly HTMLElement[];
 
   constructor(
-    private readonly io: Pick<UiContext, 'world' | 'select' | 'focusSelection' | 'invalidate'>,
-    editButton: HTMLElement,
+    private readonly io: Pick<UiContext, 'world' | 'select' | 'focusSelection' | 'invalidate' | 'signal'>,
+    editButton: HTMLElement | null,
+    private readonly publicIdentity = false,
     private readonly onDismiss?: DrawerDismissHandler,
   ) {
     this.confirmation = new TerminalConfirmation(4000, () => io.invalidate());
@@ -103,18 +104,19 @@ export class DrawerPersonSummary {
     dismissGlyph.innerHTML = ICONS.dismiss;
     s.dismiss.append(dismissGlyph, s.dismissLabel);
     s.dismiss.addEventListener('click', () => void this.triggerDismiss());
+    const listenerOpts = io.signal ? { signal: io.signal } : undefined;
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && this.agent && this.confirmation.isArmed(this.agent.id)) {
         this.confirmation.reset();
         this.io.invalidate();
       }
-    });
+    }, listenerOpts);
     document.addEventListener('click', (event) => {
       if (this.agent && this.confirmation.isArmed(this.agent.id) && event.target instanceof Node && !s.dismiss.contains(event.target)) {
         this.confirmation.reset();
         this.io.invalidate();
       }
-    });
+    }, listenerOpts);
     const states = h('span', { class: 'ui-status__label' }, s.glyph, s.text, s.since);
     const controls = h('span', { class: 'ui-status__actions' }, s.follow, center, s.dismiss);
     this.tail = [p.session, p.departed, h('div', { class: 'ui-status' }, states, controls)];
@@ -142,8 +144,13 @@ export class DrawerPersonSummary {
     updateAvatar(p.portrait, agent, 'lg');
     setStyleVar(p.portrait, '--acc', account?.color ?? '#8b98b3');
     setVariant(p.role, 'ui-role--', agent.kind);
-    updateAccountChip(i.badge, account, agent.account, agent.provider);
-    updateProviderTag(i.provider, providerOf(agent), account?.name ?? '');
+    setHidden(i.badge, this.publicIdentity);
+    if (!this.publicIdentity) updateAccountChip(i.badge, account, agent.account, agent.provider);
+    if (this.publicIdentity && !agent.provider) setHidden(i.provider, true);
+    else {
+      setHidden(i.provider, false);
+      updateProviderTag(i.provider, providerOf(agent), account?.name ?? '');
+    }
     updateStatusDot(s.glyph, status);
     for (const [node, label] of [
       [p.person, agent.name], [p.role, roleLabel(agent)], [p.session, session], [i.account, account?.name ?? agent.account],

@@ -1,6 +1,6 @@
 import type { AgentInfo, FeedItem } from '../../../shared/types';
 import { createAvatar, createAvatarPlaceholder, updateAvatar } from './avatar';
-import type { UiContext } from './context';
+import type { OfficeViewContext } from './context';
 import { h, KeyedList, setAttr, setHidden, setText, setTitle } from './dom';
 import { formatClock } from './format';
 import { shellDoneKind } from './model';
@@ -35,7 +35,7 @@ function mountRow(meta: FeedAgentMeta | undefined) {
   return { button, element: h('li', { class: 'ui-feed__item' }, button), at, head, author, badge, project, symbol, icon, label };
 }
 
-export function attachFeedRows(list: HTMLElement, ctx: UiContext, io: FeedRowPorts) {
+export function attachFeedRows(list: HTMLElement, ctx: OfficeViewContext, io: FeedRowPorts) {
   const byButton = new WeakMap<Element, Location>();
   const slots = new WeakMap<HTMLElement, ReturnType<typeof mountRow>>();
 

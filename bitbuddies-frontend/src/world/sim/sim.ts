@@ -138,7 +138,10 @@ export class Sim {
     mode: SimMode = {},
   ) {
     this.patioSeed = mode.patioSeed ?? 0;
-    this.pets = new OfficePets(this.patioSeed);
+    this.pets = new OfficePets(this.patioSeed, area => {
+      const room = this.rooms.get(area.id);
+      return room?.layout === area && room.phase === 'ready' && room.listed && !room.ghost;
+    });
     this.animatePets = !mode.replay;
     const estate = assembleBuilding(columnsFor([]), [], 0, this.patioSeed);
     this.building = estate;

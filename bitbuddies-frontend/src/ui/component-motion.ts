@@ -1,7 +1,7 @@
 export const componentMotion = Object.freeze({ menuEnter: 170, menuExit: 110, loadingDelay: 120, segment: 150, rangeCommit: 105, progress: 230 });
 
 /** Adds the R07 moving plate to an existing radio group. Call the result after updating aria-checked. */
-export function attachSegmentedMotion(group: HTMLElement): () => void {
+export function attachSegmentedMotion(group: HTMLElement, lifetime?: AbortSignal): () => void {
   group.classList.add('bb-r07-seg');
   if (typeof group.querySelector !== 'function') return () => {};
   const choices = () => [...group.querySelectorAll<HTMLButtonElement>(':scope > button[role="radio"]')];
@@ -24,6 +24,7 @@ export function attachSegmentedMotion(group: HTMLElement): () => void {
     const observer = new ResizeObserver(() => sync(true));
     observer.observe(group);
     for (const button of choices()) observer.observe(button);
+    lifetime?.addEventListener('abort', () => observer.disconnect(), { once: true });
   }
   group.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -109,7 +110,7 @@ export function scrollbarGeometry(height: number, content: number, track: number
   return { range, thumb, travel, fraction };
 }
 
-export function attachScrollbar(viewport: HTMLElement, label: string) {
+export function attachScrollbar(viewport: HTMLElement, label: string, lifetime?: AbortSignal) {
   viewport.classList.add('bb-scroll__viewport');
   if (!viewport.hasAttribute('tabindex')) viewport.tabIndex = -1;
   const frame = document.createElement('div');
@@ -191,7 +192,9 @@ export function attachScrollbar(viewport: HTMLElement, label: string) {
     event.stopPropagation();
     setPosition(positions[event.key as keyof typeof positions]);
   }, { signal });
-  return { el: frame, sync, dispose: () => { if (drag) release(drag.id); observer?.disconnect(); mutations?.disconnect(); listeners.abort(); } };
+  const dispose = () => { if (drag) release(drag.id); observer?.disconnect(); mutations?.disconnect(); listeners.abort(); };
+  lifetime?.addEventListener('abort', dispose, { once: true });
+  return { el: frame, sync, dispose };
 }
 
 export interface ChoiceOption { value: string; label: string; disabled?: boolean }

@@ -33,8 +33,7 @@ import './typography.css';
 import './on-call.css';
 import './component-motion.css';
 
-import type { OfficeStore } from '../net/store';
-import type { WorldApi } from '../world/api';
+import type { OfficeStore, OfficeViewStore } from '../net/store';
 import { attachOfficeShortcuts } from './office-shortcuts';
 import { OfficeRenderQueue } from './office-render-queue';
 import { OfficeSelection } from './office-selection';
@@ -47,7 +46,7 @@ import { officePerspective } from './office-perspective';
 import { officeAmbientUi } from './office-ambient-ui';
 import { officeLink, openOfficeLink } from './office-link';
 import { OfficeTerminalRoute } from './office-terminal-route';
-import type { UiComponent, UiContext } from './context';
+import type { OfficeViewContext, OfficeVisitUi, UiComponent, UiContext } from './context';
 import { DayLauncher } from './daystats-launcher';
 import { RoomRenamer } from './roomrename';
 import { h } from './dom';
@@ -80,14 +79,25 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'));
 }
 
-export function createUI(root: HTMLElement, store: OfficeStore,
-  world: WorldApi & Pick<ReturnType<typeof import('../world').createWorld>, 'planningBook' | 'intelligenceTable' | 'reviewScreen' | 'receptionDesk'>,
-  fromCircuit = false, circuit?: { readonly active: boolean; readonly arrivedFromStreet: boolean; show(): Promise<void> }): void {
+type OfficeWorld = ReturnType<typeof import('../world').createWorld>;
+type CircuitEntry = { readonly active: boolean; readonly arrivedFromStreet: boolean; show(): Promise<void> };
+type UiSource =
+  | { kind: 'owner'; store: OfficeStore; fromCircuit: boolean; circuit?: CircuitEntry }
+  | { kind: 'visit'; store: OfficeViewStore; visit: OfficeVisitUi };
+
+/** Mount the office chrome against one scene. Only the owner source can mount private tools. */
+export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource): () => void {
+  const { store } = source;
+  const visit = source.kind === 'visit' ? source.visit : undefined;
+  const circuit = source.kind === 'owner' ? source.circuit : undefined;
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
   installControlFeedback(root);
   const preferences = connectOfficePreferences(
     store.mock ? null : safeLocalStorage(),
     options => world.setOptions(options),
     invalidate,
+    !!visit,
   );
   const initial = preferences.read();
   const clock = new OfficeUiClock(() => Date.now());
@@ -105,7 +115,7 @@ export function createUI(root: HTMLElement, store: OfficeStore,
   let settings: SettingsDialog;
   let help: HelpDialog;
   let area: FreeArea;
-  let timelapse: TimelapsePlayer;
+  let tools: ReturnType<typeof mountOfficeTools> | undefined;
   const selection = new OfficeSelection(world.getSelection(), {
     focus: target => target ? area.setIntent(target) : area.clearIntent(),
     releaseGuard: () => area.selectingFromUi(),
@@ -117,23 +127,25 @@ export function createUI(root: HTMLElement, store: OfficeStore,
 
   const projectIcons = new ProjectIcons(() => invalidate());
   const loadProjectIcons = () => {
-    if (!store.mock && access().local && !access().remote) void projectIcons.load();
+    if (!store.mock && !root.hidden && access().local && !access().remote) void projectIcons.load();
   };
-  if (typeof window !== 'undefined') {
+  if (!visit && typeof window !== 'undefined') {
     loadProjectIcons();
-    window.addEventListener('focus', loadProjectIcons);
+    window.addEventListener('focus', loadProjectIcons, { signal });
   }
   const perspective = officePerspective({
     cancelFocus: () => area.clearIntent(),
     overview: () => world.overview(),
     zoom: factor => world.zoomBy(factor),
-    replayOpen: () => timelapse.isOpen,
-    terminalOpen: () => terminal.isOpen,
-    closeLiveTerminal: () => terminal.close(),
-    toggleReplay: () => timelapse.toggle(),
+    replayOpen: () => !!tools?.timelapse.isOpen,
+    terminalOpen: () => !!tools?.terminal.isOpen,
+    closeLiveTerminal: () => tools?.terminal.close(),
+    toggleReplay: () => tools?.timelapse.toggle(),
   });
-  const ctx: UiContext = {
+  const ctx: OfficeViewContext = {
     store,
+    visit,
+    signal,
     projectIcons,
     world,
     root,
@@ -141,7 +153,7 @@ export function createUI(root: HTMLElement, store: OfficeStore,
       return preferences.read();
     },
     updatePrefs: preferences.change,
-    now: () => clock.now(timelapse?.replayTime),
+    now: () => clock.now(tools?.timelapse.replayTime),
     account: (id) => store.snapshot?.accounts.find((a) => a.id === id),
     agent: (id) => store.agent(id),
     selection: () => selection.target,
@@ -173,20 +185,132 @@ export function createUI(root: HTMLElement, store: OfficeStore,
     isTimelapseOpen: perspective.replayOpen,
   };
 
-  // ---------------------------------------------------------------- componentes
+  // The shared layout never needs local API capabilities. Narrow the context only for the owner.
+  const owner = source.kind === 'owner' ? Object.assign(ctx, { store: source.store }) : undefined;
+  topbar = new TopBar(ctx, owner && source.kind === 'owner' ? {
+    ctx: owner, fromCircuit: source.fromCircuit, circuit, planningBook: world.planningBook,
+    intelligenceTable: world.intelligenceTable, focusVisitor: world.focusVisitor,
+  } : undefined);
+  sidebar = new Sidebar(ctx);
+  if (owner && source.kind === 'owner') tools = mountOfficeTools(owner, world, topbar, source.fromCircuit, circuit);
+  drawer = new Drawer(ctx, tools?.drawer);
+  const feed = new FeedPanel(ctx);
+  settings = new SettingsDialog(ctx, tools?.settings);
+  help = new HelpDialog(!!visit, signal);
+  root.classList.add('ui-root', 'layout-on-call');
+  root.append(topbar.el, topbar.footer, sidebar.el, feed.el, drawer.el, settings.el, help.el, live, ...(tools?.elements ?? []));
+  area = new FreeArea(world, { root, topbar: topbar.el, summary: topbar.summary, sidebar: sidebar.el, drawer: drawer.el, feed: feed.el }, () => ({
+    sidebar: panels.isOpen('sidebar'),
+    feed: panels.isOpen('feed'),
+    drawer: selection.target !== null && !drawer.floating,
+    narrow: typeof innerWidth === 'number' ? innerWidth <= 700 : ctx.isNarrow(),
+  }), signal);
+  drawer.onLayoutChange = () => applyLayout();
+  root.addEventListener('office-summary-layout', () => area.schedule(), { signal });
+  root.addEventListener('office-arrival', () => { loadProjectIcons(); applyLayout(); invalidate(); }, { signal });
+
+  const components: UiComponent[] = [topbar, sidebar, drawer, feed, settings, ...(tools?.components ?? [])];
+
+  // ---------------------------------------------------------------- pooled rendering by frame
+  const rendering = new OfficeRenderQueue({
+    hidden: () => document.hidden || Boolean(root.hidden),
+    nextFrame: run => { requestAnimationFrame(run); },
+    idle: run => { setTimeout(run, 500); },
+  }, renderAll, () => {
+    if (!signal.aborted) tools?.renderNotices();
+  });
+
+  function renderAll(): void {
+    if (signal.aborted) return;
+    if (panels.setCompact(compactOfficePanels(store))) applyLayout();
+    for (const c of components) {
+      try {
+        c.render();
+      } catch (err) {
+        console.error('[ui] fails to render', c.constructor.name, err);
+      }
+    }
+  }
+
+  function invalidate(): void {
+    if (!signal.aborted) rendering.changed();
+  }
+
+  function applyLayout(options: { refocus?: boolean } = {}): void {
+    applyOfficeChrome({ root, sidebar: sidebar.el, dockButton: topbar.dockButton, feedExpanded: open => feed.setExpanded(open) }, {
+      sidebar: panels.isOpen('sidebar'),
+      feed: panels.isOpen('feed'),
+      drawer: Boolean(selection.target) && !drawer.floating,
+      narrow: ctx.isNarrow(),
+    });
+    area.sync(options);
+  }
+
+  trackOfficeDraws(root, store, clock, invalidate, signal);
+  const offAccess = owner && onAccessChange(invalidate);
+  const offSelect = world.onSelect(target => selection.accept(target));
+  signal.addEventListener('abort', () => { offAccess?.(); offSelect(); }, { once: true });
+  narrowMq?.addEventListener('change', () => {
+    applyLayout();
+    invalidate();
+  }, { signal });
+  const sceneHasFocus = () => !root.hidden && !circuit?.active;
+  const offShortcuts = attachOfficeShortcuts(globalThis, {
+    followsText: target => !sceneHasFocus() || isTypingTarget(target), mock: store.mock,
+    editing: () => !!document.querySelector('dialog.bb-popup:modal'),
+    modalEscape: () => !sceneHasFocus() || help.isOpen || settings.isOpen || !!tools?.history.isOpen ||
+      !!root.querySelector('dialog:modal, :popover-open') || !!document.querySelector('#ui-wardrobe:modal'),
+    closeOffice: [
+      () => topbar.dismissTools(),
+      () => {
+        if (!tools?.terminal.isOpen) return false;
+        tools.terminal.escape();
+        return true;
+      },
+      () => {
+        if (!ctx.isNarrow() || !panels.isOpen('sidebar')) return false;
+        ctx.togglePanel('sidebar', false);
+        return true;
+      },
+      () => { if (!selection.target) return false; ctx.select(null); return true; },
+      () => { if (!visit) return false; visit.onLeave(); return true; },
+    ],
+    perform: {
+      search: () => ctx.focusSearch(),
+      help: () => help.open(),
+      follow: () => {
+        if (selection.target?.type === 'agent') drawer.toggleFollow();
+        else ctx.announce(tr("Select an agent to follow."));
+      },
+      overview: () => ctx.camera('overview'),
+      avatar: () => { area.clearIntent(); topbar.focusVisitor(); },
+      dock: () => ctx.togglePanel('sidebar'),
+      feed: () => ctx.togglePanel('feed'),
+      ...(tools && owner ? {
+        terminal: () => tools?.router.keyboard(selection.target?.type === 'agent' ? selection.target.id : null),
+        replay: () => ctx.toggleTimelapse(),
+        permission: () => focusNextRequest(owner),
+        day: () => tools?.day.toggle(),
+      } : {}),
+    },
+  });
+  signal.addEventListener('abort', offShortcuts, { once: true });
+
+  preferences.start();
+  applyLayout();
+  renderAll();
+  return () => lifetime.abort();
+}
+
+function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fromCircuit: boolean, circuit?: CircuitEntry) {
+  const { store, root } = ctx;
   const sound = new SoundControl(ctx);
   const notifier = new Notifier(ctx, sound.board);
-  topbar = new TopBar(ctx, fromCircuit, circuit, world.planningBook, world.intelligenceTable);
-  sidebar = new Sidebar(ctx);
-  // Interactive terminal (Claude Code for real, within the browser): open, take over and terminate sessions.
   const pty = new PtyPanel(ctx, () => terminal.close());
   const terminal = new TerminalPanel(ctx, pty);
-  // Session history (terminal): button in the top bar panel group.
   const history = new HistoryDialog(ctx, terminal);
   terminal.connectHistory(() => history.toggle());
   topbar.addPanelButton(history.button, tr("Session history"), true);
-  // Agent terminal: the interactive if the session runs here; otherwise the reader, with "Take it from here" to
-  // continue in this window (without reading, the interactive shows the "in another terminal" warning).
   const router = new OfficeTerminalRoute({
     agent: id => ctx.agent(id),
     advertised: () => !!store.snapshot?.meta.terminal,
@@ -200,7 +324,7 @@ export function createUI(root: HTMLElement, store: OfficeStore,
     },
   }, pty, terminal);
   ctx.terminals = router;
-  // Deliveries: what the agents have finished (group's first button: it's what you use most on your phone).
+
   const deliveries = new Deliveries(ctx, terminal);
   mountReviewRoom(world.reviewScreen, store, delivery => deliveries.openDelivery(delivery));
   topbar.addPanelButton(deliveries.button, tr("Deliveries"));
@@ -222,119 +346,26 @@ export function createUI(root: HTMLElement, store: OfficeStore,
     });
     window.history.replaceState(window.history.state, '', link.remaining);
   }
-  drawer = new Drawer(ctx, terminal, pty, goals);
-  const feed = new FeedPanel(ctx);
-  settings = new SettingsDialog(ctx, notifier, sound);
-  help = new HelpDialog();
-  const day = new DayLauncher(ctx, (el) => root.append(el));
+  const day = new DayLauncher(ctx, el => root.append(el));
   topbar.addPanelButton(day.button, tr("My day"), true);
-  // Right button in a room (side list or office): rename.
   const renamer = new RoomRenamer(ctx);
   ctx.renameRoom = (id, at) => renamer.open(id, at);
   world.onRoomContextMenu?.((id, at) => renamer.open(id, at));
-  const ambient = officeAmbientUi(ctx, () => interactiveDemoHref(new URL(location.href),
-    fromCircuit ? 'circuit' : circuit?.arrivedFromStreet ? 'native-circuit' : 'office'), miniBulletin);
-  timelapse = new TimelapsePlayer(ctx);
-  root.classList.add('ui-root', 'layout-on-call');
-  root.append(timelapse.vignette, topbar.el, topbar.footer, sidebar.el, feed.el,
-    drawer.el, terminal.el, pty.el, timelapse.el, timelapse.badge, ...ambient.elements,
-    settings.el, history.el, deliveries.el, goals.el, handoff.el, miniBulletin.el, help.el, renamer.el, live, ambient.startup.el);
-  area = new FreeArea(world, { root, topbar: topbar.el, summary: topbar.summary, sidebar: sidebar.el, drawer: drawer.el, feed: feed.el }, () => ({
-    sidebar: panels.isOpen('sidebar'),
-    feed: panels.isOpen('feed'),
-    drawer: selection.target !== null && !drawer.floating,
-    narrow: typeof innerWidth === 'number' ? innerWidth <= 700 : ctx.isNarrow(),
-  }));
-  drawer.onLayoutChange = () => applyLayout();
-  root.addEventListener('office-summary-layout', () => area.schedule());
-  root.addEventListener('office-arrival', () => invalidate());
-
-  const components: UiComponent[] = [topbar, sidebar, goals, drawer, terminal, pty, history, deliveries, handoff, miniBulletin, feed,
-    ambient.notices, settings, ...ambient.repaint, notifier, ambient.startup, timelapse, sound, day, ambient.releaseNotice];
-
-  // ---------------------------------------------------------------- pooled rendering by frame
-  const rendering = new OfficeRenderQueue({
-    hidden: () => document.hidden || Boolean(root.hidden),
-    nextFrame: run => { requestAnimationFrame(run); },
-    idle: run => { setTimeout(run, 500); },
-  }, renderAll, () => {
-    notifier.render();
-    ambient.notices.render();
-  });
-
-  function renderAll(): void {
-    if (panels.setCompact(compactOfficePanels(store))) applyLayout();
-    for (const c of components) {
-      try {
-        c.render();
-      } catch (err) {
-        console.error('[ui] fails to render', c.constructor.name, err);
-      }
-    }
-  }
-
-  function invalidate(): void {
-    rendering.changed();
-  }
-
-  function applyLayout(options: { refocus?: boolean } = {}): void {
-    applyOfficeChrome({ root, sidebar: sidebar.el, dockButton: topbar.dockButton, feedExpanded: open => feed.setExpanded(open) }, {
-      sidebar: panels.isOpen('sidebar'),
-      feed: panels.isOpen('feed'),
-      drawer: Boolean(selection.target) && !drawer.floating,
-      narrow: ctx.isNarrow(),
-    });
-    area.sync(options);
-  }
-
-  trackOfficeDraws(root, store, clock, invalidate);
-  onAccessChange(() => invalidate());
-  world.onSelect(target => selection.accept(target));
   world.onAgentNotice?.(id => {
     if (store.agent(id)?.permission) root.dispatchEvent(new CustomEvent(PERMISSION_FOCUS_EVENT, { detail: id }));
   });
-  narrowMq?.addEventListener('change', () => {
-    applyLayout();
-    invalidate();
-  });
-  const dialogOwnsEscape = () => help.isOpen || settings.isOpen || history.isOpen;
-  attachOfficeShortcuts(globalThis, {
-    followsText: target => !!circuit?.active || isTypingTarget(target), mock: store.mock,
-    editing: () => !!root.querySelector('dialog.bb-popup:modal'),
-    modalEscape: () => !!circuit?.active || dialogOwnsEscape() || !!root.querySelector('dialog:modal, :popover-open'),
-    closeOffice: [
-      () => topbar.dismissTools(),
-      () => { if (!terminal.isOpen) return false; terminal.escape(); return true; },
-      () => {
-        if (!ctx.isNarrow() || !panels.isOpen('sidebar')) return false;
-        ctx.togglePanel('sidebar', false);
-        return true;
-      },
-      () => { if (!selection.target) return false; ctx.select(null); return true; },
-    ],
-    perform: {
-      search: () => ctx.focusSearch(),
-      help: () => help.open(),
-      follow: () => {
-        if (selection.target?.type === 'agent') drawer.toggleFollow();
-        else ctx.announce(tr("Select an agent to follow."));
-      },
-      terminal: toggleTerminal,
-      replay: () => ctx.toggleTimelapse(),
-      permission: () => focusNextRequest(ctx),
-      overview: () => ctx.camera('overview'),
-      day: () => day.toggle(),
-      dock: () => ctx.togglePanel('sidebar'),
-      feed: () => ctx.togglePanel('feed'),
-    },
-  });
+  const ambient = officeAmbientUi(ctx, () => interactiveDemoHref(new URL(location.href),
+    fromCircuit ? 'circuit' : circuit?.arrivedFromStreet ? 'native-circuit' : 'office'), miniBulletin);
+  const timelapse = new TimelapsePlayer(ctx);
 
-  function toggleTerminal(): void {
-    router.keyboard(selection.target?.type === 'agent' ? selection.target.id : null);
-  }
-
-  // ---------------------------------------------------------------- start
-  preferences.start();
-  applyLayout();
-  renderAll();
+  return {
+    drawer: { ctx, terminal, pty, goals },
+    settings: { ctx, notifier, sound },
+    timelapse, history, terminal, router, day,
+    elements: [timelapse.vignette, terminal.el, pty.el, timelapse.el, timelapse.badge, ...ambient.elements,
+      history.el, deliveries.el, goals.el, handoff.el, miniBulletin.el, renamer.el, ambient.startup.el],
+    components: [goals, terminal, pty, history, deliveries, handoff, miniBulletin, ambient.notices, ...ambient.repaint,
+      notifier, ambient.startup, timelapse, sound, day, ambient.releaseNotice],
+    renderNotices: () => { notifier.render(); ambient.notices.render(); },
+  };
 }

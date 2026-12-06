@@ -1,6 +1,6 @@
 import { tr } from '../../../shared/i18n';
 import { ShellFocus, waitingTarget } from './counter-focus';
-import type { UiContext } from './context';
+import type { OfficeViewContext } from './context';
 import { h, setAttr, setHidden, setText, setTitle } from './dom';
 import { formatDuration, formatInt } from './format';
 import { ICONS } from './icons';
@@ -18,8 +18,10 @@ const labels: Record<keyof Counters, () => Reading> = {
   waiting: () => ({ one: tr('awaits your reply'), many: tr('await your reply'), hint: waitingHint() }),
 };
 
-function gauge(key: keyof Counters, action?: () => void) {
-  const { one, many, hint } = labels[key]();
+function gauge(key: keyof Counters, action?: () => void, visit = false) {
+  const { one, many, hint } = visit && key === 'waiting'
+    ? { one: tr('Waiting'), many: tr('Waiting'), hint: tr('Waiting') }
+    : labels[key]();
   const value = h('span', { class: 'ui-counter__value', text: '0' });
   const label = h('span', { class: 'ui-counter__label', text: many });
   const css = 'ui-counter ui-counter--' + key;
@@ -66,20 +68,25 @@ function waitingTitle(count: number): string {
 
 export class OfficeCounterBoard {
   private readonly cursor = new ShellFocus();
-  private readonly parts = {
+  private makeParts(visit: boolean) {
+    return {
     rooms: gauge('rooms'),
     agents: gauge('agents'),
     working: gauge('working'),
     subagents: gauge('subagents'),
     shells: gauge('shells', () => this.go('shells')),
-    waiting: gauge('waiting', () => this.go('waiting')),
-  };
-  readonly el = h('div', {
-    class: 'ui-counters on-call-counters', role: 'group',
-    attrs: { id: 'office-summary', 'aria-label': tr('Office summary'), 'data-expanded': 'false' },
-  }, ...Object.values(this.parts).map(part => part.element));
+    waiting: gauge('waiting', () => this.go('waiting'), visit),
+    };
+  }
+  private readonly parts: ReturnType<OfficeCounterBoard['makeParts']>;
+  readonly el: HTMLElement;
 
-  constructor(private readonly ctx: UiContext) {
+  constructor(private readonly ctx: OfficeViewContext) {
+    this.parts = this.makeParts(!!ctx.visit);
+    this.el = h('div', {
+      class: 'ui-counters on-call-counters', role: 'group',
+      attrs: { id: 'office-summary', 'aria-label': tr('Office summary'), 'data-expanded': 'false' },
+    }, ...Object.values(this.parts).map(part => part.element));
     this.el.inert = true;
   }
 
@@ -96,7 +103,7 @@ export class OfficeCounterBoard {
     waiting.disabled = totals.waiting === 0;
     waiting.classList.toggle('is-active', !waiting.disabled);
     waiting.classList.toggle('has-answer', requests > 0);
-    setTitle(waiting, waitingTitle(requests));
+    setTitle(waiting, this.ctx.visit ? withoutAnswerable(tr('Waiting')) : waitingTitle(requests));
 
     const shell = this.parts.shells;
     setHidden(shell.element, totals.shells === 0);
@@ -126,7 +133,7 @@ export class OfficeCounterBoard {
     const agents = ctx.store.snapshot?.agents ?? [];
     if (source === 'waiting') {
       const target = waitingTarget(agents, current);
-      if (target?.permission) focusPermission(ctx, target.id);
+      if (target?.permission && !ctx.visit) focusPermission(ctx, target.id);
       else if (target) ctx.select({ type: 'agent', id: target.id }, { focus: true });
       return;
     }

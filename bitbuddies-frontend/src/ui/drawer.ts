@@ -5,7 +5,7 @@ import { isDemoId } from '../../../shared/timeline';
 import { CharacterEditor } from './character-editor';
 import { attachScrollbar } from './component-motion';
 import { MessageComposer } from './composer';
-import type { UiComponent, UiContext } from './context';
+import type { OfficeViewContext, UiComponent, UiContext } from './context';
 import { h, iconButton, KeyedList, setAttr, setHidden, setText, setTitle } from './dom';
 import { formatInt } from './format';
 import { activityPage, DrawerActivityLog } from './drawer-activity-log';
@@ -61,6 +61,8 @@ class DrawerSection {
   }
 }
 
+type DrawerOwner = { ctx: UiContext; terminal: TerminalControl; pty: PtyControl; goals: ProjectGoals };
+
 class AgentView {
   readonly el: HTMLElement;
   private readonly subject = new DrawerSubject<AgentInfo>();
@@ -78,11 +80,11 @@ class AgentView {
   private terminalView?: ReturnType<typeof terminalInDrawer>;
   private readonly signals = mountDrawerAgentSignals();
   private readonly goalPanel = h('section', { class: 'ui-goal-agent', hidden: true });
-  private perm: PermissionCard;
+  private perm?: PermissionCard;
   private shellsSec: DrawerSection;
   private shells: KeyedList<ShellJob>;
   /** Send message to the main agent by BitBuddies (bitbuddies-messages plugin). */
-  private composer: MessageComposer;
+  private composer?: MessageComposer;
   private msgSec: DrawerSection;
   private tasksSec: DrawerSection;
   private tasksBar: HTMLElement;
@@ -97,26 +99,29 @@ class AgentView {
   private stats: DrawerMeasures<StatKey>;
   private readonly sessionActivity = new SessionActivity();
   private readonly exact = [h('strong'),h('strong'),h('strong')];
-  private social: SocialSection;
-  readonly character: CharacterEditor;
+  private social?: SocialSection;
+  readonly character?: CharacterEditor;
   private sessionValue: HTMLElement;
   private linesPlus: HTMLElement;
   private linesMinus: HTMLElement;
   private termRo: HTMLElement;
 
   constructor(
-    private ctx: UiContext,
-    private terminal: TerminalControl,
-    private pty: PtyControl,
-    private readonly goals: ProjectGoals,
+    private ctx: OfficeViewContext,
+    private readonly owner?: DrawerOwner,
   ) {
     this.activityLog = new DrawerActivityLog({
       frame: () => ({ replay: this.ctx.store.replaying, at: this.ctx.store.snapshot?.serverTime ?? 0 }),
-      read: id => this.ctx.store.agentHistory(id),
+      read: id => owner?.ctx.store.agentHistory(id) ?? Promise.resolve(ctx.agent(id)?.recent ?? []),
       changed: () => this.ctx.invalidate(),
     });
-    this.character = new CharacterEditor(ctx);
-    this.summary = new DrawerPersonSummary(ctx, this.character.button, (agent) => this.dismissAgent(agent));
+    this.character = owner ? new CharacterEditor(owner.ctx) : undefined;
+    this.summary = new DrawerPersonSummary(
+      ctx,
+      this.character?.button ?? null,
+      !!ctx.visit,
+      owner ? (agent) => this.dismissAgent(agent, owner) : undefined,
+    );
 
     // Terminal: The conversation of the session as Claude Code shows, live (only with local access).
     this.termLabel = h('span', { class: 'ui-term-cta__label', text: tr("Open terminal") });
@@ -137,13 +142,13 @@ class AgentView {
     this.shellsSec = new DrawerSection(tr("Running shells"), shellList);
     this.shells = drawerShells(shellList, () => ctx.now());
 
-    const nowSec = new DrawerSection(tr("Now"), this.signals.activity, this.signals.details);
-    this.composer = new MessageComposer(ctx, 'drawer');
-    this.msgSec = new DrawerSection(tr("Send message"), this.composer.el);
+    const nowSec = new DrawerSection(tr("Now"), this.signals.activity, owner ? this.signals.details : null);
+    this.composer = owner ? new MessageComposer(owner.ctx, 'drawer') : undefined;
+    this.msgSec = new DrawerSection(tr("Send message"), this.composer?.el ?? null);
     // On the phone the box is stuck in the bottom of the drawer while the conversation rolls (styles.css, .ui-sec-msg).
     this.msgSec.el.classList.add('ui-sec--msg');
-    this.social = new SocialSection(ctx);
-    this.perm = new PermissionCard(ctx);
+    this.social = owner ? new SocialSection(owner.ctx) : undefined;
+    this.perm = owner ? new PermissionCard(owner.ctx) : undefined;
 
     this.tasksBar = createProgress(tr("Task progress"));
     const tasksList = h('ul', { class: 'ui-tasks' });
@@ -186,30 +191,21 @@ class AgentView {
       'div',
       { class: 'ui-drawer__view ui-agent-view' },
       this.summary.heading,
-      this.character.el,
+      this.character?.el,
       ...this.summary.tail,
-      this.signals.attention,
-      this.perm.el,
-      this.goalPanel,
-      this.termBtn,
-      this.termWhy,
-      this.signals.shell,
-      this.shellsSec.el,
+      ...(owner ? [this.signals.attention, this.perm?.el, this.goalPanel, this.termBtn,
+        this.termWhy, this.signals.shell, this.shellsSec.el] : []),
       nowSec.el,
-      this.msgSec.el,
-      this.social.el,
-      this.tasksSec.el,
-      this.teamSec.el,
+      ...(owner ? [this.msgSec.el, this.social?.el, this.tasksSec.el, this.teamSec.el] : []),
       this.timelineSec.el,
-      statsSec.el,
-      this.codexHint,
+      ...(owner ? [statsSec.el, this.codexHint] : []),
     );
   }
 
   open(id: string): void {
     if (!this.subject.select(id)) return;
     this.closeStats();
-    this.character.open(id);
+    this.character?.open(id);
     this.timeline.clear();
     this.tasks.clear();
     this.team.clear();
@@ -220,7 +216,7 @@ class AgentView {
 
   private toggleTerminal(): void {
     const view = this.terminalView;
-    if (this.id && view?.enabled) (this.ctx.terminals ?? this.terminal).toggle(this.id,this.termBtn);
+    if (this.id && view?.enabled) (this.ctx.terminals ?? this.owner?.terminal)?.toggle(this.id,this.termBtn);
   }
 
   closeStats(): void {
@@ -229,13 +225,13 @@ class AgentView {
 
   toggleFollow(): void { this.summary.toggleFollow(); }
 
-  private async dismissAgent(agent: AgentInfo): Promise<boolean> {
+  private async dismissAgent(agent: AgentInfo, owner: DrawerOwner): Promise<boolean> {
     try {
       await dismissAgentRequest(agent.id);
-      this.ctx.announce(tr("{0}: session ended.", [agent.name]));
+      owner.ctx.announce(tr("{0}: session ended.", [agent.name]));
       return true;
     } catch (error) {
-      this.ctx.announce(tr("Couldn't end it: {0}", [error instanceof Error ? error.message : String(error)]));
+      owner.ctx.announce(tr("Couldn't end it: {0}", [error instanceof Error ? error.message : String(error)]));
       return false;
     }
   }
@@ -249,18 +245,24 @@ class AgentView {
     const provider = providerOf(a);
     const codex = provider === 'codex';
 
-    this.character.render(a, !!live);
     this.el.classList.toggle('is-gone', !live);
     const members = this.ctx.store.snapshot?.agents ?? [];
-    const { status, since, wait, jobs } = agentCommands(a, !!live, members, now);
-    const dismissAvailable = a.kind === 'main' && !isDemoId(a.id) && !this.ctx.store.replaying && !this.ctx.store.mock;
+    const { status, since, wait, jobs } = this.owner ? agentCommands(a, !!live, members, now)
+      : { status: a.status, since: a.statusSince, wait: null, jobs: [] };
+    const dismissAvailable = !!this.owner && a.kind === 'main' && !isDemoId(a.id)
+      && !this.ctx.store.replaying && !this.ctx.store.mock;
     this.summary.render({ agent: a, current: !!live, project: room, account, status, since, now, dismissAvailable });
-    this.goals.agent(this.goalPanel, a, room);
-    this.renderTerminalButton(!!live);
+    this.signals.showActivity(agentActivity(a, now));
+    this.renderTimeline(a);
 
-    this.perm.render(live);
+    const { owner, perm, composer, social } = this;
+    if (!owner || !perm || !composer || !social) return;
+    this.character?.render(a, !!live);
+    owner.goals.agent(this.goalPanel, a, room);
+    this.renderTerminalButton(!!live, owner);
+    perm.render(live);
     const waiting = agentWaitingNotice({
-      agent: a, live: !!live, provider, room, account, inlinePermission: this.perm.visible,
+      agent: a, live: !!live, provider, room, account, inlinePermission: perm.visible,
       canAnswerLocally: !this.ctx.store.mock && !!this.ctx.store.snapshot?.meta.terminal && access().permissions,
     });
     this.signals.showAttention(waiting);
@@ -269,14 +271,12 @@ class AgentView {
     this.shellsSec.caption(jobs.length > 1 ? String(jobs.length) : '');
     this.shells.sync(jobs);
 
-    this.signals.showActivity(agentActivity(a, now));
-
     // Send message: only for main gifts (with the feature connected and the local page; without the plugin, the hint).
-    this.msgSec.show(this.composer.render(live, this.id) !== 'off');
+    this.msgSec.show(composer.render(live, this.id) !== 'off');
 
     // Social life (personality, wallet, wheels): only those in the office.
-    if (live) this.social.render(a.id, now);
-    else setHidden(this.social.el, true);
+    if (live) social.render(a.id, now);
+    else setHidden(social.el, true);
 
     // Tarefas.
     const tp = taskProgress(a.tasks);
@@ -291,28 +291,30 @@ class AgentView {
     setHidden(this.teamEmpty, team.rows.length !== 0);
     this.team.sync(team.rows);
 
-    const log = this.activityLog.collect(a.recent);
-    setHidden(this.timelineMore, log.more === 0);
-    setText(this.timelineMore, tr("Show {0} more", [Math.min(activityPage, log.more)]));
-    setHidden(this.timelineLess, !log.compactable);
-    this.timeline.sync(log.rows);
-    this.timelineSec.caption(log.total ? String(log.total) : '');
-
     this.renderStats(a, now);
     this.sessionActivity.setAgent(a,!!live,this.ctx.store.replaying ? 'replay' : this.ctx.store.mock ? 'mock' : 'live',now);
 
     setHidden(this.codexHint, !codex || a.kind !== 'main' || !live || this.ctx.store.replaying || account?.codexHooksObserved === true);
   }
 
-  private renderTerminalButton(live: boolean, provider = providerOf(this.last)): void {
+  private renderTimeline(a: AgentInfo): void {
+    const log = this.activityLog.collect(a.recent);
+    setHidden(this.timelineMore, log.more === 0);
+    setText(this.timelineMore, tr("Show {0} more", [Math.min(activityPage, log.more)]));
+    setHidden(this.timelineLess, !log.compactable);
+    this.timeline.sync(log.rows);
+    this.timelineSec.caption(log.total ? String(log.total) : '');
+  }
+
+  private renderTerminalButton(live: boolean, { terminal, pty }: DrawerOwner, provider = providerOf(this.last)): void {
     const router = this.ctx.terminals;
     const transcript = !!this.ctx.store.snapshot?.meta.terminal;
     const view = this.terminalView = terminalInDrawer({
       id: this.id, provider, live, transcript, access: access(),
       feature: router ? router.available : transcript,
-      openId: router ? router.openAgentId : this.terminal.agentId,
+      openId: router ? router.openAgentId : terminal.agentId,
       interactive: !!this.id && (router?.interactive(this.id) ?? false),
-      takeover: this.pty.enabled && ptyControllable(this.last),
+      takeover: pty.enabled && ptyControllable(this.last),
       replay: this.ctx.store.replaying,
     });
     const heldFocus = this.termBtn === document.activeElement;
@@ -368,15 +370,15 @@ class RoomView {
   private launchNotice = 0;
 
   constructor(
-    private ctx: UiContext,
-    private pty: PtyControl,
+    private ctx: OfficeViewContext,
+    private owner?: DrawerOwner,
   ) {
     this.newBtn = h('button', { class: 'ui-btn', type: 'button', text: tr("New session"), title: tr("Start Claude Code in this project's folder with a terminal you can type into."), on: { click: () => this.newSession() } });
     this.newMsg = h('p', { class: 'ui-room-start-error', role: 'status', hidden: true });
-    this.header = mountRoomDrawerHeading(
-      () => this.subject.report?.path ?? '',
-      position => ctx.renameRoom?.(this.subject.id, position),
-    );
+    this.header = mountRoomDrawerHeading(owner ? {
+      copyPath: () => this.subject.report?.path ?? '',
+      renameAt: position => owner.ctx.renameRoom?.(this.subject.id, position),
+    } : undefined);
     const centerBtn = drawerCenterButton(ctx, 'room');
 
     const accsEl = h('div', { class: 'ui-acc-list' });
@@ -418,10 +420,10 @@ class RoomView {
       { class: 'ui-drawer__view ui-room-view' },
       this.header.element,
       this.header.closed,
-      h('div', { class: 'ui-status' }, accsEl, h('span', { class: 'ui-status__actions' }, this.newBtn, centerBtn)),
-      this.newMsg,
+      h('div', { class: 'ui-status' }, owner ? accsEl : null, h('span', { class: 'ui-status__actions' }, owner ? this.newBtn : null, centerBtn)),
+      owner ? this.newMsg : null,
       this.agentsSec.el,
-      this.tasksSec.el,
+      owner ? this.tasksSec.el : null,
       this.feedSec.el,
     );
   }
@@ -429,12 +431,13 @@ class RoomView {
   /** New session in the room folder, in the account of whoever is in it (or in the pattern). */
   private newSession(): void {
     const r = this.last;
-    if (!r) return;
+    const pty = this.owner?.pty;
+    if (!r || !pty?.enabled) return;
     // Only Claude Code account (nor Codex nor Demo); without any in the room, the server uses the pattern.
     const account = (this.ctx.store.snapshot?.agents ?? []).find((a) => a.roomId === r.id && ptyControllable(a))?.account;
     const operation = ++this.launchNotice;
     this.newMsg.hidden = true;
-    this.pty.newSession(r.path, account).catch((err: Error) => {
+    pty.newSession(r.path, account).catch((err: Error) => {
       if (operation !== this.launchNotice) return;
       setText(this.newMsg, tr("Didn't work: {0}", [err.message]));
       this.newMsg.hidden = false;
@@ -453,8 +456,8 @@ class RoomView {
   render(): void {
     const { current: live, report: r } = this.subject.read(id => this.ctx.store.room(id));
     if (!r) return;
-    this.header.update({ room: r, active: !!live, editable: !!live && canRenameRoom(this.ctx, r.id) });
-    setHidden(this.newBtn, !this.pty.enabled);
+    this.header.update({ room: r, active: !!live, editable: !!live && !!this.owner && canRenameRoom(this.owner.ctx, r.id) });
+    setHidden(this.newBtn, !this.owner?.pty.enabled);
 
     const snap = this.ctx.store.snapshot;
     const details = roomDetails(r.id, snap?.agents ?? [], snap?.accounts ?? [], this.ctx.store.feed);
@@ -486,17 +489,15 @@ export class Drawer implements UiComponent {
   onLayoutChange: (() => void) | null = null;
 
   constructor(
-    private ctx: UiContext,
-    terminal: TerminalControl,
-    pty: PtyControl,
-    goals: ProjectGoals,
+    private ctx: OfficeViewContext,
+    owner?: DrawerOwner,
   ) {
-    this.agentView = new AgentView(ctx, terminal, pty, goals);
-    this.roomView = new RoomView(ctx, pty);
+    this.agentView = new AgentView(ctx, owner);
+    this.roomView = new RoomView(ctx, owner);
     this.heading = h('span', { class: 'ui-drawer__kind' });
     const close = iconButton(ICONS.close, tr("Close details (Esc)"), () => ctx.select(null));
     this.body = h('div', { class: 'ui-drawer__body', attrs: { id: 'ui-drawer-body' } });
-    const bodyScroll = attachScrollbar(this.body, tr("Details"));
+    const bodyScroll = attachScrollbar(this.body, tr("Details"), ctx.signal);
     const bar = h('div', { class: 'ui-drawer__bar' }, this.heading, close);
     this.el = h(
       'aside',
@@ -505,7 +506,7 @@ export class Drawer implements UiComponent {
       bodyScroll.el,
     );
     // Drag through the loose bar to the drawer: floating, it no longer covers the side of the office.
-    this.movable = new Movable(this.el, bar, { key: 'bitbuddies.move.drawer', enabled: () => !ctx.isNarrow(), onChange: () => this.onLayoutChange?.() });
+    this.movable = new Movable(this.el, bar, { key: 'bitbuddies.move.drawer', signal: ctx.signal, enabled: () => !ctx.isNarrow(), onChange: () => this.onLayoutChange?.() });
     this.el.inert = true;
   }
 
@@ -542,7 +543,7 @@ export class Drawer implements UiComponent {
     if (transition === 'unchanged') return;
     this.destination = next;
     if (transition === 'replace-view') {
-      if (from?.type === 'agent') { this.agentView.character.close(); this.agentView.closeStats(); }
+      if (from?.type === 'agent') { this.agentView.character?.close(); this.agentView.closeStats(); }
       const target = next ? (next.type === 'agent' ? this.agentView.el : this.roomView.el) : null;
       this.body.replaceChildren(...(target ? [target] : []));
       this.el.classList.toggle('is-open', target !== null);

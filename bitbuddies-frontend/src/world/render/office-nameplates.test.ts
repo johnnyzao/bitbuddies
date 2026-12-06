@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 import type { Character } from '../sim/character';
 import type { SpotDef } from '../layout/types';
+import { petIds, petNames } from '../sim/office-pet-clips';
 import { AGENT_BIT_SLOT } from './agent-label-bits';
 import { OfficeInk } from './office-callout-layout';
-import { hitWidth, nameplateRank, OfficeNameplates } from './office-nameplates';
+import { hitWidth, nameplateRank, OfficeNameplates, showDefaultNameplates } from './office-nameplates';
 import type { HeadInfo } from './renderer';
 
 it('keeps focus, the visitor and approval visible in an otherwise quiet overview', () => {
@@ -65,4 +66,19 @@ it('stays centered by dropping a row on collision and ignores the invisible idle
   expect(marks.place(overlapping, 175, 100, 320, fits)).toBe(true);
   expect(overlapping.x).toBe(Math.round(175 - hitWidth(overlapping) / 2));
   expect(overlapping.y).toBe(122);
+});
+
+it('gives both dogs compact nameplates below their paws without covering existing labels', () => {
+  const marks = new OfficeNameplates(new OfficeInk((_font, text) => text.length * 5), { account: () => undefined });
+  const [maya, rybo] = petIds.map(id => petNames[id]);
+  expect([maya, rybo]).toEqual(['Maya', 'Rybo']);
+  expect(showDefaultNameplates(true, 1)).toBe(true);
+  expect(showDefaultNameplates(true, .98)).toBe(false);
+  expect(showDefaultNameplates(false, 2)).toBe(false);
+
+  expect(marks.placePet(maya, 140, 80, 320, () => true)).toEqual({ x: 125, y: 83, w: 30, h: 15 });
+  expect(marks.placePet(rybo, 140, 80, 320, (_x, y) => y >= 98)).toEqual({ x: 125, y: 102, w: 30, h: 15 });
+  expect(marks.placePet(rybo, 318, 80, 320, () => true)?.x).toBe(288);
+  expect(marks.placePet(rybo, 321, 80, 320, () => true)).toBeUndefined();
+  expect(marks.placePet(rybo, 140, 80, 320, () => false)).toBeUndefined();
 });

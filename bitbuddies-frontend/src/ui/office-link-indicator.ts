@@ -19,7 +19,7 @@ export class OfficeLinkIndicator {
   });
   private receivedLive = false;
 
-  update(state: ConnectionState, seeded: boolean): void {
+  update(state: ConnectionState, seeded: boolean, visitName?: string): void {
     const reading = {
       open: () => [tr('Connected'), tr("The office event stream is connected.")],
       mock: () => [tr('Simulation'), tr('Simulated data in the browser (?mock=1)')],
@@ -28,8 +28,9 @@ export class OfficeLinkIndicator {
     };
     const [label, description] = reading[state]();
     this.receivedLive ||= state === 'open';
-    setText(this.text, label);
-    setTitle(this.el, description);
+    setText(this.text, visitName === undefined ? label : tr("Visiting {0}", [visitName]));
+    setTitle(this.el, visitName === undefined ? description : state === 'open'
+      ? tr("Live activity") : tr("Last office state · no live activity"));
     setStyleVar(this.el, '--pill', linkTones[state]);
     setVariant(this.el, 'is-', state);
     setHidden(this.demo, state !== 'open' || !seeded);

@@ -1,4 +1,4 @@
-import type { ConnectionState, OfficeStore } from '../net/store';
+import type { ConnectionState, OfficeViewStore } from '../net/store';
 import { hasRunningShells } from './model';
 import { hasCodexPermission } from './provider';
 
@@ -18,7 +18,7 @@ export class OfficeUiClock {
   }
 }
 
-export function trackOfficeDraws(root: HTMLElement, store: OfficeStore, clock: OfficeUiClock, refresh: () => void): void {
+export function trackOfficeDraws(root: HTMLElement, store: OfficeViewStore, clock: OfficeUiClock, refresh: () => void, signal?: AbortSignal): void {
   const document = root.ownerDocument;
   const view = document.defaultView ?? window;
   const visible = () => !document.hidden && !root.hidden;
@@ -28,13 +28,15 @@ export function trackOfficeDraws(root: HTMLElement, store: OfficeStore, clock: O
       active: () => hasRunningShells(store.snapshot) || hasCodexPermission(store.snapshot) },
   ];
   for (const { duration, active } of timers) {
-    view.setInterval(() => { if (visible() && active()) refresh(); }, duration);
+    const id = view.setInterval(() => { if (visible() && active()) refresh(); }, duration);
+    signal?.addEventListener('abort', () => view.clearInterval(id), { once: true });
   }
-  store.on('snapshot', snapshot => {
+  const offSnapshot = store.on('snapshot', snapshot => {
     clock.observe(snapshot.serverTime, store.connection, store.replaying);
     refresh();
   });
-  store.on('connection', refresh);
-  view.addEventListener('focus', refresh);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  const offConnection = store.on('connection', refresh);
+  signal?.addEventListener('abort', () => { offConnection(); offSnapshot(); }, { once: true });
+  view.addEventListener('focus', refresh, { signal });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); }, { signal });
 }
