@@ -151,7 +151,7 @@ mod tests {
         let prior = &ledger.records[&path];
         assert_eq!(prior.account_id.as_deref(), Some("primary"));
         assert_eq!(
-            prior.project(5000).publish(5000),
+            prior.project(5000).publish(),
             json!({"source":"statusline","fetchedAt":5000,"fiveHour":{"utilization":41.0},"via":"tap"})
         );
         ledger.reconcile(generation(82), |_| {
@@ -163,7 +163,7 @@ mod tests {
         let next = &ledger.records[&path];
         assert_eq!(next.config_dir.as_deref(), Some("/profiles/primary"));
         assert_eq!(
-            next.project(8500).publish(8500),
+            next.project(8500).publish(),
             json!({"source":"statusline","fetchedAt":8000,"sevenDay":{"utilization":23.0,"resetsAt":9000},"via":"mod"})
         );
         assert_eq!(next.project(7100).measured_at(), 7100);
@@ -187,7 +187,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            observation.project(9000).publish(9000),
+            observation.project(9000).publish(),
             json!({
                 "source":"statusline", "fetchedAt":5500, "via":"tap", "fiveHour":{"utilization":28.0}
             })

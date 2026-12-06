@@ -190,6 +190,8 @@
   "Read the live conversation from {0}{1}. Shortcut: T.": "Lee la conversación en directo de {0}{1}. Atajo: T.",
   "This installation is newer than the latest published release, v{0}{1}.": "Esta instalación es más reciente que la última versión publicada, v{0}{1}.",
   "The limit reset after the last reading. Current usage is not available.": "El límite se ha renovado después de la última lectura. El uso actual no está disponible.",
+  "The limit reset {0}. Current usage is not available.": "El límite se ha renovado {0}. El uso actual no está disponible.",
+  "yesterday at {0}": "ayer a las {0}",
   "Return to the live office to edit this character.": "Vuelve a la oficina en directo para editar este personaje.",
   "The browser needs a secure connection before it can record from this microphone.": "El navegador necesita una conexión segura para grabar con este micrófono.",
   "Time each agent spent waiting for your decision": "Tiempo que cada agente pasó esperando tu decisión",

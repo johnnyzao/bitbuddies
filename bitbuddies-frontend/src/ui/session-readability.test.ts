@@ -104,8 +104,16 @@ describe('visible quota and release state', () => {
     const read = 80_000;
     const quota = { utilization: 63, resetsAt: read + 500 };
     expect(usageWindowView(quota, read, read + 499, FIVE_HOURS_MS)?.pct).toBe(63);
-    expect(usageWindowView(quota, read, read + 500, FIVE_HOURS_MS)).toMatchObject({ pct: null, renewed: true });
-    expect(usageWindowView({ utilization: 63 }, read, read + FIVE_HOURS_MS, FIVE_HOURS_MS)).toMatchObject({ pct: null, renewed: true });
+    expect(usageWindowView(quota, read, read + 500, FIVE_HOURS_MS)).toMatchObject({
+      pct: null,
+      renewed: true,
+      summary: expect.stringMatching(/^The limit reset at \d{2}:\d{2}\. Current usage is not available\.$/),
+    });
+    expect(usageWindowView({ utilization: 63 }, read, read + FIVE_HOURS_MS, FIVE_HOURS_MS)).toMatchObject({
+      pct: null,
+      renewed: true,
+      summary: 'The limit reset after the last reading. Current usage is not available.',
+    });
     expect(formatElapsed(3_599_000)).toBe('59:59');
     expect(formatElapsed(3_600_000)).toBe('1:00:00');
   });

@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- Quando uma janela de utilização do Claude Code ou do Codex (como a sessão de 5 h) já reiniciou após a última leitura, o cartão mantém essa referência e indica a hora em que o limite renovou, em vez de mostrar «sem dados».
+
 - A Central de Projetos abre a conversa de fundo confirmada do Claude Code no Centro de chats, sem reenviar o pedido para a aplicação de desktop. Se a pasta ainda não estiver aprovada no Claude Code, mantém o rascunho e indica como autorizar o projeto.
 - Depois de confirmar a dispensa, a ficha do agente mantém o botão a cinzento e desativado, com o rótulo «Dispensado».
 - As conversas do Antigravity CLI abertas fora do BitBuddies já podem ser lidas no Centro de chats, diretamente pela ficha do agente ou pelo Histórico de sessões enquanto estão ativas, sem tomar controlo do terminal externo. O chat mostra o pedido do utilizador sem as etiquetas e metadados internos da CLI.

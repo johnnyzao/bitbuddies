@@ -101,6 +101,14 @@ export function formatResetAt(at: number, now: number): string {
   }
 }
 
+function formatPastResetAt(at: number, now: number): string {
+  const face = time(at);
+  const daysAgo = calendarDayDiff(now, at);
+  if (daysAgo <= 0) return tr('at {0}', [face]);
+  if (daysAgo === 1) return tr('yesterday at {0}', [face]);
+  return [weekday(at), face].join(', ');
+}
+
 /** Compact duration for minimum spaces: "45 s", "29 min", "1 h29", "2 h", "3 d4h". */
 export const compactDuration = (ms: number): string => renderDuration(ms, true);
 
@@ -131,12 +139,15 @@ export function usageWindowView(win: { utilization: number; resetsAt?: number } 
   const current = scheduled === null ? !(now - fetchedAt >= windowMs) : !(scheduled <= now);
   if (!current) {
     const reset = tr("renewed");
+    const summary = scheduled === null
+      ? tr("The limit reset after the last reading. Current usage is not available.")
+      : tr("The limit reset {0}. Current usage is not available.", [formatPastResetAt(scheduled, now)]);
     return {
       pct: null,
       renewed: true,
       reset,
       resetShort: reset,
-      summary: tr("The limit reset after the last reading. Current usage is not available."),
+      summary,
     };
   }
   const pct = clampPercent(win.utilization);

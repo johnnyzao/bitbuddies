@@ -634,7 +634,7 @@ impl Office {
             }
             if let Some(usage) = usage {
                 account["usageStatus"] = json!(usage.freshness(at));
-                account["usage"] = usage.publish(at);
+                account["usage"] = usage.publish();
             }
             accounts.push(account);
         }

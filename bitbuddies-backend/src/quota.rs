@@ -34,10 +34,6 @@ impl Measurement {
                 .and_then(quota_time),
         })
     }
-
-    fn valid_at(self, now: u64) -> bool {
-        self.resets_at.is_none_or(|deadline| deadline > now)
-    }
 }
 
 // The storage names below are provider contracts; the wire names have a separate lifetime.
@@ -123,7 +119,7 @@ impl QuotaObservation {
         }
     }
 
-    pub(crate) fn publish(&self, now: u64) -> Value {
+    pub(crate) fn publish(&self) -> Value {
         let mut reading = match self.origin {
             QuotaOrigin::Cache => json!({"source":"cache"}),
             QuotaOrigin::Codex => json!({"source":"codex"}),
@@ -136,7 +132,7 @@ impl QuotaObservation {
             reading["noQuota"] = json!(true);
         }
         for (name, sample) in OFFICE_BUCKETS.into_iter().zip(self.buckets) {
-            if let Some(window) = sample.filter(|window| window.valid_at(now)) {
+            if let Some(window) = sample {
                 reading[name] = json!(window);
             }
         }
@@ -164,7 +160,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_valid_receipt_survives_when_its_only_bucket_reaches_the_reset_boundary() {
+    fn expired_buckets_remain_in_the_published_reading_for_renewal_display() {
         let sample = QuotaObservation::claude(
             QuotaOrigin::Cache,
             450,
@@ -172,12 +168,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            sample.publish(1_199_999)["sevenDayOpus"],
+            sample.publish()["sevenDayOpus"],
             json!({"utilization":0.0,"resetsAt":1200000})
-        );
-        assert_eq!(
-            sample.publish(1_200_000),
-            json!({"source":"cache","fetchedAt":450})
         );
         assert_eq!(sample.freshness(450 + STALE_QUOTA_MS), "ok");
         assert_eq!(sample.freshness(451 + STALE_QUOTA_MS), "stale");
@@ -192,7 +184,7 @@ mod tests {
             "secondary":{"used_percent":12,"window_minutes":300},
         });
         assert_eq!(
-            QuotaObservation::codex(400, &sample).unwrap().publish(500),
+            QuotaObservation::codex(400, &sample).unwrap().publish(),
             json!({
                 "source":"codex", "fetchedAt":400, "fiveHour":{"utilization":12.0},
             })
@@ -214,7 +206,7 @@ mod tests {
         let input = json!({"primary":null,"rate_limit_reached_type":"credits_exhausted"});
         let reading = QuotaObservation::codex(730, &input).unwrap();
         assert_eq!(
-            reading.publish(730),
+            reading.publish(),
             json!({"source":"codex","fetchedAt":730,"noQuota":true})
         );
         assert!(
