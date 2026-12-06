@@ -7,7 +7,7 @@ import type { WorldOptions } from '../api';
 import { BUILDING_H, COL_W, CORE_COLS, CORRIDOR_Y, MISSING_DEBOUNCE_MS, NORTH_Y, RUN_SPEED, SOUTH_Y, TILE, WALK_SPEED } from '../constants';
 import { assembleBuilding, type BuildingLayout } from '../layout/building';
 import { RECEPTION_ID } from '../layout/core';
-import { columnsFor, RECEPTION_DOOR_TILES, slotAt } from '../layout/geometry';
+import { columnsFor, INTELLIGENCE_SLOT, RECEPTION_DOOR_TILES, slotAt } from '../layout/geometry';
 import { layoutProjectRoom } from '../layout/room';
 import type { SpotDef } from '../layout/types';
 import { PathFinder } from '../path/astar';
@@ -276,7 +276,7 @@ export class Sim {
   }
 
   private *availableSlots(): Generator<number> {
-    const unavailable = new Set<number>();
+    const unavailable = new Set<number>([INTELLIGENCE_SLOT]);
     for (const room of this.rooms.values()) {
       if (room.phase !== 'gone') unavailable.add(room.slot);
     }

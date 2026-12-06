@@ -9,6 +9,7 @@ import { ICONS, pixelIcon, playControlFeedback } from './icons';
 import { TIMELAPSE_ICONS } from './timelapse';
 import { focusPermission } from './permission';
 import { UsageCards } from './usage';
+import { IntelligenceCenter } from './intelligence-center';
 import { ProjectCenter } from './project-center';
 import type { OfficeSurfaceWorld } from '../world';
 import { CodexWorkspace } from './codex-workspace';
@@ -68,9 +69,10 @@ export class TopBar implements UiComponent {
   private readonly wardrobe: WardrobeModal;
   private readonly wardrobeBtn: HTMLButtonElement;
   private readonly projects: ProjectCenter;
+  private readonly intelligence: IntelligenceCenter;
   private readonly panelGroup: HTMLElement;
 
-  constructor(private ctx: UiContext, fromCircuit = false, circuit?: { readonly arrivedFromStreet: boolean; show(): Promise<void> }, planningBook?: OfficeSurfaceWorld) {
+  constructor(private ctx: UiContext, fromCircuit = false, circuit?: { readonly arrivedFromStreet: boolean; show(): Promise<void> }, planningBook?: OfficeSurfaceWorld, intelligenceTable?: OfficeSurfaceWorld) {
     const mark = brandMark(32);
 
     this.counters = new OfficeCounterBoard(ctx);
@@ -114,7 +116,10 @@ export class TopBar implements UiComponent {
       : null;
     const companions = h('div', { class: 'on-call-companions' }, this.dockButton, demoReturn);
     this.footer = h('div', { class: 'on-call-launches' }, companions);
-    this.projects = new ProjectCenter(ctx, new CodexWorkspace(ctx));
+    this.intelligence = new IntelligenceCenter(ctx);
+    ctx.root.append(this.intelligence.el);
+    if (intelligenceTable) this.intelligence.mountTable(intelligenceTable);
+    this.projects = new ProjectCenter(ctx, new CodexWorkspace(ctx), draft => this.intelligence.open(undefined, draft));
     ctx.root.append(this.projects.el);
     if (planningBook) this.projects.mountBook(planningBook);
     let circuitProfile: ReturnType<typeof mountCircuitProfile> | undefined;
@@ -160,11 +165,12 @@ export class TopBar implements UiComponent {
     const helpButton = iconButton(ICONS.help, tr("Help (?)"), () => ctx.openHelp());
     helpButton.setAttribute('aria-haspopup', 'dialog');
     helpButton.setAttribute('aria-controls', 'ui-help');
-    for (const button of [this.projects.button, this.timelapseBtn, this.wardrobeBtn, this.settingsBtn, helpButton]) this.popupTools.add(button);
+    for (const button of [this.projects.button, this.intelligence.button, this.timelapseBtn, this.wardrobeBtn, this.settingsBtn, helpButton]) this.popupTools.add(button);
     this.panelGroup = h(
       'div',
       { class: 'ui-btn-group', role: 'group', attrs: { 'aria-label': tr("Panels") } },
       this.projects.button,
+      this.intelligence.button,
       this.timelapseBtn,
       this.wardrobeBtn,
       this.settingsBtn,
@@ -172,6 +178,7 @@ export class TopBar implements UiComponent {
       returnButton,
     );
     this.labelTool(this.projects.button, tr("Project Center"));
+    this.labelTool(this.intelligence.button, tr("Intelligence Center"));
     this.labelTool(this.timelapseBtn, tr("Replay the day"));
     this.labelTool(this.wardrobeBtn, tr("Wardrobe"));
     this.labelTool(this.settingsBtn, tr("Settings"));
@@ -327,6 +334,8 @@ export class TopBar implements UiComponent {
     this.toolsButton.classList.toggle('has-update', this.settingsBtn.classList.contains('has-update'));
     setHidden(this.projects.button, store.mock || access().remote || !isLoopbackHostname(location.hostname) || store.replaying);
     this.projects.render();
+    setHidden(this.intelligence.button, store.replaying);
+    this.intelligence.render();
 
     this.dockButton.setAttribute('aria-expanded', String(this.ctx.isPanelOpen('sidebar')));
     const agents = snap?.agents.length ?? 0;

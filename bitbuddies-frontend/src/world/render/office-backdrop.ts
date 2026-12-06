@@ -1,7 +1,7 @@
 import { TILE, type ArtModule } from '../../art/api';
 import { CORE_COLS } from '../constants';
 import { slotShell, type ExteriorLayout, type SlotShell } from '../layout/exterior';
-import { slotAt } from '../layout/geometry';
+import { isReservedSlot, slotAt } from '../layout/geometry';
 import { paintFarolPaving } from '../../../../identity/assets/workspace/concept/exterior/rua.js';
 import { paintShell, toWallVis, type WallVis } from './scene';
 
@@ -24,8 +24,10 @@ export function buildOfficeBackdrop(art: ArtModule, outside: ExteriorLayout, col
   const facades: Facade[] = [];
   for (let column = CORE_COLS; column < columns; column++) {
     for (const side of ['north', 'south'] as const) {
+      const slot = slotAt(column, side);
+      if (isReservedSlot(slot)) continue;
       const lastColumn = column + 1 === columns;
-      const shell = slotShell(slotAt(column, side), lastColumn, seed);
+      const shell = slotShell(slot, lastColumn, seed);
       shells.push(shell);
       paintShell(art, ink, [], shell.walls);
       if (shell.windows.length) {

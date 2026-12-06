@@ -25,6 +25,14 @@ export function slotColumn(slot: number): number {
   return CORE_COLS + Math.floor(Math.max(0, slot) / 2);
 }
 
+/** The first southern project slot hosts the Intelligence room, so projects never receive it. */
+export const INTELLIGENCE_SLOT = 1;
+
+/** Slots held by a common room. They have no patio, shell or project room. */
+export function isReservedSlot(slot: number): boolean {
+  return slot === INTELLIGENCE_SLOT;
+}
+
 /** Slot par = north of the corridor; odd = south. */
 export function slotSide(slot: number): Side {
   return Math.max(0, slot) % 2 === 0 ? 'north' : 'south';

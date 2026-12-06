@@ -5,7 +5,7 @@ import type { Finish } from './project-rooms/finishes';
 import type { RoomConfiguration } from './project-rooms/room-configurations';
 import type { Chair, Piece, Rug } from './project-rooms/rooms';
 
-export type AreaKind = 'reception' | 'restroom' | 'cafe' | 'lounge' | 'meeting' | 'review' | 'room' | 'corridor';
+export type AreaKind = 'reception' | 'restroom' | 'cafe' | 'lounge' | 'meeting' | 'review' | 'intelligence' | 'room' | 'corridor';
 
 /** Rectangle in tiles (absolute coordinates of the world). */
 export interface TileRect {

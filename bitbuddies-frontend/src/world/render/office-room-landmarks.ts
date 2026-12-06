@@ -2,6 +2,7 @@ import { tr } from '../../../../shared/i18n';
 import { TILE, type Rect } from '../../art/api';
 import { COL_W } from '../constants';
 import { RECEPTION_ID } from '../layout/core';
+import { INTELLIGENCE_ID } from '../layout/intelligence';
 import { PLANNING_ID, REVIEW_ID } from '../layout/meeting';
 import type { RoomState } from '../sim/room-state';
 import { buildAnim } from './anim';
@@ -38,6 +39,7 @@ const publicNames = new Map([
   ['core:lounge', tr("Lounge")],
   [PLANNING_ID, tr("Planning room")],
   [REVIEW_ID, tr("Review room")],
+  [INTELLIGENCE_ID, tr("Intelligence room")],
 ]);
 const noAccounts: readonly string[] = [];
 const STICKY_PILL_HEIGHT = 22;

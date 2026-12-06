@@ -93,7 +93,11 @@ export class ProjectCenter {
   private rowsKey = '';
   private projectsLoading = false;
 
-  constructor(private ctx: UiContext, private workspace: CodexWorkspace) {
+  constructor(
+    private ctx: UiContext,
+    private workspace: CodexWorkspace,
+    private onOpenIntelligence?: (draft?: string) => void,
+  ) {
     this.iconEditor = new ProjectIconEditor(ctx.projectIcons);
     this.composer = new ProjectComposer(
       'cp-message',
@@ -125,12 +129,20 @@ export class ProjectCenter {
     const recess = button('−', () => this.recess(), 'cp-icon-button');
     recess.setAttribute('aria-label', tr("Return to the office"));
     recess.title = tr("Return to the office");
+    const broadcastBtn = this.onOpenIntelligence
+      ? button(tr("Send to all"), () => {
+        const draft = this.composer.el.querySelector('textarea')?.value ?? '';
+        this.recess(false);
+        this.onOpenIntelligence?.(draft);
+      }, 'cp-quiet-button cp-broadcast-btn')
+      : null;
     const header = h('header', { class: 'cp-window-bar' },
       h('div', { class: 'cp-window-title' },
         brandMark(32),
         h('h1', { text: title, attrs: { id: 'cp-window-title' } }),
       ),
       h('div', { class: 'cp-window-tools' },
+        broadcastBtn,
         this.ctx.store.mock ? h('span', { class: 'cp-simulation', text: tr("Simulation") }) : null,
         recess,
       ),

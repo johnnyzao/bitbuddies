@@ -569,6 +569,14 @@ export class Renderer {
     return { ...book, x: origin.x + book.x, y: origin.y + book.y };
   }
 
+  meetingTableRect(areaId: string): Rect | null {
+    const table = this.areas.get(areaId)?.furniture.find(item => item.kind === 'meeting_table');
+    const sprite = table && furnitureSprites(this.art, table)?.base;
+    if (!table || !sprite) return null;
+    const origin = officeFixtureOrigin(table, sprite);
+    return { x: origin.x, y: origin.y, w: sprite.canvas.width, h: sprite.canvas.height };
+  }
+
   private readonly signs = new OfficeSignContrast();
 
   signIsDark(vis: AreaVis): boolean {

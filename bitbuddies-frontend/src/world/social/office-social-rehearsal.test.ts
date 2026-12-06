@@ -21,11 +21,12 @@ const agents = ['Ellery', 'Sage', 'Joss', 'Vic'].map((name, index): AgentInfo =>
 class Printworks {
   now = opened;
   revision = 0;
-  readonly scene = new Sim(officeArt, () => ({ ...DEFAULT_WORLD_OPTIONS, liveliness: 'lively' }), null);
+  readonly scene: Sim;
   readonly staff: AgentInfo[];
   rooms: RoomInfo[];
 
-  constructor(count: number, rooms = homes.slice(0, 2)) {
+  constructor(count: number, rooms = homes.slice(0, 2), patioSeed = 0) {
+    this.scene = new Sim(officeArt, () => ({ ...DEFAULT_WORLD_OPTIONS, liveliness: 'lively' }), null, { patioSeed });
     this.rooms = rooms;
     this.staff = agents.slice(0, count).map(actor => ({ ...actor, roomId: rooms.some(home => home.id === actor.roomId) ? actor.roomId : rooms[0].id }));
     this.report();
@@ -65,7 +66,7 @@ class Printworks {
 }
 
 it('takes a single idle colleague outdoors automatically and lets new work reclaim their desk', () => {
-  const office = new Printworks(1, homes);
+  const office = new Printworks(1, homes.slice(0, 2));
   const actor = office.actor(0);
   const randomness = vi.spyOn(actor, 'rng').mockReturnValue(.996);
   actor.nextOutingAt = office.now;
@@ -86,7 +87,9 @@ it('takes a single idle colleague outdoors automatically and lets new work recla
 });
 
 it('preserves an occupied chess patio while finding an address for a new project', () => {
-  const office = new Printworks(2, homes.slice(0, 1));
+  const chessSeed = Array.from({ length: 30 }, (_, seed) => seed + 1).find(seed =>
+    new Printworks(2, homes.slice(0, 2), seed).scene.building.patios.some(area => area.kind === 'chess'))!;
+  const office = new Printworks(2, homes.slice(0, 2), chessSeed);
   office.advance(.32);
   const location = office.scene.building.patios.find(area => area.kind === 'chess')!;
   expect(location).toBeDefined();
@@ -95,12 +98,12 @@ it('preserves an occupied chess patio while finding an address for a new project
   expect(chess.members).toHaveLength(2);
   office.advance(45, () => chess.phase === 'run');
   expect(office.social.chessStartedAt(location.slot)).toBe(chess.startAt);
-  office.rooms = homes.slice(0, 2);
+  office.rooms = homes.slice(0, 3);
   office.report();
   expect(chess.phase).toBe('run');
-  expect(office.scene.rooms.get(homes[1].id)?.slot).not.toBe(location.slot);
+  expect(office.scene.rooms.get(homes[2].id)?.slot).not.toBe(location.slot);
   expect(office.scene.building.patios.some(area => area.id === location.id)).toBe(true);
-  office.advance(70, () => office.scene.rooms.get(homes[1].id)?.slot === location.slot);
+  office.advance(70, () => office.scene.rooms.get(homes[2].id)?.slot === location.slot);
   expect(chess.phase).toBe('ended');
   expect(office.spotIds(chess)).toHaveLength(0);
   expect(office.social.chessStartedAt(location.slot)).toBeUndefined();

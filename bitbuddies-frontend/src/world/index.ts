@@ -16,6 +16,7 @@ import { canvasPointer } from './canvas-pointer';
 import type { WorldDebug } from './debug';
 import { TILE } from './constants';
 import { RECEPTION_ID } from './layout/core';
+import { INTELLIGENCE_ID } from './layout/intelligence';
 import { PLANNING_ID, REVIEW_ID } from './layout/meeting';
 import { officePatioSeed } from './layout/patios';
 import { attachInput, attachPlayerMovement, type Hit } from './input';
@@ -70,6 +71,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
   debug: WorldDebug;
   meetingBoard: OfficeSurfaceWorld;
   planningBook: OfficeSurfaceWorld;
+  intelligenceTable: OfficeSurfaceWorld;
   receptionDesk: OfficeSurfaceWorld;
   reviewScreen: ReviewScreenWorld;
   setOfficePlayer(player: OfficePlayer | null): void;
@@ -414,6 +416,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
     },
     meetingBoard: officeSurface(() => current.renderer.whiteboardFrameRect(PLANNING_ID)),
     planningBook: officeSurface(() => current.renderer.meetingBookRect(PLANNING_ID)),
+    intelligenceTable: officeSurface(() => current.renderer.meetingTableRect(INTELLIGENCE_ID)),
     receptionDesk: officeSurface(() => {
       const desk = current.sim.building.core.find(area => area.id === RECEPTION_ID)?.furniture.find(item => item.kind === 'reception_desk');
       return desk ? { x: desk.tx * TILE, y: desk.ty * TILE - TILE, w: 2 * TILE, h: TILE } : null;

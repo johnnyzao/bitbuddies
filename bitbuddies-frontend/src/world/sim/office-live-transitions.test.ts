@@ -255,12 +255,12 @@ it('compacts sparse reports at a walking pace while retaining the former room un
   const office = new Atelier();
   const stay = worker('sculptor'), remove = worker('paint-removal', 'paint'), move = worker('framer', 'frame');
   office.send([homes[2], homes[0], homes[1]], [stay, remove, move]);
-  expect(homes.slice(0, 3).map(room => office.area(room.id).slot)).toEqual([0, 1, 2]);
+  expect(homes.slice(0, 3).map(room => office.area(room.id).slot)).toEqual([0, 2, 3]);
   expect(office.scene.building.cols).toBe(CORE_COLS + 2);
   const actor = office.person(move.id), room = office.area(move.roomId), chair = actor.homeSpot!;
   office.send([homes[0], homes[2]], [stay, { ...remove, status: 'offline' }, move]);
   office.advance(130, () => !office.scene.rooms.has(remove.roomId));
-  expect(room.slot).toBe(2);
+  expect(room.slot).toBe(3);
 
   let maximum = 0, previous = point(actor);
   const observe = () => {
@@ -270,10 +270,10 @@ it('compacts sparse reports at a walking pace while retaining the former room un
     }
     previous = fresh;
   };
-  office.advance(6, () => room.slot === 1, observe);
+  office.advance(6, () => room.slot === 2, observe);
   const ghost = [...office.scene.rooms.values()].find(candidate => candidate.ghost)!;
-  expect(ghost).toMatchObject({ slot: 2, listed: false, lightOn: true });
-  expect(room).toMatchObject({ slot: 1, phase: 'building', lightOn: false });
+  expect(ghost).toMatchObject({ slot: 3, listed: false, lightOn: true });
+  expect(room).toMatchObject({ slot: 2, phase: 'building', lightOn: false });
   expect(actor.homeSpot).toBe(chair);
   expect(actor.atSpot).not.toBe(chair);
   expect(office.scene.spots.ownerOf(chair)).toBe(actor.id);
@@ -284,7 +284,7 @@ it('compacts sparse reports at a walking pace while retaining the former room un
   expect(maximum).toBeLessThan(12);
   expect(inRect(room.layout.rect, actor.tx, actor.ty)).toBe(true);
   expect(room).toMatchObject({ phase: 'ready', lightOn: true });
-  office.advance(10, () => office.scene.building.cols === CORE_COLS + 1);
+  office.advance(10, () => office.scene.building.cols === CORE_COLS + 2);
 });
 
 it('does not compact rooms already retiring, and reuses a low address for a new high-slot report', () => {
@@ -295,12 +295,12 @@ it('does not compact rooms already retiring, and reuses a low address for a new 
   office.send(homes.slice(0, 1), [keep, { ...retire, status: 'offline' }, { ...another, status: 'offline' }]);
   const ghosts = new Set<string>();
   office.advance(200, () => office.scene.rooms.size === 1, () => {
-    expect(old.slot).toBe(2);
+    expect(old.slot).toBe(3);
     for (const room of office.scene.rooms.values()) if (room.ghost) ghosts.add(room.id);
   });
   expect(ghosts.size).toBe(0);
   office.send([homes[0], homes[4]], [keep, worker('arrival', 'stores')]);
-  expect(office.area('stores')).toMatchObject({ slot: 1, phase: 'building' });
+  expect(office.area('stores')).toMatchObject({ slot: 2, phase: 'building' });
 });
 
 it('reclaims the dense set of addresses after successive office changes without teleporting its visible roster', () => {
@@ -329,8 +329,8 @@ it('reclaims the dense set of addresses after successive office changes without 
   const last = waves.at(-1)!;
   const remaining = () => [...office.scene.rooms.values()];
   office.advance(350, () => remaining().length === last.length && remaining().every(room =>
-    room.listed && !room.ghost && room.phase === 'ready' && room.slot < last.length), watch);
-  expect(remaining().map(room => room.slot).sort((a, b) => a - b)).toEqual([0, 1, 2]);
+    room.listed && !room.ghost && room.phase === 'ready' && room.slot <= last.length), watch);
+  expect(remaining().map(room => room.slot).sort((a, b) => a - b)).toEqual([0, 2, 3]);
   expect(new Set(remaining().map(room => room.id))).toEqual(new Set(last.map(i => homes[i].id)));
   expect(max).toBeGreaterThan(1);
   expect(max).toBeLessThan(12);

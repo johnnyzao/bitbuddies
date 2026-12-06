@@ -81,7 +81,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 export function createUI(root: HTMLElement, store: OfficeStore,
-  world: WorldApi & Pick<ReturnType<typeof import('../world').createWorld>, 'planningBook' | 'reviewScreen' | 'receptionDesk'>,
+  world: WorldApi & Pick<ReturnType<typeof import('../world').createWorld>, 'planningBook' | 'intelligenceTable' | 'reviewScreen' | 'receptionDesk'>,
   fromCircuit = false, circuit?: { readonly active: boolean; readonly arrivedFromStreet: boolean; show(): Promise<void> }): void {
   installControlFeedback(root);
   const preferences = connectOfficePreferences(
@@ -176,7 +176,7 @@ export function createUI(root: HTMLElement, store: OfficeStore,
   // ---------------------------------------------------------------- componentes
   const sound = new SoundControl(ctx);
   const notifier = new Notifier(ctx, sound.board);
-  topbar = new TopBar(ctx, fromCircuit, circuit, world.planningBook);
+  topbar = new TopBar(ctx, fromCircuit, circuit, world.planningBook, world.intelligenceTable);
   sidebar = new Sidebar(ctx);
   // Interactive terminal (Claude Code for real, within the browser): open, take over and terminate sessions.
   const pty = new PtyPanel(ctx, () => terminal.close());

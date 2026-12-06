@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { CORE_COLS } from '../constants';
 import { assembleBuilding } from './building';
-import { columnsFor, RECEPTION_DOOR_TILES, slotAt, slotColumn, slotRect, slotSide } from './geometry';
+import { columnsFor, INTELLIGENCE_SLOT, RECEPTION_DOOR_TILES, slotAt, slotColumn, slotRect, slotSide } from './geometry';
 import { layoutProjectRoom } from './room';
 
 it.each([1, 2, 4, 8, 12])('keeps project rooms and free patios accessible at %s extra columns', extra => {
@@ -20,7 +20,9 @@ it.each([1, 2, 4, 8, 12])('keeps project rooms and free patios accessible at %s 
   const lobby = plan.spots.find(spot => spot.kind === 'elevator')!;
   const reachable = plan.grid.reachableFrom(lobby.tx, lobby.ty);
   expect(plan.spots.filter(spot => spot.kind === 'elevator')).toHaveLength(2);
-  expect(plan.patios).toHaveLength(extra);
+  // Every project column keeps one free side, except the first, whose southern slot is the Intelligence room.
+  expect(plan.patios).toHaveLength(extra - 1);
+  expect(plan.patios.some(patio => patio.slot === INTELLIGENCE_SLOT)).toBe(false);
   expect(plan.grid.version).toBe(17);
   expect(new Set(plan.spots.map(spot => spot.id)).size).toBe(plan.spots.length);
   for (const spot of plan.spots) {

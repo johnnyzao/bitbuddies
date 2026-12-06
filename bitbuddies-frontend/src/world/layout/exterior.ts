@@ -2,7 +2,7 @@
 import type { WallStyle } from '../../art/api';
 import { hash32 } from '../../../../shared/hash';
 import { BUILDING_H, COL_W, CORE_COLS, CORRIDOR_Y, EXT_EAST, EXT_NORTH, EXT_SOUTH, EXT_WEST, SOUTH_Y, TILE } from '../constants';
-import { cellRect, ENTRANCE_SIGN, RECEPTION_LANDING, RECEPTION_PATH, rectPx, slotAt, slotColumn, slotSide, STREET_SIDEWALK_Y } from './geometry';
+import { cellRect, ENTRANCE_SIGN, isReservedSlot, RECEPTION_LANDING, RECEPTION_PATH, rectPx, slotAt, slotColumn, slotSide, STREET_SIDEWALK_Y } from './geometry';
 import { layoutPatio, patioWalks, type PatioLayout } from './patios';
 import type { ExteriorProp, FloorPatch, TileRect, WallItemPlacement, WallSegment } from './types';
 
@@ -96,7 +96,7 @@ function* southernBorder(columns: number, bounds: TileRect): Iterable<ExteriorPr
     const tile = bay * 2;
     const column = Math.floor(tile / COL_W);
     const inColumn = tile % COL_W;
-    const opens = column >= CORE_COLS && (inColumn === 6 || inColumn === 8);
+    const opens = column >= CORE_COLS && !isReservedSlot(slotAt(column, 'south')) && (inColumn === 6 || inColumn === 8);
     const seed = hash32(`farol-border:${column}:${inColumn}`) >>> 0;
     const corner = inColumn === 0 || inColumn === COL_W - 2;
     yield { kind: !opens && (corner || inColumn === 4) ? 'flowers' : 'hedge',

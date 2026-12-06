@@ -3,7 +3,8 @@ import { COL_W, CORE_COLS, TILE } from '../constants';
 import { WalkGrid } from '../path/grid';
 import { layoutCafe, layoutLounge, layoutReception, layoutRestroom } from './core';
 import { layoutCorridor } from './corridor';
-import { buildingRect, RECEPTION_LANDING, RECEPTION_PATH, slotAt, STREET_SIDEWALK_Y } from './geometry';
+import { buildingRect, isReservedSlot, RECEPTION_LANDING, RECEPTION_PATH, slotAt, STREET_SIDEWALK_Y } from './geometry';
+import { layoutIntelligence } from './intelligence';
 import { layoutPlanning, layoutReview } from './meeting';
 import { applyNavigation, markPaths, navigationOf } from './navigation-plan';
 import { layoutPatio, patioWalks, type PatioLayout } from './patios';
@@ -25,7 +26,7 @@ let coreCache: AreaLayout[] | null = null;
 
 /** Fixed core areas (calculated once). */
 export function coreAreas(): AreaLayout[] {
-  return (coreCache ??= [layoutReception(), layoutRestroom(), layoutCafe(), layoutLounge(), layoutReview(), layoutPlanning()]);
+  return (coreCache ??= [layoutReception(), layoutRestroom(), layoutCafe(), layoutLounge(), layoutReview(), layoutPlanning(), layoutIntelligence()]);
 }
 
 /** Mark on the grid the walkable cells of an area, the locks and the seats. */
@@ -57,7 +58,7 @@ export function assembleBuilding(cols: number, rooms: readonly AreaLayout[], ver
   const patios: PatioLayout[] = [];
   for (let col = CORE_COLS; col < cols; col++) for (const side of ['north', 'south'] as const) {
     const slot = slotAt(col, side);
-    if (!occupied.has(slot)) patios.push(layoutPatio(slot, patioSeed));
+    if (!occupied.has(slot) && !isReservedSlot(slot)) patios.push(layoutPatio(slot, patioSeed));
   }
   const grid = buildWalkGrid(cols, all, version, patios);
   const spots: SpotDef[] = patios.flatMap(patioSpots);
