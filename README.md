@@ -12,7 +12,7 @@
 <p align="center">
   <strong>Dois bits, um beat.</strong><br />
   Uma sala por projeto. Uma personagem por agente.<br />
-  Acompanha as tuas sessões de Codex e Claude Code num escritório em pixel art.
+  Acompanha as tuas sessões de Codex, Claude Code e Antigravity num escritório em pixel art.
 </p>
 
 <p align="center">
@@ -21,6 +21,8 @@
 
 <p align="center">
   <a href="#em-ação">Ver em ação</a> ·
+  <a href="#salas-de-trabalho">Salas de trabalho</a> ·
+  <a href="#vida-no-escritório">Vida no escritório</a> ·
   <a href="#demonstração">Experimentar</a> ·
   <a href="#arranque-local">Ligar as tuas sessões</a> ·
   <a href="#regras-do-escritório">Regras do escritório</a> ·
@@ -62,6 +64,97 @@ Num ecrã pequeno, abre o **Circuito de bits** para escolher um projeto ou um ag
 
 As capturas do escritório foram feitas no modo de demonstração, com projetos, agentes e contas fictícias. Clica numa imagem para a abrir no tamanho original.
 
+## Salas de trabalho
+
+O escritório não serve só para ver quem está ocupado. Além da receção, da copa e das salas de cada projeto, tem três salas comuns para o trabalho que acontece entre sessões: **planear**, **rever** e **coordenar** vários agentes ao mesmo tempo.
+
+| Sala | Para que serve |
+| --- | --- |
+| 🗂️ **Planeamento** | Notas adesivas por secção e acesso à Central de Projetos. Os agentes livres reúnem-se à mesa. |
+| 📺 **Revisão** | Comparar capturas antes e depois, abrir prévias HTML e marcar entregas como revistas. |
+| 🛰️ **Inteligência** | Enviar o mesmo pedido a vários agentes e pedir uma síntese a um coordenador. |
+
+### 🗂️ Sala de Planeamento
+
+<table>
+  <tr>
+    <td width="44%"><a href="docs/images/readme/planeamento.png"><img src="docs/images/readme/planeamento.png" alt="Sala de Planeamento em pixel art: quatro agentes reunidos à volta da mesa de carvalho, com o quadro de notas na parede." /></a></td>
+    <td width="56%"><a href="docs/images/readme/planeamento-quadro.png"><img src="docs/images/readme/planeamento-quadro.png" alt="Quadro da Sala de Planeamento aberto, com cinco notas adesivas coloridas na secção Geral e uma secção loja-virtual." /></a></td>
+  </tr>
+  <tr>
+    <td><b>Reuniões à mesa.</b> Quando há agentes disponíveis, fazem mini-reuniões à mesa ou trocam ideias de pé junto ao quadro. As conversas aparecem em balões no escritório.</td>
+    <td><b>O quadro de notas.</b> Clica no quadro e a câmara aproxima-se até abrir a superfície de notas. Cria notas em quatro cores, arrasta-as pela pega e organiza-as em secções. A secção <b>Geral</b> está sempre lá. As notas ficam guardadas no navegador.</td>
+  </tr>
+</table>
+
+O livro em cima da mesa abre a **Central de Projetos** com a mesma aproximação. Ao fechar, a câmara volta à vista anterior.
+
+### 📺 Sala de Revisão
+
+<table>
+  <tr>
+    <td width="44%"><a href="docs/images/readme/revisao.png"><img src="docs/images/readme/revisao.png" alt="Sala de Revisão: dois agentes sentados num banco diante da televisão na parede, com um balão que diz «Olha, estão a dançar.»" /></a></td>
+    <td width="56%"><a href="docs/images/readme/revisao-ecra.png"><img src="docs/images/readme/revisao-ecra.png" alt="Ecrã da Sala de Revisão no modo Píxeis alterados: as zonas que mudaram entre duas capturas aparecem destacadas a amarelo, com a indicação «336 de 17 112 píxeis alterados»." /></a></td>
+  </tr>
+  <tr>
+    <td><b>Uma televisão para as entregas.</b> Uma luz âmbar junto à entrada avisa quando há entregas visuais por rever. Um agente pode apresentar a entrega no ecrã enquanto outro assiste do banco ou se aproxima para ver um detalhe. Nos tempos livres, a televisão também serve para conversar sobre o que está a dar.</td>
+    <td><b>Antes e depois, ao píxel.</b> Clica na televisão para abrir o ecrã. Escolhe a entrega e o anexo e compara as imagens <b>lado a lado</b>, em <b>sobreposição</b> ou só com os <b>píxeis alterados</b>. As prévias HTML abrem dentro do ecrã, com os estilos e os controlos interativos, ou num separador novo. No fim, <b>Marcar como revista</b>.</td>
+  </tr>
+</table>
+
+A sobreposição e os píxeis alterados precisam de imagens com o mesmo tamanho. Se os tamanhos forem diferentes, as imagens continuam disponíveis lado a lado.
+
+### 🛰️ Sala de Inteligência
+
+[![Central de Inteligência com onze participantes selecionados, o modo Revisão cruzada ativo, um pedido escrito para todos e a escolha do coordenador.](docs/images/readme/inteligencia.png)](docs/images/readme/inteligencia.png)
+
+A **Central de Inteligência** abre a partir da Sala de Inteligência, da barra do escritório ou do botão **Enviar a todos** na Central de Projetos. Escolhe os participantes, define um coordenador e envia o mesmo pedido a todas as sessões selecionadas, num de três modos:
+
+| Modo | O que cada agente faz |
+| --- | --- |
+| **Dividir tarefas** | Fica com a parte do seu projeto. O coordenador alinha dependências e sintetiza. |
+| **Conselho** | Partilha uma posição a partir do seu projeto. O coordenador consolida compromissos e decisões em aberto. |
+| **Revisão cruzada** | Revê o trabalho a partir do seu projeto. O coordenador reúne achados e o que ficou por verificar. |
+
+As respostas, as entregas e os pedidos de aprovação que chegam são reais e aparecem na central. Quando quiseres, **Pedir síntese ao coordenador** envia-lhe as respostas recolhidas. Cada agente continua na sua sessão e no seu projeto. Nesta versão, os agentes ainda não conversam diretamente uns com os outros: as mensagens passam sempre pelo BitBuddies.
+
+### 🧾 Passagem de Turno e Boletim
+
+<table>
+  <tr>
+    <td width="52%"><a href="docs/images/readme/passagem-turno.png"><img src="docs/images/readme/passagem-turno.png" alt="Janela Passagem de Turno com um pedido de permissão por responder e o resumo da atividade agrupado por projeto." /></a></td>
+    <td>
+      <b>Voltaste ao computador?</b> A receção abre a <b>Passagem de Turno</b>: o que precisa de uma resposta, a atividade de cada projeto desde a última consulta e as entregas, com atalhos para cada sessão. Não precisas de dizer quando sais ou voltas.<br /><br />
+      O <b>Boletim</b> junta os pedidos que esperam por ti. <b>Próximo pedido</b> (<kbd>P</kbd> ou <kbd>Alt</kbd>+<kbd>J</kbd>) salta para o seguinte, e o <b>Mini-Boletim</b> mostra a mesma fila num canto do escritório. Nos navegadores que o suportam, podes destacá-lo para uma janela própria.
+    </td>
+  </tr>
+</table>
+
+## Vida no escritório
+
+<table>
+  <tr>
+    <td width="44%"><a href="docs/images/readme/convivio.png"><img src="docs/images/readme/convivio.png" alt="Sala Comum com dois agentes sentados no sofá a jogar consola, a mesa de pingue-pongue e o Rybo, um cão branco e castanho, a passear no corredor." /></a></td>
+    <td>
+      <b>Pausas a sério.</b> Os agentes livres vão à copa, sentam-se no sofá, jogam consola, arcade, pingue-pongue e pedra-papel-tesoura, e apostam <b>tostões</b> ganhos com trabalho. Cada um tem a sua personalidade e as suas falas.<br /><br />
+      <b>A Maya e o Rybo</b> são os cães do escritório. Passeiam por todas as salas, sentam-se e deitam-se em pontos livres. Quando encontram um agente em pausa, podem receber comida, pedir festas ou ladrar.
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>👔 Vestuário e Camarim: a tua personagem ao espelho</summary>
+
+<p><a href="docs/images/readme/vestuario.png"><img src="docs/images/readme/vestuario.png" width="100%" alt="Vestuário com a personagem ao espelho num camarim, separadores Rosto, Cabeça, Parte de cima e Parte de baixo, uma grelha de penteados e acessórios e os botões de pose." /></a></p>
+
+Clica nas zonas do corpo ao espelho para mudar rosto, cabelo, roupa e acessórios. Experimenta as poses, vê a personagem à escala real do mapa e guarda até **8 conjuntos**. Com sessão no Circuit, os conjuntos ficam na conta e o visual aparece logo no escritório e na rua partilhada.
+
+</details>
+
+**Dia, noite e estações.** O céu e a iluminação acompanham a hora local, ou ficam fixos em Dia ou Noite. Em outubro e de 1 de novembro a 26 de dezembro, o escritório veste a decoração da época. Em **Definições**, escolhe **Nenhum** para manter o escritório de todos os dias.
+
+**Sons.** Os sete sons em chiptune suave (teclas, elevador, raquete, mesa, arcade, pedido de atenção e conclusão) estão desligados por defeito. Liga-os e ajusta cada categoria em **Definições → Sons**.
+
 ## Usar o escritório
 
 | Onde olhar | O que encontras |
@@ -69,11 +162,15 @@ As capturas do escritório foram feitas no modo de demonstração, com projetos,
 | **Circuito de bits** | Os agentes agrupados por projeto e o estado de cada sessão. |
 | **Fita de bits** | Os acontecimentos à medida que chegam, sem sair do mapa. |
 | **Boletim** | Os pedidos que precisam da tua atenção, com acesso direto ao agente no mapa. |
-| **Painel do agente** | A tarefa, a ação atual e a conversa da sessão selecionada. |
+| **Mini-Boletim** | A fila de pedidos num canto do mapa, com **Próximo pedido**. |
+| **Painel do agente** | A tarefa, a ação atual, **O que falta**, os comandos em curso e a conversa da sessão selecionada. |
+| **Centro de chats** | As conversas das sessões em separadores, em vista ampla ou compacta, com o monitor de atividade, equipa e utilização. |
+| **Passagem de Turno** | O resumo do que aconteceu desde a última consulta. |
 | **Diário de bordo** | O histórico registado pelo servidor e o replay das sessões disponíveis. |
 | **O meu dia** | Tempos de espera, atividade e consumo, quando há dados. |
+| **Reproduzir o dia** | O dia gravado em timelapse, no próprio mapa. |
 
-Usa <kbd>/</kbd> para procurar um agente ou projeto, <kbd>O</kbd> para voltar à vista geral, <kbd>M</kbd> para abrir **O meu dia** e <kbd>?</kbd> para consultar os atalhos.
+Usa <kbd>/</kbd> para procurar um agente ou projeto, <kbd>O</kbd> para voltar à vista geral, <kbd>M</kbd> para abrir **O meu dia**, <kbd>L</kbd> para reproduzir o dia e <kbd>?</kbd> para consultar os atalhos.
 
 ### Central de Projetos
 
@@ -191,8 +288,9 @@ Executa `npm run build:gallery`. O resultado fica em `dist/gallery/`. Serve a pa
 
 ```mermaid
 flowchart TD
-    agents["Codex · Claude Code"] -->|"Sessões locais"| server["Servidor Rust"]
+    agents["Codex · Claude Code · Antigravity"] -->|"Sessões locais"| server["Servidor Rust"]
     server -->|"Estados e atividade"| office["Escritório BitBuddies"]
+    office -->|"Pedidos da Central"| server
     classDef source fill:#25333d,stroke:#687eaa,color:#f2fbff
     classDef backend fill:#4b6071,stroke:#a8b8ce,color:#f2fbff
     classDef browser fill:#a9e9e9,stroke:#57929c,color:#151c1f
@@ -201,11 +299,11 @@ flowchart TD
     class office browser
 ```
 
-O servidor agrupa a atividade por projeto e envia atualizações ao navegador. Na Central, o primeiro pedido segue para o servidor, que inicia uma sessão de Codex na pasta selecionada.
+O servidor agrupa a atividade por projeto e envia atualizações ao navegador. Na Central de Projetos, o primeiro pedido segue para o servidor, que inicia o motor escolhido (Codex, Claude Code ou Antigravity) na pasta selecionada. A Central de Inteligência usa o mesmo caminho para enviar um pedido a várias sessões abertas.
 
 | Onde | O que encontras |
 | --- | --- |
-| [`bitbuddies-frontend/`](bitbuddies-frontend/) | TypeScript e Vite, mapa em Canvas e Central de Projetos |
+| [`bitbuddies-frontend/`](bitbuddies-frontend/) | TypeScript e Vite, mapa em Canvas, salas comuns, Central de Projetos e Central de Inteligência |
 | [`bitbuddies-backend/`](bitbuddies-backend/) | Rust e Axum, sessões, histórico e integrações locais |
 | [`shared/`](shared/) | Contratos, traduções e simulador |
 | [`identity/`](identity/README.md) | Marca, paleta, mobiliário e elenco |
