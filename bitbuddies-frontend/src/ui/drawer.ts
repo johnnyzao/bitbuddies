@@ -229,12 +229,14 @@ class AgentView {
 
   toggleFollow(): void { this.summary.toggleFollow(); }
 
-  private async dismissAgent(agent: AgentInfo): Promise<void> {
+  private async dismissAgent(agent: AgentInfo): Promise<boolean> {
     try {
       await dismissAgentRequest(agent.id);
       this.ctx.announce(tr("{0}: session ended.", [agent.name]));
+      return true;
     } catch (error) {
       this.ctx.announce(tr("Couldn't end it: {0}", [error instanceof Error ? error.message : String(error)]));
+      return false;
     }
   }
 
@@ -251,8 +253,8 @@ class AgentView {
     this.el.classList.toggle('is-gone', !live);
     const members = this.ctx.store.snapshot?.agents ?? [];
     const { status, since, wait, jobs } = agentCommands(a, !!live, members, now);
-    const canDismiss = !!live && a.kind === 'main' && !isDemoId(a.id) && !this.ctx.store.replaying && !this.ctx.store.mock;
-    this.summary.render({ agent: a, current: !!live, project: room, account, status, since, now, canDismiss });
+    const dismissAvailable = a.kind === 'main' && !isDemoId(a.id) && !this.ctx.store.replaying && !this.ctx.store.mock;
+    this.summary.render({ agent: a, current: !!live, project: room, account, status, since, now, dismissAvailable });
     this.goals.agent(this.goalPanel, a, room);
     this.renderTerminalButton(!!live);
 

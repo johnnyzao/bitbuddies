@@ -2133,5 +2133,6 @@
   "Dismiss": "Congédier",
   "Dismiss this session from the office. Reopen it from history or resume it in the terminal.": "Congédier cette session du bureau. Rouvrez-la depuis l’historique ou dans le terminal avec resume.",
   "End active?": "Arrêter active ?",
-  "Dismissing…": "Congédiement…"
+  "Dismissing…": "Congédiement…",
+  "Dismissed": "Congédié"
 }

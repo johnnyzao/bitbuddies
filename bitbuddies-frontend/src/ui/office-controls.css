@@ -65,6 +65,12 @@
 :root[data-theme='noite'] .ui-btn--dismiss.is-danger {
   color: #ffd0d0;
 }
+.ui-btn--dismiss:disabled {
+  border-color: var(--ui-line);
+  background-color: var(--ui-bg-soft);
+  color: var(--ui-muted);
+  filter: grayscale(1);
+}
 :is(.ui-btn, .ui-icon-btn--sm) .ui-px-icon { inline-size: 14px; block-size: 14px; }
 .ui-btn--primary {
   --office-button-height: 36px;

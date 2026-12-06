@@ -19,10 +19,11 @@ interface PersonSummaryFrame {
   status: AgentStatus;
   since: number;
   now: number;
-  canDismiss?: boolean;
+  dismissAvailable?: boolean;
 }
 
-export type DrawerDismissHandler = (agent: AgentInfo) => Promise<void>;
+export type DrawerDismissHandler = (agent: AgentInfo) => Promise<boolean>;
+type Dismissal = { pending: boolean; leftOffice: boolean };
 
 export function drawerCenterButton(io: Pick<UiContext, 'focusSelection'>, subject: 'agent' | 'room'): HTMLButtonElement {
   const title = subject === 'agent' ? tr('Move the camera to the agent') : tr('Move the camera to the room');
@@ -60,7 +61,6 @@ export class DrawerPersonSummary {
       class: 'ui-btn ui-btn--dismiss',
       type: 'button',
       hidden: true,
-      title: tr('Dismiss this session from the office. Reopen it from history or resume it in the terminal.'),
     }),
     dismissLabel: h('span', { text: tr('Dismiss') }),
   };
@@ -68,8 +68,9 @@ export class DrawerPersonSummary {
   private roomId: string | null = null;
   private agent: AgentInfo | null = null;
   private agentStatus: AgentStatus = 'idle';
-  private canDismiss = false;
-  private dismissing = false;
+  private current = false;
+  private dismissAvailable = false;
+  private dismissal?: Dismissal;
   readonly heading: HTMLElement;
   readonly tail: readonly HTMLElement[];
 
@@ -119,15 +120,21 @@ export class DrawerPersonSummary {
     this.tail = [p.session, p.departed, h('div', { class: 'ui-status' }, states, controls)];
   }
 
-  render({ agent, current, project, account, status, since, now, canDismiss = false }: PersonSummaryFrame): void {
+  render({ agent, current, project, account, status, since, now, dismissAvailable = false }: PersonSummaryFrame): void {
     const { profile: p, identity: i, presence: s } = this;
     if (this.agent?.id !== agent.id) {
       this.confirmation.reset();
-      this.dismissing = false;
+      this.dismissal = undefined;
     }
     this.agent = agent;
     this.agentStatus = status;
-    this.canDismiss = canDismiss && !!this.onDismiss;
+    this.current = current;
+    this.dismissAvailable = dismissAvailable && !!this.onDismiss;
+    // Office presence and the dismissal response can arrive in either order.
+    if (this.dismissAvailable && this.dismissal) {
+      if (!current) this.dismissal.leftOffice = true;
+      else if (this.dismissal.leftOffice) this.dismissal = undefined;
+    }
     this.roomId = agent.roomId;
     const labels = agentProject(agent, project, account);
     const session = agent.title ?? '';
@@ -154,21 +161,22 @@ export class DrawerPersonSummary {
 
   private renderDismiss(): void {
     const { dismiss, dismissLabel } = this.presence;
-    const visible = this.canDismiss || this.dismissing;
+    const visible = this.dismissAvailable && (this.current || !!this.dismissal);
     setHidden(dismiss, !visible);
     if (!visible) {
       this.confirmation.reset();
       return;
     }
     const armed = !!this.agent && this.confirmation.isArmed(this.agent.id);
-    dismiss.disabled = this.dismissing;
+    dismiss.disabled = !!this.dismissal;
     dismiss.classList.toggle('is-danger', armed);
-    if (this.dismissing) setAttr(dismiss, 'aria-busy', 'true');
+    setTitle(dismiss, this.dismissal ? '' : tr('Dismiss this session from the office. Reopen it from history or resume it in the terminal.'));
+    if (this.dismissal?.pending) setAttr(dismiss, 'aria-busy', 'true');
     else dismiss.removeAttribute('aria-busy');
     setText(
       dismissLabel,
-      this.dismissing
-        ? tr('Dismissing…')
+      this.dismissal
+        ? (this.dismissal.pending ? tr('Dismissing…') : tr('Dismissed'))
         : armed
           ? (this.agentStatus === 'working' ? tr('End active?') : tr('Confirm?'))
           : tr('Dismiss'),
@@ -177,18 +185,22 @@ export class DrawerPersonSummary {
 
   private async triggerDismiss(): Promise<void> {
     const agent = this.agent;
-    if (!agent || !this.onDismiss || !this.canDismiss || this.dismissing) return;
+    if (!agent || !this.onDismiss || !this.dismissAvailable || !this.current || this.dismissal) return;
     if (!this.confirmation.accept(agent.id)) return;
-    const targetId = agent.id;
-    this.dismissing = true;
+    const dismissal: Dismissal = { pending: true, leftOffice: false };
+    this.dismissal = dismissal;
     this.renderDismiss();
     this.io.invalidate();
+    let dismissed = false;
     try {
-      await this.onDismiss(agent);
+      dismissed = await this.onDismiss(agent);
     } finally {
-      if (this.agent?.id === targetId) this.dismissing = false;
-      this.renderDismiss();
-      this.io.invalidate();
+      if (this.dismissal === dismissal) {
+        if (dismissed) dismissal.pending = false;
+        else this.dismissal = undefined;
+        this.renderDismiss();
+        this.io.invalidate();
+      }
     }
   }
 
