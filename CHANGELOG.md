@@ -16,6 +16,7 @@ do meio (0.**3**.0).
 - O boneco configurado no Vestuário antes de entrar no Circuit passa a aparecer nos ecrãs de configuração da conta, é guardado automaticamente ao criar uma conta nova e permite escolher entre o boneco local e o da conta quando já existe outro visual guardado.
 - O botão «Voltar ao Circuit» passou para o fundo do menu de perfil, por baixo de «Ajuda», e o retrato animado do perfil passou a mostrar a personagem real do Vestuário com a mesma animação e atualização imediata ao aplicar o visual.
 - O BitBuddies Circuit passa a suportar alojamento direto em Docker (`bitbuddies-circuit` com perfil `circuit`, `restart: unless-stopped` e HTTPS nativo) e publicação pela internet via Cloudflare Tunnel (`npm run circuit:host:public`). Qualquer utilizador pode colar o endereço HTTPS de um amigo diretamente na interface (**Entrar no Circuit → Ligar a um Circuit**) sem terminal nem ficheiros de configuração.
+- A Central de Projetos passa a ter um só arranque para todos os motores. Ao lado de «Enviar», um botão dividido com o dropdown R01 escolhe Codex ou Claude Code e guarda a escolha por projeto. O Claude Code arranca em segundo plano na pasta do projeto, também em Docker através da ponte do host, e a conversa continua no terminal do escritório, com os pedidos de permissão no Boletim. O Antigravity aparece como «em breve», e a Central deixa de abrir a CLI do Antigravity num terminal integrado.
 
 ## [1.0.0]
 

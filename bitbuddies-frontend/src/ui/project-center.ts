@@ -1,4 +1,6 @@
 import { tr } from '../../../shared/i18n';
+import type { AgentInfo } from '../../../shared/types';
+import { access } from '../net/access';
 import { brandMark } from './brand';
 import { PROJECT_CENTER_ICON } from './office-menu-art';
 import { tabAction, type CodexWorkspace } from './codex-workspace';
@@ -8,12 +10,31 @@ import { h, iconButton, setHidden, setText } from './dom';
 import { normalizeSearch } from './format';
 import { PopupShell } from './popup-shell';
 import { ProjectComposer, type Attachment } from './project-composer';
-import { createProjectIcon, paintProjectIcon, ProjectIconEditor } from './project-icons';
+import { createProjectIcon, paintProjectIcon, ProjectIconEditor, projectPathKey } from './project-icons';
+import { spawnRequest, type HostLaunchReply } from './spawn-operation';
 import './project-center.css';
 import './project-select.css';
 import './project-library.css';
 
 const storageKey = 'bitbuddies.project-center.recent';
+const engineKey = 'bitbuddies.project-center.engine';
+
+type Engine = 'codex' | 'claude' | 'antigravity';
+const ENGINES: readonly Engine[] = ['codex', 'claude', 'antigravity'];
+const ENGINE_NAME: Record<Engine, string> = { codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity' };
+
+/** A Claude Code session started in the background, until it shows up in the office. */
+interface ClaudeLaunch { project: string; path: string; since: number; reveal: boolean }
+const CLAUDE_REVEAL_MS = 120_000;
+
+function storedEngines(): Record<string, Engine> {
+  try {
+    const data: unknown = JSON.parse(localStorage.getItem(engineKey) ?? '{}');
+    if (!data || typeof data !== 'object') return {};
+    return Object.fromEntries(Object.entries(data)
+      .filter((entry): entry is [string, Engine] => ENGINES.includes(entry[1] as Engine)));
+  } catch { return {}; }
+}
 
 function button(text: string, click: () => void, className = 'cp-quiet-button'): HTMLButtonElement {
   return h('button', { class: className, type: 'button', text, on: { click } });
@@ -52,11 +73,11 @@ export class ProjectCenter {
   private feedbackSpinner = h('span', { class: 'bb-loading-spinner', attrs: { 'aria-hidden': 'true' }, hidden: true });
   private feedback = h('p', { class: 'cp-feedback', role: 'status', hidden: true }, this.feedbackSpinner, this.feedbackText);
   private cleanup = button(tr("Close session"), () => void this.closeFailed(), 'cp-quiet-button cp-close-failed');
-  private antigravityStart = button(tr("New Antigravity session"), () => void this.startAntigravity());
-  private antigravityRunning = h('div', { class: 'cp-antigravity-actions' });
-  private antigravityPanel = h('div', { class: 'cp-antigravity-actions', hidden: true }, this.antigravityStart, this.antigravityRunning);
-  private antigravityKey = '';
-  private antigravityPending = false;
+  private engineMenu = new ChoiceMenu('cp-engine', tr("Session engine"), [], value => this.chooseEngine(value as Engine), { placement: 'up' });
+  private engineOptionsKey = '';
+  private engines = storedEngines();
+  private claudeLaunch: ClaudeLaunch | undefined;
+  private claudeStarting = false;
   private composer: ProjectComposer;
   private iconEditor: ProjectIconEditor;
   private recent = storedRecents();
@@ -74,7 +95,9 @@ export class ProjectCenter {
       (project, text, attachments, skills) => this.start(project, text, attachments, skills),
       project => workspace.skills(project),
       workspace.images,
+      this.engineMenu.el,
     );
+    this.engineMenu.el.classList.add('cp-engine');
     const title = tr("Project Center");
     this.button = iconButton(PROJECT_CENTER_ICON, title, () => this.open());
     this.button.setAttribute('aria-controls', 'project-center');
@@ -120,7 +143,7 @@ export class ProjectCenter {
     this.projectPane.append(
       h('header', { class: 'cp-project-heading' }, this.projectMark,
         h('div', {}, this.title, this.path)),
-      this.iconEditor.el, this.antigravityPanel, this.composer.el,
+      this.iconEditor.el, this.composer.el,
     );
     this.startPanel.append(back, this.emptyPane, this.projectPane, this.feedback, this.cleanup);
     this.el = h('dialog', {
@@ -154,7 +177,9 @@ export class ProjectCenter {
 
   private recess(animate = true): void {
     for (const launch of this.launches.values()) launch.reveal = false;
+    if (this.claudeLaunch) this.claudeLaunch.reveal = false;
     this.filterMenu.dismiss(false, true);
+    this.engineMenu.dismiss(false, true);
     this.composer.close();
     this.shell.close(!animate);
   }
@@ -182,16 +207,22 @@ export class ProjectCenter {
         return;
       }
     }
+    if (this.revealClaude()) return;
 
     this.renderProjects(projects);
     const project = projects.includes(this.project) ? this.project : '';
+    const engine = this.renderEngines(project);
     const launch = this.launches.get(project);
     const starting = launch && data?.tabs.find(tab => tab.id === launch.id);
-    const pending = !!launch && starting?.status !== 'idle';
-    const failed = data?.tabs.find(tab => tab.project === project && tab.status === 'idle' && !!tab.error && !this.workspace.agentFor(tab));
+    const codexPending = !!launch && starting?.status !== 'idle';
+    const claudePending = this.claudeStarting || this.claudeLaunch?.project === project;
+    const pending = engine === 'claude' ? claudePending : codexPending;
+    const failed = engine === 'codex'
+      ? data?.tabs.find(tab => tab.project === project && tab.status === 'idle' && !!tab.error && !this.workspace.agentFor(tab))
+      : undefined;
     const reason = this.problem || this.workspace.refreshError || failed?.error ||
-      (pending ? tr("Starting the Codex session…") :
-        project && data && !this.workspace.ready ? tr("Codex is not available on this computer yet.") : '');
+      (pending ? tr("Starting the {0} session…", [ENGINE_NAME[engine]]) :
+        project && data && !this.engineAvailable(engine) ? tr("{0} is not available on this computer yet.", [ENGINE_NAME[engine]]) : '');
     setText(this.title, project);
     setText(this.path, this.projectPath(project));
     setHidden(this.path, !this.path.textContent || mock);
@@ -201,62 +232,88 @@ export class ProjectCenter {
     this.startPanel.setAttribute('aria-labelledby', project ? this.title.id : this.emptyTitle.id);
     if (!project) this.el.dataset.view = 'projects';
     this.iconEditor.render(mock ? '' : project, this.projectPath(project));
-    this.renderAntigravity(project);
     setText(this.feedbackText, reason);
     setHidden(this.feedbackSpinner, !pending || !!(this.problem || this.workspace.refreshError || failed?.error));
     setHidden(this.feedback, !reason);
     setHidden(this.cleanup, !failed);
     this.cleanup.disabled = !this.workspace.ready || this.workspace.busy;
+    const codex = engine === 'codex';
+    const busy = codex ? this.workspace.busy : this.claudeStarting;
+    this.engineMenu.setDisabled(busy || pending);
     this.composer.render(project && !mock ? {
-      key: project, first: true, name: 'Codex', pending: this.workspace.busy || pending,
-      enabled: this.workspace.ready && !this.workspace.busy && !pending && !failed,
-      attachments: data?.attachments === true, skillProject: project,
+      key: project, first: true, name: ENGINE_NAME[engine], pending: busy || pending,
+      enabled: this.engineAvailable(engine) && !busy && !pending && !failed,
+      attachments: codex ? data?.attachments === true : engine === 'claude',
+      skillProject: codex ? project : undefined,
     } : undefined);
+  }
+
+  private engineAvailable(engine: Engine): boolean {
+    if (engine === 'codex') return this.workspace.ready;
+    if (engine === 'claude') return access().spawn && !this.ctx.store.mock && !this.ctx.store.replaying;
+    // Antigravity sessions in the office terminal are a later phase (ACP engine).
+    return false;
+  }
+
+  /** Updates the engine picker and returns the engine for the project. */
+  private renderEngines(project: string): Engine {
+    const available = ENGINES.filter(engine => this.engineAvailable(engine));
+    const remembered = this.engines[project];
+    const engine = remembered && available.includes(remembered) ? remembered : (available[0] ?? 'codex');
+    const key = JSON.stringify([available, engine]);
+    if (key !== this.engineOptionsKey) {
+      this.engineOptionsKey = key;
+      this.engineMenu.setOptions(ENGINES.map(value => ({
+        value,
+        label: value === 'antigravity' ? tr("Antigravity · coming soon")
+          : available.includes(value) ? ENGINE_NAME[value]
+          : tr("{0} · unavailable", [ENGINE_NAME[value]]),
+        disabled: !available.includes(value),
+      })), engine);
+    }
+    return engine;
+  }
+
+  private chooseEngine(engine: Engine): void {
+    if (!this.project) return;
+    this.engines[this.project] = engine;
+    try { localStorage.setItem(engineKey, JSON.stringify(this.engines)); } catch { /* storage can be disabled */ }
+    this.problem = '';
+    this.render();
+    this.composer.focus();
+  }
+
+  /** Opens the office terminal on the Claude Code session once it reaches the office. */
+  private revealClaude(): boolean {
+    const launch = this.claudeLaunch;
+    if (!launch) return false;
+    if (Date.now() - launch.since > CLAUDE_REVEAL_MS) {
+      this.claudeLaunch = undefined;
+      return false;
+    }
+    const agent = this.claudeAgent(launch);
+    if (!agent) return false;
+    this.claudeLaunch = undefined;
+    if (!launch.reveal || launch.project !== this.project) return false;
+    this.recess(false);
+    this.ctx.select({ type: 'agent', id: agent.id }, { focus: true });
+    return true;
+  }
+
+  private claudeAgent(launch: ClaudeLaunch): AgentInfo | undefined {
+    const path = projectPathKey(launch.path);
+    const rooms = this.ctx.store.snapshot?.rooms ?? [];
+    return (this.ctx.store.snapshot?.agents ?? [])
+      .filter(agent => agent.kind === 'main' && (agent.provider ?? 'claude') === 'claude'
+        && agent.status !== 'offline' && agent.startedAt >= launch.since
+        && rooms.some(room => room.id === agent.roomId && projectPathKey(room.path) === path))
+      .sort((a, b) => a.startedAt - b.startedAt)[0];
   }
 
   private clearSearch(): void {
     this.search.value = '';
     this.search.focus({ preventScroll: true });
     this.render();
-  }
-
-  private renderAntigravity(project: string): void {
-    const available = !!project && !!this.ctx.terminals?.antigravityAvailable;
-    setHidden(this.antigravityPanel, !available);
-    this.antigravityStart.disabled = this.antigravityPending;
-    setText(this.antigravityStart, this.antigravityPending ? tr("Opening the terminal…") : tr("New Antigravity session"));
-    const terms = available ? (this.ctx.store.snapshot?.ptys ?? [])
-      .filter(pty => pty.provider === 'antigravity' && pty.project === project && pty.exitedAt === undefined) : [];
-    const labels = terms.map(pty => [pty.id, this.ctx.agent(pty.agentId)?.name ?? ''] as const);
-    const key = JSON.stringify(labels);
-    if (key === this.antigravityKey) return;
-    this.antigravityKey = key;
-    this.antigravityRunning.replaceChildren(...labels.map(([id, name], index) => button(
-      name ? tr("Open Antigravity terminal · {0}", [name])
-        : labels.length > 1 ? tr("Open Antigravity terminal · {0}", [index + 1])
-        : tr("Open Antigravity terminal"),
-      () => {
-        this.recess(false);
-        this.ctx.terminals?.showAntigravity(id);
-      },
-    )));
-  }
-
-  private async startAntigravity(): Promise<void> {
-    const terminals = this.ctx.terminals, project = this.project;
-    if (!terminals?.antigravityAvailable || !project || this.antigravityPending) return;
-    this.antigravityPending = true;
-    this.problem = '';
-    this.render();
-    try {
-      await terminals.newAntigravity(project);
-      if (this.el.open && this.project === project) this.recess(false);
-    } catch (error) {
-      if (this.project === project) this.problem = error instanceof Error ? error.message : String(error);
-    } finally {
-      this.antigravityPending = false;
-      this.render();
-    }
   }
 
   private renderProjects(projects: string[]): void {
@@ -323,6 +380,7 @@ export class ProjectCenter {
     for (const [name, launch] of this.launches) {
       if (name !== project) launch.reveal = false;
     }
+    if (this.claudeLaunch && this.claudeLaunch.project !== project) this.claudeLaunch.reveal = false;
     this.project = project;
     this.problem = '';
     this.recent = [project, ...this.recent.filter(id => id !== project)].slice(0, 12);
@@ -337,6 +395,9 @@ export class ProjectCenter {
   }
 
   private async start(project: string, text: string, attachments: Attachment[], skills: string[]): Promise<boolean> {
+    const engine = this.renderEngines(project);
+    if (engine === 'claude') return this.startClaude(project, text, attachments);
+    if (engine !== 'codex') return false;
     if (!this.el.open || !this.workspace.available() || !this.workspace.ready || this.workspace.busy) return false;
     const launch = this.launches.get(project);
     const tab = launch && this.workspace.data?.tabs.find(tab => tab.id === launch.id);
@@ -351,6 +412,42 @@ export class ProjectCenter {
       this.problem = error instanceof Error ? error.message : tr("Could not send the request.");
       this.ctx.invalidate();
       return false;
+    }
+  }
+
+  /** Starts Claude Code in the background in the project folder. The conversation continues in the office terminal. */
+  private async startClaude(project: string, text: string, attachments: Attachment[]): Promise<boolean> {
+    const path = this.projectPath(project);
+    if (!this.el.open || !path || this.claudeStarting || !this.engineAvailable('claude')) return false;
+    this.claudeStarting = true;
+    this.problem = '';
+    const since = Date.now() - 5_000;
+    this.ctx.invalidate();
+    try {
+      const ids: string[] = [];
+      for (const file of attachments) {
+        ids.push((await spawnRequest<{ id: string }>('/attachments', { name: file.name, data: file.data })).id);
+      }
+      let reply = await spawnRequest<HostLaunchReply>('', { folder: path, prompt: text, ...(ids.length ? { attachments: ids } : {}) });
+      const until = Date.now() + 90_000;
+      while ((reply.status === 'queued' || reply.status === 'sent') && Date.now() < until) {
+        await new Promise(resolve => setTimeout(resolve, 700));
+        reply = await spawnRequest<HostLaunchReply>('/' + encodeURIComponent(reply.id));
+      }
+      if (reply.status !== 'opened') throw new Error(reply.error || tr("Claude Code did not start the session."));
+      if (reply.how === 'app') {
+        // The CLI was unavailable and the Claude app opened instead: there is no background session to follow.
+        this.problem = reply.note || tr("The session opened in the Claude app.");
+        return true;
+      }
+      this.claudeLaunch = { project, path, since, reveal: this.el.open && this.project === project };
+      return true;
+    } catch (error) {
+      this.problem = error instanceof Error ? error.message : tr("Could not send the request.");
+      return false;
+    } finally {
+      this.claudeStarting = false;
+      this.ctx.invalidate();
     }
   }
 

@@ -41,6 +41,7 @@ export class ProjectComposer {
     class: 'cp-tool-button', type: 'button',
     attrs: { title: tr("Attach files or paste an image") }, on: { click: () => this.fileInput.click() },
   }, h('span', { class: 'cp-paperclip', attrs: { 'aria-hidden': 'true' } }), tr("Attach"));
+  private label = h('label', { class: 'cp-hidden-label' });
   private dictation: DictationButton;
   private skillPicker: ProjectSkillPicker;
   private mode: Mode | undefined;
@@ -53,8 +54,11 @@ export class ProjectComposer {
     private submit: (key: string, text: string, attachments: Attachment[], skills: string[]) => Promise<boolean>,
     loadSkills: (project: string) => Promise<ProjectSkill[]>,
     private sentImages: Map<string, string>,
+    /** Optional control joined to the send button, such as the engine picker of a new session. */
+    sendPrefix?: HTMLElement,
   ) {
     this.input.id = inputId;
+    this.label.htmlFor = inputId;
     this.skillPicker = new ProjectSkillPicker(this.input, loadSkills, (skill, mention) => {
       const draft = this.draft();
       if (!draft || draft.skills.length >= 32) return;
@@ -85,12 +89,12 @@ export class ProjectComposer {
     this.dictation.el.classList.add('cp-tool-button');
     this.el = h('form', { class: 'cp-compose', hidden: true },
       this.list,
-      h('label', { class: 'cp-hidden-label', text: tr("Request for Codex"), attrs: { for: inputId } }),
+      this.label,
       h('span', { class: 'bb-field cp-compose__field' }, this.input),
       this.skillPicker.el,
       h('div', { class: 'cp-compose-bar' },
         h('div', { class: 'cp-compose-tools' }, this.fileInput, this.attach, this.dictation.el),
-        this.send,
+        sendPrefix ? h('div', { class: 'cp-split' }, sendPrefix, this.send) : this.send,
       ),
       this.status,
     );
@@ -151,6 +155,7 @@ export class ProjectComposer {
       this.resize();
     }
     if (!mode) return;
+    setText(this.label, tr("Request for {0}", [mode.name]));
     this.input.placeholder = mode.first ? tr("Write your first request…") : tr("Write a message to {0}…", [mode.name]);
     this.input.disabled = !mode.enabled || this.sending;
     if (changed || this.input.disabled) this.skillPicker.update();

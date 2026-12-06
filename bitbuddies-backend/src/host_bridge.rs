@@ -431,6 +431,11 @@ impl Bridge {
             self.listen_workspace(),
             self.listen(Queue::File),
             async {
+                if self.claude.is_some() {
+                    self.listen(Queue::Spawn).await;
+                }
+            },
+            async {
                 if self.codex.is_some() {
                     self.listen(Queue::Codex).await;
                 }
