@@ -79,6 +79,8 @@ try {
       await page.locator('#meeting-board').waitFor({ state: 'hidden' });
 
       await page.locator('.on-call-menu__trigger').click();
+      assert.equal(await page.locator('#office-tools').getByRole('button', { name: 'New agent', exact: true, includeHidden: true }).count(), 0);
+      assert.equal(await page.locator('#ui-spawn').count(), 0, 'The legacy launcher is not mounted');
       await page.locator('#office-tools button[aria-controls="project-center"]').click();
       assert.equal(await duration(dialog), 230, 'The toolbar keeps its normal entrance');
       assert.equal(await dialog.getAttribute('data-surface'), null);

@@ -1,6 +1,5 @@
 // Top bar: brand, connection, counters, use on account and control buttons.
 import { access, isLoopbackHostname } from '../net/access';
-import { SpawnPanel } from './spawn';
 import type { UiComponent, UiContext } from './context';
 import { OfficeCounterBoard } from './office-counter-board';
 import { OfficeLinkIndicator } from './office-link-indicator';
@@ -66,9 +65,6 @@ export class TopBar implements UiComponent {
   private readonly popupTools = new Set<HTMLElement>();
   private timelapseBtn: HTMLButtonElement;
   readonly settingsBtn: HTMLButtonElement;
-  /** Opens the BitBuddies World window (next to Settings); the window decides when it appears. */
-  private readonly spawnBtn: HTMLButtonElement;
-  private readonly spawnPanel: SpawnPanel;
   private readonly wardrobe: WardrobeModal;
   private readonly wardrobeBtn: HTMLButtonElement;
   private readonly projects: ProjectCenter;
@@ -95,17 +91,12 @@ export class TopBar implements UiComponent {
     this.settingsBtn.setAttribute('aria-haspopup', 'dialog');
     this.settingsBtn.setAttribute('aria-controls', 'ui-settings');
     this.settingsBtn.setAttribute('aria-expanded', 'false');
-    this.spawnPanel = new SpawnPanel(ctx);
-    ctx.root.append(this.spawnPanel.el);
     this.wardrobe = new WardrobeModal(msg => ctx.announce(msg));
     document.body.append(this.wardrobe.el);
     window.addEventListener(OPEN_WARDROBE_EVENT, () => this.wardrobe.show());
     this.wardrobeBtn = iconButton(WARDROBE_ICON, tr("Wardrobe"), () => this.wardrobe.show(), 'ui-btn-wardrobe');
     this.wardrobeBtn.setAttribute('aria-haspopup', 'dialog');
     this.wardrobeBtn.setAttribute('aria-controls', 'ui-wardrobe');
-    this.spawnBtn = iconButton(ICONS.newAgent, tr("Start a local Claude Code session"), () => this.spawnPanel.toggle(this.spawnBtn), 'ui-btn-spawn');
-    this.spawnBtn.setAttribute('aria-haspopup', 'dialog');
-    this.spawnBtn.hidden = true;
     this.version = attachVersionChip(ctx, this.settingsBtn);
     const status = h('div', { class: 'ui-topbar__status' }, this.connection.el, this.version.el, this.connection.demo);
     const viewGroup = h(
@@ -174,7 +165,6 @@ export class TopBar implements UiComponent {
       'div',
       { class: 'ui-btn-group', role: 'group', attrs: { 'aria-label': tr("Panels") } },
       this.projects.button,
-      this.spawnBtn,
       this.timelapseBtn,
       this.wardrobeBtn,
       this.settingsBtn,
@@ -182,7 +172,6 @@ export class TopBar implements UiComponent {
       returnButton,
     );
     this.labelTool(this.projects.button, tr("Project Center"));
-    this.labelTool(this.spawnBtn, tr("New agent"));
     this.labelTool(this.timelapseBtn, tr("Replay the day"));
     this.labelTool(this.wardrobeBtn, tr("Wardrobe"));
     this.labelTool(this.settingsBtn, tr("Settings"));
@@ -336,7 +325,6 @@ export class TopBar implements UiComponent {
     this.usage.render();
     this.version.render();
     this.toolsButton.classList.toggle('has-update', this.settingsBtn.classList.contains('has-update'));
-    setHidden(this.spawnBtn, !access().spawn || store.mock || store.replaying);
     setHidden(this.projects.button, store.mock || access().remote || !isLoopbackHostname(location.hostname) || store.replaying);
     this.projects.render();
 

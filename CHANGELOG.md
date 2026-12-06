@@ -8,6 +8,7 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- Removido o atalho «Novo agente» do menu do escritório. As novas sessões são iniciadas na Central de Projetos.
 - Os menus das subscrições passam a suportar **banked resets**: no **Codex**, cada crédito disponível aparece numa lista individual com validade e botão «Usar» (com confirmação inline, aviso quando a janela de 5 h ainda está baixa e atualização imediata das barras após aplicar), funcionando localmente e via ponte do host em Docker; no **Claude Code**, o cartão inclui uma nota discreta com atalho para `/limit-reset` e `claude.ai/settings/usage`.
 - Quando o Antigravity CLI (`agy`) está instalado no host, o BitBuddies configura e mantém automaticamente o comando `statusLine` em `~/.gemini/antigravity-cli/settings.json` ao arrancar localmente, na ponte do host ou em `docker up`/`docker start` (preservando comandos personalizados de terceiros e reativando o comando do próprio BitBuddies caso tenha ficado desativado).
 - A Maya e o Rybo passam a viver nos escritórios jogáveis. Passeiam, sentam-se e deitam-se em pontos livres. Quando encontram um agente em pausa, podem receber comida, pedir festas mostrando a barriga ou ladrar. As visitas do Circuit não mudam.

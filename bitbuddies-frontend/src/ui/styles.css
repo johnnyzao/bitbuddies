@@ -685,13 +685,6 @@
   }
 }
 
-/* Mobile with Delivery and New Agent: an icon more than on the computer does not fit in a line; the timelapse exits (L key). */
-@media (max-width: 480px) {
-  .ui-topbar:has(.ui-btn-deliv:not([hidden])):has(.ui-btn-spawn:not([hidden])) .ui-btn-timelapse {
-    display: none;
-  }
-}
-
 /* 320 px phones: with the 32 px buttons the first line (mark + 7 buttons) does not fit. */
 @media (max-width: 340px) {
   .ui-topbar__right .ui-icon-btn {

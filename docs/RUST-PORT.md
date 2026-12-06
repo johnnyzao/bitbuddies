@@ -25,7 +25,7 @@ O servidor lê os perfis locais em modo de leitura. Use `BITBUDDIES_CLAUDE_DIRS`
 
 O escritório lê as sessões e o histórico do Codex mesmo sem instalar os hooks. Para conferir o destino dos eventos e dos pedidos de permissão, use `npm run codex:status`. A porta em `~/.bitbuddies/codex-hook.json` é a que o hook usa quando os servidores Node e Rust estão em execução em paralelo.
 
-O terminal de consulta acompanha os transcripts locais. Para abrir um Claude Code com terminal interativo ou usar «Novo agente», configure `BITBUDDIES_PTY=1`. O servidor procura `claude.exe` no Windows e `claude` nos demais sistemas. `BITBUDDIES_CLAUDE_BIN` seleciona um caminho absoluto. A entrega direta ao Codex usa `BITBUDDIES_CODEX_BIN` ou `codex` no PATH. O ditado local requer Whisper, um modelo multilíngue e FFmpeg. Os nomes de configuração do projeto original continuam disponíveis para estes caminhos.
+O terminal de consulta acompanha os transcripts locais. Para abrir um Claude Code com terminal interativo, configure `BITBUDDIES_PTY=1`. Para iniciar uma sessão pelo escritório, use a Central de Projetos. O servidor procura `claude.exe` no Windows e `claude` nos demais sistemas. `BITBUDDIES_CLAUDE_BIN` seleciona um caminho absoluto. A entrega direta ao Codex usa `BITBUDDIES_CODEX_BIN` ou `codex` no PATH. O ditado local requer Whisper, um modelo multilíngue e FFmpeg. Os nomes de configuração do projeto original continuam disponíveis para estes caminhos.
 
 O build, o arranque e os testes usam apenas o código deste repositório.
 
