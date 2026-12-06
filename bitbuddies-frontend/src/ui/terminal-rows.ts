@@ -2,6 +2,7 @@ import { tr } from '../../../shared/i18n';
 import { h, setText } from './dom';
 import { calendarDayDiff, formatClock, formatDateTime } from './format';
 import { renderMarkdown } from './markdown';
+import { questionOverview } from './permission-questions';
 import type { PlainEntry, ResultEntry, TerminalItem, ToolEntry } from './terminal-model';
 import { diffLineKind, moreLabel, showToolInput, splitPreview, splitToolTitle } from './terminal-preview';
 import { copyTextOf } from './termtools';
@@ -146,12 +147,15 @@ export class TranscriptRows {
   }
 
   private tool(entry: ToolEntry, result: ResultEntry | undefined, now: number): HTMLElement {
+    const questions = entry.tool === 'AskUserQuestion' ? entry.questions : undefined;
     const heading = splitToolTitle(entry.title);
-    const title = h('div', { class: 'ui-term__title' }, h('strong', { text: heading.name }));
+    const title = h('div', { class: 'ui-term__title' }, h('strong', { text: questions?.length ? tr("Agent's questions") : heading.name }));
     if (heading.args) title.append(heading.args);
     const call = h('div', { class: 'ui-term__call' }, title);
     const hasInput = showToolInput(entry);
-    if (hasInput && entry.input) {
+    if (questions?.length) {
+      call.append(h('div', { class: 'ui-ask' }, questionOverview(questions)));
+    } else if (hasInput && entry.input) {
       const { inputKind } = entry;
       const kind = inputKind === 'diff' || inputKind === 'command' || inputKind === 'json' ? inputKind : 'text';
       const input = this.clip(entry.input, PREVIEW_LINES.input, `ui-term__in ui-term__in--${kind}`, kind === 'diff');
@@ -159,7 +163,7 @@ export class TranscriptRows {
       call.append(input);
     }
     const label = entry.inputKind === 'command' || entry.tool === 'Bash' ? tr("command") : hasInput ? tr("tool input") : tr("tool");
-    call.append(this.copy(copyTextOf(entry), label));
+    if (!questions?.length) call.append(this.copy(copyTextOf(entry), label));
     const slot = h('div', { class: 'ui-term__slot' });
     const row = this.frame('tool', entry.at, now, DOT, this.column(call, slot));
     this.outputs.set(row, slot);

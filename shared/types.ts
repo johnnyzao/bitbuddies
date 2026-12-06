@@ -458,7 +458,7 @@ export type TerminalEntry =
 
   | { kind: 'thinking'; id: string; at: number; text?: string }
 
-  | { kind: 'tool'; id: string; at: number; tool: string; title: string; input?: string; inputKind?: TerminalInputKind }
+  | { kind: 'tool'; id: string; at: number; tool: string; title: string; input?: string; inputKind?: TerminalInputKind; questions?: AskQuestion[] }
 
   | { kind: 'result'; id: string; at: number; toolUseId: string; text: string; error?: boolean; truncated?: boolean }
 
@@ -584,6 +584,9 @@ export interface PermissionRequestInfo {
   suggestions?: PermissionSuggestionInfo[];
 
   questions?: AskQuestion[];
+
+  /** Claude transcript call linked to this live request, when observed. */
+  questionUseId?: string;
 
   /** Number of additional requests for this agent after this one. */
   queued?: number;

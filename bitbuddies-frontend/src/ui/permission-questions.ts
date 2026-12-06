@@ -27,6 +27,23 @@ export function buildAnswers(questions: readonly AskQuestion[], choices: Readonl
   if (candidate.every(answer => answer !== undefined)) return checkAnswers(questions, candidate);
 }
 
+export function questionOverview(questions: readonly AskQuestion[]): DocumentFragment {
+  const contents = document.createDocumentFragment();
+  for (const q of questions) {
+    const options = h('ol', { class: 'ui-ask__opts' });
+    for (const option of q.options) {
+      options.append(h('li', {}, h('strong', { text: option.label }),
+        option.description ? h('span', { class: 'ui-ask__desc', text: option.description }) : null));
+    }
+    contents.append(h('div', { class: 'ui-ask__q' },
+      q.header ? h('span', { class: 'ui-ask__tag', text: q.header }) : null,
+      h('p', { class: 'ui-ask__question', text: q.question }),
+      q.multiSelect ? h('p', { class: 'ui-ask__hint', text: tr("You can pick more than one") }) : null,
+      options));
+  }
+  return contents;
+}
+
 type QuestionControl = {
   question: AskQuestion;
   node: HTMLElement;

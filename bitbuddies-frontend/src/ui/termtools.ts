@@ -22,6 +22,8 @@ export function finalAnswerKeys(items: Iterable<TerminalItem>): Set<string> {
 }
 
 export function itemVisible(row: TerminalItem, filter: TerminalFilter, finals: ReadonlySet<string>): boolean {
+  // Claude's questions are conversational turns, even though the CLI records them as tools.
+  if (row.type === 'tool' && row.tool.tool === 'AskUserQuestion' && row.tool.questions?.length) return true;
   switch (filter) {
     case 'all': return true;
     case 'noTools': return row.type === 'entry';
@@ -123,7 +125,7 @@ export function copyTextOf(entry: TerminalEntry): string {
 }
 
 export const HIT_CLASS = 'ui-term__hit';
-const decorations = 'button, [aria-hidden="true"], [data-chrome], .ui-md__lang';
+const decorations = 'button, [aria-hidden="true"], [data-chrome], .ui-md__lang, [data-answering] .ui-term__call';
 
 export function clearHits(hits: readonly HTMLElement[]): void {
   const touched = new Set<Node>();

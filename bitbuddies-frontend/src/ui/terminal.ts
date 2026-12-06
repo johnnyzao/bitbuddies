@@ -2,6 +2,7 @@ import type { AgentInfo, Provider, RecentSession } from '../../../shared/types';
 import { intlLocale, tr } from '../../../shared/i18n';
 import { TranscriptStream, type TranscriptConnection } from '../net/transcript-stream';
 import { ChatEngineBadge, ChatMonitor, ChatNavigation } from './chat-center';
+import { ChatQuestion } from './chat-question';
 import './chat-center.css';
 import { attachScrollbar } from './component-motion';
 import { MessageComposer } from './composer';
@@ -172,6 +173,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private readonly alert: HTMLElement;
   private readonly stream: TranscriptStream;
   private readonly viewport: TranscriptViewport;
+  private readonly question: ChatQuestion;
   private readonly actions?: TermActions;
   private readonly tabs: TermTabs;
   private readonly movable: Movable;
@@ -205,6 +207,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     });
     this.alert = h('div', { class: 'ui-term__alert', role: 'alert', hidden: true }, this.alertText, this.retry);
     this.viewport = new TranscriptViewport(this.alert, () => ctx.now(), () => this.readReply(), message => ctx.announce(message));
+    this.question = new ChatQuestion(ctx);
     this.actions = pty && new TermActions(ctx, pty, true);
     this.tabs = new TermTabs(ctx, true);
     const open = (id: string) => ctx.terminals?.open(id);
@@ -330,6 +333,8 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.tabs.render(null);
     this.actions?.render(null);
     this.viewport.search.hide(false);
+    this.question.render(undefined);
+    this.viewport.presentQuestion();
     this.viewport.begin(false);
     this.el.hidden = true;
     if (restoreFocus && opener?.isConnected) opener.focus({ preventScroll: true });
@@ -355,6 +360,8 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.navigation.render(this.tabs.sessions, live ?? (target.type === 'live' ? this.latestAgent : undefined));
     this.actions?.render(live ?? null);
     this.composer.render(live, target.id);
+    const question = this.question.render(live);
+    this.viewport.presentQuestion(question ? this.question.el : undefined, question?.questionUseId);
     this.viewport.setLiveThinking(this.connection === 'open' && live?.status === 'working' && !this.ctx.store.replaying);
     this.updateFooter(live);
     const title = target.type === 'archive' ? target.session.title?.trim() || tr('Untitled session')

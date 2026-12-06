@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TerminalEntry } from '../../../shared/types';
 import { entryKey, parseAppend, parseInit, TerminalLog, type ResultEntry, type ToolEntry } from './terminal-model';
+import { itemVisible } from './termtools';
 
 const prompt = (id: string): TerminalEntry => ({ kind: 'user', id, at: 1, text: 'Run the tests' });
 const call = (id: string): ToolEntry => ({ kind: 'tool', id, at: 2, tool: 'Bash', title: 'Bash(npm test)' });
@@ -87,6 +88,18 @@ describe('terminal transcript window', () => {
 });
 
 describe('terminal stream frames', () => {
+  it('keeps structured Claude questions in every conversation filter', () => {
+    const questions = [{ index: 0, question: 'Which color?', options: [{ index: 0, label: 'Blue' }] }];
+    const ask = { ...call('question'), tool: 'AskUserQuestion', questions };
+    const log = new TerminalLog();
+    const { added: [row, ordinary] } = log.push(parseAppend(JSON.stringify([ask, call('build')])));
+    if (row.type !== 'tool') throw new Error('Expected the structured question row');
+    expect(row.tool.questions).toEqual(questions);
+    for (const filter of ['all', 'noTools', 'prompts'] as const) {
+      expect(itemVisible(row, filter, new Set())).toBe(true);
+    }
+    expect(itemVisible(ordinary, 'noTools', new Set())).toBe(false);
+  });
   it('keeps recognized entries in order and preserves provider metadata', () => {
     const entries = [
       prompt('prompt'),

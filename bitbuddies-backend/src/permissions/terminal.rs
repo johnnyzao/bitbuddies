@@ -51,6 +51,10 @@ impl TerminalReply {
         session.provider == crate::config::Provider::Claude && session.account == self.account
     }
 
+    pub(super) fn call_id(&self) -> Option<&str> {
+        self.log.as_ref()?.call_id.as_deref()
+    }
+
     pub(super) fn observed(&mut self, session: &Session, created: u64, now: u64) -> bool {
         if self.read_evidence(session, created) {
             return true;

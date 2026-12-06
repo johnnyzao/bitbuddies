@@ -1082,9 +1082,14 @@ async fn permission_routes_keep_claude_questions_and_rules_with_their_owners() {
         state.publish(&mut office, at);
     }
     let viewer = request(&app, Method::GET, "/api/stream", None).await;
+    let question_input = json!({"questions":[{"question":"Which color?", "options":[{"label":"Blue"},{"label":"Green"}]}]});
+    let question_call = json!({"type":"assistant","timestamp":at,"message":{"content":[
+        {"type":"tool_use","name":"AskUserQuestion","id":"fixture-question","input":question_input}
+    ]}});
+    writeln!(child_file, "{question_call}").unwrap();
     let ask = request(&app, Method::POST, "/api/permissions", Some(json!({
         "session_id":SESSION, "agent_id":"synthetic-child", "tool_name":"AskUserQuestion",
-        "tool_input":{"questions":[{"question":"Which color?", "options":[{"label":"Blue"},{"label":"Green"}]}]}
+        "tool_input":question_input
     }))).await;
     assert_eq!(ask.status(), 201);
     let ask = json_body(ask).await;
@@ -1100,6 +1105,7 @@ async fn permission_routes_keep_claude_questions_and_rules_with_their_owners() {
     let snapshot = json_body(request(&app, Method::GET, "/api/snapshot", None).await).await;
     let agent = |id: &str| snapshot["agents"].as_array().unwrap().iter().find(|agent| agent["id"] == id).unwrap();
     assert_eq!(agent(&child)["permission"]["id"], ask["id"]);
+    assert_eq!(agent(&child)["permission"]["questionUseId"], "fixture-question");
     assert_eq!(agent(main)["permission"]["id"], rules["id"]);
     assert_eq!(agent(main)["permission"]["subagent"], "Synthetic helper");
     assert!(agent(&child)["permission"]["subagent"].is_null());

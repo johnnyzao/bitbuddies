@@ -4,6 +4,7 @@ import { copyText, h, KeyedList, setAttr, setHidden, setText, setTitle, setVaria
 import { formatClock, formatDateTime, formatDuration, formatElapsed, relativeTime } from './format';
 import { ICONS } from './icons';
 import { shellDoneKind, shellKindLabel } from './model';
+import { questionOverview } from './permission-questions';
 
 /** Reconciliation owns the row instance and its expanded state, rather than looking up its children. */
 function rows<Item>(host: HTMLElement, key: (value: Item) => string, build: () => { el: HTMLElement; apply(value: Item): void }) {
@@ -138,21 +139,6 @@ export class DrawerQuestions {
     setHidden(this.host, !revision);
     if (revision === this.last) return;
     this.last = revision;
-    const contents = document.createDocumentFragment();
-    for (const q of activity?.questions ?? []) {
-      const options = h('ol',{class:'ui-ask__opts'});
-      for (const option of q.options) {
-        const row = h('li',{},h('strong',{text:option.label}));
-        if (option.description) row.append(h('span',{class:'ui-ask__desc',text:option.description}));
-        options.append(row);
-      }
-      const area = h('div',{class:'ui-ask__q'});
-      if (q.header) area.append(h('span',{class:'ui-ask__tag',text:q.header}));
-      area.append(h('p',{class:'ui-ask__question',text:q.question}));
-      if (q.multiSelect) area.append(h('p',{class:'ui-ask__hint',text:tr("You can pick more than one")}));
-      area.append(options);
-      contents.append(area);
-    }
-    this.host.replaceChildren(contents);
+    this.host.replaceChildren(questionOverview(activity?.questions ?? []));
   }
 }

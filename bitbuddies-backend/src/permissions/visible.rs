@@ -72,6 +72,11 @@ pub(super) fn project(
         .into_iter()
         .map(|(agent, queue)| {
             let mut card = select(&queue.first.info, CARD_FIELDS);
+            if card["tool"] == "AskUserQuestion"
+                && let Some(id) = queue.first.terminal.as_ref().and_then(|reply| reply.call_id())
+            {
+                card["questionUseId"] = json!(id);
+            }
             if queue.behind != 0 {
                 card["queued"] = json!(queue.behind);
             }

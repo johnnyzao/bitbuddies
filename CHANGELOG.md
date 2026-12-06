@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- As perguntas do Claude Code aparecem no Centro de chats com opções e descrições em vez de JSON. Com a ponte de permissões ativa, é possível selecionar opções ou escrever outra resposta e enviá-la na própria conversa.
+
 - Quando uma janela de utilização do Claude Code ou do Codex (como a sessão de 5 h) já reiniciou após a última leitura, o cartão mantém essa referência e indica a hora em que o limite renovou, em vez de mostrar «sem dados».
 
 - Ao enviar um pedido novo pela Central de Projetos, o Codex abre o Centro de chats assim que o pedido é aceite e mostra o arranque na própria conversa. O agente também aparece mais depressa no mapa quando o ficheiro da conversa é criado depois de a sessão arrancar.

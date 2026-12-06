@@ -37,6 +37,8 @@ export class TranscriptViewport {
   private failed = false;
   private allowThinking = false;
   private thinkingRow?: HTMLElement;
+  private question?: { form: HTMLElement; toolId?: string };
+  private questionRow?: HTMLElement;
   latest = 0;
 
   constructor(
@@ -79,6 +81,7 @@ export class TranscriptViewport {
   }
 
   begin(archived: boolean): void {
+    this.presentQuestion();
     this.archived = archived;
     this.allowThinking = false;
     this.failed = this.loaded = this.truncated = false;
@@ -96,6 +99,7 @@ export class TranscriptViewport {
     this.unread = 0;
     this.removeRows();
     this.insert(frame.entries);
+    this.mountQuestion();
     this.search.replaceRows();
     const row = anchor && this.rows.get(anchor.key);
     if (row && anchor) this.scroll.scrollTop = row.offsetTop - anchor.offset;
@@ -105,6 +109,7 @@ export class TranscriptViewport {
 
   append(entries: TerminalEntry[]): void {
     const { removed, touched, added, attached } = this.insert(entries);
+    for (const row of this.mountQuestion()) if (row.isConnected) touched.add(row);
     this.search.changed(removed, touched);
     if (this.following) this.toBottom();
     else this.unread += added + attached;
@@ -121,6 +126,42 @@ export class TranscriptViewport {
     if (working === this.allowThinking) return;
     this.allowThinking = working;
     this.syncThinking();
+  }
+
+  presentQuestion(form?: HTMLElement, toolId?: string): void {
+    if (this.question?.form === form && this.question?.toolId === toolId) return;
+    if (this.question && this.question.form !== form) this.question.form.remove();
+    this.question = form ? { form, toolId } : undefined;
+    this.search.changed([], this.mountQuestion());
+    if (this.following) this.toBottom();
+  }
+
+  private mountQuestion(): HTMLElement[] {
+    const request = this.question;
+    const row = request?.toolId ? this.rows.get(entryKey({ kind: 'tool', id: request.toolId })) : undefined;
+    const slot = row?.classList.contains('is-pending') ? row.querySelector('.ui-term__slot') : undefined;
+    const inline = slot ? row : undefined;
+    const changed: HTMLElement[] = [];
+    if (inline !== this.questionRow) {
+      if (this.questionRow) {
+        this.questionRow.removeAttribute('data-answering');
+        changed.push(this.questionRow);
+      }
+      this.questionRow = inline;
+      if (inline) {
+        inline.setAttribute('data-answering', '');
+        changed.push(inline);
+      }
+    }
+    if (request) {
+      // The form can arrive before the transcript call, but never covers a recorded result.
+      if (row && !slot) request.form.remove();
+      else if (request.form.parentElement !== (slot ? slot.parentElement : this.scroll)) {
+        if (slot) slot.before(request.form);
+        else this.scroll.append(request.form);
+      }
+    }
+    return changed;
   }
 
   private syncThinking(): void {

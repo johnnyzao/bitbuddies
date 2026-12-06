@@ -1853,6 +1853,11 @@ impl Parser {
         let mut entry = json!({"kind":"tool","id":id,"at":at,"tool":clean(name, 100),
             "title":clean(name, 100),"input":clean(command.unwrap_or(&rendered), 8_000),
             "inputKind": if is_command { "command" } else { "json" }});
+        if name == "AskUserQuestion"
+            && let Some(questions) = crate::permissions::questions(&input["questions"])
+        {
+            entry["questions"] = json!(questions);
+        }
         if matches!(name, "Edit" | "MultiEdit" | "Write" | "NotebookEdit") {
             let path = input["file_path"]
                 .as_str()

@@ -330,7 +330,7 @@ pub async fn decide(
     Ok(Json(json!({"ok":true})))
 }
 
-fn questions(raw: &Value) -> Option<Vec<Value>> {
+pub(crate) fn questions(raw: &Value) -> Option<Vec<Value>> {
     let entries = raw.as_array().filter(|a| !a.is_empty() && a.len() <= 4)?;
     entries.iter().enumerate().map(|(index, q)| {
         let question = q["question"].as_str().filter(|s| !s.trim().is_empty())?;
