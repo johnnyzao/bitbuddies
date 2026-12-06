@@ -10,6 +10,9 @@
   --ui-bg-hover: color-mix(in srgb, var(--bitbuddies-color-focus) 16%, transparent);
   --ui-line: color-mix(in srgb, var(--bitbuddies-color-text) 17%, transparent);
   --ui-line-strong: color-mix(in srgb, var(--bitbuddies-color-text) 34%, transparent);
+  --office-panel-shadow-offset: 0 12px;
+  --office-panel-shadow-color: rgb(5 7 12 / 34%);
+  --office-panel-highlight: inset 0 1px rgb(255 255 255 / 4%);
   --ui-text: var(--bitbuddies-color-text);
   --ui-muted: color-mix(in srgb, var(--bitbuddies-color-text-muted) 70%, var(--bitbuddies-color-text));
   --ui-faint: var(--ui-muted);
@@ -36,7 +39,7 @@
   background-color: var(--ui-bg);
   border: 1px solid var(--ui-line-strong);
   border-radius: var(--radius);
-  box-shadow: var(--office-panel-shadow, 0 12px 32px rgb(5 7 12 / 34%), inset 0 1px rgb(255 255 255 / 4%));
+  box-shadow: var(--office-panel-shadow, var(--office-panel-shadow-offset, 0 12px) 32px var(--office-panel-shadow-color, rgb(5 7 12 / 34%)), var(--office-panel-highlight, inset 0 1px rgb(255 255 255 / 4%)));
 }
 
 .ui-topbar, .ui-toast {

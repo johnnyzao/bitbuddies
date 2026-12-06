@@ -18,6 +18,15 @@
   border-color: var(--usage-accent);
 }
 
+/* Cast the card silhouettes after clipping the scroll strip, so the shadow can extend below it. */
+#ui.layout-on-call .on-call-usage {
+  filter: drop-shadow(var(--office-panel-shadow-offset) 16px var(--office-panel-shadow-color));
+}
+
+#ui.layout-on-call .on-call-usage > .ui-usage-card {
+  box-shadow: var(--office-panel-highlight);
+}
+
 .ui-usage-card__portrait {
   position: relative;
   display: grid;

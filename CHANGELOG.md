@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- Os cartões de conta da barra do escritório ganham o mesmo relevo dos controlos da câmara, com sombra exterior e um realce no bordo superior.
+
 - Na Central de Projetos, o seletor **Esforço** mostra os níveis suportados pelo modelo do Codex e aplica a escolha à nova conversa. Cada nível tem o seu efeito, de Fast neutro aos Bits de Ultra, sem estimativas fictícias de tempo ou consumo.
 - A ficha do agente e a Passagem de Turno mostram **O que falta**, com objetivo por projeto, revisão a verificar e resultados ligados às entregas. Um resultado de outra revisão não conta como verificado.
 - O Boletim ganha **Próximo pedido** (`P` ou `Alt+J`). O **Mini-Boletim** mostra a mesma fila no canto do escritório e pode ser destacado nos navegadores que suportam essa janela.
