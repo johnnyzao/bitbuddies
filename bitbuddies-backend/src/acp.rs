@@ -1,0 +1,606 @@
+//! Background Antigravity sessions over the Agent Client Protocol (`agy acp`).
+//!
+//! The engine runs on the computer that owns the folders: inside the server outside Docker,
+//! or inside the host helper. It writes presence and transcripts to the Antigravity usage
+//! folder, which the office already reads, and asks for permissions through the Bulletin API.
+mod transcript;
+
+use crate::{antigravity::AcpRecord, office::display_path, sources::now};
+use serde_json::{Value, json};
+use std::{
+    collections::{HashMap, VecDeque},
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
+    process::{Child, ChildStdin, ChildStdout, Command},
+    sync::{mpsc, oneshot},
+    time::Instant,
+};
+use transcript::Log;
+
+const MAX_SESSIONS: usize = 8;
+const MAX_QUEUE: usize = 8;
+const MAX_PROMPT: usize = 20_000;
+const OPEN_TIMEOUT: Duration = Duration::from_secs(45);
+/// Close the process after this long without work; the next message reopens it with `session/load`.
+const IDLE: Duration = Duration::from_secs(30 * 60);
+/// Forget a closed session after this long.
+const DORMANT: Duration = Duration::from_secs(12 * 60 * 60);
+const PERMISSION_TIMEOUT: Duration = Duration::from_secs(90);
+const TICK: Duration = Duration::from_millis(500);
+const LINE_BYTES: usize = 8 * 1024 * 1024;
+
+type Reply<T> = Result<T, &'static str>;
+const ENDED: &str = "The connection to Antigravity ended.";
+
+/// Asks the Bulletin of the BitBuddies server for a decision.
+#[derive(Clone)]
+pub(crate) struct Asker {
+    client: reqwest::Client,
+    base: String,
+}
+
+impl Asker {
+    pub(crate) fn new(client: reqwest::Client, base: String) -> Self {
+        Self { client, base }
+    }
+
+    /// Returns true to allow. No decision within the time limit refuses the request.
+    async fn ask(&self, session: &str, params: &Value) -> bool {
+        let deadline = Instant::now() + PERMISSION_TIMEOUT;
+        let tool = &params["toolCall"];
+        let title = tool["title"]
+            .as_str()
+            .filter(|title| !title.trim().is_empty())
+            .unwrap_or("Antigravity tool");
+        let input = if tool["rawInput"].is_object() {
+            tool["rawInput"].clone()
+        } else {
+            json!({"locations":tool["locations"]})
+        };
+        let body = json!({"session_id":session,"tool_name":title.chars().take(120).collect::<String>(),
+            "tool_input":input,"provider":"antigravity","timeout_ms":PERMISSION_TIMEOUT.as_millis() as u64});
+        // Without anyone watching the office the request is skipped: keep trying until the limit.
+        let id = loop {
+            let reply: Option<Value> = async {
+                self.client
+                    .post(format!("{}/api/permissions", self.base))
+                    .json(&body)
+                    .timeout(Duration::from_secs(5))
+                    .send()
+                    .await
+                    .ok()?
+                    .error_for_status()
+                    .ok()?
+                    .json()
+                    .await
+                    .ok()
+            }
+            .await;
+            if let Some(id) = reply.as_ref().and_then(|reply| reply["id"].as_str()) {
+                break id.to_owned();
+            }
+            if Instant::now() + Duration::from_secs(3) >= deadline {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        };
+        while Instant::now() < deadline {
+            let outcome: Option<Value> = async {
+                self.client
+                    .get(format!("{}/api/permissions/{id}/wait?timeout=25", self.base))
+                    .timeout(Duration::from_secs(30))
+                    .send()
+                    .await
+                    .ok()?
+                    .error_for_status()
+                    .ok()?
+                    .json()
+                    .await
+                    .ok()
+            }
+            .await;
+            match outcome {
+                Some(outcome) if outcome["status"] == "pending" => {}
+                Some(outcome) => {
+                    return outcome["status"] == "decided" && outcome["behavior"] == "allow";
+                }
+                None => tokio::time::sleep(Duration::from_secs(2)).await,
+            }
+        }
+        false
+    }
+}
+
+/// Picks the reply to `session/request_permission`: allow or refuse once, never always.
+fn permission_result(params: &Value, allow: bool) -> Value {
+    let wanted = if allow { "allow_once" } else { "reject_once" };
+    params["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|option| option["kind"] == wanted)
+        .and_then(|option| option["optionId"].as_str())
+        .map_or_else(
+            || json!({"outcome":{"outcome":"cancelled"}}),
+            |id| json!({"outcome":{"outcome":"selected","optionId":id}}),
+        )
+}
+
+enum Order {
+    Prompt(String, oneshot::Sender<Reply<()>>),
+    Close,
+}
+
+pub(crate) struct Engine {
+    bin: PathBuf,
+    asker: Asker,
+    sessions: Mutex<HashMap<String, mpsc::Sender<Order>>>,
+}
+
+impl Engine {
+    pub(crate) fn new(bin: PathBuf, asker: Asker) -> Arc<Self> {
+        Arc::new(Self {
+            bin,
+            asker,
+            sessions: Mutex::default(),
+        })
+    }
+
+    /// Opens a session in the folder and queues the first request. Returns the session id.
+    pub(crate) async fn start(self: &Arc<Self>, folder: &Path, prompt: &str) -> Reply<String> {
+        let prompt = valid_prompt(prompt)?;
+        let folder = folder
+            .canonicalize()
+            .ok()
+            .filter(|folder| folder.is_dir())
+            .ok_or("folder not found on this computer")?;
+        {
+            let mut sessions = self.sessions.lock().expect("acp sessions");
+            sessions.retain(|_, sender| !sender.is_closed());
+            if sessions.len() >= MAX_SESSIONS {
+                return Err("too many Antigravity sessions are open");
+            }
+        }
+        let (connection, opened) = tokio::time::timeout(
+            OPEN_TIMEOUT,
+            Connection::open(&self.bin, &folder, None),
+        )
+        .await
+        .map_err(|_| "Antigravity did not open the session in time")??;
+        let id = opened.session.clone();
+        let record = AcpRecord::open(&id, &display_path(&folder), opened.model)
+            .ok_or("could not record the Antigravity session")?;
+        let (sender, receiver) = mpsc::channel(MAX_QUEUE);
+        let live = Live {
+            id: id.clone(),
+            bin: self.bin.clone(),
+            folder,
+            asker: self.asker.clone(),
+            record,
+            log: Log::default(),
+            connection: Some(connection),
+            queue: VecDeque::new(),
+            turn: None,
+            asking: 0,
+            active: Instant::now(),
+        };
+        if !prompt.is_empty() {
+            let (done, _) = oneshot::channel();
+            let _ = sender.try_send(Order::Prompt(prompt.to_owned(), done));
+        }
+        self.sessions
+            .lock()
+            .expect("acp sessions")
+            .insert(id.clone(), sender);
+        tokio::spawn(live.run(receiver));
+        Ok(id)
+    }
+
+    /// Queues a message. The session takes it when the current turn ends.
+    pub(crate) async fn prompt(&self, session: &str, text: &str) -> Reply<()> {
+        let text = valid_prompt(text).and_then(|text| {
+            (!text.is_empty())
+                .then_some(text)
+                .ok_or("empty message")
+        })?;
+        let sender = self
+            .sessions
+            .lock()
+            .expect("acp sessions")
+            .get(session)
+            .cloned()
+            .ok_or("Antigravity session unavailable")?;
+        let (done, reply) = oneshot::channel();
+        sender
+            .try_send(Order::Prompt(text.to_owned(), done))
+            .map_err(|_| "the Antigravity session queue is full")?;
+        tokio::time::timeout(OPEN_TIMEOUT + Duration::from_secs(5), reply)
+            .await
+            .map_err(|_| "Antigravity did not take the message in time")?
+            .map_err(|_| ENDED)?
+    }
+
+    pub(crate) fn close(&self, session: &str) -> bool {
+        self.sessions
+            .lock()
+            .expect("acp sessions")
+            .remove(session)
+            .map(|sender| sender.try_send(Order::Close))
+            .is_some()
+    }
+
+    /// Runs a job handed over by the server through the host helper.
+    pub(crate) async fn handle(self: &Arc<Self>, job: &Value) -> Reply<Value> {
+        match job["kind"].as_str() {
+            Some("start") => {
+                let folder = job["folder"]
+                    .as_str()
+                    .filter(|path| path.len() <= 4096 && !path.contains('\0'))
+                    .map(Path::new)
+                    .filter(|path| path.is_absolute())
+                    .ok_or("folder not found on this computer")?;
+                let session = self
+                    .start(folder, job["prompt"].as_str().unwrap_or_default())
+                    .await?;
+                Ok(json!({"session":session}))
+            }
+            Some("prompt") => {
+                let session = job["session"].as_str().ok_or("invalid request")?;
+                self.prompt(session, job["text"].as_str().unwrap_or_default())
+                    .await?;
+                Ok(json!({}))
+            }
+            Some("close") => {
+                let session = job["session"].as_str().ok_or("invalid request")?;
+                self.close(session);
+                Ok(json!({}))
+            }
+            _ => Err("invalid request"),
+        }
+    }
+}
+
+fn valid_prompt(text: &str) -> Reply<&str> {
+    let text = text.trim();
+    (text.len() <= MAX_PROMPT && !text.contains('\0'))
+        .then_some(text)
+        .ok_or("invalid request")
+}
+
+struct Live {
+    id: String,
+    bin: PathBuf,
+    folder: PathBuf,
+    asker: Asker,
+    record: AcpRecord,
+    log: Log,
+    connection: Option<Connection>,
+    queue: VecDeque<String>,
+    /// JSON-RPC id of the `session/prompt` in progress.
+    turn: Option<u64>,
+    asking: usize,
+    active: Instant,
+}
+
+impl Live {
+    async fn run(mut self, mut commands: mpsc::Receiver<Order>) {
+        let (answers, mut answered) = mpsc::channel::<(Value, Value)>(8);
+        let mut tick = tokio::time::interval(TICK);
+        loop {
+            tokio::select! {
+                command = commands.recv() => match command {
+                    Some(Order::Prompt(text, done)) => {
+                        let reply = self.enqueue(text).await;
+                        let _ = done.send(reply);
+                    }
+                    Some(Order::Close) | None => break,
+                },
+                line = async {
+                    match self.connection.as_mut() {
+                        Some(connection) => connection.next().await,
+                        None => std::future::pending().await,
+                    }
+                } => match line {
+                    Some(message) => self.receive(message, &answers).await,
+                    None => self.lost(),
+                },
+                Some((id, result)) = answered.recv() => {
+                    self.asking = self.asking.saturating_sub(1);
+                    if self.asking == 0 && self.turn.is_some() {
+                        self.record.state("working");
+                    }
+                    self.active = Instant::now();
+                    if let Some(connection) = self.connection.as_mut()
+                        && connection.write(&json!({"jsonrpc":"2.0","id":id,"result":result})).await.is_err()
+                    {
+                        self.lost();
+                    }
+                }
+                _ = tick.tick() => {
+                    if self.log.dirty() && self.record.transcript(&self.log.snapshot()).is_ok() {
+                        self.log.saved();
+                    }
+                    let quiet = self.turn.is_none() && self.queue.is_empty() && self.asking == 0;
+                    if quiet && self.connection.is_some() && self.active.elapsed() >= IDLE {
+                        if let Some(connection) = self.connection.take() {
+                            connection.shutdown().await;
+                        }
+                    } else if self.connection.is_none() && self.active.elapsed() >= DORMANT {
+                        break;
+                    }
+                }
+            }
+        }
+        if let Some(connection) = self.connection.take() {
+            connection.shutdown().await;
+        }
+    }
+
+    async fn enqueue(&mut self, text: String) -> Reply<()> {
+        if self.queue.len() >= MAX_QUEUE {
+            return Err("the Antigravity session queue is full");
+        }
+        if self.connection.is_none() {
+            let (connection, _) = tokio::time::timeout(
+                OPEN_TIMEOUT,
+                Connection::open(&self.bin, &self.folder, Some(&self.id)),
+            )
+            .await
+            .map_err(|_| "Antigravity did not reopen the session in time")??;
+            self.connection = Some(connection);
+        }
+        self.active = Instant::now();
+        self.queue.push_back(text);
+        self.dispatch().await;
+        Ok(())
+    }
+
+    async fn dispatch(&mut self) {
+        if self.turn.is_some() {
+            return;
+        }
+        let Some(connection) = self.connection.as_mut() else {
+            return;
+        };
+        let Some(text) = self.queue.pop_front() else {
+            return;
+        };
+        let id = connection.id();
+        let request = json!({"jsonrpc":"2.0","id":id,"method":"session/prompt",
+            "params":{"sessionId":self.id,"prompt":[{"type":"text","text":text}]}});
+        if connection.write(&request).await.is_err() {
+            self.queue.push_front(text);
+            self.lost();
+            return;
+        }
+        self.turn = Some(id);
+        self.log.user(&text, now());
+        self.record.state("working");
+    }
+
+    async fn receive(&mut self, message: Value, answers: &mpsc::Sender<(Value, Value)>) {
+        self.active = Instant::now();
+        let at = now();
+        match (message.get("id"), message["method"].as_str()) {
+            (Some(id), None) => {
+                if self.turn.is_some() && id.as_u64() == self.turn {
+                    self.turn = None;
+                    if let Some(error) = message["error"]["message"].as_str() {
+                        self.log
+                            .system(&format!("Antigravity stopped the request: {error}"), at);
+                    } else if message["result"]["stopReason"] == "refusal" {
+                        self.log.system("Antigravity refused the request.", at);
+                    }
+                    self.log.turn_end(at);
+                    self.record.state("idle");
+                    self.dispatch().await;
+                }
+            }
+            (Some(id), Some("session/request_permission")) => {
+                self.asking += 1;
+                self.record.state("waiting");
+                let (id, params, asker, session, answers) = (
+                    id.clone(),
+                    message["params"].clone(),
+                    self.asker.clone(),
+                    self.id.clone(),
+                    answers.clone(),
+                );
+                tokio::spawn(async move {
+                    let allow = asker.ask(&session, &params).await;
+                    let _ = answers.send((id, permission_result(&params, allow))).await;
+                });
+            }
+            (Some(id), Some(_)) => {
+                let reply = json!({"jsonrpc":"2.0","id":id,
+                    "error":{"code":-32601,"message":"Not available in BitBuddies"}});
+                if let Some(connection) = self.connection.as_mut()
+                    && connection.write(&reply).await.is_err()
+                {
+                    self.lost();
+                }
+            }
+            (None, Some("session/update")) if message["params"]["sessionId"] == self.id.as_str() => {
+                self.log.update(&message["params"]["update"], at);
+            }
+            _ => {}
+        }
+    }
+
+    /// The process ended: keep the session so that the next message reopens it.
+    fn lost(&mut self) {
+        self.connection = None;
+        self.asking = 0;
+        if self.turn.take().is_some() {
+            self.log.system("Antigravity stopped before finishing the request.", now());
+        }
+        self.record.state("idle");
+    }
+}
+
+struct Opened {
+    session: String,
+    model: Option<String>,
+}
+
+struct Connection {
+    child: Child,
+    input: ChildStdin,
+    output: Lines<BufReader<ChildStdout>>,
+    next: u64,
+}
+
+impl Connection {
+    async fn open(bin: &Path, folder: &Path, resume: Option<&str>) -> Reply<(Self, Opened)> {
+        let mut command = Command::new(bin);
+        command
+            .arg("acp")
+            .current_dir(folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        command.creation_flags(0x08000000);
+        let mut child = command.spawn().map_err(|_| "could not start Antigravity")?;
+        let input = child.stdin.take().ok_or(ENDED)?;
+        let output = BufReader::new(child.stdout.take().ok_or(ENDED)?).lines();
+        let mut connection = Self {
+            child,
+            input,
+            output,
+            next: 0,
+        };
+        connection
+            .call(
+                "initialize",
+                json!({"protocolVersion":1,
+                    "clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false},
+                    "clientInfo":{"name":"bitbuddies","title":"BitBuddies","version":env!("CARGO_PKG_VERSION")}}),
+            )
+            .await?;
+        let cwd = display_path(folder);
+        let opened = match resume {
+            Some(session) => {
+                // Loading replays the history as updates; `call` skips them.
+                connection
+                    .call(
+                        "session/load",
+                        json!({"sessionId":session,"cwd":cwd,"mcpServers":[]}),
+                    )
+                    .await?;
+                Opened {
+                    session: session.to_owned(),
+                    model: None,
+                }
+            }
+            None => {
+                let reply = connection
+                    .call("session/new", json!({"cwd":cwd,"mcpServers":[]}))
+                    .await?;
+                let session = reply["sessionId"]
+                    .as_str()
+                    .filter(|id| !id.is_empty() && id.len() <= 128)
+                    .ok_or(ENDED)?
+                    .to_owned();
+                let current = reply["models"]["currentModelId"].as_str();
+                let model = reply["models"]["availableModels"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|model| model["modelId"].as_str() == current)
+                    .and_then(|model| model["name"].as_str())
+                    .or(current)
+                    .map(str::to_owned);
+                Opened { session, model }
+            }
+        };
+        Ok((connection, opened))
+    }
+
+    fn id(&mut self) -> u64 {
+        self.next += 1;
+        self.next
+    }
+
+    async fn write(&mut self, message: &Value) -> Reply<()> {
+        self.input
+            .write_all(format!("{message}\n").as_bytes())
+            .await
+            .map_err(|_| ENDED)
+    }
+
+    /// Reads the next JSON message; `None` when the process ended.
+    async fn next(&mut self) -> Option<Value> {
+        loop {
+            let line = self.output.next_line().await.ok()??;
+            if line.len() > LINE_BYTES {
+                continue;
+            }
+            if let Ok(message) = serde_json::from_str::<Value>(&line) {
+                return Some(message);
+            }
+        }
+    }
+
+    async fn call(&mut self, method: &str, params: Value) -> Reply<Value> {
+        let id = self.id();
+        self.write(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
+            .await?;
+        loop {
+            let mut message = self.next().await.ok_or(ENDED)?;
+            if message["id"].as_u64() == Some(id) && message.get("method").is_none() {
+                return if message.get("error").is_some() {
+                    Err("Antigravity refused the request")
+                } else {
+                    Ok(message["result"].take())
+                };
+            }
+            if let (Some(other), Some(_)) = (message.get("id"), message["method"].as_str()) {
+                let reply = json!({"jsonrpc":"2.0","id":other,
+                    "error":{"code":-32601,"message":"Not available in BitBuddies"}});
+                self.write(&reply).await?;
+            }
+        }
+    }
+
+    async fn shutdown(mut self) {
+        drop(self.input);
+        if tokio::time::timeout(Duration::from_secs(3), self.child.wait())
+            .await
+            .is_err()
+        {
+            let _ = self.child.start_kill();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn permission_replies_choose_once_options_or_cancel() {
+        let params = json!({"options":[
+            {"optionId":"a","kind":"allow_always"},{"optionId":"b","kind":"allow_once"},
+            {"optionId":"c","kind":"reject_once"}]});
+        assert_eq!(
+            permission_result(&params, true),
+            json!({"outcome":{"outcome":"selected","optionId":"b"}})
+        );
+        assert_eq!(
+            permission_result(&params, false),
+            json!({"outcome":{"outcome":"selected","optionId":"c"}})
+        );
+        let always = json!({"options":[{"optionId":"a","kind":"allow_always"}]});
+        assert_eq!(
+            permission_result(&always, true),
+            json!({"outcome":{"outcome":"cancelled"}})
+        );
+    }
+}

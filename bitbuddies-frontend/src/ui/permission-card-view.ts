@@ -36,22 +36,27 @@ export interface PermissionOptions {
   interrupt: boolean;
   reasonRequired: boolean;
   seconds: boolean;
+  /** Whether the request can be handed back to a terminal. Antigravity sessions over ACP have none. */
+  terminal: boolean;
   note: string;
 }
 
 /** Describe the provider's controls without granting authority to read or submit. */
 export function permissionOptions(request: Pick<Request, 'provider' | 'suggestions'>, requester: Requester): PermissionOptions {
   const codex = request.provider === 'codex';
+  const antigravity = request.provider === 'antigravity';
   let note = '';
   if (codex) note = codexNote();
+  else if (antigravity) note = tr("Antigravity waits for this decision in the background. With no reply in time, the request is denied.");
   else if (requester.kind === 'sub' && requester.background) {
     note = tr("This request is from a background subagent. Reply in this card or choose Answer in terminal to send it there.");
   }
   return {
     always: !codex && Boolean(request.suggestions?.length),
-    interrupt: !codex,
+    interrupt: !codex && !antigravity,
     reasonRequired: codex,
-    seconds: codex,
+    seconds: codex || antigravity,
+    terminal: !antigravity,
     note,
   };
 }

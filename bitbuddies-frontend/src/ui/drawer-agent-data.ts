@@ -16,13 +16,15 @@ type TerminalInputs = {
   takeover: boolean;
   replay: boolean;
   access: Pick<AccessInfo, 'terminal' | 'remote'>;
+  /** An Antigravity session run by BitBuddies over ACP, with a readable transcript. */
+  acp?: boolean;
 };
 
 /** Present server-controlled terminal availability without granting any new capability. */
 export function terminalInDrawer(input: TerminalInputs) {
-  const { id, provider, live, feature, transcript, openId, interactive, takeover, replay, access } = input;
+  const { id, provider, live, feature, transcript, openId, interactive, takeover, replay, access, acp } = input;
   const label = tr("Open terminal");
-  if (provider === 'antigravity' && !interactive) {
+  if (provider === 'antigravity' && !interactive && !acp) {
     return { enabled: false, expanded: false, label, badge: '', hint: ANTIGRAVITY_TERMINAL_HINT };
   }
   const available = feature && (access.terminal || (provider === 'antigravity' && interactive && !access.remote));
@@ -44,7 +46,7 @@ export function terminalInDrawer(input: TerminalInputs) {
     case 'read': return {
       ...base, enabled: true,
       hint: tr("Read the live conversation from {0}{1}. Shortcut: T.", [
-        provider === 'codex' ? 'Codex' : tr("the Claude Code terminal"),
+        provider === 'codex' ? 'Codex' : provider === 'antigravity' ? 'Antigravity' : tr("the Claude Code terminal"),
         takeover ? tr(". Use Take over here to move it to this terminal") : '',
       ]),
     };

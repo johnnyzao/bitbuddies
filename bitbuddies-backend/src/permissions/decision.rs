@@ -61,7 +61,7 @@ pub(super) fn commit(info: &Value, proposal: &Value) -> Result<Value, ApiError> 
             receipt
         }
         Intent::Decline { message, interrupt } => {
-            if interrupt && info["provider"] == "codex" {
+            if interrupt && matches!(info["provider"].as_str(), Some("codex" | "antigravity")) {
                 return Err(bad_input());
             }
             let mut receipt = json!({"status":"decided","behavior":"deny"});

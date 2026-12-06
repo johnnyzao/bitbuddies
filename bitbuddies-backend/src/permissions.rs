@@ -104,7 +104,12 @@ pub async fn register(
         .filter(|a| a.is_object())
         .cloned()
         .unwrap_or_else(|| json!({}));
-    let codex = input["provider"] == "codex";
+    let provider = match input["provider"].as_str() {
+        Some("codex") => Provider::Codex,
+        Some("antigravity") => Provider::Antigravity,
+        _ => Provider::Claude,
+    };
+    let claude = provider == Provider::Claude;
     let ask = matches!(tool, "AskUserQuestion" | "request_user_input");
     let questions = if ask {
         let Some(questions) = questions(&arguments["questions"]) else {
@@ -118,11 +123,6 @@ pub async fn register(
         return Ok(skip("no-viewers"));
     }
     let mut office = state.office.lock().expect("office lock");
-    let provider = if codex {
-        Provider::Codex
-    } else {
-        Provider::Claude
-    };
     let Some(destination) = destination::select(
         &office.snapshot["agents"],
         &state.config,
@@ -146,8 +146,8 @@ pub async fn register(
     let id = format!("p-{}", unique_id());
     let mut detail = json!({"id":id,"tool":tool,"title":clean(tool, 120),"text":if ask {"Agent's question"} else {"Permission requested"},
         "icon":if ask {"❓"} else {"🔐"},"createdAt":at,"expiresAt":expires});
-    if codex {
-        detail["provider"] = json!("codex");
+    if !claude {
+        detail["provider"] = json!(provider.name());
     }
     if untracked_child {
         detail["subagent"] = json!(clean(
@@ -169,7 +169,7 @@ pub async fn register(
         detail["questions"] = json!(questions);
     }
     let suggestions = suggestions(&input["permission_suggestions"]);
-    if !codex && !suggestions.is_empty() {
+    if claude && !suggestions.is_empty() {
         detail["suggestions"] = json!(suggestions);
     }
     {
@@ -186,7 +186,7 @@ pub async fn register(
             created: at,
             expires,
             outcome,
-            terminal: (!codex && !untracked_child).then(|| {
+            terminal: (claude && !untracked_child).then(|| {
                 TerminalReply::new(
                     str_at(target, "account"),
                     tool,

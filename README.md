@@ -78,7 +78,7 @@ Usa <kbd>/</kbd> para procurar um agente ou projeto, <kbd>O</kbd> para voltar à
 ### Central de Projetos
 
 1. Abre a **Central de Projetos** e escolhe a pasta onde queres trabalhar.
-2. Escolhe o motor no botão ao lado de **Enviar** (**Codex** ou **Claude Code**) e envia o primeiro pedido. O BitBuddies inicia a sessão nessa pasta e abre-a no terminal do escritório.
+2. Escolhe o motor no botão ao lado de **Enviar** (**Codex**, **Claude Code** ou **Antigravity**) e envia o primeiro pedido. O BitBuddies inicia a sessão nessa pasta e abre-a no terminal do escritório.
 3. Alterna entre os separadores para acompanhar conversas independentes. O histórico permite consultar sessões anteriores, e o replay percorre a atividade gravada pelo servidor.
 
 ## Regras do escritório
@@ -87,7 +87,7 @@ Usa <kbd>/</kbd> para procurar um agente ou projeto, <kbd>O</kbd> para voltar à
 
 - **A sala agrupa o trabalho por projeto.** Duas sessões abertas no mesmo projeto aparecem na mesma sala, mas cada uma conserva a sua conversa e o seu estado. Os subagentes identificados na sessão aparecem associados ao agente que os chamou.
 - **A sala nem sempre é a pasta de arranque.** Se abrires o Codex na raiz `Projects` e as alterações a ficheiros apontarem para um só projeto, o BitBuddies pode mostrar a sessão nessa sala. Se as alterações abrangerem vários projetos, a sessão fica na sala da raiz e indica os projetos detetados. A pasta de trabalho do Codex não muda.
-- **Escolher um projeto não inicia nenhum motor.** Na Central de Projetos, o motor escolhido só arranca quando envias o primeiro pedido. O Codex e o Claude Code correm em segundo plano na pasta do projeto, e a conversa continua no terminal do escritório. Em Docker, a ponte local inicia-os no computador onde estão as tuas pastas.
+- **Escolher um projeto não inicia nenhum motor.** Na Central de Projetos, o motor escolhido só arranca quando envias o primeiro pedido. O Codex, o Claude Code e o Antigravity correm em segundo plano na pasta do projeto, e a conversa continua no terminal do escritório. Em Docker, a ponte local inicia-os no computador onde estão as tuas pastas.
 
 ### Estados e pedidos de intervenção
 
@@ -135,7 +135,7 @@ cargo run --locked
 Abre [http://127.0.0.1:4747/](http://127.0.0.1:4747/). O servidor serve o cliente compilado e acompanha os perfis locais do Codex e do Claude Code.
 
 - **Pastas.** A Central usa `Projects` na pasta pessoal, quando disponível. Define `BITBUDDIES_PROJECTS_DIR` para escolher outra pasta.
-- **Conversas.** Para iniciar sessões de Codex na Central, disponibiliza `codex` no `PATH` ou configura `BITBUDDIES_CODEX_BIN`. Para o Claude Code, disponibiliza `claude` no `PATH` ou configura `BITBUDDIES_CLAUDE_BIN`.
+- **Conversas.** Para iniciar sessões na Central, disponibiliza `codex`, `claude` ou `agy` no `PATH`, ou configura `BITBUDDIES_CODEX_BIN`, `BITBUDDIES_CLAUDE_BIN` e `BITBUDDIES_ANTIGRAVITY_BIN`.
 - **Integrações.** O [guia do servidor Rust](docs/RUST-PORT.md) reúne os passos para Docker, perfis adicionais, hooks e terminais.
 
 ### Com Docker
@@ -148,7 +148,7 @@ Com Node.js, Rust e o Docker em execução, usa `npm run docker:up` na raiz do r
 | --- | --- | --- |
 | **Codex** | Acompanhar sessões existentes e iniciar conversas na Central de Projetos. | A leitura dos registos não precisa de hooks. Para pedidos de permissão no escritório, configura os hooks com `npm run codex:install`. |
 | **Claude Code** | Acompanhar sessões e, com a integração instalada, responder a pedidos e consultar as quotas disponíveis. | [Instalação e configuração dos plugins](docs/CLAUDE-CODE-PLUGINS.md). |
-| **Antigravity CLI** | Acompanhar sessões interativas e as quotas disponibilizadas pela CLI. | [Configuração da barra de estado e do terminal](docs/RUST-PORT.md#antigravity-cli). |
+| **Antigravity CLI** | Acompanhar sessões interativas e quotas, e iniciar conversas em segundo plano na Central de Projetos (`agy acp`), com transcrição no terminal e pedidos no Boletim. | [Configuração da barra de estado e do motor ACP](docs/RUST-PORT.md#antigravity-cli). |
 
 ## BitBuddies Circuit
 

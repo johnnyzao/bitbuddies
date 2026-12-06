@@ -249,6 +249,9 @@ impl Office {
             if self.message_agents.contains(id) {
                 agent["canMessage"] = json!(true);
             }
+            if session.data.acp {
+                agent["acp"] = json!(true);
+            }
             paths.insert(room_id.clone(), room_id);
             mapped.insert(id.to_owned(), agent);
         }

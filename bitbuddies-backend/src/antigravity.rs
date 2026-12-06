@@ -12,8 +12,10 @@ use std::{
     fs,
     io::{self, Read},
     path::{Path, PathBuf},
-    time::UNIX_EPOCH,
+    sync::{LazyLock, Mutex},
+    time::{SystemTime, UNIX_EPOCH},
 };
+use std::collections::HashMap;
 
 pub(crate) const ACCOUNT: &str = ".antigravity";
 const PRESENCE_MS: u64 = 15 * 60_000;
@@ -21,6 +23,7 @@ const LEASE_MS: u64 = 45_000;
 const QUOTA_MS: u64 = 7 * 24 * 60 * 60_000;
 const RECORD_BYTES: u64 = 8_192;
 const QUOTA_FILE: &str = "quota.json";
+const TRANSCRIPT_BYTES: u64 = 4 * 1024 * 1024;
 
 #[derive(Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +36,9 @@ struct Presence {
     changed_at: u64,
     #[serde(default)]
     managed: bool,
+    /// Started by BitBuddies over ACP: it accepts messages and keeps its own transcript.
+    #[serde(default)]
+    acp: bool,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
@@ -303,6 +309,7 @@ fn report(dir: &Path, input: &Value, at: u64, launcher: Option<&str>) -> io::Res
             .filter(|row| row.state == state)
             .map_or(at, |row| row.changed_at),
         managed: key.is_some(),
+        acp: false,
     };
     if previous.as_ref() != Some(&next)
         || modified(&path).is_none_or(|last| at.saturating_sub(last) >= 30_000)
@@ -454,13 +461,13 @@ fn read_sessions(dir: &Path, at: u64) -> Vec<Session> {
         if !active {
             continue;
         }
-        if current.get(&row.id).is_none_or(|(seen, _)| last >= *seen) {
-            current.insert(row.id.clone(), (last, row));
+        if current.get(&row.id).is_none_or(|(seen, _, _)| last >= *seen) {
+            current.insert(row.id.clone(), (last, row, key.to_owned()));
         }
     }
     current
         .into_values()
-        .map(|(last, row)| {
+        .map(|(last, row, key)| {
             let mut data = Transcript::default();
             data.cwd = row.cwd;
             data.status = row.state.status();
@@ -469,6 +476,17 @@ fn read_sessions(dir: &Path, at: u64) -> Vec<Session> {
             // A repeated status-line invocation is a presence refresh, not agent work.
             data.last = data.status_since;
             data.model = row.model;
+            if row.acp {
+                data.acp = true;
+                if let Some(log) = acp_transcript(&transcript_path(dir, &key)) {
+                    data.entries = log["entries"].as_array().cloned().unwrap_or_default();
+                    data.truncated = log["truncated"] == true;
+                    data.last_prompt = text(&log["prompt"], 200);
+                    if log["activity"].is_object() {
+                        data.activities = vec![log["activity"].clone()];
+                    }
+                }
+            }
             Session {
                 account: ACCOUNT.into(),
                 provider: Provider::Antigravity,
@@ -480,6 +498,95 @@ fn read_sessions(dir: &Path, at: u64) -> Vec<Session> {
             }
         })
         .collect()
+}
+
+fn transcript_path(dir: &Path, key: &str) -> PathBuf {
+    dir.join(format!("transcript-{key}.json"))
+}
+
+/// Reads an ACP transcript, reusing the last parse while the file is unchanged.
+fn acp_transcript(path: &Path) -> Option<Value> {
+    static CACHE: LazyLock<Mutex<HashMap<PathBuf, (SystemTime, u64, Value)>>> =
+        LazyLock::new(Mutex::default);
+    let meta = fs::symlink_metadata(path)
+        .ok()
+        .filter(|meta| meta.is_file() && meta.len() <= TRANSCRIPT_BYTES)?;
+    let stamp = (meta.modified().ok()?, meta.len());
+    let mut cache = CACHE.lock().expect("transcript cache");
+    if let Some((modified, len, value)) = cache.get(path)
+        && (*modified, *len) == stamp
+    {
+        return Some(value.clone());
+    }
+    let value = read_json(path, TRANSCRIPT_BYTES)?;
+    cache.retain(|known, _| known.exists());
+    cache.insert(path.to_owned(), (stamp.0, stamp.1, value.clone()));
+    Some(value)
+}
+
+/// Presence and transcript of a session that BitBuddies runs over ACP.
+pub(crate) struct AcpRecord {
+    dir: PathBuf,
+    row: Presence,
+    _lease: ManagedPresence,
+}
+
+impl AcpRecord {
+    pub(crate) fn open(id: &str, cwd: &str, model: Option<String>) -> Option<Self> {
+        if !valid_key(id) || !absolute_cwd(cwd) || cwd.len() > 4_096 {
+            return None;
+        }
+        let dir = usage_dir(None)?;
+        fs::create_dir_all(&dir).ok()?;
+        let at = now();
+        let record = Self {
+            row: Presence {
+                id: id.to_owned(),
+                cwd: cwd.to_owned(),
+                state: AgentState::Idle,
+                model: model.filter(|model| !model.is_empty() && model.len() <= 100),
+                started_at: at,
+                changed_at: at,
+                managed: true,
+                acp: true,
+            },
+            _lease: ManagedPresence::start(id.to_owned()),
+            dir,
+        };
+        record.write().ok()?;
+        Some(record)
+    }
+
+    fn write(&self) -> io::Result<()> {
+        atomic_json(
+            &self.dir.join(format!("session-{}.json", self.row.id)),
+            &json!(self.row),
+        )
+    }
+
+    /// Records `idle`, `working` or `waiting`.
+    pub(crate) fn state(&mut self, state: &str) {
+        let state = match state {
+            "working" => AgentState::Working,
+            "waiting" => AgentState::Waiting,
+            _ => AgentState::Idle,
+        };
+        if self.row.state != state {
+            self.row.state = state;
+            self.row.changed_at = now();
+            let _ = self.write();
+        }
+    }
+
+    pub(crate) fn transcript(&self, value: &Value) -> io::Result<()> {
+        atomic_json(&transcript_path(&self.dir, &self.row.id), value)
+    }
+}
+
+impl Drop for AcpRecord {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(transcript_path(&self.dir, &self.row.id));
+    }
 }
 
 pub(crate) fn account(config: &Config, sessions: usize, at: u64) -> Option<Value> {
@@ -716,6 +823,34 @@ mod tests {
         });
         fs::remove_file(dir.join("session-test-launch.json")).unwrap();
         fs::remove_dir(dir).unwrap();
+        if let Err(failure) = result {
+            std::panic::resume_unwind(failure)
+        }
+    }
+
+    #[test]
+    fn reads_an_acp_session_with_its_transcript_while_the_lease_lasts() {
+        let dir = std::env::temp_dir().join(format!("bitbuddies-acp-{}", unique_id()));
+        fs::create_dir(&dir).unwrap();
+        let result = std::panic::catch_unwind(|| {
+            let key = "acp-session";
+            let row = json!({"id":key,"cwd":"C:/Projects/bitbuddies","state":"working","model":null,
+                "startedAt":1,"changedAt":2,"managed":true,"acp":true});
+            fs::write(dir.join(format!("session-{key}.json")), row.to_string()).unwrap();
+            fs::write(lease(&dir, key), b"1").unwrap();
+            let log = json!({"entries":[{"kind":"user","id":"user-1","at":1,"text":"Hello"}],
+                "truncated":false,"prompt":"Hello","activity":{"id":"user-1","kind":"prompt","icon":"💬","text":"New instruction","at":1}});
+            fs::write(transcript_path(&dir, key), log.to_string()).unwrap();
+            let session = read_sessions(&dir, now()).pop().unwrap();
+            assert!(session.data.acp);
+            assert_eq!(session.data.status, "working");
+            assert_eq!(session.data.entries.len(), 1);
+            assert_eq!(session.data.last_prompt.as_deref(), Some("Hello"));
+            assert_eq!(session.data.activities[0]["kind"], "prompt");
+            fs::remove_file(lease(&dir, key)).unwrap();
+            assert!(read_sessions(&dir, now()).is_empty());
+        });
+        let _ = fs::remove_dir_all(&dir);
         if let Err(failure) = result {
             std::panic::resume_unwind(failure)
         }

@@ -38,6 +38,8 @@ pub struct Jobs {
     starts: Mailbox<Launch, Opened, String>,
     recordings: Mailbox<Recording, Transcript>,
     audio_ready: Arc<Notify>,
+    /// Antigravity ACP jobs: session starts and messages (ids starting with `m-`).
+    antigravity: Mailbox<Value, Value, String>,
 }
 
 impl Default for Jobs {
@@ -47,8 +49,108 @@ impl Default for Jobs {
             starts: Mailbox::new(5, 60_000, 600_000),
             recordings: Mailbox::new(4, 180_000, 300_000),
             audio_ready: Arc::default(),
+            antigravity: Mailbox::new(16, 60_000, 600_000),
         }
     }
+}
+
+impl Jobs {
+    pub(crate) fn antigravity_host_ready(&self, at: u64) -> bool {
+        self.antigravity.host_ready(at)
+    }
+
+    /// Queues a message for the host helper. False when no helper is connected.
+    pub(crate) fn hand_prompt(&mut self, id: &str, session: &str, text: &str, at: u64) -> bool {
+        if !self.antigravity.host_ready(at) || !self.antigravity.has_room(at) {
+            return false;
+        }
+        let job = json!({"id":id,"kind":"prompt","session":session,"text":text});
+        self.antigravity.start(id, String::new(), Some(job), at);
+        true
+    }
+}
+
+fn require_antigravity(state: &App) -> Result<(), ApiError> {
+    (state.config.messages && (state.acp.is_some() || state.config.docker))
+        .then_some(())
+        .ok_or_else(|| error(StatusCode::FORBIDDEN, "Antigravity sessions are disabled"))
+}
+
+/// Starts an Antigravity session over ACP in the project folder.
+pub async fn antigravity_start(
+    State(state): State<Arc<App>>,
+    Json(body): Json<Value>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    require_antigravity(&state)?;
+    let bridge = state.config.docker;
+    let folder = body["folder"]
+        .as_str()
+        .filter(|path| path.len() <= 4096 && !path.contains('\0') && claude::absolute(path, bridge))
+        .ok_or_else(bad_input)?
+        .to_owned();
+    let prompt = body["prompt"]
+        .as_str()
+        .map(str::trim)
+        .filter(|text| !text.is_empty() && text.len() <= 20_000 && !text.contains('\0'))
+        .ok_or_else(bad_input)?
+        .to_owned();
+    let id = unique_id();
+    let view = queued_view(&id, bridge, json!({"folder":folder}));
+    {
+        let mut jobs = state.jobs.lock().expect("jobs lock");
+        let at = now();
+        if bridge && !jobs.antigravity.host_ready(at) {
+            return Err(error(StatusCode::CONFLICT, "host helper unavailable"));
+        }
+        if !jobs.antigravity.has_room(at) {
+            return Err(error(
+                StatusCode::TOO_MANY_REQUESTS,
+                "too many pending requests",
+            ));
+        }
+        let handoff =
+            bridge.then(|| json!({"id":id,"kind":"start","folder":folder,"prompt":prompt}));
+        jobs.antigravity.start(&id, folder.clone(), handoff, at);
+    }
+    if let Some(engine) = state.acp.clone().filter(|_| !bridge) {
+        tokio::spawn(async move {
+            let result = engine
+                .start(std::path::Path::new(&folder), &prompt)
+                .await
+                .map(|session| json!({"session":session}))
+                .map_err(str::to_owned);
+            state
+                .jobs
+                .lock()
+                .expect("jobs lock")
+                .antigravity
+                .finish(&id, result, false, now());
+        });
+    }
+    Ok((StatusCode::CREATED, Json(view)))
+}
+
+pub async fn antigravity_started(
+    State(state): State<Arc<App>>,
+    Path(id): Path<String>,
+) -> ApiResult {
+    require_antigravity(&state)?;
+    let mut jobs = state.jobs.lock().expect("jobs lock");
+    let (folder, job) = jobs
+        .antigravity
+        .read(&id, now())
+        .ok_or_else(not_found)?;
+    Ok(Json(render(
+        &id,
+        job,
+        "opened",
+        |result| {
+            let session = result["session"].as_str().unwrap_or_default();
+            json!({"session":session,
+                "agentId":format!("{}:{session}", crate::antigravity::ACCOUNT)})
+        },
+        json!({"folder":folder}),
+    )))
 }
 
 fn require_spawn(state: &App) -> Result<(), ApiError> {
@@ -310,6 +412,7 @@ pub struct BridgeQuery {
 enum Channel {
     Spawn,
     Dictation,
+    Antigravity,
 }
 
 impl Channel {
@@ -323,6 +426,7 @@ impl Channel {
         match route {
             "spawn" if state.config.spawn => Ok(Self::Spawn),
             "dictation" if state.config.messages => Ok(Self::Dictation),
+            "antigravity" if state.config.messages => Ok(Self::Antigravity),
             _ => Err(error(StatusCode::FORBIDDEN, "host helper disabled")),
         }
     }
@@ -366,6 +470,16 @@ pub async fn host_poll(
             let dictations: Vec<_> = batch.into_iter().map(|(id, job)| job.handoff(id)).collect();
             Ok(Json(json!({"dictations":dictations})))
         }
+        Channel::Antigravity => {
+            let batch = state
+                .jobs
+                .lock()
+                .expect("jobs lock")
+                .antigravity
+                .checkout(now(), limit);
+            let jobs: Vec<_> = batch.into_iter().map(|(_, job)| job).collect();
+            Ok(Json(json!({"jobs":jobs})))
+        }
     }
 }
 
@@ -388,11 +502,13 @@ pub async fn host_ack(
     Json(body): Json<Value>,
 ) -> ApiResult {
     let channel = Channel::select(&state, &kind)?;
+    let mut settled = Vec::new();
     let mut jobs = state.jobs.lock().expect("jobs lock");
     let at = now();
     match channel {
         Channel::Spawn => jobs.starts.acknowledge(at),
         Channel::Dictation => jobs.recordings.acknowledge(at),
+        Channel::Antigravity => jobs.antigravity.acknowledge(at),
     }
     for result in body["results"].as_array().into_iter().flatten().take(16) {
         let Some(id) = result["id"].as_str() else {
@@ -427,7 +543,21 @@ pub async fn host_ack(
                 });
                 jobs.recordings.finish(id, outcome, true, at);
             }
+            Channel::Antigravity => {
+                let outcome = host_result(result, |reply| {
+                    let session = reply["session"].as_str().filter(|id| id.len() <= 128);
+                    Some(json!({"session":session}))
+                });
+                if id.starts_with("m-") {
+                    settled.push((id.to_owned(), outcome.clone().map(|_| ())));
+                }
+                jobs.antigravity.finish(id, outcome, true, at);
+            }
         }
+    }
+    drop(jobs);
+    for (id, outcome) in settled {
+        crate::messages::settle(&state, &id, outcome);
     }
     Ok(Json(json!({"ok":true})))
 }

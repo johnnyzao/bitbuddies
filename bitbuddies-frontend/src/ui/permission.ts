@@ -168,6 +168,7 @@ export class PermissionCard {
     if (ui.question) this.syncAnswer();
     setTitle(this.denyBtn, ui.denialHelp);
     setTitle(this.terminalBtn, ui.terminalHelp);
+    setHidden(this.terminalBtn, !ui.options.terminal);
     this.suggestions.update(ui.suggestions, ui.showSuggestions, busy);
     this.denial.update({
       ...ui.options, reasonHint: ui.reasonHint, reasonLabel: ui.reasonLabel,

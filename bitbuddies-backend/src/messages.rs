@@ -43,6 +43,7 @@ impl Messages {
         config: &Config,
         sessions: &[Session],
         mut demo: Option<&mut Demo>,
+        antigravity: bool,
         at: u64,
     ) -> HashSet<String> {
         self.seen
@@ -78,7 +79,7 @@ impl Messages {
             .filter(|(id, session)| {
                 session.data.parent.is_none()
                     && match session.provider {
-                        Provider::Antigravity => false,
+                        Provider::Antigravity => antigravity && session.data.acp,
                         Provider::Claude => self
                             .seen
                             .get(*id)
@@ -135,10 +136,10 @@ pub async fn send(
         }
         let session = str_at(agent, "sessionId");
         let account = str_at(agent, "account");
-        let provider = if agent["provider"] == "codex" {
-            Provider::Codex
-        } else {
-            Provider::Claude
+        let provider = match str_at(agent, "provider") {
+            "codex" => Provider::Codex,
+            "antigravity" => Provider::Antigravity,
+            _ => Provider::Claude,
         };
         let mut messages = state.messages.lock().expect("message lock");
         if messages.queue.len() >= 1024
@@ -165,10 +166,19 @@ pub async fn send(
             && !agent_id.starts_with("demo:")
             && state.config.codex_bin.is_some()
             && messages.workers.insert(agent_id.to_owned());
+        let mut entry = entry;
+        let handoff = (provider == Provider::Antigravity && !agent_id.starts_with("demo:")).then(|| {
+            entry.reserve(at);
+            (entry.id.clone(), session.to_owned(), text.to_owned())
+        });
         let view = entry.view();
         messages.queue.push_back(entry);
-        (view, run)
+        (view, (run, handoff))
     };
+    let (run, handoff) = run;
+    if let Some((id, session, text)) = handoff {
+        hand_to_antigravity(&state, id, session, text, at);
+    }
     if run && let Some(bin) = state.config.codex_bin.clone() {
         let state = state.clone();
         let id = agent_id.to_owned();
@@ -225,6 +235,31 @@ async fn run_codex(state: Arc<App>, bin: PathBuf, agent: String) {
             } else {
                 m.confirm(at);
             }
+        }
+    }
+}
+
+/// Hands a message to the ACP engine: in this server, or through the host helper in Docker.
+fn hand_to_antigravity(state: &Arc<App>, id: String, session: String, text: String, at: u64) {
+    if let Some(engine) = state.acp.clone() {
+        let state = state.clone();
+        tokio::spawn(async move {
+            let result = engine.prompt(&session, &text).await.map_err(str::to_owned);
+            settle(&state, &id, result);
+        });
+    } else if !state.jobs.lock().expect("jobs lock").hand_prompt(&id, &session, &text, at) {
+        settle(state, &id, Err("the host helper is unavailable".into()));
+    }
+}
+
+/// Records whether a message handed to Antigravity was accepted.
+pub(crate) fn settle(state: &App, id: &str, result: Result<(), String>) {
+    let mut messages = state.messages.lock().expect("message lock");
+    if let Some(m) = messages.queue.iter_mut().find(|m| m.id == id) {
+        let at = now();
+        match result {
+            Ok(()) => m.confirm(at),
+            Err(reason) => m.reject(at, &reason),
         }
     }
 }
@@ -409,7 +444,7 @@ mod tests {
             assert_eq!(pending.view()["status"], "sent");
             assert!(pending.changed > initial);
             let expired = pending.changed + delivery_book::CONFIRMATION_LIMIT + 1;
-            messages.available(&app.config, &[], None, expired);
+            messages.available(&app.config, &[], None, false, expired);
             assert!(messages.queue.front().unwrap().unconfirmed());
         }
         let result = json!([{"id":delivery,"ok":true}]);

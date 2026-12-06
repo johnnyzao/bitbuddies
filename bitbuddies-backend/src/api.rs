@@ -54,6 +54,8 @@ pub struct App {
     pub(crate) jobs: Mutex<jobs::Jobs>,
     pub(crate) codex_workspace: Mutex<crate::codex_workspace::Workspace>,
     pub(crate) codex_processes: crate::codex_workspace::Processes,
+    /// Antigravity ACP sessions run by this server (outside Docker).
+    pub(crate) acp: Option<Arc<crate::acp::Engine>>,
     pub(crate) deliveries: Mutex<deliveries::Files>,
     pub(crate) bridge_files: deliveries::BridgeFiles,
     pub(crate) stats: Mutex<stats::Stats>,
@@ -95,6 +97,16 @@ impl App {
         } else {
             None
         };
+        let acp = config.agy_bin.clone().map(|bin| {
+            let client = reqwest::Client::builder()
+                .no_proxy()
+                .build()
+                .unwrap_or_default();
+            crate::acp::Engine::new(
+                bin,
+                crate::acp::Asker::new(client, format!("http://127.0.0.1:{port}")),
+            )
+        });
         Arc::new(Self {
             circuit: std::sync::RwLock::new(circuit.map(Arc::new)),
             updates: updates::Updates::new(config.data.join("updates.json")),
@@ -109,6 +121,7 @@ impl App {
             jobs: Mutex::default(),
             codex_workspace: Mutex::default(),
             codex_processes: crate::codex_workspace::Processes::default(),
+            acp,
             deliveries: Mutex::default(),
             bridge_files: deliveries::BridgeFiles::default(),
             pty: Mutex::default(),
@@ -264,10 +277,14 @@ impl App {
             self.has_viewers(),
         );
         if self.config.messages {
+            let antigravity = self.acp.is_some()
+                || (self.config.docker
+                    && self.jobs.lock().expect("jobs lock").antigravity_host_ready(at));
             office.message_agents = self.messages.lock().expect("message lock").available(
                 &self.config,
                 &office.sessions,
                 office.demo.as_mut(),
+                antigravity,
                 at,
             );
         }
@@ -336,6 +353,8 @@ pub fn router(state: Arc<App>) -> Router {
             post(jobs::attach).layer(DefaultBodyLimit::max(jobs::ATTACHMENT_BODY)),
         )
         .route("/api/spawn/{id}", get(jobs::spawned))
+        .route("/api/antigravity/sessions", post(jobs::antigravity_start))
+        .route("/api/antigravity/sessions/{id}", get(jobs::antigravity_started))
         .route(
             "/api/dictation",
             get(jobs::dictation_status)
@@ -634,6 +653,8 @@ async fn access(
             "messages":state.config.messages && remote.as_ref().is_none_or(|r|r.messages),
             "terminal":state.config.terminal && remote.as_ref().is_none_or(|r|r.terminal),
             "spawn":state.config.spawn && remote.as_ref().is_none_or(|r|r.spawn),
+            "antigravity":state.config.messages && (state.acp.is_some() || state.config.docker)
+                && remote.as_ref().is_none_or(|r|r.spawn),
             "world":false}))
 }
 

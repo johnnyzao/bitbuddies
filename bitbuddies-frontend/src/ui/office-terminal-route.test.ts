@@ -4,7 +4,7 @@ import type { AgentInfo } from '../../../shared/types';
 
 function fixture() {
   const permissions = { advertised: true, replaying: false, permitted: true };
-  const agent: Pick<AgentInfo, 'kind' | 'provider'> = { kind: 'main', provider: 'codex' };
+  const agent: Pick<AgentInfo, 'kind' | 'provider' | 'acp'> = { kind: 'main', provider: 'codex' };
   const announce = vi.fn();
   const pty = { isOpen: false, agentId: null as string | null, enabled: true,
     antigravityAvailable: false, newAntigravity: vi.fn(async () => {}), showAntigravity: vi.fn(),
@@ -61,6 +61,16 @@ describe('office terminal window routing', () => {
     pty.enabled = false;
     permissions.replaying = true;
     expect(route.available).toBe(false);
+  });
+
+  it('opens the transcript of an Antigravity session that BitBuddies runs over ACP', () => {
+    const { pty, agent, announce, transcript, route } = fixture();
+    agent.provider = 'antigravity';
+    agent.acp = true;
+    route.open('acp');
+    expect(transcript.open).toHaveBeenCalledWith('acp', undefined);
+    expect(pty.openAgent).not.toHaveBeenCalled();
+    expect(announce).not.toHaveBeenCalled();
   });
 
   it('opens the managed Antigravity PTY even when native Claude PTYs are disabled', () => {

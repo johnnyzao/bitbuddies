@@ -14,6 +14,7 @@ use std::{
     fs::{File, OpenOptions, TryLockError},
     io,
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 use tokio::sync::watch;
@@ -28,6 +29,7 @@ const DISABLED_INTERVAL: Duration = Duration::from_secs(60);
 enum Queue {
     Codex,
     Spawn,
+    Antigravity,
     Dictation,
     File,
 }
@@ -45,6 +47,7 @@ impl Queue {
         let (path, query, key, reply_limit, wait) = match self {
             Self::Codex => ("/api/codex/bridge", "", "messages", SMALL_REPLY, false),
             Self::Spawn => ("/api/host/spawn", "?limit=1", "spawns", 8 * jobs::ATTACHMENT_BODY, false),
+            Self::Antigravity => ("/api/host/antigravity", "?limit=4", "jobs", SMALL_REPLY, false),
             Self::Dictation => ("/api/host/dictation", "?wait=1&limit=1", "dictations", jobs::AUDIO_BODY, true),
             Self::File => ("/api/host/files", "?wait=1", "files", SMALL_REPLY, true),
         };
@@ -134,6 +137,8 @@ struct Bridge {
     base: String,
     codex: Option<PathBuf>,
     claude: Option<PathBuf>,
+    /// Runs Antigravity sessions over ACP for the server in Docker.
+    antigravity: Option<Arc<crate::acp::Engine>>,
     whisper: Option<Whisper>,
     codex_profiles: Vec<PathBuf>,
     claude_profiles: Vec<PathBuf>,
@@ -171,12 +176,18 @@ impl Bridge {
         );
         #[cfg(windows)]
         delivery_roots.dedup();
+        let client = Client::builder()
+            .no_proxy()
+            .redirect(Policy::none())
+            .build()?;
+        let base = format!("http://127.0.0.1:{port}");
+        let antigravity = config::executable("BITBUDDIES_ANTIGRAVITY_BIN", "agy").map(|bin| {
+            crate::acp::Engine::new(bin, crate::acp::Asker::new(client.clone(), base.clone()))
+        });
         Ok(Self {
-            client: Client::builder()
-                .no_proxy()
-                .redirect(Policy::none())
-                .build()?,
-            base: format!("http://127.0.0.1:{port}"),
+            client,
+            base,
+            antigravity,
             codex: config::executable("BITBUDDIES_CODEX_BIN", "codex"),
             claude: config::executable("BITBUDDIES_CLAUDE_BIN", "claude"),
             whisper: Whisper::find(&home),
@@ -207,6 +218,10 @@ impl Bridge {
                 Ok(json!({}))
             }
             Queue::Spawn => jobs::launch_host(self.claude.as_deref(), &self.attachments, job).await,
+            Queue::Antigravity => {
+                let engine = self.antigravity.as_ref().ok_or("Antigravity unavailable")?;
+                engine.handle(job).await
+            }
             Queue::Dictation => {
                 let whisper = self.whisper.as_ref().ok_or("Whisper unavailable")?;
                 jobs::transcribe_host(whisper, &self.audio_temp, job).await
@@ -433,6 +448,11 @@ impl Bridge {
             async {
                 if self.claude.is_some() {
                     self.listen(Queue::Spawn).await;
+                }
+            },
+            async {
+                if self.antigravity.is_some() {
+                    self.listen(Queue::Antigravity).await;
                 }
             },
             async {
@@ -686,6 +706,7 @@ mod tests {
             base,
             codex: None,
             claude: None,
+            antigravity: None,
             whisper: None,
             codex_profiles: vec![],
             claude_profiles: vec![],

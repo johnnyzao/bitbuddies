@@ -13,7 +13,7 @@ import { normalizeSearch } from './format';
 import { PopupShell, type PopupOrigin } from './popup-shell';
 import { ProjectComposer, type Attachment } from './project-composer';
 import { createProjectIcon, paintProjectIcon, ProjectIconEditor, projectPathKey } from './project-icons';
-import { spawnRequest, type HostLaunchReply } from './spawn-operation';
+import { antigravityRequest, spawnRequest, type AntigravityReply, type HostLaunchReply } from './spawn-operation';
 import './project-center.css';
 import './project-select.css';
 import './project-library.css';
@@ -26,7 +26,8 @@ const ENGINES: readonly Engine[] = ['codex', 'claude', 'antigravity'];
 const ENGINE_NAME: Record<Engine, string> = { codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity' };
 
 /** A Claude Code session started in the background, until it shows up in the office. */
-interface ClaudeLaunch { project: string; path: string; since: number; reveal: boolean }
+/** A background session that is starting: Claude Code is found by folder, Antigravity by its agent id. */
+interface ClaudeLaunch { project: string; path: string; since: number; reveal: boolean; agentId?: string }
 const CLAUDE_REVEAL_MS = 120_000;
 
 function storedEngines(): Record<string, Engine> {
@@ -243,7 +244,7 @@ export class ProjectCenter {
     const starting = launch && data?.tabs.find(tab => tab.id === launch.id);
     const codexPending = !!launch && starting?.status !== 'idle';
     const claudePending = this.claudeStarting || this.claudeLaunch?.project === project;
-    const pending = engine === 'claude' ? claudePending : codexPending;
+    const pending = engine === 'codex' ? codexPending : claudePending;
     const failed = engine === 'codex'
       ? data?.tabs.find(tab => tab.project === project && tab.status === 'idle' && !!tab.error && !this.workspace.agentFor(tab))
       : undefined;
@@ -277,9 +278,9 @@ export class ProjectCenter {
 
   private engineAvailable(engine: Engine): boolean {
     if (engine === 'codex') return this.workspace.ready;
-    if (engine === 'claude') return access().spawn && !this.ctx.store.mock && !this.ctx.store.replaying;
-    // Antigravity sessions in the office terminal are a later phase (ACP engine).
-    return false;
+    const live = !this.ctx.store.mock && !this.ctx.store.replaying;
+    if (engine === 'claude') return access().spawn && live;
+    return access().antigravity === true && live;
   }
 
   /** Updates the engine picker and returns the engine for the project. */
@@ -292,8 +293,7 @@ export class ProjectCenter {
       this.engineOptionsKey = key;
       this.engineMenu.setOptions(ENGINES.map(value => ({
         value,
-        label: value === 'antigravity' ? tr("Antigravity · coming soon")
-          : available.includes(value) ? ENGINE_NAME[value]
+        label: available.includes(value) ? ENGINE_NAME[value]
           : tr("{0} · unavailable", [ENGINE_NAME[value]]),
         disabled: !available.includes(value),
       })), engine);
@@ -328,6 +328,9 @@ export class ProjectCenter {
   }
 
   private claudeAgent(launch: ClaudeLaunch): AgentInfo | undefined {
+    if (launch.agentId) {
+      return this.ctx.store.snapshot?.agents.find(agent => agent.id === launch.agentId && agent.status !== 'offline');
+    }
     const path = projectPathKey(launch.path);
     const rooms = this.ctx.store.snapshot?.rooms ?? [];
     return (this.ctx.store.snapshot?.agents ?? [])
@@ -424,6 +427,7 @@ export class ProjectCenter {
   private async start(project: string, text: string, attachments: Attachment[], skills: string[]): Promise<boolean> {
     const engine = this.renderEngines(project);
     if (engine === 'claude') return this.startClaude(project, text, attachments);
+    if (engine === 'antigravity') return this.startAntigravity(project, text);
     if (engine !== 'codex') return false;
     if (!this.el.open || !this.workspace.available() || !this.workspace.ready || this.workspace.busy) return false;
     const launch = this.launches.get(project);
@@ -468,6 +472,33 @@ export class ProjectCenter {
         return true;
       }
       this.claudeLaunch = { project, path, since, reveal: this.el.open && this.project === project };
+      return true;
+    } catch (error) {
+      this.problem = error instanceof Error ? error.message : tr("Could not send the request.");
+      return false;
+    } finally {
+      this.claudeStarting = false;
+      this.ctx.invalidate();
+    }
+  }
+
+  /** Starts Antigravity over ACP in the project folder. The conversation continues in the office terminal. */
+  private async startAntigravity(project: string, text: string): Promise<boolean> {
+    const path = this.projectPath(project);
+    if (!this.el.open || !path || this.claudeStarting || !this.engineAvailable('antigravity')) return false;
+    this.claudeStarting = true;
+    this.problem = '';
+    const since = Date.now() - 5_000;
+    this.ctx.invalidate();
+    try {
+      let reply = await antigravityRequest('', { folder: path, prompt: text });
+      const until = Date.now() + 90_000;
+      while ((reply.status === 'queued' || reply.status === 'sent') && Date.now() < until) {
+        await new Promise(resolve => setTimeout(resolve, 700));
+        reply = await antigravityRequest<AntigravityReply>('/' + encodeURIComponent(reply.id));
+      }
+      if (reply.status !== 'opened' || !reply.agentId) throw new Error(reply.error || tr("Antigravity did not start the session."));
+      this.claudeLaunch = { project, path, since, reveal: this.el.open && this.project === project, agentId: reply.agentId };
       return true;
     } catch (error) {
       this.problem = error instanceof Error ? error.message : tr("Could not send the request.");

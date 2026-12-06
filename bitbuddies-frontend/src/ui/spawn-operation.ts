@@ -58,7 +58,17 @@ export class SpawnOperation {
   }
 }
 
-export async function spawnRequest<T>(path = '', payload?: object): Promise<T> {
+export function spawnRequest<T>(path = '', payload?: object): Promise<T> {
+  return launchRequest<T>('/api/spawn', path, payload);
+}
+
+/** Starts or follows an Antigravity session over ACP. */
+export type AntigravityReply = Omit<HostLaunchReply, 'how' | 'note'> & { agentId?: string };
+export function antigravityRequest<T = AntigravityReply>(path = '', payload?: object): Promise<T> {
+  return launchRequest<T>('/api/antigravity/sessions', path, payload);
+}
+
+async function launchRequest<T>(base: string, path: string, payload?: object): Promise<T> {
   let response: Response;
   try {
     const request: RequestInit = { credentials: 'same-origin', cache: 'no-store' };
@@ -67,7 +77,7 @@ export async function spawnRequest<T>(path = '', payload?: object): Promise<T> {
       request.headers = { 'Content-Type': 'application/json' };
       request.body = JSON.stringify(payload);
     }
-    response = await fetch('/api/spawn' + path, request);
+    response = await fetch(base + path, request);
   } catch {
     throw new Error(tr("BitBuddies didn't respond"));
   }

@@ -5,11 +5,12 @@ import type { AgentInfo, OutboxStatus, Provider } from '../../../shared/types';
 export { enterSends } from './composer-field';
 
 export const PLUGIN_HINT = tr("From the BitBuddies folder, run npm run mod:install to enable Claude delivery.");
+export const ANTIGRAVITY_HINT = tr("Only Antigravity sessions started from the Project Center receive messages from BitBuddies.");
 export const CODEX_BRIDGE_HINT = tr("For Codex delivery from Docker, connect the host bridge. Run npm run codex:bridge in the BitBuddies folder if it is not already connected.");
 
-type Channel = 'codex' | 'claude';
+type Channel = 'codex' | 'claude' | 'antigravity';
 function composerChannel(provider?: Provider): Channel {
-  return provider === 'codex' ? 'codex' : 'claude';
+  return provider === 'codex' || provider === 'antigravity' ? provider : 'claude';
 }
 
 const guidance = {
@@ -22,6 +23,11 @@ const guidance = {
     elsewhere: () => tr("Continue this conversation in Codex."),
     setup: CODEX_BRIDGE_HINT,
     usage: () => tr("Codex takes the next prompt from its session queue when ready. Press Enter to send or Shift+Enter for another line."),
+  },
+  antigravity: {
+    elsewhere: () => tr("Continue this conversation in Antigravity."),
+    setup: ANTIGRAVITY_HINT,
+    usage: () => tr("Antigravity takes the next message when the current turn ends. Press Enter to send or Shift+Enter for another line."),
   },
 } satisfies Record<Channel, { elsewhere: () => string; setup: string; usage: () => string }>;
 
@@ -93,11 +99,13 @@ const messages: Record<SendPhase, ReceiptPresentation> = {
   queued: {
     text: ({ channel }) => channel === 'claude'
       ? tr("In the queue until the session picks it up…")
+      : channel === 'antigravity' ? tr("Accepted. Passing the message to Antigravity…")
       : tr("Accepted by the queue. Waiting for the Codex bridge…"),
   },
   sent: {
     text: ({ channel }) => channel === 'claude'
       ? tr("Claude has the queued message. Waiting for confirmation…")
+      : channel === 'antigravity' ? tr("Antigravity is taking the message…")
       : tr("The bridge is passing the message to the session…"),
   },
   delivered: {
@@ -105,6 +113,7 @@ const messages: Record<SendPhase, ReceiptPresentation> = {
     visibleFor: DELIVERED_SHOW_MS,
     text: ({ channel }) => channel === 'claude'
       ? tr("Delivered ✓ The session may still be finishing a turn.")
+      : channel === 'antigravity' ? tr("Delivered ✓ Antigravity takes it when the current turn ends.")
       : tr("Delivered ✓ Codex will read it from the session queue when ready."),
   },
   failed: { final: true, text: ({ error }) => tr("Not delivered: {0}", [error ?? tr("unknown error")]) },
@@ -138,6 +147,9 @@ export const TIMEOUT_ERROR = tr("no confirmation arrived. Check the Claude Code 
 export const CODEX_TIMEOUT_ERROR = tr("no confirmation arrived. Check Codex");
 export const OFFLINE_ERROR = tr("couldn't reach BitBuddies");
 
+export const ANTIGRAVITY_TIMEOUT_ERROR = tr("no confirmation arrived. Check the Antigravity session in the office terminal");
+
 export function timeoutError(provider?: Provider): string {
-  return composerChannel(provider) === 'claude' ? TIMEOUT_ERROR : CODEX_TIMEOUT_ERROR;
+  const channel = composerChannel(provider);
+  return channel === 'claude' ? TIMEOUT_ERROR : channel === 'antigravity' ? ANTIGRAVITY_TIMEOUT_ERROR : CODEX_TIMEOUT_ERROR;
 }

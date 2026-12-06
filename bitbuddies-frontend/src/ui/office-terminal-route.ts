@@ -1,7 +1,10 @@
 import type { AgentInfo } from '../../../shared/types';
 import type { TerminalRouter } from './context';
 
-type Agent = Pick<AgentInfo, 'kind' | 'provider'>;
+type Agent = Pick<AgentInfo, 'kind' | 'provider' | 'acp'>;
+
+/** An Antigravity session outside BitBuddies: no terminal or transcript to open here. */
+const external = (agent: Agent | undefined) => agent?.provider === 'antigravity' && !agent.acp;
 type Interactive = {
   readonly isOpen: boolean; readonly agentId: string | null; readonly enabled: boolean;
   readonly antigravityAvailable: boolean;
@@ -45,8 +48,8 @@ export class OfficeTerminalRoute implements TerminalRouter {
 
   open(id: string, opener?: HTMLElement | null): void {
     const agent = this.office.agent(id);
-    if (agent?.provider === 'antigravity' && !this.interactive(id)) { this.office.announce('external'); return; }
-    if (this.interactive(id) || (this.interactiveEnabled && agent?.kind === 'main' && !this.readOnlyOffered())) {
+    if (external(agent) && !this.interactive(id)) { this.office.announce('external'); return; }
+    if (this.interactive(id) || (this.interactiveEnabled && agent?.kind === 'main' && !agent.acp && !this.readOnlyOffered())) {
       this.interactiveWindow.openAgent(id);
     } else {
       this.interactiveWindow.close();
@@ -62,7 +65,7 @@ export class OfficeTerminalRoute implements TerminalRouter {
 
   keyboard(id: string | null): void {
     const agent = id === null ? undefined : this.office.agent(id);
-    if (id !== null && agent?.provider === 'antigravity') {
+    if (id !== null && external(agent)) {
       if (this.interactive(id)) this.toggle(id);
       else this.office.announce('external');
       return;

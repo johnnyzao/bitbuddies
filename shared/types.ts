@@ -177,6 +177,9 @@ export interface AgentInfo {
 
   /** Whether the session has advertised message delivery. This is not an authorization decision. */
   canMessage?: boolean;
+
+  /** An Antigravity session that BitBuddies runs in the background over ACP. */
+  acp?: true;
 }
 
 /** A project folder represented on the office floor plan. */
@@ -344,6 +347,9 @@ export interface AccessInfo {
   terminal: boolean;
 
   spawn: boolean;
+
+  /** Whether Antigravity sessions can start over ACP from the Project Center. */
+  antigravity?: boolean;
 }
 
 /** A session event with the room and agent names known when it was published. */

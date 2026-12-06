@@ -105,6 +105,8 @@ pub struct Config {
     pub messages: bool,
     pub codex_bin: Option<PathBuf>,
     pub claude_bin: Option<PathBuf>,
+    /// Antigravity CLI used to run background sessions over ACP outside Docker.
+    pub agy_bin: Option<PathBuf>,
     pub spawn: bool,
     pub whisper: Option<crate::jobs::Whisper>,
     pub timeline: bool,
@@ -200,6 +202,9 @@ impl Config {
                 .flatten(),
             claude_bin: (pty && !docker)
                 .then(|| executable("BITBUDDIES_CLAUDE_BIN", "claude"))
+                .flatten(),
+            agy_bin: (messages && !docker)
+                .then(|| executable("BITBUDDIES_ANTIGRAVITY_BIN", "agy"))
                 .flatten(),
             // In Docker the host helper starts Claude Code on the computer that owns the folders.
             spawn: messages && (pty || docker),

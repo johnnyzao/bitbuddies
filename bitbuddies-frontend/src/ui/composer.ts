@@ -78,7 +78,7 @@ export class MessageComposer {
       local: store.mock || access().messages,
       replaying: store.replaying,
     });
-    this.provider = recipient?.provider === 'codex' ? 'codex' : 'claude';
+    this.provider = recipient?.provider === 'codex' || recipient?.provider === 'antigravity' ? recipient.provider : 'claude';
     const available = this.mode.kind === 'ready';
 
     this.showDraft(draft, available);

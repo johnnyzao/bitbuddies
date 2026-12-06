@@ -130,6 +130,8 @@ pub struct Transcript {
     pub subagents: usize,
     pub cost_usd: Option<f64>,
     pub truncated: bool,
+    /// An Antigravity session run by BitBuddies over ACP.
+    pub(crate) acp: bool,
 }
 
 impl Transcript {

@@ -71,6 +71,7 @@ impl Fixture {
                 messages: true,
                 codex_bin: None,
                 claude_bin: None,
+                agy_bin: None,
                 spawn: false,
                 whisper: None,
                 timeline: true,
