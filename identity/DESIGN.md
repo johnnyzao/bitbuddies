@@ -60,6 +60,8 @@ Usa «Dois bits, um beat.» em português e «From bits to buddies.» em inglês
 
 Usa os [componentes da identidade](componentes/README.md) como catálogo e a implementação do cliente para confirmar o comportamento atual. Nos ícones de controlo, conserva a grelha nativa transparente de 16 × 16 px e usa ampliação inteira sem suavização.
 
+Nas perguntas da ficha do agente, o prazo ocupa um distintivo compacto ao lado do título e a nota sobre a resposta usa toda a largura. O enunciado e as descrições usam a fonte de leitura. Os nomes das opções, incluindo «Outro», usam Jersey 15 a 21 px.
+
 ### Exemplo · Circuito de bits
 
 | Decisão | Aplicação |

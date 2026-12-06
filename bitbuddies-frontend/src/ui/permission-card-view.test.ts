@@ -26,3 +26,19 @@ it('separates provider guidance from the temporary refusal draft', () => {
   expect(draft.queue).toBe('+2 requests waiting behind this one');
   expect(destinationLabel('constructor')).toBe('constructor');
 });
+
+it('keeps question deadlines short without replacing the accessible timer or its handoff text', () => {
+  const ask = { ...ticket, tool: 'AskUserQuestion', expiresAt: 240_000,
+    questions: [{ index: 0, question: 'Choose a color', options: [{ index: 0, label: 'Green' }] }] };
+  expect(permissionCardView(ask, requester, 0, false)).toMatchObject({
+    description: 'Only the first reply counts, here or in the terminal.',
+    timer: 'Office reply window: 4 min left', timerCompact: '4 min',
+  });
+  expect(permissionCardView(ask, requester, 239_500, false)).toMatchObject({
+    timer: 'Less than a minute to reply here', timerCompact: '1 s',
+  });
+  expect(permissionCardView(ask, requester, 240_000, false)).toMatchObject({
+    timer: 'Returning control to the terminal…', timerCompact: undefined,
+  });
+  expect(permissionCardView(ticket, requester, 0, false).timerCompact).toBeUndefined();
+});

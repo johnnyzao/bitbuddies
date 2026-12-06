@@ -268,7 +268,7 @@
   "Less than a minute to reply here": "Moins d’une minute pour répondre ici",
   "Codex holds the approval while this card is active. When you respond or the timer ends, check the terminal.": "Codex retient la demande tant que cette carte est active. Après ta réponse ou la fin du délai, consulte le terminal.",
   "This request is from a background subagent. Reply in this card or choose Answer in terminal to send it there.": "La demande vient d’un sous-agent en arrière-plan. Réponds sur cette carte ou choisis Répondre dans le terminal pour l’y envoyer.",
-  "Only the first response is used, whether you reply in the office or in the terminal{0}": "Seule la première réponse compte, qu’elle vienne du bureau ou du terminal{0}",
+  "Only the first reply counts, here or in the terminal{0}.": "Seule la première réponse compte, ici ou dans le terminal{0}.",
   "Opened at {0}. At {1}, if no office decision was received, answer in the Codex terminal.": "Ouverture à {0}. À {1}, si aucune décision n’a été reçue au bureau, réponds dans le terminal Codex.",
   "Opened at {0}. The office can accept your reply until {1}, then the terminal takes over.": "Ouverture à {0}. Tu peux répondre au bureau jusqu’à {1}, puis le terminal prend le relais.",
   "Skip this question. The agent can continue and will see any reason you add.": "Ignore cette question. L’agent peut continuer et verra le motif si tu en ajoutes un.",

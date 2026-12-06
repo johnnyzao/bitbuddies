@@ -71,10 +71,11 @@ export function permissionCardView(ticket: Request, requester: Requester, now: n
   const options = permissionOptions(ticket, requester);
   const source = ticket.subagent ? tr(" · subagent {0}", [ticket.subagent]) : '';
   const times = [formatClock(ticket.createdAt), formatClock(ticket.expiresAt)];
+  const remaining = ticket.expiresAt - now;
   const presentation = question ? {
     title: (ticket.questions?.length ?? 0) > 1 ? tr("Questions for you") : tr("Question for you"),
     label: tr("Agent's question"),
-    description: tr("Only the first response is used, whether you reply in the office or in the terminal{0}", [source]),
+    description: tr("Only the first reply counts, here or in the terminal{0}.", [source]),
   } : {
     title: tr("Asks for permission"),
     label: tr("Permission request"),
@@ -84,6 +85,7 @@ export function permissionCardView(ticket: Request, requester: Requester, now: n
     ...presentation, question, codex, options,
     mode: question ? 'ask' : 'perm',
     timer: expiryText(ticket.expiresAt, now, options.seconds),
+    timerCompact: question && remaining > 0 ? formatDuration(Math.max(1000, remaining)) : undefined,
     timerTitle: codex
       ? tr("Opened at {0}. At {1}, if no office decision was received, answer in the Codex terminal.", times)
       : tr("Opened at {0}. The office can accept your reply until {1}, then the terminal takes over.", times),

@@ -32,6 +32,42 @@
   white-space: nowrap;
   padding-block-start: 2px;
 }
+.ui-perm[data-kind='ask'] .ui-perm__head {
+  grid-template-areas: 'icon title timer' 'note note note';
+  align-items: center;
+  gap: 5px 6px;
+}
+.ui-perm[data-kind='ask'] .ui-perm__head:has(.ui-perm__timer:not([data-compact])) {
+  grid-template-areas: 'icon title title' 'note note note' 'timer timer timer';
+}
+.ui-perm[data-kind='ask'] .ui-perm__head-text { display: contents; }
+.ui-perm[data-kind='ask'] .ui-perm__icon { grid-area: icon; padding: 0; }
+.ui-perm[data-kind='ask'] .ui-perm__title {
+  grid-area: title;
+  margin: 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.ui-perm[data-kind='ask'] .ui-perm__what { grid-area: note; line-height: 1.4; }
+.ui-perm[data-kind='ask'] .ui-perm__timer {
+  grid-area: timer;
+  justify-self: start;
+  text-align: start;
+  white-space: normal;
+}
+.ui-perm[data-kind='ask'] .ui-perm__timer[data-compact] {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border-radius: var(--radius-sm);
+  padding: 3px 5px;
+  background-color: rgb(var(--approval-warm) / 16%);
+  color: var(--ui-warning-text, var(--st-waiting));
+  font: 700 12px/1.2 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ui-perm__clock .ui-px-icon { display: block; inline-size: 12px; block-size: 12px; }
 .ui-perm__tool {
   margin-block-start: 9px;
   color: #c9d1e2;
@@ -139,3 +175,12 @@
 .ui-perm-ask__other :is(.ui-perm-ask__opt, .ui-perm-ask__input) { margin-block-start: 0; }
 .ui-perm-ask__text { flex: 1; min-inline-size: 0; padding: 5px 9px; }
 .ui-perm-ask__text:disabled { opacity: .5; }
+
+.ui-perm[data-kind='ask'] .ui-ask__tag { font: 400 16px/1.12 var(--font-label); }
+.ui-perm[data-kind='ask'] .ui-ask__question { font: 720 17px/1.28 var(--font-ui); }
+.ui-perm[data-kind='ask'] :is(.ui-ask__hint, .ui-ask__desc) { font: 400 12px/1.35 var(--font-ui); }
+.ui-perm[data-kind='ask'] .ui-perm-ask__input { inline-size: 15px; block-size: 15px; }
+.ui-perm[data-kind='ask'] .ui-perm-ask__opt-text strong {
+  font: 400 21px/1.05 var(--font-label);
+  text-wrap: pretty;
+}
