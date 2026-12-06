@@ -1,0 +1,52 @@
+.ui-handoff-desk {
+  position: fixed;
+  z-index: 4;
+  transform: translate(-50%, -36%);
+  min-inline-size: 30px;
+  min-block-size: 30px;
+  border: 1px solid var(--ui-line-strong);
+  background: var(--ui-bg-solid);
+  color: var(--ui-text);
+  pointer-events: auto;
+  box-shadow: 0 2px 6px #10191e45;
+}
+.ui-handoff-desk:hover { border-color: var(--bitbuddies-color-focus); }
+.ui-handoff-desk__count {
+  position: absolute;
+  inset-block-start: -8px;
+  inset-inline-end: -8px;
+  min-inline-size: 16px;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: var(--bitbuddies-color-action);
+  color: var(--bitbuddies-color-action-text);
+  font: 16px/1 var(--font-label);
+}
+.ui-handoff__reception { color: var(--ui-muted); font: 17px/1 var(--font-label); margin-block-end: 2px; }
+.ui-handoff .ui-dialog__head h2 { font: 700 1.65rem/1.1 var(--font-px); }
+.ui-handoff__body { display: grid; gap: 14px; padding: 14px 18px 17px; overflow: auto; overscroll-behavior: contain; }
+.ui-handoff__period, .ui-handoff__status, .ui-handoff__muted, .ui-handoff time { color: var(--ui-muted); }
+.ui-handoff__status:empty, .ui-handoff__period:empty { display: none; }
+.ui-handoff__section { display: grid; gap: 7px; }
+.ui-handoff__section h3 { font: 700 1.11rem/1.15 var(--font-px); }
+.ui-handoff__rows, .ui-handoff__projects { display: grid; gap: 6px; }
+.ui-handoff__project { border: 1px solid var(--ui-line); padding: 9px; border-radius: 6px; min-inline-size: 0; }
+.ui-handoff__project summary { cursor: pointer; font: 700 1.05rem/1.2 var(--font-px); overflow-wrap: anywhere; }
+.ui-handoff__project summary > span { float: inline-end; color: var(--ui-muted); font: 17px/1 var(--font-label); margin-inline-start: 7px; }
+.ui-handoff__project[open] > .ui-handoff__rows { margin-block-start: 6px; }
+.ui-handoff__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 7px 9px;
+  background: var(--bitbuddies-color-field);
+  border: 1px solid var(--ui-line);
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.ui-handoff__row > div { flex: 1 1 15rem; min-inline-size: 0; }
+.ui-handoff__row button, .ui-handoff__section > button { justify-self: start; }
+.ui-handoff time { display: block; font-size: .73rem; }
+.ui-handoff__footer { padding: 8px 18px; border-block-start: 1px solid var(--ui-line); color: var(--ui-muted); font-size: .75rem; }

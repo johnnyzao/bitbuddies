@@ -118,3 +118,5 @@
   .ui-toasts { inset-inline: var(--gap); width: auto; }
   .has-drawer .ui-toast:not(:first-child) { display: none; }
 }
+.ui-bulletin-actions { display: flex; flex-wrap: wrap; gap: 5px; pointer-events: auto; align-self: flex-end; }
+.ui-bulletin-actions[hidden] { display: none; }

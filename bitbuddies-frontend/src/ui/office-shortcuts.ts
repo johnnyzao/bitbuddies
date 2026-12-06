@@ -29,7 +29,14 @@ type Shortcuts = {
 export function attachOfficeShortcuts(port: EventTarget, config: Shortcuts): () => void {
   const keydown = (raw: Event) => {
     const event = raw as KeyboardEvent;
-    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
+    if (event.altKey) {
+      if (event.code === 'KeyJ' && !event.repeat && !event.shiftKey && !config.followsText(event.target) && !config.editing() && !config.modalEscape()) {
+        event.preventDefault();
+        config.perform.permission();
+      }
+      return;
+    }
     if (event.key === 'Escape') {
       if (!config.modalEscape() && config.closeOffice.some(close => close())) event.preventDefault();
       return;

@@ -5,8 +5,8 @@ import { Toasts } from './toasts';
 import { UpdateBanner } from './update';
 import { UpdateToaster } from './version';
 
-export function officeAmbientUi(ctx: UiContext, demoHref: () => string) {
-  const notices = new Toasts(ctx);
+export function officeAmbientUi(ctx: UiContext, demoHref: () => string, mini: { pinned: boolean; toggle(): void }) {
+  const notices = new Toasts(ctx, mini);
   const releaseNotice = new UpdateToaster(ctx, notice => notices.push(notice));
   const reconnect = new ConnectionBanner(ctx);
   const release = new UpdateBanner(ctx.store);

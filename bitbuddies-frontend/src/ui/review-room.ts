@@ -9,6 +9,7 @@ import { DELIVERIES_URL, fileUrl, parseDeliveries } from './deliveries';
 import { h } from './dom';
 import { safeLocalStorage } from './prefs';
 import { createReviewCrt } from './review-crt';
+import { mountImageComparison } from './review-image-comparison';
 import './review-room.css';
 
 const REVIEW_KEY = 'bitbuddies:reviewed-deliveries';
@@ -34,8 +35,7 @@ function comparisonImages(attachments: DeliveryAttachment[]): DeliveryAttachment
   return images.length === 2 ? images : [];
 }
 
-function preview(attachment: DeliveryAttachment): HTMLElement {
-  const url = fileUrl(attachment);
+function preview(attachment: DeliveryAttachment, url = fileUrl(attachment)): HTMLElement {
   const caption = attachment.caption ?? attachment.name;
   const screen = h('div', { class: 'ui-review-media' });
   if (attachment.kind === 'page') {
@@ -57,7 +57,7 @@ function preview(attachment: DeliveryAttachment): HTMLElement {
 }
 
 export function mountReviewRoom(world: ReviewScreenWorld, store: OfficeStore, showDelivery: (delivery: DeliveryInfo) => void): void {
-  const storage = safeLocalStorage();
+  const storage = store.mock ? null : safeLocalStorage();
   const reviewed = new Set<string>();
   try {
     const saved: unknown = JSON.parse(storage?.getItem(REVIEW_KEY) ?? '[]');
@@ -81,8 +81,16 @@ export function mountReviewRoom(world: ReviewScreenWorld, store: OfficeStore, sh
   const crt = createReviewCrt(dialog, panel, glass, picture);
 
   let position: Rect | null = null;
-  let deliveries: DeliveryInfo[] = [];
-  let status: 'idle' | 'loading' | 'loaded' | 'error' = 'idle';
+  const demoImages = new Map([['00000001', '/assets/demo/review-before.svg'], ['00000002', '/assets/demo/review-after.svg']]);
+  const attachmentUrl = (attachment: DeliveryAttachment) => (store.mock ? demoImages.get(attachment.id) : undefined) ?? fileUrl(attachment);
+  let deliveries: DeliveryInfo[] = store.mock ? [{
+    id: 'demo-review-screen', account: '', sessionId: '', request: '', text: '', startedAt: 0, finishedAt: 0, tools: 0, edited: 0,
+    headline: tr('Review room sample'), attachments: [
+      { id: '00000001', name: 'before.svg', kind: 'image', caption: tr('Before') },
+      { id: '00000002', name: 'after.svg', kind: 'image', caption: tr('After') },
+    ],
+  }] : [];
+  let status: 'idle' | 'loading' | 'loaded' | 'error' = store.mock ? 'loaded' : 'idle';
   let request: AbortController | null = null;
   let displayed: DeliveryInfo | undefined;
   let attachmentMenu: ChoiceMenu | undefined;
@@ -94,7 +102,7 @@ export function mountReviewRoom(world: ReviewScreenWorld, store: OfficeStore, sh
   const updatePending = () => world.setDeliveries(deliveries.filter(delivery => !reviewed.has(delivery.id)).map(delivery => ({
     id: delivery.id,
     agentId: delivery.agentId,
-    images: delivery.attachments.filter(isVisual).slice(0, 2).map(attachment => attachment.kind === 'image' ? fileUrl(attachment) : null),
+    images: delivery.attachments.filter(isVisual).slice(0, 2).map(attachment => attachment.kind === 'image' ? attachmentUrl(attachment) : null),
   })));
 
   const describeChoice = (delivery: DeliveryInfo) =>
@@ -151,7 +159,7 @@ export function mountReviewRoom(world: ReviewScreenWorld, store: OfficeStore, sh
       updateMark();
       updatePending();
     });
-    const details = h('button', { type: 'button', text: tr("View full delivery"), on: { click: () => {
+    const details = h('button', { type: 'button', hidden: store.mock, text: tr("View full delivery"), on: { click: () => {
       leave(() => showDelivery(delivery));
     } } });
     const media = h('div', { class: 'ui-review-viewport' });
@@ -186,16 +194,17 @@ export function mountReviewRoom(world: ReviewScreenWorld, store: OfficeStore, sh
     const show = () => {
       external.hidden = attachmentChoice.value === 'comparison';
       if (external.hidden) {
-        media.replaceChildren(h('div', { class: 'ui-review-comparison' }, ...pair.map(attachment =>
-          h('figure', {}, preview(attachment), h('figcaption', {}, h('a', {
+        const side = h('div', { class: 'ui-review-comparison' }, ...pair.map(attachment =>
+          h('figure', {}, preview(attachment, attachmentUrl(attachment)), h('figcaption', {}, h('a', {
             text: pairCaption(attachment), title: tr("Open in new tab"),
-            attrs: { href: fileUrl(attachment), target: '_blank', rel: 'noopener' },
-          }))))));
+            attrs: { href: attachmentUrl(attachment), target: '_blank', rel: 'noopener' },
+          })))));
+        media.replaceChildren(mountImageComparison(side, [attachmentUrl(pair[0]), attachmentUrl(pair[1])]));
         return;
       }
       const attachment = attachments.find(item => item.id === attachmentChoice.value) ?? first;
-      media.replaceChildren(preview(attachment));
-      external.href = fileUrl(attachment);
+      media.replaceChildren(preview(attachment, attachmentUrl(attachment)));
+      external.href = attachmentUrl(attachment);
     };
     show();
     content.append(media, h('footer', {}, attachmentPicker, external, h('div', { class: 'ui-review-actions' }, mark, details)));

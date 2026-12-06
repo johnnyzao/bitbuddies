@@ -23,7 +23,7 @@ function socialFeedLine(event: SocialEvent, agent: AgentInfo): FeedItem {
   };
 }
 
-function feedText({ activity }: FeedItem): string {
+export function feedText({ activity }: FeedItem): string {
   if (activity.tool === 'CodexApproval') {
     if (activity.text === 'Approval confirmed') return tr("Approval confirmed");
     if (activity.text === 'Denial confirmed') return tr("Denial confirmed");

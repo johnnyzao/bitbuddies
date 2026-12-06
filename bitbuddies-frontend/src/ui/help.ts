@@ -90,7 +90,7 @@ const SHORTCUTS: [string[], string][] = [
   [['T'], tr("Toggle the selected session's terminal")],
   [['Ctrl+F'], tr("Search a focused terminal. On Mac use ⌘F. Enter and Shift+Enter move through matches.")],
   [['L'], tr("Toggle replay for the day")],
-  [['P'], tr("Focus the next request you can answer here")],
+  [['P', 'Alt+J'], tr("Focus the next request you can answer here")],
   [['M'], tr("Bring up the time and usage journal")],
   [['O', '0'], tr("Building overview")],
   [['Esc'], tr("Step back from search to terminal, then from details to the office")],

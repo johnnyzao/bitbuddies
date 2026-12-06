@@ -197,3 +197,17 @@
   .ui-review-panel button:not(.bb-choice__trigger, .bb-choice__item), .ui-review-panel select, .ui-review-panel .bb-choice__trigger { min-height: 44px; }
   .ui-review-actions { margin-inline-start: 0; }
 }
+.ui-review-compare { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #142330; }
+.ui-review-compare__screen { position: relative; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+.ui-review-compare__stage { position: relative; overflow: hidden; touch-action: pan-y; --review-wipe: 50%; }
+.ui-review-compare__stage > :is(img, canvas) { position: absolute; display: block; inset: 0; width: 100%; height: 100%; }
+.ui-review-compare__stage canvas { image-rendering: pixelated; }
+.ui-review-compare__stage > img:last-of-type { clip-path: inset(0 0 0 var(--review-wipe)); }
+.ui-review-compare__stage:has(img:not([hidden]))::after { content: ''; pointer-events: none; position: absolute; inset-block: 0; left: var(--review-wipe); width: 2px; background: #a9e9e9; }
+.ui-review-compare__controls { padding: 6px 12px; background: var(--review-surface); border-top: 1px solid var(--review-edge); }
+.ui-review-compare__controls button[aria-pressed=true]:not(.bb-choice__trigger, .bb-choice__item) { border-color: var(--bitbuddies-color-focus); box-shadow: inset 0 -2px var(--bitbuddies-color-focus); }
+.ui-review-compare__controls button:disabled { opacity: .6; cursor: default !important; }
+.ui-review-compare__slider { display: flex; align-items: center; gap: 8px; padding-top: 5px; }
+.ui-review-compare__slider input { flex: 1; min-inline-size: 0; }
+.ui-review-compare__info { margin: 4px 0 0; font-size: .78rem; }
+.ui-review-compare__info:empty { display: none; }

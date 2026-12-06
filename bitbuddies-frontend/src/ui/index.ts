@@ -59,10 +59,14 @@ import { HistoryDialog } from './history';
 import { Deliveries } from './deliveries';
 import { mountReviewRoom } from './review-room';
 import { Notifier } from './notify';
-import { focusPermission, nextPermissionAgent, PERMISSION_FOCUS_EVENT } from './permission';
+import { PERMISSION_FOCUS_EVENT } from './permission';
+import { focusNextRequest } from './request-queue';
+import { MiniBulletin } from './mini-bulletin';
+import { ProjectGoals } from './project-goals';
 import { connectOfficePreferences, safeLocalStorage } from './prefs';
 import { ProjectIcons } from './project-icons';
 import { SettingsDialog } from './settings';
+import { ShiftHandoff } from './shift-handoff';
 import { Sidebar } from './sidebar';
 import { SoundControl } from './sound';
 import { ANTIGRAVITY_TERMINAL_HINT, TERMINAL_UNAVAILABLE_HINT, TerminalPanel } from './terminal';
@@ -77,7 +81,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 export function createUI(root: HTMLElement, store: OfficeStore,
-  world: WorldApi & Pick<ReturnType<typeof import('../world').createWorld>, 'planningBook' | 'reviewScreen'>,
+  world: WorldApi & Pick<ReturnType<typeof import('../world').createWorld>, 'planningBook' | 'reviewScreen' | 'receptionDesk'>,
   fromCircuit = false, circuit?: { readonly active: boolean; readonly arrivedFromStreet: boolean; show(): Promise<void> }): void {
   installControlFeedback(root);
   const preferences = connectOfficePreferences(
@@ -200,6 +204,11 @@ export function createUI(root: HTMLElement, store: OfficeStore,
   const deliveries = new Deliveries(ctx, terminal);
   mountReviewRoom(world.reviewScreen, store, delivery => deliveries.openDelivery(delivery));
   topbar.addPanelButton(deliveries.button, tr("Deliveries"));
+  const goals = new ProjectGoals(ctx, id => deliveries.openById(id));
+  const handoff = new ShiftHandoff(ctx, world.receptionDesk, delivery => deliveries.openDelivery(delivery), goals);
+  topbar.addPanelButton(handoff.button, tr('Shift handoff'), true);
+  const miniBulletin = new MiniBulletin(ctx);
+  topbar.addPanelButton(miniBulletin.button, tr('Mini bulletin'), true);
   const link = typeof location === 'undefined' ? undefined : officeLink(new URL(location.href));
   if (link) {
     openOfficeLink(link.intent, {
@@ -213,7 +222,7 @@ export function createUI(root: HTMLElement, store: OfficeStore,
     });
     window.history.replaceState(window.history.state, '', link.remaining);
   }
-  drawer = new Drawer(ctx, terminal, pty);
+  drawer = new Drawer(ctx, terminal, pty, goals);
   const feed = new FeedPanel(ctx);
   settings = new SettingsDialog(ctx, notifier, sound);
   help = new HelpDialog();
@@ -224,12 +233,12 @@ export function createUI(root: HTMLElement, store: OfficeStore,
   ctx.renameRoom = (id, at) => renamer.open(id, at);
   world.onRoomContextMenu?.((id, at) => renamer.open(id, at));
   const ambient = officeAmbientUi(ctx, () => interactiveDemoHref(new URL(location.href),
-    fromCircuit ? 'circuit' : circuit?.arrivedFromStreet ? 'native-circuit' : 'office'));
+    fromCircuit ? 'circuit' : circuit?.arrivedFromStreet ? 'native-circuit' : 'office'), miniBulletin);
   timelapse = new TimelapsePlayer(ctx);
   root.classList.add('ui-root', 'layout-on-call');
   root.append(timelapse.vignette, topbar.el, topbar.footer, sidebar.el, feed.el,
     drawer.el, terminal.el, pty.el, timelapse.el, timelapse.badge, ...ambient.elements,
-    settings.el, history.el, deliveries.el, help.el, renamer.el, live, ambient.startup.el);
+    settings.el, history.el, deliveries.el, goals.el, handoff.el, miniBulletin.el, help.el, renamer.el, live, ambient.startup.el);
   area = new FreeArea(world, { root, topbar: topbar.el, summary: topbar.summary, sidebar: sidebar.el, drawer: drawer.el, feed: feed.el }, () => ({
     sidebar: panels.isOpen('sidebar'),
     feed: panels.isOpen('feed'),
@@ -240,7 +249,7 @@ export function createUI(root: HTMLElement, store: OfficeStore,
   root.addEventListener('office-summary-layout', () => area.schedule());
   root.addEventListener('office-arrival', () => invalidate());
 
-  const components: UiComponent[] = [topbar, sidebar, drawer, terminal, pty, history, deliveries, feed,
+  const components: UiComponent[] = [topbar, sidebar, goals, drawer, terminal, pty, history, deliveries, handoff, miniBulletin, feed,
     ambient.notices, settings, ...ambient.repaint, notifier, ambient.startup, timelapse, sound, day, ambient.releaseNotice];
 
   // ---------------------------------------------------------------- pooled rendering by frame
@@ -312,12 +321,7 @@ export function createUI(root: HTMLElement, store: OfficeStore,
       },
       terminal: toggleTerminal,
       replay: () => ctx.toggleTimelapse(),
-      permission: () => {
-        const previous = selection.target?.type === 'agent' ? selection.target.id : undefined;
-        const next = nextPermissionAgent(store.snapshot?.agents ?? [], previous);
-        if (next) focusPermission(ctx, next.id);
-        else ctx.announce(tr("Nothing needs a decision from you right now."));
-      },
+      permission: () => focusNextRequest(ctx),
       overview: () => ctx.camera('overview'),
       day: () => day.toggle(),
       dock: () => ctx.togglePanel('sidebar'),

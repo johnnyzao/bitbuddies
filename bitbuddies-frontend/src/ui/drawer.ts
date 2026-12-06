@@ -9,6 +9,7 @@ import { h, iconButton, KeyedList, setAttr, setHidden, setText, setTitle } from 
 import { formatInt } from './format';
 import { activityPage, DrawerActivityLog } from './drawer-activity-log';
 import { mountDrawerAgentSignals } from './drawer-agent-signals';
+import type { ProjectGoals } from './project-goals';
 import { agentActivity, agentCommands, agentCounters, agentTeam, agentWaitingNotice, terminalInDrawer } from './drawer-agent-data';
 import { roomDetails } from './drawer-room-data';
 import { DrawerMeasures } from './drawer-measures';
@@ -75,6 +76,7 @@ class AgentView {
   private termWhy: HTMLElement;
   private terminalView?: ReturnType<typeof terminalInDrawer>;
   private readonly signals = mountDrawerAgentSignals();
+  private readonly goalPanel = h('section', { class: 'ui-goal-agent', hidden: true });
   private perm: PermissionCard;
   private shellsSec: DrawerSection;
   private shells: KeyedList<ShellJob>;
@@ -105,6 +107,7 @@ class AgentView {
     private ctx: UiContext,
     private terminal: TerminalControl,
     private pty: PtyControl,
+    private readonly goals: ProjectGoals,
   ) {
     this.activityLog = new DrawerActivityLog({
       frame: () => ({ replay: this.ctx.store.replaying, at: this.ctx.store.snapshot?.serverTime ?? 0 }),
@@ -186,6 +189,7 @@ class AgentView {
       ...this.summary.tail,
       this.signals.attention,
       this.perm.el,
+      this.goalPanel,
       this.termBtn,
       this.termWhy,
       this.signals.shell,
@@ -238,6 +242,7 @@ class AgentView {
     const members = this.ctx.store.snapshot?.agents ?? [];
     const { status, since, wait, jobs } = agentCommands(a, !!live, members, now);
     this.summary.render({ agent: a, current: !!live, project: room, account, status, since, now });
+    this.goals.agent(this.goalPanel, a, room);
     this.renderTerminalButton(!!live);
 
     this.perm.render(live);
@@ -472,8 +477,9 @@ export class Drawer implements UiComponent {
     private ctx: UiContext,
     terminal: TerminalControl,
     pty: PtyControl,
+    goals: ProjectGoals,
   ) {
-    this.agentView = new AgentView(ctx, terminal, pty);
+    this.agentView = new AgentView(ctx, terminal, pty, goals);
     this.roomView = new RoomView(ctx, pty);
     this.heading = h('span', { class: 'ui-drawer__kind' });
     const close = iconButton(ICONS.close, tr("Close details (Esc)"), () => ctx.select(null));

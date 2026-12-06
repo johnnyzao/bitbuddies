@@ -8,6 +8,10 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- A ficha do agente e a Passagem de Turno mostram **O que falta**, com objetivo por projeto, revisão a verificar e resultados ligados às entregas. Um resultado de outra revisão não conta como verificado.
+- O Boletim ganha **Próximo pedido** (`P` ou `Alt+J`). O **Mini-Boletim** mostra a mesma fila no canto do escritório e pode ser destacado nos navegadores que suportam essa janela.
+- O ecrã da **Sala de Revisão** passa a sobrepor capturas com o mesmo tamanho e a assinalar os píxeis alterados. Imagens de tamanhos diferentes continuam disponíveis lado a lado.
+- A receção e o menu do escritório passam a abrir a **Passagem de Turno**, com atividade por projeto desde a última consulta, entregas e atalhos para pedidos que ainda precisam de resposta. Não é necessário indicar quando sais ou voltas.
 - O protocolo v1 do BitBuddies Circuit passa a validar a versão e o catálogo antes de ligar. As visitas aceitam respostas até 256 KiB, com folga verificada para 100 moradas ocupadas. As credenciais fixas são apenas para o ensaio local. O ensaio com a instância B noutro computador foi aprovado. [Protocolo e verificação](docs/CIRCUIT-PROTOCOL.md)
 - As opções dos questionários dos agentes, incluindo «Outro», voltam a ter contraste legível em Dia e Noite. A opção com foco de teclado fica assinalada.
 - Removido o atalho «Novo agente» do menu do escritório. As novas sessões são iniciadas na Central de Projetos.
