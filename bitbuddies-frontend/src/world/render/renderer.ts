@@ -15,7 +15,8 @@ import { PATIO_HEIGHT, PATIO_WIDTH } from '../layout/patios';
 import type { ExteriorProp } from '../layout/types';
 import { screenModeFor } from '../sim/behavior';
 import { fixtureFrame, monitorMode } from './office-fixture-display';
-import type { Character } from '../sim/character';
+import { facing, type Character } from '../sim/character';
+import type { OfficePet } from '../sim/office-pets';
 import type { RoomState } from '../sim/room-state';
 import { cobwebScale, hourglassIcon, SHELL_COBWEB_MS, STORM_LIFT } from '../sim/shell';
 import type { Sim } from '../sim/sim';
@@ -33,6 +34,7 @@ import { OfficeParticles } from './office-particles';
 import { OfficeTraffic, publishOfficeEffects } from './office-frame-events';
 import { emitOfficePopcorn, paintOfficeRallies, paintOfficeSteam } from './office-ambient-effects';
 import { OfficeDepthQueue } from './office-depth-queue';
+import { paintOfficePet, prepareOfficePetArt } from './office-pet-paint';
 import { OfficeSlotRooms } from './office-scene-index';
 import { markerRect, markerSide, OfficeHeadRows, type Side } from './office-inactivity';
 import { OfficeWallLayer } from './office-wall-layer';
@@ -53,6 +55,7 @@ import { litSeasonalRooms } from './office-finish-pass';
 type OfficeDraw =
   | { layer: 'furniture' | 'foreground'; fixture: FurnVis; area: AreaVis; scale: number }
   | { layer: 'person'; actor: Character }
+  | { layer: 'pet'; pet: OfficePet }
   | { layer: 'street'; prop: ExteriorProp; alpha: number }
   | { layer: 'vehicle'; car: Car };
 
@@ -356,6 +359,12 @@ export class Renderer {
       }
     }
     // The agents and the locally controlled character.
+    if (this.sim.pets.all.length) prepareOfficePetArt();
+    for (const pet of this.sim.pets.all) {
+      if (visible(pet.x - 25, pet.y - 40, 50, 42)) {
+        this.depth.put(Math.round(pet.y), 'person', { layer: 'pet', pet });
+      }
+    }
     for (const ch of this.sim.people()) {
       const head = this.headOf(ch);
       head.visible = false;
@@ -389,6 +398,7 @@ export class Renderer {
           this.drawFurniture(command.fixture, command.area, command.scale, command.layer === 'foreground', now, decoration);
           return;
         case 'person': this.drawCharacter(command.actor, now); return;
+        case 'pet': paintOfficePet(ctx, this.art, command.pet, now); return;
         case 'street': this.drawProp(command.prop, command.alpha, now); return;
         case 'vehicle': this.drawCar(command.car); return;
       }
@@ -662,10 +672,16 @@ export class Renderer {
     request.held = actor.held;
     request.seated = actor.seated;
     request.costume = officePlayer ? undefined : seasonalCostume(this.theme, actor.info.seed);
+    // An idle participant gestures without reserving the agent or altering its work plan.
+    const pet = this.sim.pets.guestOf(actor.id);
+    if (pet) {
+      request.dir = facing(actor.x, actor.y, pet.x, pet.y);
+      if (pet.action === 'food' || pet.action === 'belly') request.pose = 'use';
+    }
     const frames = request.pose === 'wait' || request.held === 'popcorn' ? 2 : 1;
     for (let attempt = 0; attempt < frames; attempt++) {
       try {
-        const sprite = this.charSprite(request, actor.animT);
+        const sprite = this.charSprite(request, pet ? this.sim.now - pet.since : actor.animT);
         if (sprite) return sprite;
       } catch {
         // A missing frame must not remove the actor's status or selection target.

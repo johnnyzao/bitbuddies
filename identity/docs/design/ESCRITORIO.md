@@ -6,9 +6,13 @@ O estudo do Vela comparou Quarteirão, Bairro costeiro e Campus com moradas de d
 
 ## Escritório local do BitBuddies
 
-### Maya e Rybo · companheiros em estudo
+### Maya e Rybo · companheiros do escritório
 
-Em 4 de dezembro de 2026, o utilizador aprovou a **Maya da variante 3** e o **Rybo da variante 5** da prévia local de comparação, baseada nos retratos digitais fornecidos. As pranchas originais geradas por ImageGen estão conservadas em [Maya](../../assets/agents/concept/maya-rybo/maya-prancha.png) e [Rybo](../../assets/agents/concept/maya-rybo/rybo-prancha.png); a numeração conta da esquerda para a direita. Esta escolha fixa a referência visual de cada animal; as animações provisórias dessa prancha foram rejeitadas. A presença e as interações dos animais no escritório continuam em estudo, sem integração no jogo.
+Em 4 de dezembro de 2026, o utilizador aprovou a **Maya da variante 3** e o **Rybo da variante 5**. Em 6 de dezembro, aprovou as animações da ronda 3 com **V5 · Olhos fechados** na barriga para o ar. A aplicação conserva os píxeis exatos desses fotogramas e espelha a orientação quando é preciso mudar de direção. [Pranchas, fontes e atlas finais](../../assets/agents/concept/maya-rybo/README.md).
+
+Há um exemplar de cada cão em todos os escritórios jogáveis, mesmo quando não há agentes. Circulam pelo chão livre, sem ocupar lugares dos agentes, e alternam entre repouso, sentar e dormir deitados em pontos diferentes. Junto de agentes em pausa, podem receber comida, pedir festas mostrando a barriga ou ladrar. Retomar o trabalho termina a interação visual sem alterar a sessão nem a agenda do agente. A rotina é local à simulação do escritório. Não há comandos manuais, recompensas ou mudanças nas visitas do Circuit ou no replay.
+
+Na comparação na sala de convívio, foi aprovada a redução de 20% face à primeira instalação. Cada píxel do atlas corresponde a meio píxel do mundo, cerca de 18 px de altura em pé, sem alterar a escala dos agentes. A sombra acompanha os pontos de contacto de cada fotograma e a passada avança com a distância real percorrida.
 
 ### Interior dos escritórios pessoais
 

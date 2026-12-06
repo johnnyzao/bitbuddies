@@ -34,7 +34,9 @@ export class OfficeScene {
   }
 
   private create(playback: WorldPlayback | null) {
-    const sim = new Sim(this.art, this.options, playback ? null : undefined, { patioSeed: this.patioSeed });
+    const sim = new Sim(this.art, this.options, playback ? null : undefined, {
+      patioSeed: this.patioSeed, replay: Boolean(playback),
+    });
     const renderer = new Renderer(this.canvas, this.art, sim, this.camera);
     if (this.assets) renderer.setAssets(this.assets);
     if (playback) renderer.clock = () => playback.clock();

@@ -30,6 +30,7 @@ import { chooseOfficeSize, repairOfficeRoutes } from './office-estate';
 import { showOfficeIdlePose } from './office-idle-pose';
 import { awaitRoom, briefNewTeammates, departOffice, handOffWork, returnFromBreak, returnToDesk, standInRoom } from './office-itinerary';
 import { advanceOfficeRoute, createOfficeRoute } from './office-route';
+import { OfficePets } from './office-pets';
 import { OfficePlanLedger } from './office-plan-ledger';
 import { forecastTraffic, handoffLanding, receptionLanding, StandingSpace } from './office-positioning';
 import { applyReportMode, observeAgentReport, projectShell, reportMode } from './office-presence';
@@ -58,7 +59,7 @@ export type WorldEffect =
 
 export { SHELL_DONE_TOOL } from './shell';
 
-export interface SimMode { patioSeed?: number }
+export interface SimMode { patioSeed?: number; replay?: boolean }
 
 /** Commemoration (shell completed) and regret ( falhou/morto ). */
 const CHEER_MS = 2_200;
@@ -114,6 +115,8 @@ export class Sim {
   private shrinkPending = false;
   private readonly rosterTick = new OfficeRosterTick<Character>(MISSING_DEBOUNCE_MS);
   readonly patioSeed: number;
+  readonly pets: OfficePets;
+  private readonly animatePets: boolean;
   /** The returning Circuit player is not part of the simulated roster. */
   visitor: Character | null = null;
   officePlayerAtReceptionExit = false;
@@ -126,6 +129,8 @@ export class Sim {
     mode: SimMode = {},
   ) {
     this.patioSeed = mode.patioSeed ?? 0;
+    this.pets = new OfficePets(this.patioSeed);
+    this.animatePets = !mode.replay;
     const estate = assembleBuilding(columnsFor([]), [], 0, this.patioSeed);
     this.building = estate;
     this.finder = new PathFinder(estate.grid);
@@ -435,6 +440,7 @@ export class Sim {
     this.social.update(now);
     if (this.roomFx.active.size) this.roomFx.update(this, now);
     this.rosterTick.run(this.chars, now, dt, this.rosterServices);
+    if (this.animatePets) this.pets.update(this.building, this.chars, now, dt);
   }
 
   private readonly rosterServices: OfficeRosterServices<Character> = {

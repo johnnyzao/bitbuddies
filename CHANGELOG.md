@@ -8,6 +8,9 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- A Maya e o Rybo passam a viver nos escritórios jogáveis. Passeiam, sentam-se e deitam-se em pontos livres. Quando encontram um agente em pausa, podem receber comida, pedir festas mostrando a barriga ou ladrar. As visitas do Circuit não mudam.
+- A Maya e o Rybo ficam 20% mais pequenos em relação à primeira instalação, à escala aprovada junto aos agentes humanos.
+- As patas da Maya e do Rybo assentam no chão com uma sombra de contacto que acompanha cada pose. A marcha acompanha a distância percorrida, para os cães não parecerem deslizar.
 - O livro em cima da mesa da Sala de Planeamento abre a Central de Projetos com a mesma aproximação do quadro. Ao fechar, a câmara regressa à vista anterior.
 - O botão «Visitas» na rua do Circuit permite abrir o próprio escritório em modo só de leitura. Fechar as visitas devolve os visitantes à rua e retira os dados partilhados.
 - A rua do Circuit tem um botão «Servidor» para copiar o convite público, mudar de servidor ou desligar a ligação, sem voltar ao escritório.
