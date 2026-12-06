@@ -244,6 +244,12 @@ pub(crate) fn routes(app: Arc<crate::api::App>) -> Router<Arc<crate::api::App>> 
             "/api/host/bitbuddies-codex/skills",
             post(sessions::skills::complete).layer(DefaultBodyLimit::max(2 * 1024 * 1024)),
         )
+        .route("/api/bitbuddies/codex/banked-resets", get(sessions::resets::read))
+        .route("/api/bitbuddies/codex/banked-resets/use", post(sessions::resets::consume))
+        .route(
+            "/api/host/bitbuddies-codex/resets",
+            post(sessions::resets::complete).layer(DefaultBodyLimit::max(512 * 1024)),
+        )
         .route(
             "/api/bitbuddies/codex",
             get(sessions::list)

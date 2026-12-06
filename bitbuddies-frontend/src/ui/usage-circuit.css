@@ -138,3 +138,159 @@
 .ui-quota-circuit__digits .ui-quota-circuit__glyph--noite { display: none; }
 :root[data-theme='noite'] .ui-quota-circuit__digits .ui-quota-circuit__glyph--dia { display: none; }
 :root[data-theme='noite'] .ui-quota-circuit__digits .ui-quota-circuit__glyph--noite { display: block; }
+
+.ui-banked {
+  margin-top: 11px;
+  padding: 9px 10px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 6px;
+  background: var(--bitbuddies-color-surface);
+  display: grid;
+  gap: 8px;
+  font: 12px/1.4 var(--font-ui);
+}
+.ui-banked[hidden] { display: none; }
+.ui-banked--empty {
+  background: transparent;
+  border-style: dashed;
+  padding: 8px 10px;
+}
+.ui-banked__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ui-banked__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 12.5px;
+}
+.ui-banked__count {
+  font: 18px/1 var(--font-label);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bitbuddies-color-action);
+  color: var(--bitbuddies-color-action-text);
+}
+.ui-banked__count--zero {
+  background: var(--bitbuddies-color-field);
+  color: var(--bitbuddies-color-text-muted);
+  border: 1px solid var(--ui-line-strong);
+}
+.ui-banked__sub {
+  font-size: 11px;
+  color: var(--bitbuddies-color-text-muted);
+}
+.ui-banked__list {
+  display: grid;
+  gap: 6px;
+}
+.ui-banked__credit {
+  padding: 7px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--ui-line);
+  background: var(--bitbuddies-color-field);
+  display: grid;
+  gap: 6px;
+}
+.ui-banked__credit-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ui-banked__credit-meta { min-width: 0; }
+.ui-banked__credit-name {
+  font-weight: 650;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ui-banked__credit-exp {
+  font-size: 11px;
+  color: var(--bitbuddies-color-text-muted);
+}
+.ui-banked__confirm {
+  padding: 8px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--bitbuddies-color-structure);
+  background: var(--bitbuddies-color-surface);
+  display: grid;
+  gap: 6px;
+}
+.ui-banked__confirm-title {
+  font-weight: 700;
+  font-size: 12px;
+}
+.ui-banked__warn {
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--bitbuddies-color-state-paused) 55%, transparent);
+  background: color-mix(in srgb, var(--bitbuddies-color-state-paused) 14%, transparent);
+  color: var(--bitbuddies-color-state-paused);
+  font-size: 11px;
+  font-weight: 600;
+}
+.ui-banked__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ui-banked__btn {
+  font: 600 11.5px/1.2 var(--font-ui);
+  padding: 5px 9px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.ui-banked__btn--action {
+  background: var(--bitbuddies-color-action);
+  color: var(--bitbuddies-color-action-text);
+  border-color: #151c1f44;
+  font-weight: 700;
+}
+.ui-banked__btn--action:hover:not(:disabled) { filter: brightness(1.06); }
+.ui-banked__btn--secondary {
+  background: var(--bitbuddies-color-field);
+  color: var(--bitbuddies-color-text);
+  border-color: var(--ui-line-strong);
+}
+.ui-banked__btn--secondary:hover:not(:disabled) { background: var(--ui-bg-hover); }
+.ui-banked__btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.ui-banked__banner {
+  padding: 6px 8px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.ui-banked__banner--ok {
+  border: 1px solid color-mix(in srgb, var(--bitbuddies-color-state-running) 55%, transparent);
+  background: color-mix(in srgb, var(--bitbuddies-color-state-running) 14%, transparent);
+  color: var(--bitbuddies-color-state-running);
+}
+.ui-banked__banner--err {
+  border: 1px solid color-mix(in srgb, var(--bitbuddies-color-state-blocked) 55%, transparent);
+  background: color-mix(in srgb, var(--bitbuddies-color-state-blocked) 14%, transparent);
+  color: var(--bitbuddies-color-state-blocked);
+}
+.ui-banked__link {
+  color: var(--bitbuddies-color-focus);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ui-banked__loading {
+  height: 10px;
+  width: 65%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--ui-line) 25%, var(--ui-line-strong) 50%, var(--ui-line) 75%);
+  background-size: 200% 100%;
+  animation: ui-banked-shimmer 1.2s infinite linear;
+}
+@keyframes ui-banked-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}

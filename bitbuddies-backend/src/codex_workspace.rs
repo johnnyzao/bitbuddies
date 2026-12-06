@@ -2,6 +2,7 @@
 
 pub(crate) mod skills;
 pub(crate) mod files;
+pub(crate) mod resets;
 
 use crate::{
     api::{ApiError, ApiResult, App, bad_input, error, not_found},
@@ -240,7 +241,9 @@ pub(crate) struct Workspace {
     host_projects: Vec<String>,
     host_attachments: bool,
     host_skills: bool,
+    host_banked_resets: bool,
     skill_requests: skills::Requests,
+    reset_requests: resets::Requests,
 }
 
 impl Default for Workspace {
@@ -253,7 +256,9 @@ impl Default for Workspace {
             host_projects: Vec::new(),
             host_attachments: false,
             host_skills: false,
+            host_banked_resets: false,
             skill_requests: skills::Requests::default(),
+            reset_requests: resets::Requests::default(),
         }
     }
 }
@@ -830,12 +835,15 @@ fn bridge_conflict() -> ApiError {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct HostProjects {
     projects: Vec<String>,
     #[serde(default)]
     attachments: bool,
     #[serde(default)]
     skills: bool,
+    #[serde(default)]
+    banked_resets: bool,
 }
 
 pub(crate) async fn poll(
@@ -861,6 +869,7 @@ pub(crate) async fn poll(
         workspace.host_id = id.to_owned();
         workspace.host_attachments = data.attachments;
         workspace.host_skills = data.skills;
+        workspace.host_banked_resets = data.banked_resets;
         let changed = workspace.host_seen == 0 || workspace.host_projects != projects;
         if changed {
             workspace.host_projects = projects.clone();
@@ -873,8 +882,14 @@ pub(crate) async fn poll(
             .take(2)
             .collect();
         let skill_requests = workspace.skill_requests.take_batch();
+        let reset_requests = workspace.reset_requests.take_batch();
         (
-            json!({"work":work, "generation":workspace.generation, "skillRequests":skill_requests}),
+            json!({
+                "work": work,
+                "generation": workspace.generation,
+                "skillRequests": skill_requests,
+                "resetRequests": reset_requests,
+            }),
             changed,
         )
     };

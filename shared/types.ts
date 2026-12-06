@@ -283,6 +283,34 @@ export interface AccountUsage {
   fetchedAt: number;
 }
 
+/** One banked quota reset credit returned by a provider. */
+export interface BankedResetCredit {
+  id: string;
+  resetType: string;
+  status: string;
+  grantedAt: number;
+  expiresAt?: number;
+  title?: string;
+  description?: string;
+}
+
+/** Banked reset credits and optional refreshed windows for an account. */
+export interface BankedResetsSnapshot {
+  availableCount: number;
+  credits: BankedResetCredit[];
+  fiveHour?: UsageWindow;
+  sevenDay?: UsageWindow;
+  fetchedAt: number;
+}
+
+export type BankedResetOutcome = 'reset' | 'nothingToReset' | 'noCredit' | 'alreadyRedeemed' | 'unknown';
+
+/** Result of redeeming a banked reset credit. */
+export interface BankedResetConsumeResult {
+  outcome: BankedResetOutcome | string;
+  snapshot?: BankedResetsSnapshot;
+}
+
 /** An account badge and, when available, a usage reading for that profile. */
 export interface AccountInfo {
 

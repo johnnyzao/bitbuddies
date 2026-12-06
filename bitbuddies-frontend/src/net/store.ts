@@ -3,7 +3,8 @@ import type { DemoPermissionKind } from '../../../shared/demo/permission';
 import { DemoSimulator } from '../../../shared/demo/simulator';
 import { tr } from '../../../shared/i18n';
 import type {
-  Activity, AgentDetail, AgentInfo, FeedItem, OfficeSnapshot, OutboxMessage,
+  Activity, AgentDetail, AgentInfo, BankedResetConsumeResult, BankedResetCredit,
+  BankedResetsSnapshot, FeedItem, OfficeSnapshot, OutboxMessage,
   PermissionDecision, PermissionRequestInfo, RoomInfo,
 } from '../../../shared/types';
 import { OfficeStream, type EventSourceLike, type StreamMessages } from './office-stream';
@@ -93,6 +94,7 @@ export class OfficeStore {
   private displayed: OfficeSnapshot | null = null;
   private readonly agents = new Map<string, AgentInfo>();
   private readonly rooms = new Map<string, RoomInfo>();
+  private mockCodexCredits?: BankedResetCredit[];
   private notifiedUpdate = false;
   private simulation?: { engine: DemoSimulator; interval: ReturnType<typeof setInterval> };
   private readonly pending = new Map<string, OutboxMessage>();
@@ -244,6 +246,91 @@ export class OfficeStore {
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(tr('error {0}', [response.status]));
     return (await response.json()) as OutboxMessage;
+  }
+
+  private ensureMockCodexCredits(now: number): BankedResetCredit[] {
+    if (!this.mockCodexCredits) {
+      const day = 24 * 60 * 60_000;
+      this.mockCodexCredits = [
+        {
+          id: 'mock-credit-1',
+          resetType: 'codexRateLimits',
+          status: 'available',
+          grantedAt: now - 5 * day,
+          expiresAt: now + 9 * day,
+          title: tr('Promotional reset'),
+        },
+        {
+          id: 'mock-credit-2',
+          resetType: 'codexRateLimits',
+          status: 'available',
+          grantedAt: now - 2 * day,
+          expiresAt: now + 26 * day,
+          title: tr('Compensation reset'),
+        },
+      ];
+    }
+    return this.mockCodexCredits;
+  }
+
+  async codexBankedResets(): Promise<{ data?: BankedResetsSnapshot; error?: string }> {
+    if (this.mock) {
+      const now = Date.now();
+      const credits = this.ensureMockCodexCredits(now).map(credit => ({ ...credit }));
+      return {
+        data: {
+          availableCount: credits.length,
+          credits,
+          fetchedAt: now,
+        },
+      };
+    }
+    const response = await fetch('/api/bitbuddies/codex/banked-resets').catch(() => undefined);
+    if (!response) return { error: tr("No connection to BitBuddies.") };
+    const body = await optionalJson(response);
+    if (response.ok && body && typeof body === 'object') {
+      return { data: body as BankedResetsSnapshot };
+    }
+    return { error: errorText(body) ?? tr("Couldn't load banked resets (error {0}).", [response.status]) };
+  }
+
+  async useCodexBankedReset(creditId?: string): Promise<{ data?: BankedResetConsumeResult; error?: string }> {
+    if (this.mock) {
+      const now = Date.now();
+      const credits = this.ensureMockCodexCredits(now);
+      const index = creditId ? credits.findIndex(credit => credit.id === creditId) : 0;
+      if (index < 0 || credits.length === 0) {
+        return {
+          data: {
+            outcome: 'noCredit',
+            snapshot: { availableCount: credits.length, credits: credits.map(c => ({ ...c })), fetchedAt: now },
+          },
+        };
+      }
+      credits.splice(index, 1);
+      return {
+        data: {
+          outcome: 'reset',
+          snapshot: {
+            availableCount: credits.length,
+            credits: credits.map(credit => ({ ...credit })),
+            fiveHour: { utilization: 0, resetsAt: now + 5 * 60 * 60_000 },
+            fetchedAt: now,
+          },
+        },
+      };
+    }
+    const idempotencyKey = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `reset-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const payload = creditId ? { creditId, idempotencyKey } : { idempotencyKey };
+    const response = await request('/api/bitbuddies/codex/banked-resets/use', 'POST', payload).catch(() => undefined);
+    if (!response) return { error: tr("No connection to BitBuddies.") };
+    const body = await optionalJson(response);
+    if (response.ok && body && typeof body === 'object') {
+      return { data: body as BankedResetConsumeResult };
+    }
+    return { error: errorText(body) ?? tr("Couldn't apply the banked reset (error {0}).", [response.status]) };
   }
 
   private stageDemoMessage(agentId: string, text: string): ServerMessage {

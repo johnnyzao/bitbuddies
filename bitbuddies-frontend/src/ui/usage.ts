@@ -1,9 +1,10 @@
 // Account quota badges and their 5-hour and weekly details. Never present unknown usage as zero.
-import type { AccountInfo } from '../../../shared/types';
+import type { AccountInfo, BankedResetsSnapshot } from '../../../shared/types';
 import type { UiContext } from './context';
 import { h, iconButton, KeyedList, setAttr, setHidden, setStyleVar, setText, setTitle, setVariant } from './dom';
 import { factPair } from './fact-pair';
 import { readUsageCard } from './usage-card-model';
+import { UsageBankedResets } from './usage-banked-resets';
 import { UsageCircuit } from './usage-circuit';
 import { ICONS } from './icons';
 import { updateUsagePortrait } from './usage-portrait';
@@ -33,10 +34,12 @@ export function richText(text: string): Node[] {
 }
 
 interface CardRefs {
+  accountId: string;
   chip: HTMLElement;
   tip: HTMLElement;
   tipChip: HTMLElement;
   circuit: UsageCircuit;
+  banked: UsageBankedResets;
   summary: HTMLButtonElement;
   tipTitle: HTMLElement;
   tipSubtitle: HTMLElement;
@@ -96,6 +99,7 @@ export function createUsageSetup(): HTMLElement {
 export class UsageCards {
   readonly el = h('div', { class: 'ui-usage on-call-usage is-empty', role: 'group', attrs: { 'aria-label': tr("Usage by account") } });
   private readonly refs = new WeakMap<HTMLElement, CardRefs>();
+  private readonly codexOverrides = new Map<string, BankedResetsSnapshot>();
   private readonly cards = new KeyedList<QuotaTick>(this.el, {
     key: ({ account }) => account.id,
     create: () => this.createCard(),
@@ -104,9 +108,30 @@ export class UsageCards {
 
   constructor(private readonly ctx: UiContext) {}
 
+  private applyOverride(account: AccountInfo): AccountInfo {
+    const fresh = this.codexOverrides.get(account.id);
+    if (!fresh || (!fresh.fiveHour && !fresh.sevenDay)) return account;
+    if (account.usage && account.usage.fetchedAt > fresh.fetchedAt) {
+      this.codexOverrides.delete(account.id);
+      return account;
+    }
+    return {
+      ...account,
+      usageStatus: 'ok',
+      usage: {
+        ...(account.usage ?? { source: 'codex', fetchedAt: fresh.fetchedAt }),
+        source: 'codex',
+        noQuota: false,
+        fiveHour: fresh.fiveHour ?? account.usage?.fiveHour,
+        sevenDay: fresh.sevenDay ?? account.usage?.sevenDay,
+        fetchedAt: fresh.fetchedAt,
+      },
+    };
+  }
+
   render(): void {
     const time = this.ctx.now();
-    const batch = this.ctx.store.snapshot?.accounts?.map(account => ({ account, time })) ?? [];
+    const batch = this.ctx.store.snapshot?.accounts?.map(account => ({ account: this.applyOverride(account), time })) ?? [];
     this.cards.sync(batch);
     const count = batch.length;
     this.el.classList.toggle('is-empty', !count);
@@ -124,6 +149,13 @@ export class UsageCards {
     const tipSetup = h('div', { class: 'ui-usage-tip__setup' }, h('p', { class: 'ui-usage-tip__setup-title', text: tr("How to get live usage") }), createUsageSetup());
     const details = h('details', { class: 'ui-quota-card__details' }, h('summary', { text: tr('Details') }), tipRows, tipSetup);
     const circuit = new UsageCircuit();
+    let cardRef: CardRefs | undefined;
+    const banked = new UsageBankedResets(this.ctx, (snapshot) => {
+      if (cardRef?.accountId && (snapshot.fiveHour || snapshot.sevenDay)) {
+        this.codexOverrides.set(cardRef.accountId, snapshot);
+        this.render();
+      }
+    });
     const summary = h('button', {
       class: 'ui-usage-card__summary', type: 'button', attrs: { popovertarget: tipId, 'aria-controls': tipId, 'aria-expanded': 'false' },
     });
@@ -132,7 +164,7 @@ export class UsageCards {
       summary.focus({ preventScroll: true });
     }, 'ui-quota-card__close');
     const head = h('div', { class: 'ui-quota-card__head' }, tipChip, h('div', {}, tipTitle, tipSubtitle), close);
-    const tip = h('div', { class: 'ui-usage-tip ui-quota-card', role: 'region', attrs: { id: tipId, popover: 'auto', 'aria-labelledby': tipTitle.id } }, head, circuit.el, tipNote, details);
+    const tip = h('div', { class: 'ui-usage-tip ui-quota-card', role: 'region', attrs: { id: tipId, popover: 'auto', 'aria-labelledby': tipTitle.id } }, head, circuit.el, banked.el, tipNote, details);
     const card = h('div', { class: 'ui-usage-card' }, chip, tip, summary);
     const positionTip = () => {
       const { top, left, originX } = placeQuotaPopover(card.getBoundingClientRect(), window.innerWidth);
@@ -146,18 +178,22 @@ export class UsageCards {
         positionTip();
         window.addEventListener('resize', positionTip);
         circuit.open(tip);
+        banked.onOpen();
       } else {
         window.removeEventListener('resize', positionTip);
         circuit.close();
+        banked.onClose();
       }
     });
     tip.addEventListener('toggle', () => setAttr(summary, 'aria-expanded', String(tip.matches(':popover-open'))));
-    this.refs.set(card, { chip, tip, tipChip, circuit, summary, tipTitle, tipSubtitle, tipRows, tipNote, tipSetup });
+    cardRef = { accountId: '', chip, tip, tipChip, circuit, banked, summary, tipTitle, tipSubtitle, tipRows, tipNote, tipSetup };
+    this.refs.set(card, cardRef);
     return card;
   }
 
   private updateCard(card: HTMLElement, { account, time }: QuotaTick): void {
     const elements = this.refs.get(card)!;
+    elements.accountId = account.id;
     const quota = readUsageCard(account, time);
     setAttr(card, 'data-provider', quota.provider);
     setAttr(elements.chip, 'data-account-key', account.short);
@@ -181,5 +217,6 @@ export class UsageCards {
       quota.primaryGroupLabel,
       quota.groups,
     );
+    elements.banked.sync(quota.provider, quota.five.view?.pct ?? null);
   }
 }
