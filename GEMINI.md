@@ -89,7 +89,7 @@ Usar o prompt correspondente desde a fase de exploração. Aplicar ambos quando 
 
 ## Coautoria nos commits e branch principal
 
-- Trabalhar e enviar as alterações diretamente para a branch `main`. Não criar branches paralelas salvo pedido explícito do utilizador.
+- Trabalhar e enviar as alterações diretamente para a branch `main`. Se houver necessidade de criar uma branch paralela (por exemplo, para evitar conflitos), pedir primeiro autorização ao utilizador e apagá-la (local e remotamente) assim que as alterações forem integradas na `main`.
 - Manter sempre a identidade Git do utilizador como autor e acrescentar uma linha `Co-authored-by:` para cada IA que contribuiu de forma efetiva para as alterações incluídas no commit (por exemplo, Claude, Gemini CLI ou Codex).
 - Quando uma sessão retoma, completa ou testa trabalho iniciado por outra IA, incluir **todas** as IAs que contribuíram para esse commit — nunca omitir a IA anterior nem atribuir os créditos apenas a quem faz o commit.
 - Se a sessão apenas executar o commit/push de alterações feitas por outra IA (sem contribuições próprias ao código, testes ou documentação), incluir apenas a IA que produziu essas alterações e **não** acrescentar a própria sessão como coautora.
