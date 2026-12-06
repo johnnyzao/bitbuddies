@@ -81,6 +81,8 @@ Usa <kbd>/</kbd> para procurar um agente ou projeto, <kbd>O</kbd> para voltar à
 2. Escolhe o motor no botão ao lado de **Enviar** (**Codex**, **Claude Code** ou **Antigravity**) e envia o primeiro pedido. O BitBuddies inicia a sessão nessa pasta e abre-a no terminal do escritório.
 3. Alterna entre os separadores para acompanhar conversas independentes. O histórico permite consultar sessões anteriores, e o replay percorre a atividade gravada pelo servidor.
 
+Ao escolher **Codex**, o botão **Esforço** mostra os níveis que o modelo do projeto suporta. A escolha aplica-se apenas à conversa iniciada pela Central. Sem escolha explícita, mantém-se a predefinição do Codex.
+
 ## Regras do escritório
 
 ### Projetos, salas e sessões

@@ -56,6 +56,7 @@ export class ProjectComposer {
     private sentImages: Map<string, string>,
     /** Optional control joined to the send button, such as the engine picker of a new session. */
     sendPrefix?: HTMLElement,
+    sendOption?: HTMLElement,
   ) {
     this.input.id = inputId;
     this.label.htmlFor = inputId;
@@ -94,7 +95,9 @@ export class ProjectComposer {
       this.skillPicker.el,
       h('div', { class: 'cp-compose-bar' },
         h('div', { class: 'cp-compose-tools' }, this.fileInput, this.attach, this.dictation.el),
-        sendPrefix ? h('div', { class: 'cp-split' }, sendPrefix, this.send) : this.send,
+        sendPrefix ? (sendOption
+          ? h('div', { class: 'cp-compose-actions' }, sendOption, h('div', { class: 'cp-split' }, sendPrefix, this.send))
+          : h('div', { class: 'cp-split' }, sendPrefix, this.send)) : this.send,
       ),
       this.status,
     );

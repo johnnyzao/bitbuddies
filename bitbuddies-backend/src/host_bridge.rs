@@ -320,7 +320,7 @@ impl Bridge {
     }
 
     async fn listen_workspace(&self) {
-        use crate::codex_workspace::{BRIDGE_HEADER, resets, skills};
+        use crate::codex_workspace::{BRIDGE_HEADER, effort, resets, skills};
         let Some(bin) = self.codex.as_ref() else {
             return;
         };
@@ -344,7 +344,7 @@ impl Bridge {
                 .client
                 .post(format!("{prefix}/poll"))
                 .header(BRIDGE_HEADER, &bridge_id)
-                .json(&json!({"projects":projects,"attachments":true,"skills":true,"bankedResets":true}))
+                .json(&json!({"projects":projects,"attachments":true,"skills":true,"bankedResets":true,"effort":true}))
                 .timeout(Duration::from_secs(5))
                 .send()
                 .await
@@ -382,6 +382,21 @@ impl Bridge {
                             .timeout(Duration::from_secs(3))
                             .send()
                             .await;
+                    });
+                }
+                let effort_requests = serde_json::from_value::<Vec<effort::CatalogRequest>>(
+                    payload["effortRequests"].take(),
+                ).unwrap_or_default();
+                for request in effort_requests.into_iter().take(2) {
+                    let client = self.client.clone();
+                    let bin = bin.clone();
+                    let bridge_id = bridge_id.clone();
+                    let endpoint = format!("{prefix}/effort");
+                    tokio::spawn(async move {
+                        let catalog = effort::catalog(Some(&bin), &request.project).await;
+                        let _ = client.post(endpoint).header(BRIDGE_HEADER, bridge_id)
+                            .json(&effort::CatalogReply { id: request.id, catalog })
+                            .timeout(Duration::from_secs(3)).send().await;
                     });
                 }
                 let reset_requests = serde_json::from_value::<Vec<resets::HostRequest>>(

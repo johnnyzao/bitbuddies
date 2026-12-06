@@ -12,6 +12,7 @@ import { h, iconButton, setHidden, setText } from './dom';
 import { normalizeSearch } from './format';
 import { PopupShell, type PopupOrigin } from './popup-shell';
 import { ProjectComposer, type Attachment } from './project-composer';
+import { ProjectEffort } from './project-effort';
 import { createProjectIcon, paintProjectIcon, ProjectIconEditor, projectPathKey } from './project-icons';
 import { antigravityRequest, spawnRequest, type AntigravityReply, type HostLaunchReply } from './spawn-operation';
 import './project-center.css';
@@ -77,6 +78,7 @@ export class ProjectCenter {
   private feedback = h('p', { class: 'cp-feedback', role: 'status', hidden: true }, this.feedbackSpinner, this.feedbackText);
   private cleanup = button(tr("Close session"), () => void this.closeFailed(), 'cp-quiet-button cp-close-failed');
   private engineMenu = new ChoiceMenu('cp-engine', tr("Session engine"), [], value => this.chooseEngine(value as Engine), { placement: 'up' });
+  private effort = new ProjectEffort(project => this.workspace.effort(project));
   private engineOptionsKey = '';
   private engines = storedEngines();
   private claudeLaunch: ClaudeLaunch | undefined;
@@ -99,6 +101,7 @@ export class ProjectCenter {
       project => workspace.skills(project),
       workspace.images,
       this.engineMenu.el,
+      this.effort.el,
     );
     this.engineMenu.el.classList.add('cp-engine');
     const title = tr("Project Center");
@@ -152,7 +155,7 @@ export class ProjectCenter {
     this.el = h('dialog', {
       class: 'cp-workspace', attrs: { id: 'project-center', 'aria-labelledby': 'cp-window-title', 'data-view': 'projects' },
     }, h('div', { class: 'cp-window' }, header, h('div', { class: 'cp-window-body' }, projects, this.startPanel)));
-    this.shell = new PopupShell(this.el, () => { if (!this.composer.dismissSkills()) this.recess(); });
+    this.shell = new PopupShell(this.el, () => { if (!this.effort.dismiss(true) && !this.composer.dismissSkills()) this.recess(); });
     this.search.addEventListener('input', () => this.render());
     this.el.addEventListener('close', () => {
       if (!this.el.open) this.button.setAttribute('aria-expanded', 'false');
@@ -163,6 +166,7 @@ export class ProjectCenter {
       event.stopPropagation();
       if (CSS.supports('selector(select:open)') && this.el.querySelector('select:open')) return;
       event.preventDefault();
+      if (this.effort.dismiss(true)) return;
       if (event.target === this.search && this.search.value) { this.clearSearch(); return; }
       if (!this.composer.dismissSkills()) this.recess();
     });
@@ -208,6 +212,7 @@ export class ProjectCenter {
     if (this.claudeLaunch) this.claudeLaunch.reveal = false;
     this.filterMenu.dismiss(false, true);
     this.engineMenu.dismiss(false, true);
+    this.effort.dismiss();
     this.composer.close();
     this.shell.close(!animate);
   }
@@ -248,7 +253,10 @@ export class ProjectCenter {
     const failed = engine === 'codex'
       ? data?.tabs.find(tab => tab.project === project && tab.status === 'idle' && !!tab.error && !this.workspace.agentFor(tab))
       : undefined;
-    const reason = this.problem || this.workspace.refreshError || failed?.error ||
+    const codexError = failed?.error === 'This reasoning level is no longer available for the Codex model.'
+      ? tr("This reasoning level is no longer available for the Codex model.")
+      : failed?.error === 'Could not load Codex reasoning levels.' ? tr("Could not load Codex reasoning levels.") : failed?.error;
+    const reason = this.problem || this.workspace.refreshError || codexError ||
       (pending ? tr("Starting the {0} session…", [ENGINE_NAME[engine]]) :
         project && data && !this.engineAvailable(engine) ? tr("{0} is not available on this computer yet.", [ENGINE_NAME[engine]]) : '');
     setText(this.title, project);
@@ -268,6 +276,7 @@ export class ProjectCenter {
     const codex = engine === 'codex';
     const busy = codex ? this.workspace.busy : this.claudeStarting;
     this.engineMenu.setDisabled(busy || pending);
+    this.effort.sync(codex && !mock && data?.effort === true && this.workspace.ready ? project : '', busy || pending || !!failed);
     this.composer.render(project && !mock ? {
       key: project, first: true, name: ENGINE_NAME[engine], pending: busy || pending,
       enabled: this.engineAvailable(engine) && !busy && !pending && !failed,
@@ -435,7 +444,8 @@ export class ProjectCenter {
     if (launch && tab?.status !== 'idle') return false;
     this.problem = '';
     try {
-      const { id } = await this.workspace.act<{ id: string }>('', { project, text, attachments, skills });
+      const { id } = await this.workspace.act<{ id: string }>('', { project, text, attachments, skills, effort: this.effort.value(project) });
+      this.effort.sync('', false);
       this.launches.set(project, { id, reveal: this.el.open && this.project === project });
       this.ctx.invalidate();
       return true;

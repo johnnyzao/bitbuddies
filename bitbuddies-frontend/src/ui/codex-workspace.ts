@@ -5,6 +5,7 @@ import type { UiContext } from './context';
 import type { AttachmentLabel } from './project-composer';
 import { projectPathKey } from './project-icons';
 import type { ProjectSkill } from './project-skills';
+import type { EffortCatalog } from './project-effort';
 
 interface Question {
   id: string;
@@ -39,7 +40,7 @@ interface CodexTabSummary extends Omit<CodexTab, 'messages'> {
 }
 
 interface Conversation { revision: number; messages: CodexMessage[] }
-interface Workspace { root: string | null; projects: string[]; ready: boolean; attachments: boolean; tabs: CodexTabSummary[] }
+interface Workspace { root: string | null; projects: string[]; ready: boolean; attachments: boolean; effort?: boolean; tabs: CodexTabSummary[] }
 const emptyMessages: CodexMessage[] = [];
 
 const endpoint = '/api/bitbuddies/codex';
@@ -137,6 +138,10 @@ export class CodexWorkspace {
 
   async skills(project: string): Promise<ProjectSkill[]> {
     return (await request<{ skills: ProjectSkill[] }>('/skills', { project })).skills;
+  }
+
+  effort(project: string): Promise<EffortCatalog> {
+    return request<EffortCatalog>('/effort', { project });
   }
 
   async act<T>(path: string, data: object): Promise<T> {

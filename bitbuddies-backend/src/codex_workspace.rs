@@ -3,6 +3,7 @@
 pub(crate) mod skills;
 pub(crate) mod files;
 pub(crate) mod resets;
+pub(crate) mod effort;
 
 use crate::{
     api::{ApiError, ApiResult, App, bad_input, error, not_found},
@@ -75,13 +76,16 @@ mod tests {
         let (app, router) = fixture.app();
         let router = local(router);
         let mut tab = Tab {
-            id: "sample".into(), project: "Project".into(), thread: None,
+            id: "sample".into(), project: "Project".into(), thread: None, effort: Some(effort::Effort::Ultra),
             messages: Vec::new(), messages_revision: 0, status: "idle", error: None,
             intervention: None, decision: None, queued: VecDeque::new(), running: None,
         };
-        queue(&mut tab, "sample".into(), Some(Prompt {
+        let work = queue(&mut tab, "sample".into(), Some(Prompt {
             text: "Sample conversation".into(), attachments: Vec::new(), skills: Vec::new(),
-        }), false);
+        }), false).unwrap();
+        assert_eq!(json!(work)["effort"], "ultra");
+        assert_eq!(turn_params("thread", Vec::new(), work.effort)["effort"], "ultra");
+        assert!(turn_params("thread", Vec::new(), None).get("effort").is_none());
         app.codex_workspace.lock().unwrap().tabs.insert(tab.id.clone(), tab);
         let base = "/api/bitbuddies/codex";
         let list = json_body(request(&router, Method::GET, &format!("{base}/overview"), None).await).await;
@@ -103,7 +107,7 @@ mod tests {
         let thread = "b159489a-9c2c-4c4a-af67-371dc8fe3dff";
         let (send, receive) = oneshot::channel();
         let tab = Tab {
-            id: "sample".into(), project: "Project".into(), thread: Some(thread.into()),
+            id: "sample".into(), project: "Project".into(), thread: Some(thread.into()), effort: None,
             messages: Vec::new(), messages_revision: 0, status: "waiting", error: None,
             intervention: Some(Intervention {
                 id: "decision".into(), title: "Approve this command?".into(),
@@ -136,6 +140,8 @@ pub(crate) struct Work {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     skills: Vec<skills::SkillId>,
     thread: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    effort: Option<effort::Effort>,
     queued_at: u64,
 }
 
@@ -185,6 +191,8 @@ struct Tab {
     id: String,
     project: String,
     thread: Option<String>,
+    #[serde(skip)]
+    effort: Option<effort::Effort>,
     messages: Vec<Message>,
     #[serde(skip)]
     messages_revision: u64,
@@ -242,8 +250,10 @@ pub(crate) struct Workspace {
     host_attachments: bool,
     host_skills: bool,
     host_banked_resets: bool,
+    host_effort: bool,
     skill_requests: skills::Requests,
     reset_requests: resets::Requests,
+    effort_requests: effort::Requests,
 }
 
 impl Default for Workspace {
@@ -257,8 +267,10 @@ impl Default for Workspace {
             host_attachments: false,
             host_skills: false,
             host_banked_resets: false,
+            host_effort: false,
             skill_requests: skills::Requests::default(),
             reset_requests: resets::Requests::default(),
+            effort_requests: effort::Requests::default(),
         }
     }
 }
@@ -297,6 +309,10 @@ impl Workspace {
 
     fn accepts_skills(&self, app: &App) -> bool {
         self.ready(app) && (!app.config.docker || self.host_skills)
+    }
+
+    fn accepts_effort(&self, app: &App) -> bool {
+        self.ready(app) && (!app.config.docker || self.host_effort)
     }
 
     fn expire(&mut self) {
@@ -454,6 +470,8 @@ pub(crate) struct Start {
     project: String,
     text: Option<String>,
     #[serde(default)]
+    effort: Option<effort::Effort>,
+    #[serde(default)]
     attachments: Vec<Attachment>,
     #[serde(default)]
     skills: Vec<skills::SkillId>,
@@ -509,7 +527,7 @@ pub(crate) async fn overview(State(app): State<Arc<App>>) -> ApiResult {
         }).collect::<Vec<_>>(),
     })).collect();
     Ok(Json(json!({"root": root, "projects": projects, "ready": workspace.ready(&app),
-        "attachments": workspace.accepts_attachments(&app), "tabs": tabs})))
+        "attachments": workspace.accepts_attachments(&app), "effort": workspace.accepts_effort(&app), "tabs": tabs})))
 }
 
 pub(crate) async fn conversation(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult {
@@ -534,6 +552,9 @@ pub(crate) async fn start(State(app): State<Arc<App>>, Json(body): Json<Start>) 
     if !workspace.ready(&app) {
         return Err(unavailable());
     }
+    if body.effort.is_some() && !workspace.accepts_effort(&app) {
+        return Err(error(StatusCode::SERVICE_UNAVAILABLE, "The Codex helper does not support reasoning levels yet."));
+    }
     if prompt
         .as_ref()
         .is_some_and(|prompt| !prompt.attachments.is_empty())
@@ -556,6 +577,7 @@ pub(crate) async fn start(State(app): State<Arc<App>>, Json(body): Json<Start>) 
         id: id.clone(),
         project: body.project,
         thread: None,
+        effort: body.effort,
         messages: Vec::new(),
         messages_revision: 0,
         status: "idle",
@@ -782,6 +804,7 @@ fn queue(tab: &mut Tab, id: String, prompt: Option<Prompt>, docker: bool) -> Opt
         id: work_id,
         tab: id,
         project: tab.project.clone(),
+        effort: if prompt.is_some() { tab.effort } else { None },
         prompt,
         attachments,
         skills,
@@ -844,6 +867,8 @@ pub(crate) struct HostProjects {
     skills: bool,
     #[serde(default)]
     banked_resets: bool,
+    #[serde(default)]
+    effort: bool,
 }
 
 pub(crate) async fn poll(
@@ -870,6 +895,7 @@ pub(crate) async fn poll(
         workspace.host_attachments = data.attachments;
         workspace.host_skills = data.skills;
         workspace.host_banked_resets = data.banked_resets;
+        workspace.host_effort = data.effort;
         let changed = workspace.host_seen == 0 || workspace.host_projects != projects;
         if changed {
             workspace.host_projects = projects.clone();
@@ -883,12 +909,14 @@ pub(crate) async fn poll(
             .collect();
         let skill_requests = workspace.skill_requests.take_batch();
         let reset_requests = workspace.reset_requests.take_batch();
+        let effort_requests = if data.effort { workspace.effort_requests.take_batch() } else { Vec::new() };
         (
             json!({
                 "work": work,
                 "generation": workspace.generation,
                 "skillRequests": skill_requests,
                 "resetRequests": reset_requests,
+                "effortRequests": effort_requests,
             }),
             changed,
         )
@@ -1275,11 +1303,12 @@ impl Processes {
         if session.engine.is_none() {
             match tokio::time::timeout(
                 Duration::from_secs(25),
-                Engine::open(bin, &folder, work.thread.as_deref()),
+                Engine::open(bin, &folder, work.thread.as_deref(), work.effort),
             )
             .await
             {
                 Ok(Ok(opened)) => session.engine = Some(opened),
+                Ok(Err(reason)) if reason == effort::UNSUPPORTED || reason == effort::UNAVAILABLE => return failure(None, reason),
                 _ => return failure(None, "Could not open a session in Codex."),
             }
         }
@@ -1388,6 +1417,14 @@ struct Engine {
 type EngineResult<T> = Result<T, &'static str>;
 const PIPE_ERROR: &str = "The connection to Codex ended.";
 
+fn turn_params(thread: &str, input: Vec<Value>, effort: Option<effort::Effort>) -> Value {
+    let mut params = json!({"threadId": thread, "input": input});
+    if let Some(effort) = effort {
+        params["effort"] = json!(effort);
+    }
+    params
+}
+
 impl Engine {
     async fn connect(bin: &FsPath, folder: &FsPath) -> EngineResult<Self> {
         let mut cmd = Command::new(bin);
@@ -1416,8 +1453,11 @@ impl Engine {
         Ok(app)
     }
 
-    async fn open(bin: &FsPath, folder: &FsPath, resume: Option<&str>) -> EngineResult<Self> {
+    async fn open(bin: &FsPath, folder: &FsPath, resume: Option<&str>, effort: Option<effort::Effort>) -> EngineResult<Self> {
         let mut app = Self::connect(bin, folder).await?;
+        if resume.is_none() && let Some(effort) = effort {
+            effort::check(&mut app, folder, effort).await?;
+        }
         let cwd = display_path(folder);
         let reply = match resume {
             Some(id) if valid_thread(id) => {
@@ -1593,7 +1633,7 @@ impl Engine {
         reporter: &Reporter,
     ) -> EngineResult<String> {
         let started = self
-            .call("turn/start", json!({"threadId":self.thread,"input":input}))
+            .call("turn/start", turn_params(&self.thread, input, work.effort))
             .await?;
         let turn = started["turn"]["id"].as_str().ok_or(PIPE_ERROR)?;
         let mut reply = String::new();
