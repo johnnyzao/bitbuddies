@@ -183,6 +183,7 @@ export function createUI(root: HTMLElement, store: OfficeStore,
   const terminal = new TerminalPanel(ctx, pty);
   // Session history (terminal): button in the top bar panel group.
   const history = new HistoryDialog(ctx, terminal);
+  terminal.connectHistory(() => history.toggle());
   topbar.addPanelButton(history.button, tr("Session history"), true);
   // Agent terminal: the interactive if the session runs here; otherwise the reader, with "Take it from here" to
   // continue in this window (without reading, the interactive shows the "in another terminal" warning).

@@ -7,6 +7,22 @@ const call = (id: string): ToolEntry => ({ kind: 'tool', id, at: 2, tool: 'Bash'
 const output = (id: string, toolUseId: string): ResultEntry => ({ kind: 'result', id, at: 3, toolUseId, text: 'Passed' });
 
 describe('terminal transcript window', () => {
+  it('only exposes the latest thinking row until a new event or a reset', () => {
+    const log = new TerminalLog();
+    const first = { kind: 'thinking', id: 'first', at: 2 } as const;
+    const latest = { kind: 'thinking', id: 'latest', at: 3 } as const;
+    log.push([first, latest]);
+    expect(log.thinkingTail()).toBe('thinking:latest');
+    log.push([first]);
+    expect(log.thinkingTail()).toBe('thinking:latest');
+    log.push([prompt('next')]);
+    expect(log.thinkingTail()).toBeUndefined();
+    log.reset();
+    log.push([latest]);
+    log.trim(0);
+    expect(log.thinkingTail()).toBeUndefined();
+  });
+
   it('folds a result into a new tool row without moving the row or emitting an update', () => {
     const log = new TerminalLog();
     const tool = call('build');

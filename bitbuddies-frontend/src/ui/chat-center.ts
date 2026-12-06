@@ -1,0 +1,235 @@
+import { intlLocale, tr } from '../../../shared/i18n';
+import type { AgentInfo, Provider } from '../../../shared/types';
+import { attachScrollbar, ChoiceMenu, type ChoiceOption } from './component-motion';
+import type { UiContext } from './context';
+import { h, iconButton, setAttr, setHidden, setText } from './dom';
+import { formatClock } from './format';
+import { ICONS } from './icons';
+import { statusLabel } from './model';
+import { PROVIDER_NAME, providerOf } from './provider';
+import { readUsageCard } from './usage-card-model';
+import { UsageCircuit } from './usage-circuit';
+import { updateUsagePortrait } from './usage-portrait';
+
+type SessionOption = ChoiceOption & { provider: Provider };
+const count = new Intl.NumberFormat(intlLocale());
+
+function providerMark(provider: Provider): HTMLElement {
+  const mark = h('span', { class: 'ui-chat__engine', attrs: { 'aria-hidden': 'true' } });
+  updateUsagePortrait(mark, mark, provider);
+  return mark;
+}
+
+export class ChatEngineBadge {
+  private readonly label = h('span');
+  readonly el = h('span', { class: 'ui-chat__engine-badge', hidden: true }, this.label);
+  private provider?: Provider;
+
+  render(provider: Provider | undefined): void {
+    if (provider === this.provider) return;
+    this.provider = provider;
+    setHidden(this.el, !provider);
+    if (!provider) return;
+    setText(this.label, PROVIDER_NAME[provider]);
+    this.el.replaceChildren(providerMark(provider), this.label);
+  }
+}
+
+class SessionChoice {
+  readonly control: ChoiceMenu;
+  private readonly triggerMark = h('span', { class: 'ui-chat__engine-slot' });
+  private lastProvider?: Provider;
+  private signature = '';
+
+  constructor(id: string, label: string, onSelect: (id: string) => void) {
+    this.control = new ChoiceMenu(id, label, [], onSelect, { stableSize: true });
+    const value = this.control.trigger.firstElementChild!;
+    const identity = h('span', { class: 'ui-chat__choice-label' });
+    value.before(identity);
+    identity.append(this.triggerMark, value);
+  }
+
+  render(options: SessionOption[], selected: string): void {
+    const signature = JSON.stringify(options);
+    if (signature !== this.signature) {
+      this.signature = signature;
+      this.control.setOptions(options, selected);
+      Array.from(this.control.menu.children).forEach((item, index) => {
+        const option = options[index];
+        item.replaceChildren(providerMark(option.provider), h('span', { class: 'bb-choice__value', text: option.label }));
+        const label = `${option.label} · ${PROVIDER_NAME[option.provider]}`;
+        item.setAttribute('aria-label', label);
+        item.setAttribute('title', label);
+      });
+    } else if (this.control.value !== selected) this.control.setValue(selected);
+    const option = options.find(row => row.value === this.control.value);
+    if (option?.provider !== this.lastProvider) {
+      this.lastProvider = option?.provider;
+      this.triggerMark.replaceChildren(...(option ? [providerMark(option.provider)] : []));
+    }
+    this.control.trigger.title = option ? `${option.label} · ${PROVIDER_NAME[option.provider]}` : '';
+  }
+
+  close(): void { this.control.close(false, true); }
+}
+
+export class ChatNavigation {
+  readonly compact: HTMLElement;
+  private readonly names: SessionChoice;
+  private readonly sessions: SessionChoice;
+
+  constructor(open: (id: string) => void) {
+    this.names = new SessionChoice('chat-agent-options', tr('Choose an agent'), open);
+    this.sessions = new SessionChoice('chat-session-options', tr('Choose a session'), open);
+    this.compact = h('div', { class: 'ui-chat__compact' }, this.names.control.el, this.sessions.control.el);
+  }
+
+  render(peers: readonly AgentInfo[], live?: AgentInfo): void {
+    const list = live && !peers.some(peer => peer.id === live.id) ? [...peers, live] : peers;
+    const current = live?.id ?? '';
+    const choices = list.map(agent => ({ value: agent.id, label: agent.name, provider: providerOf(agent) }));
+    this.names.render(choices, current);
+    this.sessions.render(choices.map((choice, index) => ({ ...choice, label: list[index].title?.trim() || choice.label })), current);
+    setHidden(this.compact, !list.length);
+  }
+
+  escape(): boolean {
+    const menu = [this.names, this.sessions].find(choice => choice.control.isOpen);
+    if (!menu) return false;
+    menu.control.close(true);
+    return true;
+  }
+
+  close(): void { this.names.close(); this.sessions.close(); }
+}
+
+export class ChatMonitor {
+  readonly el: HTMLElement;
+  readonly button: HTMLButtonElement;
+  private readonly body = h('div', { class: 'ui-chat__monitor-body' });
+  private readonly close: HTMLButtonElement;
+  private readonly quota = new UsageCircuit();
+  private readonly modes = { wide: true, compact: false };
+  private compact = false;
+  private signature = '';
+  private leaving?: HTMLElement;
+  private transition?: Animation;
+
+  constructor(private readonly ctx: UiContext, private readonly open: (id: string) => void) {
+    const title = tr('Activity & team');
+    this.button = iconButton(ICONS.sidebar, title, () => this.setOpen(!this.isOpen, true), 'ui-icon-btn--sm');
+    this.close = iconButton(ICONS.close, tr('Close'), () => this.setOpen(false, true), 'ui-icon-btn--sm');
+    this.el = h('aside', { class: 'ui-chat__monitor', attrs: { id: 'chat-monitor', 'aria-label': title } },
+      h('div', { class: 'ui-chat__monitor-head' }, h('h2', { text: title }), this.close), attachScrollbar(this.body, title).el);
+    this.button.setAttribute('aria-controls', this.el.id);
+  }
+
+  get isOpen(): boolean { return this.modes[this.compact ? 'compact' : 'wide']; }
+
+  layout(compact: boolean): void {
+    this.cancelMotion();
+    this.compact = compact;
+    this.sync();
+  }
+
+  private setOpen(open: boolean, focus: boolean): void {
+    this.cancelMotion();
+    const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const outgoing = !open && motion ? this.captureExit() : undefined;
+    this.modes[this.compact ? 'compact' : 'wide'] = open;
+    this.sync();
+    if (open && motion) this.transition = this.el.animate?.([{ opacity: .65, translate: '10px 0' }, { opacity: 1, translate: '0 0' }], { duration: 190, easing: 'ease-out' });
+    if (outgoing) {
+      this.leaving = outgoing;
+      const animation = this.transition = outgoing.animate([
+        { opacity: 1, translate: '0 0' },
+        { opacity: .84, translate: '1px 0', offset: .24 },
+        { opacity: 0, translate: '4px 0' },
+      ], { duration: 195, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'forwards' });
+      animation.onfinish = () => { if (this.transition === animation) this.cancelMotion(); };
+    }
+    if (focus) (open ? this.close : this.button).focus({ preventScroll: true });
+    this.ctx.invalidate();
+  }
+
+  cancelMotion(): void {
+    this.transition?.cancel();
+    this.transition = undefined;
+    this.leaving?.remove();
+    this.leaving = undefined;
+  }
+
+  private captureExit(): HTMLElement | undefined {
+    const parent = this.el.parentElement;
+    if (!parent || !this.el.animate) return;
+    const box = this.el.getBoundingClientRect();
+    const frame = parent.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const copy = this.el.cloneNode(true) as HTMLElement;
+    copy.removeAttribute('id');
+    copy.removeAttribute('aria-label');
+    for (const child of copy.querySelectorAll('[id]')) child.removeAttribute('id');
+    copy.setAttribute('aria-hidden', 'true');
+    copy.inert = true;
+    copy.classList.add('ui-chat__monitor-exit');
+    Object.assign(copy.style, {
+      inset: 'auto',
+      left: `${box.left - frame.left}px`,
+      top: `${box.top - frame.top}px`,
+      width: `${box.width}px`,
+      height: `${box.height}px`,
+    });
+    const source = this.el.querySelectorAll('canvas');
+    copy.querySelectorAll('canvas').forEach((canvas, index) => {
+      if (source[index]?.width && source[index].height) canvas.getContext('2d')?.drawImage(source[index], 0, 0);
+    });
+    parent.append(copy);
+    const body = copy.querySelector<HTMLElement>('.ui-chat__monitor-body');
+    if (body) body.scrollTop = this.body.scrollTop;
+    return copy;
+  }
+
+  escape(): boolean {
+    if (!this.compact || !this.isOpen) return false;
+    this.setOpen(false, true);
+    return true;
+  }
+
+  private sync(): void {
+    setHidden(this.el, !this.isOpen);
+    setAttr(this.button, 'aria-expanded', String(this.isOpen));
+    this.button.classList.toggle('is-on', this.isOpen);
+  }
+
+  render(agent: AgentInfo | undefined, title: string, connection: string): void {
+    if (!this.isOpen) return;
+    const snapshot = this.ctx.store.snapshot;
+    const account = agent && this.ctx.account(agent.account);
+    const reading = account && readUsageCard(account, this.ctx.now());
+    const team = agent ? (snapshot?.agents ?? []).filter(member => member.parentId === agent.id && member.roomId === agent.roomId) : [];
+    const parent = agent?.parentId ? this.ctx.agent(agent.parentId) : undefined;
+    const activity = agent?.recent.slice(0, 5) ?? [];
+    const signature = JSON.stringify([agent?.id, agent?.status, agent?.stats, title, connection, account?.name, reading?.state,
+      reading?.five, reading?.week, reading?.groups, reading?.note, parent?.id, team.map(member => [member.id, member.name, member.status]), activity]);
+    if (this.signature === signature) return;
+    this.signature = signature;
+    const section = (heading: string, ...content: HTMLElement[]) => h('section', { class: 'ui-chat__monitor-section' }, h('h3', { text: heading }), ...content);
+    const empty = () => h('p', { text: tr('Reading unavailable') });
+    const line = (label: string, value: string) => h('p', { class: 'ui-chat__monitor-line' }, h('span', { text: label }), h('strong', { text: value }));
+    const member = (person: AgentInfo) => h('button', { type: 'button', class: 'ui-chat__member bb-press', on: { click: () => this.open(person.id) } },
+      h('strong', { text: person.name }), h('small', { text: statusLabel(person.status) }));
+    if (reading) this.quota.update(reading.five.view, reading.week.view, reading.five.resetLabel, reading.week.resetLabel, reading.primaryGroupLabel, reading.groups);
+    this.body.replaceChildren(
+      section(tr('Session'), h('p', { text: title }), h('p', { text: connection }), ...(agent ? [h('p', { text: statusLabel(agent.status) })] : [])),
+      ...(agent ? [
+        section(tr('Account quota'), ...(reading && account ? [h('p', { text: `${account.name} · ${reading.name}` }),
+          this.quota.el,
+          ...(reading.note ? [h('p', { text: reading.note })] : [])] : [empty()])),
+        section(tr('Session tokens'), line(tr('Input tokens'), count.format(agent.stats.tokensIn)),
+          line(tr('Output tokens'), count.format(agent.stats.tokensOut))),
+        section(tr('Subagents'), ...(parent ? [member(parent)] : []), ...(team.length ? team.map(member) : [h('p', { text: tr('No subagents right now.') })])),
+        section(tr('Activity'), ...(activity.length ? activity.map(event => line(formatClock(event.at, false), event.text)) : [empty()])),
+      ] : []),
+    );
+  }
+}

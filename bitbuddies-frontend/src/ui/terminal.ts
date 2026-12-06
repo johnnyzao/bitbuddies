@@ -1,20 +1,23 @@
 import type { AgentInfo, Provider, RecentSession } from '../../../shared/types';
 import { intlLocale, tr } from '../../../shared/i18n';
 import { TranscriptStream, type TranscriptConnection } from '../net/transcript-stream';
+import { ChatEngineBadge, ChatMonitor, ChatNavigation } from './chat-center';
+import './chat-center.css';
+import { attachScrollbar } from './component-motion';
 import { MessageComposer } from './composer';
 import type { UiComponent, UiContext } from './context';
 import { h, iconButton, setAttr, setHidden, setText, setTitle, setVariant } from './dom';
 import { calendarDayDiff, formatClock, formatDateTime, formatDuration, formatElapsed, relativeTime } from './format';
 import { ICONS } from './icons';
 import { roleLabel, shellWaitIn } from './model';
-import { maximizeButton, Movable } from './movable';
+import { Movable } from './movable';
 import { providerOf } from './provider';
 import type { PtyControl } from './pty';
 import { completedReply, markVisibleReply } from './session-reply';
 import { TermActions } from './termactions';
 import { TermTabs } from './termtabs';
 import { TranscriptViewport } from './transcript-viewport';
-import { createAccountChip, createProviderTag, updateAccountChip, updateProviderTag } from './widgets';
+import { createAccountChip, updateAccountChip } from './widgets';
 
 export { TERMINAL_DOM_LIMIT } from './transcript-viewport';
 export const TERMINAL_UNAVAILABLE_HINT = tr("The terminal is only available when BitBuddies runs with local access (bind 127.0.0.1)");
@@ -158,11 +161,10 @@ class TranscriptFooter {
 export class TerminalPanel implements UiComponent, TerminalControl {
   readonly el: HTMLElement;
   private readonly title = h('strong', { class: 'ui-term__name' });
-  private readonly kind = h('span', { class: 'ui-term__kind' });
   private readonly room = h('span', { class: 'ui-term__room' });
   private readonly role = h('span', { class: 'ui-role' });
   private readonly account = createAccountChip('sm');
-  private readonly provider = createProviderTag('ui-prov--xs');
+  private readonly provider = new ChatEngineBadge();
   private readonly reconnecting = h('span', { class: 'ui-term__reconn', role: 'status', hidden: true, text: tr("reconnecting…") });
   private readonly alertText = h('span', { class: 'ui-term__alert-text' });
   private readonly alert: HTMLElement;
@@ -173,6 +175,14 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private readonly movable: Movable;
   private readonly composer: MessageComposer;
   private readonly footer: TranscriptFooter;
+  private readonly navigation: ChatNavigation;
+  private readonly monitor: ChatMonitor;
+  private readonly caption = h('strong', { class: 'ui-chat__session-title' });
+  private readonly maximize: HTMLButtonElement;
+  private readonly historyButton: HTMLButtonElement;
+  private showHistory?: () => void;
+  private motion: Animation[] = [];
+  private opened = false;
   private target?: Target;
   private previousFocus?: HTMLElement | null;
   private latestAgent?: AgentInfo;
@@ -195,21 +205,82 @@ export class TerminalPanel implements UiComponent, TerminalControl {
       h('button', { type: 'button', class: 'ui-btn ui-btn--sm', text: tr("Try again"), on: { click: () => this.connect() } }));
     this.viewport = new TranscriptViewport(this.alert, () => ctx.now(), () => this.readReply(), message => ctx.announce(message));
     this.actions = pty && new TermActions(ctx, pty, true);
-    this.tabs = new TermTabs(ctx);
+    this.tabs = new TermTabs(ctx, true);
+    const open = (id: string) => ctx.terminals?.open(id);
+    this.navigation = new ChatNavigation(open);
+    this.monitor = new ChatMonitor(ctx, open);
     this.footer = new TranscriptFooter(() => this.updateFooter());
     this.composer = new MessageComposer(ctx, 'terminal', { onEscape: () => this.viewport.focus() });
+    this.composer.el.querySelector('.ui-term__prompt')?.classList.add('bb-field');
 
     const symbol = h('span', { class: 'ui-term__icon', attrs: { 'aria-hidden': 'true' } });
     symbol.innerHTML = ICONS.terminal;
-    const identity = h('div', { class: 'ui-term__who' }, this.account, this.title, this.provider, this.role, this.room);
+    const identity = h('div', { class: 'ui-term__who' }, this.account, this.title, this.provider.el, this.role, this.room);
     const close = iconButton(ICONS.close, tr("Close terminal (Esc)"), () => this.close(), 'ui-icon-btn--sm ui-term__close');
-    const bar = h('div', { class: 'ui-term__bar' }, symbol, this.kind, identity, this.reconnecting,
-      this.viewport.search.button, this.actions?.el, maximizeButton(() => this.movable), close);
+    this.maximize = iconButton(ICONS.maximize, tr('Expand to full screen'), () => this.changeSize(), 'ui-icon-btn--sm ui-term__max');
+    this.historyButton = iconButton(ICONS.clock, tr('Session history'), () => this.showHistory?.(), 'ui-icon-btn--sm ui-chat__history');
+    const heading = h('div', { class: 'ui-chat__heading' }, h('h2', { text: tr('Chat center') }), identity);
+    const bar = h('div', { class: 'ui-term__bar' }, symbol, heading, this.reconnecting, this.actions?.el, this.maximize, close);
+    const sessions = h('div', { class: 'ui-chat__sessions' }, this.tabs.el, this.navigation.compact, this.historyButton);
+    const tools = h('div', { class: 'ui-chat__tools' }, this.caption, this.viewport.tools,
+      h('div', { class: 'ui-chat__tools-actions' }, this.viewport.search.button, this.monitor.button));
     const foot = h('div', { class: 'ui-term__foot' }, this.footer.el, this.composer.el);
-    this.el = h('section', { class: 'ui-term', role: 'dialog', hidden: true, tabIndex: -1, attrs: { 'aria-label': tr("Terminal") } },
-      bar, this.tabs.el, this.viewport.tools, this.viewport.el, foot);
-    this.movable = new Movable(this.el, bar, { key: 'bitbuddies.move.term', enabled: () => !ctx.isNarrow() });
+    const scroll = this.viewport.scroll;
+    const next = scroll.nextSibling;
+    const frame = attachScrollbar(scroll, tr('Session conversation'));
+    frame.el.classList.add('ui-chat__scroll');
+    this.viewport.el.insertBefore(frame.el, next);
+    this.el = h('section', { class: 'ui-term ui-chat-center', role: 'dialog', hidden: true, tabIndex: -1, attrs: { 'aria-label': tr('Chat center') } },
+      bar, sessions, h('div', { class: 'ui-chat__workspace' },
+        h('div', { class: 'ui-chat__conversation' }, tools, this.viewport.el, foot), this.monitor.el));
+    this.movable = new Movable(this.el, bar, { key: 'bitbuddies.move.chat-center.r2', enabled: () => !ctx.isNarrow(), onMove: () => this.layout() });
+    this.layout();
+    const lifetime = 'signal' in ctx && ctx.signal instanceof AbortSignal ? ctx.signal : undefined;
+    addEventListener('resize', () => { this.stopMotion(); this.layout(); }, { signal: lifetime });
+    lifetime?.addEventListener('abort', frame.dispose, { once: true });
+    this.el.addEventListener('pointerdown', () => this.stopMotion(), { capture: true });
+    this.el.addEventListener('keydown', () => this.stopMotion(), { capture: true });
     this.el.addEventListener('keydown', event => this.handleKeys(event));
+  }
+
+  connectHistory(open: () => void): void { this.showHistory = open; }
+
+  private layout(): void {
+    const wide = this.el.classList.contains('is-max') && innerWidth > 700;
+    this.el.classList.toggle('is-compact', !wide);
+    this.monitor.layout(!wide || innerWidth <= 900);
+    const title = wide ? tr('Restore size') : tr('Expand to full screen');
+    if (this.maximize.title !== title) {
+      this.maximize.title = title;
+      this.maximize.ariaLabel = title;
+      this.maximize.innerHTML = wide ? ICONS.restore : ICONS.maximize;
+    }
+    this.maximize.ariaPressed = String(wide);
+    setHidden(this.maximize, innerWidth <= 700);
+  }
+
+  private stopMotion(): void {
+    this.motion.forEach(animation => animation.cancel());
+    this.motion = [];
+  }
+
+  private animate(el: HTMLElement, frames: Keyframe[], duration: number, delay = 0): void {
+    const animation = el.animate?.(frames, { duration, delay, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
+    if (animation) this.motion.push(animation);
+  }
+
+  private changeSize(): void {
+    this.stopMotion();
+    const before = this.el.getBoundingClientRect();
+    this.navigation.close();
+    if (this.movable.maximized && this.movable.floating) this.movable.dock();
+    this.movable.toggleMaximize();
+    this.layout();
+    const after = this.el.getBoundingClientRect();
+    if (!before.width || !after.width || !after.height) return;
+    const transform = `translate(${before.left - after.left}px,${before.top - after.top}px) scale(${before.width / after.width},${before.height / after.height})`;
+    this.animate(this.el, [{ transform, transformOrigin: '0 0' }, { transform: 'none', transformOrigin: '0 0' }], 290);
+    this.animate(this.viewport.scroll, [{ opacity: .7, translate: '0 6px' }, { opacity: 1, translate: 'none' }], 210, 97);
   }
 
   get agentId(): string | null {
@@ -242,6 +313,9 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.previousFocus = this.latestAgent = this.target = undefined;
     this.stream.close();
     this.footer.stop();
+    this.stopMotion();
+    this.monitor.cancelMotion();
+    this.navigation.close();
     this.tabs.render(null);
     this.actions?.render(null);
     this.viewport.search.hide(false);
@@ -253,7 +327,9 @@ export class TerminalPanel implements UiComponent, TerminalControl {
 
   escape(): boolean {
     if (!this.target) return false;
+    if (this.navigation.escape()) return true;
     if (this.viewport.search.isOpen) this.viewport.search.hide(this.el.contains(this.el.ownerDocument.activeElement));
+    else if (this.monitor.escape()) return true;
     else this.close();
     return true;
   }
@@ -265,15 +341,25 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     if (live) this.latestAgent = live;
     this.paintHeader(target, live);
     this.tabs.render(live?.id ?? null);
+    this.navigation.render(this.tabs.sessions, live ?? (target.type === 'live' ? this.latestAgent : undefined));
     this.actions?.render(live ?? null);
     this.composer.render(live, target.id);
+    this.viewport.setLiveThinking(this.connection === 'open' && live?.status === 'working' && !this.ctx.store.replaying);
     this.updateFooter(live);
+    const title = target.type === 'archive' ? target.session.title?.trim() || tr('Untitled session') : this.latestAgent?.title?.trim() || this.latestAgent?.name || '';
+    setText(this.caption, title);
+    setTitle(this.caption, title);
+    this.monitor.render(live, title, this.connection === 'open' ? tr('Connected') : this.connection === 'failed' ? tr('Connection unavailable') : tr('reconnecting…'));
     this.readReply();
   }
 
   private select(target: Target, opener: HTMLElement | null): void {
     if (opener && !this.el.contains(opener)) this.previousFocus = opener;
     if (this.target?.type !== target.type || this.target.id !== target.id) {
+      const switching = !this.el.hidden;
+      this.stopMotion();
+      this.monitor.cancelMotion();
+      this.navigation.close();
       this.stream.close();
       this.target = target;
       this.latestAgent = undefined;
@@ -282,8 +368,20 @@ export class TerminalPanel implements UiComponent, TerminalControl {
       this.el.classList.toggle('is-session', target.type === 'archive');
       if (this.el.hidden) this.movable.restore();
       this.el.hidden = false;
+      if (!this.opened) {
+        this.opened = true;
+        if (innerWidth > 700 && !this.movable.floating) this.movable.toggleMaximize(true);
+      }
+      this.layout();
       this.connect();
       this.render();
+      if (switching) {
+        const selected = this.tabs.el.querySelector<HTMLElement>('[aria-selected="true"]');
+        if (selected) this.animate(selected, [{ boxShadow: 'inset 0 2px var(--bitbuddies-color-action)' }, { boxShadow: 'inset 0 2px var(--bitbuddies-color-focus)' }], 116);
+        this.animate(this.viewport.scroll, [{ opacity: .62, translate: '8px 0' }, { opacity: 1, translate: 'none' }], 192, 34);
+      } else {
+        this.animate(this.el, [{ opacity: .34, transform: 'translateY(8px) scale(.98)' }, { opacity: 1, transform: 'none' }], 230);
+      }
       this.ctx.invalidate();
     }
     this.viewport.focus();
@@ -298,10 +396,12 @@ export class TerminalPanel implements UiComponent, TerminalControl {
 
   private setConnection(state: TranscriptConnection): void {
     this.connection = state;
+    if (state !== 'open') this.viewport.setLiveThinking(false);
     setHidden(this.reconnecting, state !== 'reconnecting');
     setHidden(this.alert, state !== 'failed');
     if (state === 'failed') setText(this.alertText, this.target?.type === 'archive' ? archiveFailure() : agentFailure());
     this.viewport.setFailure(state === 'failed');
+    this.ctx.invalidate();
   }
 
   private paintHeader(target: Target, live: AgentInfo | undefined): void {
@@ -309,12 +409,11 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const agent = archive ? undefined : this.latestAgent;
     const name = archive ? archive.title?.trim() || tr("Untitled session") : agent?.name ?? tr("Agent");
     const officeRoom = agent && this.ctx.store.room(agent.roomId);
-    setText(this.kind, archive ? tr("history") : tr("terminal"));
     setHidden(this.account, !archive);
     if (archive) updateAccountChip(this.account, this.ctx.account(archive.account), archive.account, archive.provider);
     setText(this.title, name);
     setTitle(this.title, archive ? name : '');
-    updateProviderTag(this.provider, providerOf(archive ?? agent));
+    this.provider.render(archive || agent ? providerOf(archive ?? agent) : undefined);
     setHidden(this.role, !agent);
     if (agent) {
       setVariant(this.role, 'ui-role--', agent.kind);

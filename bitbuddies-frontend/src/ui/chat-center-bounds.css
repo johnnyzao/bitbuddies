@@ -1,0 +1,27 @@
+/* The expanded chat stays in the measured office space, outside its side panels and tape. */
+@media (width > 700px) {
+  .ui-root .ui-term.ui-chat-center:is(.is-max,.is-compact:not(.is-floating)) {
+    inset-inline: max(var(--gap), var(--free-left)) max(var(--gap), var(--free-right)) !important;
+    inset-block: max(calc(var(--top-h) + var(--gap)), var(--free-top)) max(var(--gap), var(--free-bottom)) !important;
+  }
+
+  /* The restored window has the same block edges and centers between the two inline edges. */
+  .ui-root .ui-term.ui-chat-center.is-compact:not(.is-floating) {
+    inline-size: auto;
+    max-inline-size: 680px;
+    block-size: auto;
+    margin-inline: auto;
+  }
+
+  /* A detached details panel is deliberately excluded from the camera insets. */
+  .ui-root:has(> .ui-drawer.is-open.is-floating) .ui-term.ui-chat-center:is(.is-max,.is-compact:not(.is-floating)) {
+    inset-inline-end: max(var(--free-right), calc(var(--drawer-w) + 2 * var(--gap))) !important;
+  }
+
+  @supports (right: anchor(--chat-details left)) {
+    .ui-root > .ui-drawer.is-open.is-floating { anchor-name: --chat-details; }
+    .ui-root:has(> .ui-drawer.is-open.is-floating) .ui-term.ui-chat-center:is(.is-max,.is-compact:not(.is-floating)) {
+      inset-inline-end: max(var(--free-right), min(calc(anchor(--chat-details left) + 8px), calc(100dvw - var(--free-left) - 320px))) !important;
+    }
+  }
+}

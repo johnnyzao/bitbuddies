@@ -8,6 +8,9 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- O Centro de chats do escritório passa a ter uma vista ampla que respeita os painéis à volta, com os retratos e os separadores numa só faixa, e outra compacta, com seletores de motor. Conserva o histórico e o monitor de atividade, equipa e utilização. A troca de sessão mantém a barra e os filtros no lugar.
+- O Centro de chats mostra os ícones dos motores, reutiliza o medidor de quotas do escritório e anima o fecho de «Atividade e equipa». O indicador Bits anima apenas o pensamento em direto e o Compacto fica centrado com a altura do Amplo.
+
 - Os cartões de conta da barra do escritório ganham o mesmo relevo dos controlos da câmara, com sombra exterior e um realce no bordo superior.
 
 - Na Central de Projetos, o seletor **Esforço** mostra os níveis suportados pelo modelo do Codex e aplica a escolha à nova conversa. Cada nível tem o seu efeito, de Fast neutro aos Bits de Ultra, sem estimativas fictícias de tempo ou consumo.

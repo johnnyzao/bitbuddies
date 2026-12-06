@@ -1,5 +1,5 @@
 import { tr } from '../../../shared/i18n';
-import { h } from './dom';
+import { h, setText } from './dom';
 import { calendarDayDiff, formatClock, formatDateTime } from './format';
 import { renderMarkdown } from './markdown';
 import type { PlainEntry, ResultEntry, TerminalItem, ToolEntry } from './terminal-model';
@@ -7,6 +7,11 @@ import { diffLineKind, moreLabel, showToolInput, splitPreview, splitToolTitle } 
 import { copyTextOf } from './termtools';
 
 const DOT = '⏺︎';
+// The 01 paths are the Bits rest pose from the effort selector, independent of the selected effort.
+const THINKING_MARK = '<svg class="ui-think-glyph" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">'
+  + '<path class="ui-think-corner" d="M0 2h3v1H1v2H0z" fill="currentColor"/><path class="ui-think-corner ui-think-corner--b" d="M13 13h2v-2h1v3h-3z" fill="currentColor"/>'
+  + '<path d="M1 4h6v8H1V4Zm2 2v4h2V6H3Zm7-2h3v6h2v2H9v-2h2V6H9V5h1Z" fill="currentColor"/>'
+  + '<rect class="ui-think-packet" width="2" height="2" fill="currentColor"/><rect class="ui-think-packet ui-think-packet--tail" width="1" height="1" fill="currentColor"/></svg>';
 const PREVIEW_LINES = { prompt: 24, input: 10, result: 6 };
 
 export type TranscriptCopy = (text: string, label: string) => HTMLElement;
@@ -34,6 +39,12 @@ export class TranscriptRows {
   private readonly disclosures = new WeakMap<Element, () => void>();
 
   constructor(private readonly copy: TranscriptCopy) {}
+
+  showThinking(row: HTMLElement, active: boolean): void {
+    row.toggleAttribute('data-thinking-live', active);
+    const label = row.querySelector<HTMLElement>('.ui-term__think');
+    if (label) setText(label, active ? tr('Thinking…') : tr('Thought'));
+  }
 
   create(item: TerminalItem, now: number): HTMLElement {
     if (item.type === 'entry') return this.message(item.entry, now);
@@ -170,12 +181,14 @@ export class TranscriptRows {
       return frame(DOT, this.copy(copyTextOf(entry), tr("response")));
     }
     if (entry.kind === 'thinking') {
-      const label = tr("Thinking…");
+      const label = tr('Thought');
       const explanation = entry.text?.trim();
       column.append(explanation
         ? this.detail(label, explanation, 'ui-term__think', 'ui-term__think-text')
         : h('span', { class: 'ui-term__think', text: label, attrs: { 'data-chrome': '' } }));
-      return frame('✻');
+      const row = frame('');
+      row.firstElementChild!.innerHTML = THINKING_MARK;
+      return row;
     }
     column.append(h('span', { class: 'ui-term__sys-text', text: entry.text }));
     const info = entry.detail?.trim();

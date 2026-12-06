@@ -196,7 +196,7 @@ export function attachScrollbar(viewport: HTMLElement, label: string) {
 
 export interface ChoiceOption { value: string; label: string; disabled?: boolean }
 export type ChoicePlacement = 'down' | 'up';
-export interface ChoiceMenuOptions { placement?: ChoicePlacement }
+export interface ChoiceMenuOptions { placement?: ChoicePlacement; stableSize?: boolean }
 
 export class ChoiceMenu {
   readonly el = document.createElement('div');
@@ -204,6 +204,7 @@ export class ChoiceMenu {
   readonly menu = document.createElement('div');
   private readonly valueLabel = document.createElement('span');
   private readonly placement: ChoicePlacement;
+  private readonly stableSize: boolean;
   private options: ChoiceOption[] = [];
   private items: HTMLButtonElement[] = [];
   private currentValue = '';
@@ -220,6 +221,7 @@ export class ChoiceMenu {
     config?: ChoiceMenuOptions,
   ) {
     this.placement = config?.placement ?? 'down';
+    this.stableSize = config?.stableSize ?? false;
     this.el.className = 'bb-choice';
     this.el.setAttribute('data-placement', this.placement);
     this.trigger.type = 'button';
@@ -435,9 +437,9 @@ export class ChoiceMenu {
     const sign = direction === 'up' ? -1 : 1;
     const settled = { opacity: 1, transform: 'translateY(0)' };
     const animation = this.menu.animate(open ? [
-      { opacity: 0, transform: `translateY(${-5 * sign}px) scale(.98)` },
+      { opacity: 0, transform: `translateY(${-5 * sign}px)${this.stableSize ? '' : ' scale(.98)'}` },
       { opacity: 1, transform: `translateY(${1 * sign}px)`, offset: .67 }, settled,
-    ] : [settled, { opacity: 0, transform: `translateY(${-3 * sign}px) scale(.99)` }], {
+    ] : [settled, { opacity: 0, transform: `translateY(${-3 * sign}px)${this.stableSize ? '' : ' scale(.99)'}` }], {
       duration: open ? componentMotion.menuEnter : componentMotion.menuExit, easing: 'linear', fill: 'both',
     });
     this.animation = animation;

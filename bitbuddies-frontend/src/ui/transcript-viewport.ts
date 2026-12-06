@@ -35,6 +35,8 @@ export class TranscriptViewport {
   private truncated = false;
   private archived = false;
   private failed = false;
+  private allowThinking = false;
+  private thinkingRow?: HTMLElement;
   latest = 0;
 
   constructor(
@@ -78,6 +80,7 @@ export class TranscriptViewport {
 
   begin(archived: boolean): void {
     this.archived = archived;
+    this.allowThinking = false;
     this.failed = this.loaded = this.truncated = false;
     this.latest = this.unread = 0;
     this.following = true;
@@ -110,7 +113,23 @@ export class TranscriptViewport {
 
   setFailure(failed: boolean): void {
     this.failed = failed;
+    this.syncThinking();
     this.paint();
+  }
+
+  setLiveThinking(working: boolean): void {
+    if (working === this.allowThinking) return;
+    this.allowThinking = working;
+    this.syncThinking();
+  }
+
+  private syncThinking(): void {
+    const key = this.allowThinking && !this.archived && !this.failed ? this.log.thinkingTail() : undefined;
+    const row = key ? this.rows.get(key) : undefined;
+    if (row === this.thinkingRow) return;
+    if (this.thinkingRow) this.renderer.showThinking(this.thinkingRow, false);
+    this.thinkingRow = row;
+    if (row) this.renderer.showThinking(row, true);
   }
 
   focus(): void {
@@ -122,6 +141,7 @@ export class TranscriptViewport {
   }
 
   private removeRows(): void {
+    this.thinkingRow = undefined;
     this.log.reset();
     this.rows.clear();
     this.visibleCount = 0;
@@ -170,6 +190,7 @@ export class TranscriptViewport {
     }
     this.list.append(fragment);
     if (this.filter === 'prompts' && (added || trimmed.size)) this.applyFilter();
+    this.syncThinking();
     return { removed, touched, added, attached: batch.attached.length };
   }
 

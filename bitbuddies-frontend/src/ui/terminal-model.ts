@@ -37,6 +37,7 @@ export class TerminalLog {
   private readonly visible = new Map<string, TerminalItem>();
   // Standalone entries already have a row key. Only results folded into a tool need a separate index.
   private readonly inlineResultIds = new Set<string>();
+  private tail?: TerminalItem;
 
   values(): IterableIterator<TerminalItem> {
     return this.visible.values();
@@ -45,6 +46,11 @@ export class TerminalLog {
   reset(): void {
     this.visible.clear();
     this.inlineResultIds.clear();
+    this.tail = undefined;
+  }
+
+  thinkingTail(): string | undefined {
+    return this.tail?.type === 'entry' && this.tail.entry.kind === 'thinking' ? this.tail.key : undefined;
   }
 
   push(entries: readonly TerminalEntry[]): TerminalBatch {
@@ -77,7 +83,10 @@ export class TerminalLog {
       incoming.set(key, makeRow(entry, key));
     }
 
-    for (const [key, row] of incoming) this.visible.set(key, row);
+    for (const [key, row] of incoming) {
+      this.visible.set(key, row);
+      this.tail = row;
+    }
     return { added: Array.from(incoming.values()), attached };
   }
 
@@ -87,6 +96,7 @@ export class TerminalLog {
     for (const row of this.visible.values()) {
       if (remaining <= 0) break;
       this.visible.delete(row.key);
+      if (this.tail === row) this.tail = undefined;
       if (row.type === 'tool' && row.result) this.inlineResultIds.delete(row.result.id);
       discarded.push(row.key);
       remaining--;
