@@ -134,6 +134,34 @@
   color: #ff9b8f;
 }
 
+/* Finished turn: the approved "concluido" seal stamps the line (done-seal.ts); text in the palette's running green. */
+.ui-activity.is-done .ui-activity__icon {
+  position: relative;
+  block-size: 16px;
+}
+
+.ui-done-seal {
+  position: absolute;
+  inset: -12px auto auto -12px;
+  inline-size: 40px;
+  block-size: 40px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.ui-activity.is-done .ui-activity__text {
+  font-weight: 700;
+  color: var(--bitbuddies-color-state-running);
+}
+
+.ui-activity.is-done-stamp .ui-activity__text {
+  animation: activity-done-text 180ms steps(4) 150ms both;
+}
+
+@keyframes activity-done-text {
+  from { opacity: 0; translate: -6px 0; }
+}
+
 .ui-avatar {
   --portrait-edge: 7px;
   position: relative;

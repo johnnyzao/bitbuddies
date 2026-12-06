@@ -7,6 +7,7 @@ import { accountChipLabel, accountProvider, fallbackShort, showsProviderTag } fr
 import { tr } from '../../../shared/i18n';
 import { componentMotion, taskBarProgress } from './component-motion';
 import { paintAgentPresence } from './agent-presence';
+import { createDoneSeal, playDoneSeal } from './done-seal';
 
 /**
  * Square chip with the short letter of the account ("C", "D") in the color of the account. Codex account: the
@@ -84,7 +85,10 @@ export function updateProgress(bar: HTMLElement, done: number, total: number, pa
  */
 const activityElements = new WeakMap<HTMLElement, {
   icon: HTMLElement; text: HTMLElement; time: HTMLElement; count: HTMLElement;
+  seal?: HTMLCanvasElement; sealFor?: string;
 }>();
+/** A turn that finished this recently stamps its seal when the line shows it; older ones appear at rest. */
+const DONE_STAMP_WINDOW_MS = 4000;
 
 export function createActivityLine(): HTMLElement {
   const fields = {
@@ -103,13 +107,19 @@ interface ActivityLineView {
   text: string;
   title: string;
   error?: boolean;
+  done?: { id: string; at: number };
   result?: 'ok' | 'fail' | null;
   shell?: { time: string; count: string };
 }
 
 function renderActivity(el: HTMLElement, view: ActivityLineView): void {
   const fields = activityElements.get(el)!;
-  setText(fields.icon, view.icon);
+  if (view.done) showDoneSeal(el, fields, view.done);
+  else {
+    if (fields.seal) { fields.seal.remove(); fields.seal = undefined; fields.sealFor = undefined; }
+    el.classList.remove('is-done-stamp');
+    setText(fields.icon, view.icon);
+  }
   setText(fields.text, view.text);
   setHidden(fields.time, !view.shell);
   setHidden(fields.count, !view.shell?.count);
@@ -119,15 +129,32 @@ function renderActivity(el: HTMLElement, view: ActivityLineView): void {
   }
   el.classList.toggle('is-shell', Boolean(view.shell));
   el.classList.toggle('is-error', Boolean(view.error));
+  el.classList.toggle('is-done', Boolean(view.done));
   el.classList.toggle('is-shell-ok', view.result === 'ok');
   el.classList.toggle('is-shell-fail', view.result === 'fail');
   setTitle(el, view.title);
 }
 
+function showDoneSeal(el: HTMLElement, fields: NonNullable<ReturnType<typeof activityElements.get>>, done: { id: string; at: number }): void {
+  if (!fields.seal) {
+    fields.icon.textContent = '';
+    fields.seal = createDoneSeal();
+    fields.icon.append(fields.seal);
+  }
+  if (fields.sealFor === done.id) return;
+  fields.sealFor = done.id;
+  if (Date.now() - done.at > DONE_STAMP_WINDOW_MS) return;
+  const seal = fields.seal;
+  el.classList.add('is-done-stamp');
+  playDoneSeal(seal, () => { if (fields.seal === seal) el.classList.remove('is-done-stamp'); });
+}
+
 export function updateActivityLine(el: HTMLElement, activity: Activity | undefined, fallback = tr("No activity yet")): void {
   const text = activity?.text ?? fallback;
+  // A finished turn stamps the approved seal, whatever glyph the source recorded.
+  const done = activity?.kind === 'done' && !activity.error ? { id: activity.id, at: activity.at } : undefined;
   renderActivity(el, {
-    text, icon: activity?.icon ?? '·', error: activity?.error,
+    text, icon: activity?.icon ?? '·', error: activity?.error, done,
     title: activity?.detail ? `${text}\n${activity.detail}` : text,
     result: shellDoneKind(activity),
   });

@@ -17,6 +17,14 @@
   transition: background-color 150ms, opacity 300ms;
 }
 
+/* Finished turn: the row keeps an 8 % running-green tint and flashes on the seal's contact (done-seal.ts). */
+.ui-agent:where(:has(.ui-activity.is-done)) {
+  --dock-row-fill: color-mix(in srgb, var(--bitbuddies-color-state-running) 8%, transparent);
+}
+.ui-agent:has(.ui-activity.is-done-stamp) { animation: dock-row-done-flash 450ms ease-out 150ms; }
+@keyframes dock-row-done-flash {
+  from { background-color: color-mix(in srgb, var(--bitbuddies-color-state-running) 30%, transparent); }
+}
 .ui-agent:hover { --dock-row-fill: var(--ui-bg-hover); }
 .ui-agent.is-selected {
   --dock-row-fill: var(--ui-accent-soft);

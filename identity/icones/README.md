@@ -23,6 +23,10 @@ O conjunto de 12 ícones e as respetivas animações foram aprovados pelo utiliz
 
 Os doze desenhos são matrizes originais, desenhadas em [pixeis.js](pixels.js) e renderizadas em Canvas. Os fundos Dia e Noite da prancha servem para verificar a leitura. A cena reutiliza o [estudo do escritório](../docs/design/ESCRITORIO.md) e mostra Crisóstomo, do [elenco humano da galeria](../assets/agents/human-previews/README.md). O robô ocre pertence ao arquivo histórico.
 
+## Turno concluído no Circuito
+
+Em 6 de dezembro de 2026, o utilizador aprovou a variante B a 1× da [preview `turno-concluido`](../../.runtime/previews/turno-concluido/index.html). Quando um agente termina o turno, o selo «concluído» de 16 × 16 px carimba a linha de atividade do Circuito de bits. O selo cai 5 px, achata 1 px no contacto e ressalta. Ao mesmo tempo, seis faíscas de 1 px nas cores da reação Brilho saem da borda. Depois, o reflexo aprovado passa uma vez e o selo fica em repouso. A linha acende a 30 % no verde «em execução» e fica a 8 %, com o texto a negrito nesse verde. O Claude Opus 5.5 compôs a animação a partir dos desenhos aprovados, sem os alterar. [Cliente](../../bitbuddies-frontend/src/ui/done-seal.ts) · [Inventário dos ícones de estado do Circuito](estados-circuito.html)
+
 ## Reações
 
 O [catálogo de reações](reacoes.json) inclui a etiqueta de Dúvida e as luvas de lona de Pedra, Papel e Tesoura escolhidas na primeira galeria. A Dúvida distingue uma pergunta de um pedido de autorização, e as luvas aparecem na revelação dos gestos.

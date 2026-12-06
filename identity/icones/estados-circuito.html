@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt-PT" data-theme="noite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inventário · ícones de estado do Circuito de bits</title>
+<link rel="stylesheet" href="../assets/brand/fonts/typography.css">
+<style>
+:root[data-theme='dia'] { --bg: #dce8ed; --field: #f2fbff; --text: #151c1f; --muted: #3b4d58; --structure: #4b6071; --running: #4d9465; --paused: #bd792b; --blocked: #c6595b; --focus: #34576a; --ice: #a9e9e9; }
+:root[data-theme='noite'] { --bg: #151c1f; --field: #25333d; --text: #f2fbff; --muted: #bccdd9; --structure: #687eaa; --running: #8dd1a1; --paused: #efb769; --blocked: #f19595; --focus: #a9e9e9; --ice: #a9e9e9; }
+:root { --line: color-mix(in srgb, var(--text) 17%, transparent); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 14px/1.45 var(--bitbuddies-font-primary, 'Pixelify Sans'), monospace; }
+header { padding: 24px 28px 8px; display: grid; gap: 6px; max-width: 1100px; }
+h1 { margin: 0; font-size: 24px; }
+h2 { margin: 28px 0 4px; font-size: 18px; }
+p { margin: 0; color: var(--muted); max-width: 80ch; }
+main { padding: 0 28px 40px; max-width: 1200px; }
+.bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+button { font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.tag { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.tag.ok { background: color-mix(in srgb, var(--running) 22%, transparent); color: var(--running); }
+.tag.css { background: color-mix(in srgb, var(--focus) 18%, transparent); color: var(--focus); }
+.tag.emoji { background: color-mix(in srgb, var(--paused) 22%, transparent); color: var(--paused); }
+.tag.hex { background: color-mix(in srgb, var(--blocked) 22%, transparent); color: var(--blocked); }
+table { inline-size: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+th, td { text-align: left; vertical-align: middle; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 400; font-size: 12px; }
+td.glyph { inline-size: 64px; font-size: 18px; text-align: center; font-family: system-ui, 'Segoe UI Emoji', sans-serif; }
+td.where { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--muted); }
+td.ref { inline-size: 92px; }
+canvas.px { inline-size: 32px; block-size: 32px; image-rendering: pixelated; vertical-align: middle; }
+.dot { display: inline-block; inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 22%, transparent); }
+.dot.ring { box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 18%, transparent); }
+.dot.none { box-shadow: none; }
+.dot.ping { animation: ping 1.1s ease-in-out infinite; }
+@keyframes ping { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 30%, transparent), 0 0 14px color-mix(in srgb, var(--c) 80%, transparent); } }
+.swatch { display: inline-block; inline-size: 44px; block-size: 18px; border-radius: 4px; border: 1px solid var(--line); background: var(--c); }
+.approved { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+.approved figure { margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; display: grid; justify-items: center; gap: 6px; background: var(--field); }
+.approved canvas { inline-size: 48px; block-size: 48px; image-rendering: pixelated; }
+.approved figcaption { font-size: 12px; color: var(--muted); text-align: center; }
+ol.next { color: var(--muted); max-width: 90ch; }
+ol.next li { margin: 4px 0; }
+a { color: var(--focus); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ícones de estado do Circuito de bits · inventário</h1>
+  <p>Levantamento de 6 de dezembro de 2026 de tudo o que sinaliza estado numa linha de agente do Circuito de bits (a barra lateral): o ponto de presença, o ícone da linha de atividade, os tons da linha e as cores do texto. Serve de base para alinhar estes sinais com o conjunto de ícones aprovado; nada aqui está aprovado como direção nova.</p>
+  <div class="bar">
+    <button id="theme">Tema: Noite</button>
+    <div class="legend">
+      <span><span class="tag ok">Aprovado</span> desenho da identidade</span>
+      <span><span class="tag css">CSS</span> forma desenhada em CSS com tokens da paleta</span>
+      <span><span class="tag emoji">Emoji</span> glifo do sistema, fora da identidade</span>
+      <span><span class="tag hex">Cor solta</span> cor fixa fora dos tokens da paleta</span>
+    </div>
+  </div>
+</header>
+<main>
+
+<h2>1 · Ponto de presença</h2>
+<p>À direita de cada linha (<code>ui-status-dot</code>), pintado por <code>agent-presence.ts</code> com os tokens <code>--st-*</code> de <code>bitbuddies.css</code>. O mesmo ponto aparece no cartão do agente e na legenda.</p>
+<table>
+  <thead><tr><th>Atual</th><th>Estado</th><th>Rótulo</th><th>Token / cor</th><th>Movimento</th><th>Tipo</th><th>Origem</th></tr></thead>
+  <tbody>
+    <tr><td class="glyph"><span class="dot" style="--c: var(--running)"></span></td><td>working</td><td>A trabalhar</td><td>--st-working = state-running</td><td>—</td><td><span class="tag css">CSS</span></td><td class="where">ui/agent-presence.ts:6</td></tr>
+    <tr><td class="glyph"><span class="dot ping" style="--c: var(--paused)"></span></td><td>waiting</td><td>Precisa de ti</td><td>--st-waiting = state-paused</td><td>pulsação 1,1 s</td><td><span class="tag css">CSS</span></td><td class="where">ui/agent-presence.ts:7</td></tr>
+    <tr><td class="glyph"><span class="dot" style="--c: var(--ice)"></span></td><td>shell</td><td>À espera da shell</td><td>--process-ink = --st-shell = focus</td><td>—</td><td><span class="tag css">CSS</span></td><td class="where">ui/agent-presence.ts:11</td></tr>
+    <tr><td class="glyph"><span class="dot ring" style="--c: var(--muted)"></span></td><td>idle</td><td>Inativo</td><td>--st-idle = text-muted, anel</td><td>—</td><td><span class="tag css">CSS</span></td><td class="where">ui/agent-presence.ts:8</td></tr>
+    <tr><td class="glyph"><span class="dot" style="--c: var(--focus)"></span></td><td>done</td><td>Concluído</td><td>--st-done = focus (igual a shell)</td><td>—</td><td><span class="tag css">CSS</span></td><td class="where">ui/agent-presence.ts:9</td></tr>
+    <tr><td class="glyph"><span class="dot none" style="--c: var(--muted)"></span></td><td>offline</td><td>A sair</td><td>--st-offline = text-muted (igual a idle, sem anel)</td><td>—</td><td><span class="tag css">CSS</span></td><td class="where">ui/agent-presence.ts:10</td></tr>
+  </tbody>
+</table>
+
+<h2>2 · Ícone da linha de atividade</h2>
+<p>O primeiro glifo da linha por baixo do nome (<code>ui-activity__icon</code>, <code>widgets.ts</code>). Vem do campo <code>icon</code> que o backend grava em cada atividade; o cliente só o substitui no turno concluído e na espera pela shell. A mesma linha aparece no cartão flutuante do agente.</p>
+<table>
+  <thead><tr><th>Atual</th><th>Tipo (kind)</th><th>Texto</th><th>Quando</th><th>Tipo</th><th>Origem</th><th>Aprovado relacionado</th></tr></thead>
+  <tbody id="activity-rows"></tbody>
+</table>
+
+<h2>3 · Tons da linha e cores do texto</h2>
+<table>
+  <thead><tr><th>Atual</th><th>Sinal</th><th>Valor</th><th>Tipo</th><th>Origem</th></tr></thead>
+  <tbody>
+    <tr><td class="glyph"><span class="swatch" style="--c: color-mix(in srgb, var(--running) 8%, transparent)"></span></td><td>Linha com turno concluído (fundo; acende a 30 % no carimbo)</td><td>state-running 8 %</td><td><span class="tag ok">Aprovado</span></td><td class="where">ui/dock-agents.css:21</td></tr>
+    <tr><td class="glyph"><span class="swatch" style="--c: rgb(255 181 71 / 8%)"></span></td><td>Linha à espera de aprovação</td><td>rgb(255 181 71 / 8 %), não usa state-paused</td><td><span class="tag hex">Cor solta</span></td><td class="where">ui/dock-agents.css:35</td></tr>
+    <tr><td class="glyph"><span class="swatch" style="--c: color-mix(in srgb, var(--ice) 6%, transparent)"></span></td><td>Linha à espera da shell</td><td>--process-ink 6 %</td><td><span class="tag css">CSS</span></td><td class="where">ui/process-status.css:78</td></tr>
+    <tr><td class="glyph"><span class="swatch" style="--c: var(--field); opacity: .58"></span></td><td>Linha concluída ou a sair (subagente terminou, sessão fechada)</td><td>opacidade 0,58</td><td><span class="tag css">CSS</span></td><td class="where">ui/dock-agents.css:34</td></tr>
+    <tr><td class="glyph"><span class="swatch" style="--c: #ff9b8f"></span></td><td>Texto de atividade com erro</td><td>#ff9b8f</td><td><span class="tag hex">Cor solta</span></td><td class="where">ui/styles.css · .ui-activity.is-error</td></tr>
+    <tr><td class="glyph"><span class="swatch" style="--c: #bdeeea"></span></td><td>Texto à espera da shell</td><td>--process-wait #bdeeea</td><td><span class="tag hex">Cor solta</span></td><td class="where">ui/process-status.css:4</td></tr>
+    <tr><td class="glyph"><span class="swatch" style="--c: #9fe8c0"></span></td><td>Texto de comando terminado</td><td>--process-pass #9fe8c0</td><td><span class="tag hex">Cor solta</span></td><td class="where">ui/process-status.css:5</td></tr>
+    <tr><td class="glyph"><span class="swatch" style="--c: #ff9b8f"></span></td><td>Texto de comando falhado</td><td>--process-fail #ff9b8f</td><td><span class="tag hex">Cor solta</span></td><td class="where">ui/process-status.css:6</td></tr>
+    <tr><td class="glyph"><span class="swatch" style="--c: var(--paused)"></span></td><td>Texto da linha à espera de aprovação</td><td>--ui-warning-text</td><td><span class="tag css">CSS</span></td><td class="where">ui/bitbuddies.css:69</td></tr>
+  </tbody>
+</table>
+<p style="margin-top:8px">Outros elementos da linha que não são estado: retrato, nome, ficha da conta, etiqueta Principal / Subagente, idade da sessão e o texto «Sem ação necessária» de um agente concluído (<code>rows.ts</code>).</p>
+
+<h2>4 · Ícones de estado aprovados</h2>
+<p>Os seis estados do <a href="index.html">conjunto aprovado</a> (16 × 16 px, <code>repouso.json</code>), aqui a 3×. Hoje só o selo «concluído» entra no Circuito; os restantes já existem para quando estes estados forem trabalhados.</p>
+<div class="approved" id="approved"></div>
+
+<h2>5 · Para trabalhar no futuro</h2>
+<ol class="next">
+  <li>Substituir os 21 emoji da linha de atividade por ícones pixel de 16 × 16 px, partindo dos estados aprovados e das reações (por exemplo, «em execução» para comandos e «em espera» para a shell).</li>
+  <li>O ponto de presença usa a mesma cor para shell e concluído, e para inativo e a sair: decidir se cada estado precisa de cor ou forma própria.</li>
+  <li>Os emoji vêm gravados do backend (<code>sources.rs</code>, <code>acp/transcript.rs</code>, <code>office.rs</code>, <code>permissions.rs</code>, <code>github.rs</code>). Um ícone novo deve depender do tipo de atividade no cliente, como o selo, para cobrir também as atividades já gravadas.</li>
+  <li>Levar as cores soltas da secção 3 para os tokens Dia e Noite da paleta.</li>
+</ol>
+</main>
+
+<script>
+'use strict';
+// Approved state grids copied from repouso.json.
+const GRIDS = {"em-execucao":{"rows":["......oo....",".....ohbo...","....ohbso...","...ohbbsso..","...ooooooo..",".....olo....","......opo...",".......opo..",".......opo..","......opoo..","...ooopboo..","..ohbbbbso..","..oooooooo.."],"x":2,"y":1,"colors":{"o":"#222321","l":"#ede5d5","p":"#a49c8b","h":"#ceedd8","b":"#8dc4ac","s":"#487f70"}},"em-espera":{"rows":[".ooooooooo.","ohbbbbbbbso","ooooooooooo","..olbllso..","...obboo...","....obo....","....obo....","...olbso...","..olbbbsso.","ooooooooooo","ohbbbbbbbso",".ooooooooo."],"x":2,"y":2,"colors":{"o":"#222321","l":"#ede5d5","p":"#a49c8b","h":"#ffe1a3","b":"#e8b05b","s":"#a96b34"}},"revisao":{"rows":["..oooooooo..",".ohhhhhhbso.","ohboooobbsso","ohbohboobsso","ohbbboobbsso","ohbboobbbsso","ohbbbbbbbsso","ohbboobbbsso",".osssssssso.","..oo..oooo..","...oo......."],"x":2,"y":2,"colors":{"o":"#222321","l":"#ede5d5","p":"#a49c8b","h":"#ebe0fc","b":"#c2a7e7","s":"#8367aa"}},"concluido":{"rows":["....oooo....","..oohbbsoo..",".ohbbbbbsoo.",".obbbbbbbso.","ohbbbbbboboo","ohbbbbbbooso","obobbbboobso","oboobboobsoo",".oboooobbso.",".oosssssso..","..oooooooo..","....oooo...."],"x":2,"y":2,"colors":{"o":"#222321","l":"#ede5d5","p":"#a49c8b","h":"#ceedd8","b":"#8dc4ac","s":"#487f70"}},"bloqueado":{"rows":["....oooo....","...ohbbso...","..ohbbbsso..",".ohboobbsso.","ohbboobbbsso","ohbboobbbsso","obbboobbbsso","obbbbbbbbsso",".obsoobbsso.","..ossssssso.","...oooooo..."],"x":2,"y":2,"colors":{"o":"#222321","l":"#ede5d5","p":"#a49c8b","h":"#ffded3","b":"#eb9f8c","s":"#a05047"}},"pausa":{"rows":["...l...l....","..l...l.....","...l...l....",".oooooooo...","ohbbbbbbsoo.","ohbbbbbbsoho","ohbbbsbbso.o","obbbbbbbsoho",".obbbbbsooo.","..oooooo....",".oppppppoo..","oooooooooooo"],"x":2,"y":2,"colors":{"o":"#222321","l":"#ede5d5","p":"#a49c8b","h":"#fff0cf","b":"#dfbf8c","s":"#9d7450"}}};
+const ACTIVITY = [
+  // [glyph, kind, text, when, type, where, approved]
+  ['seal', 'done', 'Turno concluído', 'Fim de um turno (Codex, ACP); carimbo animado', 'ok', 'ui/done-seal.ts · backend grava ✅ em sources.rs:2347 e acp/transcript.rs:79', 'concluido'],
+  ['💬', 'prompt', 'Nova instrução', 'O utilizador escreve ao agente', 'emoji', 'sources.rs:1772 · acp/transcript.rs:66', ''],
+  ['✍️', 'respond', 'A escrever uma resposta', 'O agente responde', 'emoji', 'sources.rs:1774 · acp/transcript.rs:114', ''],
+  ['📖', 'read', 'A ler um ficheiro', 'Read, read_file', 'emoji', 'sources.rs:1839 · acp/transcript.rs:197', ''],
+  ['📝', 'edit', 'A editar um ficheiro', 'Edit, Write, apply_patch', 'emoji', 'sources.rs:1840 · acp/transcript.rs:198', ''],
+  ['🔎', 'search', 'A pesquisar', 'Grep, Glob, search', 'emoji', 'sources.rs:1841 · acp/transcript.rs:199', ''],
+  ['👥', 'delegate', 'A delegar uma tarefa', 'Agent, spawn_agent', 'emoji', 'sources.rs:1842', ''],
+  ['❓', 'ask', 'A pedir uma resposta', 'AskUserQuestion, request_user_input', 'emoji', 'sources.rs:1843', 'em-espera'],
+  ['⚙️', 'run', 'A executar um comando', 'Qualquer comando de shell', 'emoji', 'sources.rs:1844 · acp/transcript.rs:200', 'em-execucao'],
+  ['🔧', 'other', 'A usar uma ferramenta', 'Ferramenta sem categoria', 'emoji', 'sources.rs:1845 · acp/transcript.rs:201', ''],
+  ['⏳', 'wait', 'À espera do comando: …', 'Shell em curso; o cliente junta cronómetro e ×N', 'emoji', 'office.rs:313 · ui/widgets.ts (updateShellActivityLine)', 'em-espera'],
+  ['✅', 'run', 'Comando terminado', 'Shell em segundo plano acabou bem', 'emoji', 'sources.rs:1578', 'concluido'],
+  ['❌', 'run', 'Comando falhou', 'Shell acabou com erro', 'emoji', 'sources.rs:1576', 'bloqueado'],
+  ['🛑', 'run', 'Comando interrompido', 'Shell morta', 'emoji', 'sources.rs:1577', 'pausa'],
+  ['🔐', 'ask', 'Pedido de aprovação', 'Permissão pendente', 'emoji', 'permissions.rs:148', 'revisao'],
+  ['❓', 'ask', 'Pergunta', 'Pergunta pendente', 'emoji', 'permissions.rs:148', ''],
+  ['🔓', '—', 'Aprovação confirmada', 'Depois de aprovar', 'emoji', 'office.rs:547', ''],
+  ['🔒', '—', 'Recusa confirmada', 'Depois de recusar', 'emoji', 'office.rs:549', ''],
+  ['🎉', 'GitHub', 'PR fundido / release publicada', 'Eventos do GitHub', 'emoji', 'github.rs:315 · github.rs:764', ''],
+  ['🚀', 'GitHub', 'Commits enviados', 'Push', 'emoji', 'github.rs:606', ''],
+  ['✅', 'GitHub', 'CI passou', 'CI', 'emoji', 'github.rs:615', ''],
+  ['🚨', 'GitHub', 'CI falhou', 'CI', 'emoji', 'github.rs:617', ''],
+  ['·', '—', '(sem ícone)', 'Atividade sem glifo', 'css', 'ui/widgets.ts (updateActivityLine)', ''],
+];
+const LABELS = { ok: 'Aprovado', emoji: 'Emoji', css: 'CSS', hex: 'Cor solta' };
+
+function paint(canvas, id) {
+  const g = GRIDS[id]; const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 16, 16);
+  g.rows.forEach((row, y) => [...row].forEach((c, x) => { const col = g.colors?.[c]; if (c !== '.' && col) { ctx.fillStyle = col; ctx.fillRect(g.x + x, g.y + y, 1, 1); } }));
+}
+function px(id) { const c = document.createElement('canvas'); c.width = c.height = 16; c.className = 'px'; paint(c, id); return c; }
+
+const body = document.getElementById('activity-rows');
+for (const [glyph, kind, text, when, type, where, approved] of ACTIVITY) {
+  const tr = document.createElement('tr');
+  const g = document.createElement('td'); g.className = 'glyph';
+  if (glyph === 'seal') g.append(px('concluido')); else g.textContent = glyph;
+  const cells = [kind, text, when].map(v => Object.assign(document.createElement('td'), { textContent: v }));
+  const t = document.createElement('td'); t.innerHTML = `<span class="tag ${type}">${LABELS[type]}</span>`;
+  const w = Object.assign(document.createElement('td'), { className: 'where', textContent: where });
+  const r = document.createElement('td'); r.className = 'ref';
+  if (approved) { r.append(px(approved)); r.title = approved; }
+  tr.append(g, ...cells, t, w, r); body.append(tr);
+}
+const names = { 'em-execucao': 'Em execução', 'em-espera': 'Em espera', revisao: 'Revisão', concluido: 'Concluído · no Circuito', bloqueado: 'Bloqueado', pausa: 'Pausa' };
+const approvedEl = document.getElementById('approved');
+for (const [id, name] of Object.entries(names)) {
+  const f = document.createElement('figure'); const c = px(id); c.removeAttribute('class');
+  f.append(c, Object.assign(document.createElement('figcaption'), { textContent: name })); approvedEl.append(f);
+}
+const theme = document.getElementById('theme');
+theme.onclick = () => { const dia = document.documentElement.dataset.theme === 'noite'; document.documentElement.dataset.theme = dia ? 'dia' : 'noite'; theme.textContent = 'Tema: ' + (dia ? 'Dia' : 'Noite'); };
+</script>
+</body>
+</html>

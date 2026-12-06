@@ -2344,7 +2344,7 @@ impl Parser {
                     "idle"
                 };
                 self.status(status, at);
-                self.activity("done", "?", "Turn completed", id, at, None);
+                self.activity("done", "✅", "Turn completed", id, at, None);
             }
             CodexRecord::Message(speaker, text, key) => {
                 let text = if speaker == "user" {
