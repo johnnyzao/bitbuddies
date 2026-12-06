@@ -59,6 +59,11 @@ describe('agent drawer model', () => {
     expect(agentActivity({ ...wired, activity: {...activity, text: 'Task in 4 s'} }, 10_000).time).not.toMatch(/ · levou /);
   });
 
+  it('names the Dot only when the office registry linked the session to its request', () => {
+    expect(agentActivity(wired, 10_000).origin).toBe('');
+    expect(agentActivity({ ...wired, dot: { name: 'Salazar', requestId: 'dot_1' } }, 10_000).origin).toMatch(/Salazar/);
+  });
+
   it('distinguishes a live foreground command from reading the last known agent state', () => {
     const shell = { id: 'tool', kind: 'shell' as const, label: 'Build', startedAt: 1_000, background: false };
     const actor = { ...wired, statusSince: 7_000, shells: [shell] };

@@ -78,7 +78,7 @@ mod tests {
         let mut tab = Tab {
             id: "sample".into(), project: "Project".into(), thread: None, effort: Some(effort::Effort::Ultra),
             messages: Vec::new(), messages_revision: 0, status: "idle", error: None,
-            intervention: None, decision: None, queued: VecDeque::new(), running: None,
+            intervention: None, decision: None, queued: VecDeque::new(), running: None, origin: None,
         };
         let work = queue(&mut tab, "sample".into(), Some(Prompt {
             text: "Sample conversation".into(), attachments: Vec::new(), skills: Vec::new(),
@@ -113,7 +113,7 @@ mod tests {
                 id: "decision".into(), title: "Approve this command?".into(),
                 detail: "private and excluded from the journal".into(), questions: Vec::new(),
             }),
-            decision: Some(send), queued: VecDeque::new(), running: None,
+            decision: Some(send), queued: VecDeque::new(), running: None, origin: None,
         };
         app.codex_workspace.lock().unwrap().tabs.insert(tab.id.clone(), tab);
         let path = "/api/bitbuddies/codex/sample/decision";
@@ -205,6 +205,25 @@ struct Tab {
     queued: VecDeque<Work>,
     #[serde(skip)]
     running: Option<(String, u64)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    origin: Option<Origin>,
+}
+
+/// Who asked BitBuddies to open a tab when it was not the person in the office.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Origin {
+    pub kind: &'static str,
+    pub dot: String,
+    pub request_id: String,
+}
+
+/// What another module may read about one tab.
+pub(crate) struct TabState {
+    pub thread: Option<String>,
+    pub status: &'static str,
+    pub error: Option<String>,
+    pub reply: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -522,6 +541,7 @@ pub(crate) async fn overview(State(app): State<Arc<App>>) -> ApiResult {
         "error": tab.error,
         "intervention": tab.intervention,
         "revision": tab.messages_revision,
+        "origin": tab.origin,
         "attachmentIds": tab.messages.iter().flat_map(|message| {
             message.attachments.iter().map(|attachment| &attachment.id)
         }).collect::<Vec<_>>(),
@@ -538,6 +558,51 @@ pub(crate) async fn conversation(State(app): State<Arc<App>>, Path(id): Path<Str
 }
 
 pub(crate) async fn start(State(app): State<Arc<App>>, Json(body): Json<Start>) -> ApiResult {
+    let id = open_tab(app, body, None)?;
+    Ok(Json(json!({"id": id})))
+}
+
+/// Opens a Project Center tab for a request that came from outside the office, such as a Dot.
+pub(crate) fn start_for(app: Arc<App>, project: &str, text: &str, origin: Origin) -> Result<String, ApiError> {
+    let body = Start {
+        project: project.to_owned(),
+        text: Some(text.to_owned()),
+        effort: None,
+        attachments: Vec::new(),
+        skills: Vec::new(),
+    };
+    open_tab(app, body, Some(origin))
+}
+
+/// Top-level projects in the host catalog that a tab can open in.
+pub(crate) fn projects(app: &App) -> Option<Vec<String>> {
+    let workspace = app.codex_workspace.lock().expect("codex workspace");
+    if !workspace.ready(app) {
+        return None;
+    }
+    let (_, mut projects) = workspace.catalog(&app.config);
+    projects.retain(|name| !name.contains('/') && known_project(app, &workspace, name));
+    Some(projects)
+}
+
+pub(crate) fn tab_state(app: &App, id: &str) -> Option<TabState> {
+    let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+    workspace.expire();
+    let tab = workspace.tabs.get(id)?;
+    Some(TabState {
+        thread: tab.thread.clone(),
+        status: tab.status,
+        error: tab.error.clone(),
+        reply: tab
+            .messages
+            .iter()
+            .rev()
+            .find(|message| message.role == "assistant")
+            .map(|message| message.text.clone()),
+    })
+}
+
+fn open_tab(app: Arc<App>, body: Start, origin: Option<Origin>) -> Result<String, ApiError> {
     let prompt = if body.text.is_some() || !body.attachments.is_empty() || !body.skills.is_empty() {
         Some(valid_prompt(
             body.text.as_deref().unwrap_or_default(),
@@ -586,13 +651,14 @@ pub(crate) async fn start(State(app): State<Arc<App>>, Json(body): Json<Start>) 
         running: None,
         intervention: None,
         decision: None,
+        origin,
     };
     let work =
         prompt.and_then(|prompt| queue(&mut tab, id.clone(), Some(prompt), app.config.docker));
     workspace.tabs.insert(id.clone(), tab);
     drop(workspace);
     run_local(app, work);
-    Ok(Json(json!({"id": id})))
+    Ok(id)
 }
 
 pub(crate) async fn send(

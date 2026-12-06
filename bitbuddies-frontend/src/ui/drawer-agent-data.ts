@@ -72,6 +72,7 @@ export function agentActivity(actor: AgentInfo, at: number) {
   const status = {
     icon: event?.icon ?? '·', description: event?.text ?? activityFallback(actor),
     detail: event?.detail ?? '', failed: Boolean(event?.error), time: '',
+    origin: actor.dot ? tr("Requested by your Dot · {0}", [actor.dot.name]) : '',
   };
   if (event) {
     status.time = relativeTime(event.at, at);

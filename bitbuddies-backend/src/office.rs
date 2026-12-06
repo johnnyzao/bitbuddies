@@ -79,6 +79,9 @@ pub struct Office {
     github_notices: HashMap<String, u64>,
     github_effects: crate::github::RoomEffects,
     started_at: u64,
+    /// Dot requests by Codex thread, copied from the Dot registry (see `crate::dot::sync`).
+    pub(crate) dot_origins: HashMap<String, Value>,
+    pub(crate) dot_revision: u64,
 }
 
 impl Office {
@@ -125,6 +128,8 @@ impl Office {
             github_notices: HashMap::new(),
             github_effects: crate::github::RoomEffects::default(),
             started_at: now,
+            dot_origins: HashMap::new(),
+            dot_revision: 0,
         };
         state.project(config, now);
         state
@@ -256,6 +261,11 @@ impl Office {
             }
             if let Some(job) = &session.data.claude_job_id {
                 agent["claudeJobId"] = json!(job);
+            }
+            if session.data.parent.is_none()
+                && let Some(dot) = self.dot_origins.get(&session.id)
+            {
+                agent["dot"] = dot.clone();
             }
             let shells = session.data.shell_jobs(at);
             if !shells.is_empty() {

@@ -73,6 +73,7 @@ pub struct App {
     trusted_viewers: Arc<AtomicUsize>,
     terminal_streams: Arc<Semaphore>,
     bitbuddies_office: OnceLock<crate::bitbuddies_office::Office>,
+    pub(crate) dot: Mutex<crate::dot::Registry>,
 }
 
 struct Hook {
@@ -112,6 +113,7 @@ impl App {
             updates: updates::Updates::new(config.data.join("updates.json")),
             office: Mutex::new(Office::new(&config, sources::now())),
             stats: Mutex::new(stats::Stats::new(config.data.join("stats"))),
+            dot: Mutex::new(crate::dot::Registry::load(config.data.join("dot.json"))),
             config,
             port,
             hooks: Mutex::new(HashMap::new()),
@@ -149,6 +151,7 @@ impl App {
     }
 
     pub fn refresh(&self, scanner: &mut Scanner) {
+        crate::dot::sync(self);
         let at = sources::now();
         let catalog = self
             .codex_workspace
@@ -419,6 +422,9 @@ pub fn router(state: Arc<App>) -> Router {
         .merge(crate::bitbuddies_office::routes(state.clone()))
         .fallback_service(static_dir)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
+        // The Dot connector arrives through a public tunnel with its own token, so it sits
+        // outside the host and origin guard. Every other path keeps that guard.
+        .merge(crate::dot::public_routes())
         .with_state(state)
 }
 
@@ -1016,6 +1022,8 @@ async fn dismiss_agent(
 
 async fn history(State(state): State<Arc<App>>) -> ApiResult {
     ensure_terminal(&state)?;
+    crate::dot::sync(&state);
+    let origins = state.dot.lock().expect("dot lock").origins();
     let office = state.office.lock().expect("office lock");
     let mut seen = HashSet::new();
     let mut sessions: Vec<_> = office
@@ -1027,7 +1035,13 @@ async fn history(State(state): State<Arc<App>>) -> ApiResult {
     let sessions: Vec<_> = sessions
         .into_iter()
         .take(sources::MAX_HISTORY)
-        .map(Session::history)
+        .map(|session| {
+            let mut entry = session.history();
+            if let Some(origin) = origins.get(&session.id) {
+                entry["dot"] = origin.clone();
+            }
+            entry
+        })
         .collect();
     Ok(Json(
         json!({"sessions":sessions,"days":sources::HISTORY_DAYS,"limit":sources::MAX_HISTORY}),

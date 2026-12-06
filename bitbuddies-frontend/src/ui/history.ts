@@ -21,7 +21,7 @@ const mostRecentFirst = (left: RecentSession, right: RecentSession) => right.las
 const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 
 function decodeSession(value: unknown): RecentSession[] {
-  const { account, sessionId, lastAt, project, projectDir, title, firstAt, size, agentId, provider, open } = asRecord(value);
+  const { account, sessionId, lastAt, project, projectDir, title, firstAt, size, agentId, provider, open, dot } = asRecord(value);
   const who = text(account);
   const id = text(sessionId);
   const changedAt = number(lastAt);
@@ -30,6 +30,9 @@ function decodeSession(value: unknown): RecentSession[] {
   const path = text(project);
   const start = number(firstAt);
   const active = open === true ? text(agentId) : undefined;
+  const origin = asRecord(dot);
+  const dotName = text(origin.name);
+  const dotRequest = text(origin.requestId);
   return [{
     account: who,
     sessionId: id,
@@ -42,6 +45,7 @@ function decodeSession(value: unknown): RecentSession[] {
     ...(path && { project: path }),
     ...(start !== undefined && { firstAt: start }),
     ...(active && { agentId: active }),
+    ...(dotName && dotRequest && { dot: { name: dotName, requestId: dotRequest } }),
   }];
 }
 
@@ -57,7 +61,7 @@ export function filterSessions(
   if (!search) return Array.from(sessions);
   const terms = new Set(search.split(/\s+/));
   return sessions.filter(session => {
-    const words = [session.title, session.project, session.projectDir, accountLabel(session.account), session.provider];
+    const words = [session.title, session.project, session.projectDir, accountLabel(session.account), session.provider, session.dot?.name];
     const index = normalizeSearch(words.join(' '));
     for (const term of terms) if (!index.includes(term)) return false;
     return true;
@@ -298,6 +302,7 @@ export class HistoryDialog implements UiComponent {
       codex ? h('span', { class: 'ui-prov ui-prov--xs', text: 'Codex' }) : null,
       h('span', { class: 'ui-hist__project', text: project }),
       h('span', { class: 'ui-hist__time', text: clock }),
+      session.dot ? h('span', { class: 'ui-hist__dot', text: tr("Requested by your Dot · {0}", [session.dot.name]) }) : null,
       live ? h('span', { class: 'ui-hist__live', text: tr("open") }) : null,
     ];
     updateAccountChip(logo, account, id, session.provider);
@@ -312,7 +317,8 @@ export class HistoryDialog implements UiComponent {
     return h('button', {
       type: 'button', class: live ? 'ui-hist__item is-live' : 'ui-hist__item',
       title: [title, shortPath(path ?? projectDir), [accountName + (codex ? ' (Codex)' : ''), times, formatSize(size)].join(' · '), hint].join('\n'),
-      attrs: { 'aria-label': [title, project, accountName, ...(codex ? ['Codex'] : []), when].join(', ') },
+      attrs: { 'aria-label': [title, project, accountName, ...(codex ? ['Codex'] : []),
+        ...(session.dot ? [tr("Requested by your Dot · {0}", [session.dot.name])] : []), when].join(', ') },
     }, logo, details);
   }
 

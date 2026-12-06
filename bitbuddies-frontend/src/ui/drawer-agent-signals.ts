@@ -41,8 +41,9 @@ export function mountDrawerAgentSignals() {
   glyph.el.ariaHidden = 'true';
   const summary = datum('span', 'ui-now__text');
   const elapsed = datum('span', 'ui-now__time');
+  const origin = datum('span', 'ui-now__origin');
   const detail = datum('pre', 'ui-mono');
-  const activity = h('div', { class: 'ui-now' }, glyph.el, h('div', { class: 'ui-now__body' }, summary.el, elapsed.el));
+  const activity = h('div', { class: 'ui-now' }, glyph.el, h('div', { class: 'ui-now__body' }, summary.el, elapsed.el, origin.el));
   const details = h('details', { class: 'ui-now__details' }, h('summary', { text: tr('Details') }), detail.el);
 
   return {
@@ -67,6 +68,8 @@ export function mountDrawerAgentSignals() {
       glyph.set(value.icon);
       summary.set(value.description);
       elapsed.set(value.time);
+      origin.set(value.origin);
+      setHidden(origin.el, value.origin.length === 0);
       summary.el.classList.toggle('is-error', value.failed);
       detail.set(value.detail);
       setHidden(details, value.detail.length === 0);

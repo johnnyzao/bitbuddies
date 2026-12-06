@@ -271,6 +271,7 @@ pub(crate) fn routes(app: Arc<crate::api::App>) -> Router<Arc<crate::api::App>> 
         .merge(project_icons::routes())
         .layer(DefaultBodyLimit::max(4096))
         .merge(conversations)
+        .merge(crate::dot::local_routes())
         .layer(middleware::from_fn_with_state(app, local_only))
 }
 

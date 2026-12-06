@@ -8,6 +8,7 @@ mod codex_workspace;
 mod config;
 mod deliveries;
 mod demo;
+mod dot;
 mod github;
 mod host_bridge;
 mod host_docker;

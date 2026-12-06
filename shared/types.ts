@@ -143,6 +143,9 @@ export interface AgentInfo {
 
   /** Links the agent to an entry in the accounts array when the profile is known. */
   account: string;
+
+  /** Set only when the BitBuddies registry links this session to a request from the person's Dot. */
+  dot?: DotOrigin;
   status: AgentStatus;
 
   waitingFor?: string;
@@ -497,6 +500,15 @@ export interface RecentSession {
 
   open: boolean;
   agentId?: string;
+
+  /** Set only when the BitBuddies registry links this session to a request from the person's Dot. */
+  dot?: DotOrigin;
+}
+
+/** A Dot request recorded by BitBuddies when it opened the Codex session itself. */
+export interface DotOrigin {
+  name: string;
+  requestId: string;
 }
 
 export type DeliveryAttachmentKind = 'image' | 'pdf' | 'video' | 'page' | 'text' | 'file';

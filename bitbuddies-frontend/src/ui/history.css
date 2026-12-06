@@ -105,6 +105,9 @@
 
 .ui-hist__time::before { content: '·'; margin-inline-end: 6px; }
 
+.ui-hist__dot { color: var(--st-working); font-weight: 600; white-space: nowrap; }
+.ui-hist__dot::before { content: '·'; margin-inline-end: 6px; color: var(--ui-faint); font-weight: 400; }
+
 .ui-hist__live {
   display: inline-flex;
   align-items: center;

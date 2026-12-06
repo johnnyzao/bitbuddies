@@ -2138,5 +2138,6 @@
   "Dismiss this session from the office. Reopen it from history or resume it in the terminal.": "Despedir esta sesión de la oficina. Vuelve a abrirla desde el historial o en el terminal con resume.",
   "End active?": "¿Cerrar activa?",
   "Dismissing…": "Despidiendo…",
-  "Dismissed": "Despedido"
+  "Dismissed": "Despedido",
+  "Requested by your Dot · {0}": "Pedido por tu Dot · {0}"
 }

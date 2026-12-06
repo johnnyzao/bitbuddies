@@ -126,6 +126,7 @@
 .ui-now__text { overflow-wrap: anywhere; }
 .ui-now__text.is-error { color: var(--detail-error); }
 .ui-now__time { font-size: .73rem; color: var(--detail-caption); }
+.ui-now__origin { font-size: .73rem; font-weight: 600; color: var(--st-working); }
 .ui-now__details { margin-block-start: 8px; }
 .ui-drawer :is(.ui-now__text, .ui-now__details > summary, .ui-shell__cmd > summary, .ui-social__extract > summary, .ui-agent-stat-details > summary) {
   font: 400 1rem/1.125 var(--font-label);

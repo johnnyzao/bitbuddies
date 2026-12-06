@@ -33,6 +33,7 @@
     "docker:start": "cargo run --locked -- docker start",
     "docker:down": "cargo run --locked -- docker down",
     "docker:logs": "cargo run --locked -- docker logs",
+    "dot:link": "node scripts/dot-link.mjs",
     "circuit:host": "node scripts/circuit-host.mjs host",
     "circuit:host:public": "node scripts/circuit-host.mjs host --public",
     "circuit:join": "node scripts/circuit-host.mjs join",
