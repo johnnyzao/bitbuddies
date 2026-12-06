@@ -111,7 +111,7 @@
 .ui-perm-ask__q > .ui-ask__hint { clear: both; }
 .ui-perm-ask__opt {
   --approval-choice-edge: 22%;
-  --approval-choice-paper: rgb(0 0 0 / 18%);
+  --approval-choice-paper: var(--bitbuddies-color-field);
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -120,18 +120,20 @@
   border: 1px solid rgb(var(--approval-warm) / var(--approval-choice-edge));
   border-radius: var(--radius-sm);
   background-color: var(--approval-choice-paper);
+  color: var(--ui-text);
   font-size: 12px;
   cursor: pointer;
 }
 .ui-perm-ask__opt:hover { --approval-choice-edge: 50%; }
 .ui-perm-ask__opt:has(.ui-perm-ask__input:checked) {
   --approval-choice-edge: 75%;
-  --approval-choice-paper: rgb(var(--approval-warm) / 13%);
+  --approval-choice-paper: var(--bitbuddies-color-surface);
 }
+.ui-perm-ask__opt:has(.ui-perm-ask__input:focus-visible) { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
 .ui-perm-ask__opt:has(.ui-perm-ask__input:disabled) { cursor: default; opacity: .6; }
 .ui-perm-ask__input { flex: none; margin: 2px 0 0; }
 .ui-perm-ask__opt-text { display: grid; gap: 1px; min-inline-size: 0; overflow-wrap: anywhere; }
-.ui-perm-ask__opt-text strong { font-weight: 600; color: #fff3df; }
+.ui-perm-ask__opt-text strong { font-weight: 600; }
 .ui-perm-ask__other { display: flex; gap: 6px; margin-block-start: 6px; }
 .ui-perm-ask__other .ui-perm-ask__opt { flex: none; align-items: center; }
 .ui-perm-ask__other :is(.ui-perm-ask__opt, .ui-perm-ask__input) { margin-block-start: 0; }
