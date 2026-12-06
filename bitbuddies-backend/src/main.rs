@@ -77,6 +77,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 #[tokio::main]
 async fn serve() -> Result<(), Box<dyn Error>> {
     let config = Arc::new(config::Config::load()?);
+    if !config.docker {
+        antigravity::ensure_installed();
+    }
     let listener = TcpListener::bind((config.host, config.port)).await?;
     let state = api::App::new(config.clone(), listener.local_addr()?.port());
     if config.local {

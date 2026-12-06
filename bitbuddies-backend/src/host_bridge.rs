@@ -184,6 +184,7 @@ impl Bridge {
         let antigravity = config::executable("BITBUDDIES_ANTIGRAVITY_BIN", "agy").map(|bin| {
             crate::acp::Engine::new(bin, crate::acp::Asker::new(client.clone(), base.clone()))
         });
+        crate::antigravity::ensure_installed();
         Ok(Self {
             client,
             base,

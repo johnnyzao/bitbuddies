@@ -667,6 +667,114 @@ pub(crate) fn account(config: &Config, sessions: usize, at: u64) -> Option<Value
     Some(account)
 }
 
+fn status_command(exe: &str) -> String {
+    if cfg!(windows) {
+        windows_status_command(exe)
+    } else {
+        format!("{} antigravity statusline", shell_words::quote(exe))
+    }
+}
+
+fn is_bitbuddies_status_command(command: &str) -> bool {
+    let trimmed = command.trim();
+    if trimmed.ends_with(" antigravity statusline")
+        && trimmed.to_ascii_lowercase().contains("bitbuddies")
+    {
+        return true;
+    }
+    if let Some(encoded) =
+        trimmed.strip_prefix("powershell.exe -NoProfile -NonInteractive -EncodedCommand ")
+        && let Ok(bytes) = STANDARD.decode(encoded.trim())
+        && bytes.len().is_multiple_of(2)
+    {
+        let utf16: Vec<u16> = bytes
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        if let Ok(decoded) = String::from_utf16(&utf16) {
+            return decoded.ends_with(" antigravity statusline")
+                && decoded.to_ascii_lowercase().contains("bitbuddies");
+        }
+    }
+    false
+}
+
+#[derive(Debug, Eq, PartialEq)]
+enum InstallOutcome {
+    Installed,
+    AlreadyInstalled,
+    CustomCommand,
+}
+
+fn install_into(
+    settings: &Path,
+    exe: &str,
+    backup_existing: bool,
+) -> Result<InstallOutcome, Box<dyn std::error::Error>> {
+    let prefix = status_command(exe);
+    let mut config = match fs::read(settings) {
+        Ok(bytes) => serde_json::from_slice::<Value>(&bytes)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => json!({}),
+        Err(error) => return Err(error.into()),
+    };
+    if !config.is_object() {
+        return Err("Antigravity settings must be a JSON object.".into());
+    }
+    let line = &config["statusLine"];
+    if line["command"].as_str() == Some(&prefix) && line["enabled"] != false {
+        return Ok(InstallOutcome::AlreadyInstalled);
+    }
+    let existing_is_bitbuddies = line["command"]
+        .as_str()
+        .is_some_and(|command| command == prefix || is_bitbuddies_status_command(command));
+    if line["command"].as_str().is_some() && !existing_is_bitbuddies {
+        return Ok(InstallOutcome::CustomCommand);
+    }
+    if backup_existing && settings.is_file() && !existing_is_bitbuddies {
+        fs::copy(
+            settings,
+            settings.with_extension(format!("json.{}.bak", unique_id())),
+        )?;
+    }
+    let stack = line["stack_with_default"].as_bool().unwrap_or(true);
+    config["statusLine"] = json!({
+        "type": "command",
+        "command": prefix,
+        "enabled": true,
+        "stack_with_default": stack,
+    });
+    atomic_json(settings, &config)?;
+    Ok(InstallOutcome::Installed)
+}
+
+/// Ensures the BitBuddies status-line reporter is configured when Antigravity CLI is present on the host.
+pub(crate) fn ensure_installed() {
+    let Some(home) = home() else {
+        return;
+    };
+    let cli_dir = home.join(".gemini/antigravity-cli");
+    let has_antigravity = cli_dir.is_dir()
+        || crate::config::executable("BITBUDDIES_ANTIGRAVITY_BIN", "agy").is_some();
+    if !has_antigravity {
+        return;
+    }
+    let Ok(exe) = crate::host_install::binary() else {
+        return;
+    };
+    let settings = cli_dir.join("settings.json");
+    match install_into(&settings, &display_path(&exe), true) {
+        Ok(InstallOutcome::Installed) => {
+            println!(
+                "BitBuddies connected to Antigravity CLI. Restart Antigravity CLI if it is already open."
+            );
+        }
+        Ok(InstallOutcome::AlreadyInstalled | InstallOutcome::CustomCommand) => {}
+        Err(error) => {
+            eprintln!("Antigravity status line: {error}");
+        }
+    }
+}
+
 pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
     let mut args = args;
     match args.next().as_deref() {
@@ -726,42 +834,18 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std:
         Some("install") => {
             let home = home().ok_or("Could not find the user home directory.")?;
             let settings = home.join(".gemini/antigravity-cli/settings.json");
-            let exe = display_path(&std::env::current_exe()?);
-            let prefix = if cfg!(windows) {
-                windows_status_command(&exe)
-            } else {
-                format!("{} antigravity statusline", shell_words::quote(&exe))
-            };
-            let mut config = match fs::read(&settings) {
-                Ok(bytes) => serde_json::from_slice::<Value>(&bytes)?,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => json!({}),
-                Err(error) => return Err(error.into()),
-            };
-            if !config.is_object() {
-                return Err("Antigravity settings must be a JSON object.".into());
+            let exe = display_path(&crate::host_install::binary()?);
+            match install_into(&settings, &exe, true)? {
+                InstallOutcome::AlreadyInstalled => {
+                    println!("BitBuddies is already connected to Antigravity CLI.");
+                }
+                InstallOutcome::CustomCommand => {
+                    return Err("Antigravity has a custom status-line command. Keep it or remove it before installing BitBuddies.".into());
+                }
+                InstallOutcome::Installed => {
+                    println!("BitBuddies status line installed. Restart Antigravity CLI to connect.");
+                }
             }
-            let line = &config["statusLine"];
-            if line["command"].as_str() == Some(&prefix) && line["enabled"] != false {
-                println!("BitBuddies is already connected to Antigravity CLI.");
-                return Ok(());
-            }
-            let old_windows = format!("call \"{exe}\" antigravity statusline");
-            if line["command"]
-                .as_str()
-                .is_some_and(|command| command != prefix && command != old_windows)
-            {
-                return Err("Antigravity has a custom status-line command. Keep it or remove it before installing BitBuddies.".into());
-            }
-            if settings.is_file() {
-                fs::copy(
-                    &settings,
-                    settings.with_extension(format!("json.{}.bak", unique_id())),
-                )?;
-            }
-            config["statusLine"] =
-                json!({"type":"command","command":prefix,"enabled":true,"stack_with_default":true});
-            atomic_json(&settings, &config)?;
-            println!("BitBuddies status line installed. Restart Antigravity CLI to connect.");
             Ok(())
         }
         _ => Err("Usage: bitbuddies-backend antigravity install | statusline | launch".into()),
@@ -886,5 +970,63 @@ mod tests {
             quota_time(&input["quota"]["claude-weekly"]["reset_time"]).unwrap()
         );
         assert!(quota(&json!({"quota":{"gemini-weekly":{"remaining_fraction":1.1}}})).is_none());
+    }
+
+    #[test]
+    fn install_into_configures_reenables_updates_and_preserves_custom_commands() {
+        let dir = std::env::temp_dir().join(format!("bitbuddies-agy-install-{}", unique_id()));
+        fs::create_dir_all(&dir).unwrap();
+        let result = std::panic::catch_unwind(|| {
+            let settings = dir.join("settings.json");
+            let first_exe = r"C:\Tools\v1\bitbuddies-backend.exe";
+            let second_exe = r"C:\My Tools\v2\bitbuddies-backend.exe";
+
+            assert_eq!(
+                install_into(&settings, first_exe, true).unwrap(),
+                InstallOutcome::Installed
+            );
+            assert_eq!(
+                install_into(&settings, first_exe, true).unwrap(),
+                InstallOutcome::AlreadyInstalled
+            );
+
+            // Re-enable when BitBuddies statusLine was disabled and migrate to a newer binary path.
+            let mut disabled: Value =
+                serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
+            disabled["statusLine"]["enabled"] = json!(false);
+            disabled["statusLine"]["stack_with_default"] = json!(false);
+            fs::write(&settings, disabled.to_string()).unwrap();
+
+            assert_eq!(
+                install_into(&settings, second_exe, true).unwrap(),
+                InstallOutcome::Installed
+            );
+            let updated: Value =
+                serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
+            assert_eq!(updated["statusLine"]["enabled"], true);
+            assert_eq!(updated["statusLine"]["stack_with_default"], false);
+            assert_eq!(
+                updated["statusLine"]["command"].as_str().unwrap(),
+                status_command(second_exe)
+            );
+            assert!(is_bitbuddies_status_command(
+                updated["statusLine"]["command"].as_str().unwrap()
+            ));
+
+            // Keep third-party custom status-line commands untouched.
+            let custom = json!({"statusLine":{"type":"command","command":"my-custom-statusline","enabled":true}});
+            fs::write(&settings, custom.to_string()).unwrap();
+            assert_eq!(
+                install_into(&settings, second_exe, true).unwrap(),
+                InstallOutcome::CustomCommand
+            );
+            let preserved: Value =
+                serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
+            assert_eq!(preserved["statusLine"]["command"], "my-custom-statusline");
+        });
+        let _ = fs::remove_dir_all(&dir);
+        if let Err(failure) = result {
+            std::panic::resume_unwind(failure)
+        }
     }
 }

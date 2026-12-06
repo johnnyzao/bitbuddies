@@ -8,6 +8,7 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- Quando o Antigravity CLI (`agy`) está instalado no host, o BitBuddies configura e mantém automaticamente o comando `statusLine` em `~/.gemini/antigravity-cli/settings.json` ao arrancar localmente, na ponte do host ou em `docker up`/`docker start` (preservando comandos personalizados de terceiros e reativando o comando do próprio BitBuddies caso tenha ficado desativado).
 - A Maya e o Rybo passam a viver nos escritórios jogáveis. Passeiam, sentam-se e deitam-se em pontos livres. Quando encontram um agente em pausa, podem receber comida, pedir festas mostrando a barriga ou ladrar. As visitas do Circuit não mudam.
 - A Maya e o Rybo ficam 20% mais pequenos em relação à primeira instalação, à escala aprovada junto aos agentes humanos.
 - As patas da Maya e do Rybo assentam no chão com uma sombra de contacto que acompanha cada pose. A marcha acompanha a distância percorrida, para os cães não parecerem deslizar.

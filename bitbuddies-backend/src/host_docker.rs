@@ -497,6 +497,9 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
             return Err(error("The Docker Engine returned an error.").into());
         }
     }
+    if matches!(action.as_str(), "up" | "start") {
+        crate::antigravity::ensure_installed();
+    }
     if matches!(action.as_str(), "up" | "config") {
         generate(
             &root,
