@@ -164,3 +164,30 @@ fn recycled_process_ids_and_missing_launches_never_complete_an_old_call() {
     overdue.push(result);
     assert!(githubed(&fixture(&overdue, Provider::Codex)).is_empty());
 }
+
+#[test]
+fn claude_request_copies_do_not_replay_tool_calls_over_a_push() {
+    let push = "To https://github.com/example/project.git\n   005bb7c..12896bf  main -> main";
+    let mut rows = vec![
+        json!({"type":"assistant","timestamp":"2026-04-04T00:00:10Z","message":{"content":[{"type":"tool_use","id":"ship","name":"Bash","input":{"command":"git push origin main"}}]}}),
+        json!({"type":"user","timestamp":"2026-04-04T00:00:11Z","toolUseResult":{"stdout":push,"gitOperation":{"push":{"branch":"main"}}},"message":{"content":[{"type":"tool_result","tool_use_id":"ship","content":push}]}}),
+    ];
+    let copies = (0..40).map(|n| {
+        json!({"type":"api-request-blob","hash":format!("{n}"),"message":{"role":"assistant","content":[{"type":"tool_use","id":format!("copy-{n}"),"name":"Bash","input":{"command":"ls"}}]}})
+    });
+    rows.extend(copies);
+    let data = fixture(&rows, Provider::Claude);
+    let recent = data.recent_activities();
+    let pushed = recent
+        .iter()
+        .find(|item| item["github"]["kind"] == "push")
+        .expect("the push stays among the recent activities");
+    assert_eq!(pushed["github"]["repo"], "example/project");
+    assert_eq!(pushed["github"]["commit"], "12896bf");
+    assert!(
+        recent
+            .iter()
+            .all(|item| !item["id"].as_str().unwrap_or_default().starts_with("copy-"))
+    );
+    assert!(data.shells.is_empty());
+}

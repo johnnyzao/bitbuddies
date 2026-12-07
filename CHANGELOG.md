@@ -8,7 +8,7 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
-- Uma falha do GitHub Actions depois de um push deixa a sala do projeto vermelha e fica registada no Diário de bordo, com a ligação para a execução. O BitBuddies acompanha sozinho as execuções do commit enviado, sem o agente ter de consultar os checks. Um sucesso posterior repõe as luzes. Execuções canceladas ou substituídas por um push mais recente não disparam o alarme. Os comandos corridos no PowerShell pelo Claude Code também contam para os alertas de push, PR e CI.
+- Uma falha do GitHub Actions depois de um push deixa a sala do projeto vermelha e fica registada no Diário de bordo, com a ligação para a execução. O BitBuddies acompanha sozinho as execuções do commit enviado, sem o agente ter de consultar os checks. Um sucesso posterior repõe as luzes. Execuções canceladas ou substituídas por um push mais recente não disparam o alarme. Os comandos corridos no PowerShell pelo Claude Code também contam para os alertas de push, PR e CI. As cópias dos pedidos que as versões recentes do Claude Code guardam no histórico deixam de esconder as atividades reais do agente, incluindo os pushes.
 
 - Na Central de Projetos, a entrada **Projects · raiz** fica fixada no topo da lista e abre uma sessão na própria pasta Projects, com Codex, Claude Code ou Antigravity. Serve para começar um projeto que ainda não tem pasta.
 

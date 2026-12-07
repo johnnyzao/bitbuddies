@@ -25,7 +25,14 @@ pub(super) enum ClaudeEntry<'a> {
 
 impl<'a> ClaudeRecord<'a> {
     pub fn from_row(row: &'a Value) -> Self {
-        let message = &row["message"];
+        static NOTHING: Value = Value::Null;
+        // Claude Code also logs copies of the messages it sent to the API. They have
+        // no timestamp, so replaying their tool calls would bury the real activity.
+        let message = if row["type"] == "api-request-blob" {
+            &NOTHING
+        } else {
+            &row["message"]
+        };
         let (speaker, queued) = match row["type"].as_str() {
             Some("user") => (Some("user"), None),
             Some("assistant") => (Some("assistant"), None),
