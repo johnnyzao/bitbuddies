@@ -42,7 +42,8 @@ export interface CreateWorldOptions {
 
 export interface OfficeSurfaceWorld {
   onPosition(listener: (rect: Rect | null) => void): void;
-  approach(target: { x: number; y: number }, duration: number): (duration: number) => void;
+  /** Moves the camera so the surface lands on target. `dive` multiplies the zoom (1.32 by default). */
+  approach(target: { x: number; y: number }, duration: number, dive?: number): (duration: number) => void;
 }
 
 export interface ReviewScreenWorld extends OfficeSurfaceWorld {
@@ -290,11 +291,11 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
         surfacePositions.set(bounds, listener);
         projectSurface(bounds, listener);
       },
-      approach(target, duration) {
+      approach(target, duration, dive = 1.32) {
         const surface = bounds();
         if (!surface) return () => {};
         const previous = { x: camera.x, y: camera.y, zoom: camera.zoom, follow: camera.follow, moved: lens.moved };
-        const zoom = Math.min(6, Math.max(camera.zoom * 1.32, camera.viewH / 218, 2));
+        const zoom = Math.min(6, Math.max(camera.zoom * dive, camera.viewH / 218, 2));
         const x = surface.x + surface.w / 2 - (target.x - camera.viewW / 2) / zoom;
         const y = surface.y + surface.h / 2 - (target.y - camera.viewH / 2) / zoom;
         lens.moved = true;

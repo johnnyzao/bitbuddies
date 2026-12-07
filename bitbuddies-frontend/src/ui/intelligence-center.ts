@@ -5,7 +5,7 @@ import { access } from '../net/access';
 import { TranscriptStream } from '../net/transcript-stream';
 import type { OfficeSurfaceWorld } from '../world';
 import { createAvatarPlaceholder, updateAvatar } from './avatar';
-import { attachScrollbar, ChoiceMenu } from './component-motion';
+import { attachScrollbar, attachSegmentedMotion, ChoiceMenu } from './component-motion';
 import { canSend, isSettled, pollDelay, POLL_LIMIT_MS, sendStatusText, timeoutError } from './composer-model';
 import type { UiContext } from './context';
 import { h, iconButton, setAttr, setHidden, setStyleVar, setText } from './dom';
@@ -24,8 +24,9 @@ import {
   type IntelligenceParticipant,
   type IntelligenceThreadItem,
 } from './intelligence-center-model';
+import { ICONS } from './icons';
 import { statusLabel } from './model';
-import { INTELLIGENCE_CENTER_ICON } from './office-menu-art';
+import { INTELLIGENCE_CENTER_ICON, INTELLIGENCE_CENTER_TITLE_ICON } from './office-menu-art';
 import { mountOfficeSurface } from './office-surface-launch';
 import { PermissionCard, permissionAgents } from './permission';
 import { PopupShell, type PopupOrigin } from './popup-shell';
@@ -72,6 +73,7 @@ export class IntelligenceCenter {
     text: tr('Ask coordinator for synthesis'),
   });
   private readonly tabButtons = new Map<MobileTab, HTMLButtonElement>();
+  private readonly syncModeMotion: () => void;
 
   private mode: IntelligenceMode = 'split';
   private selectedIds = new Set<string>();
@@ -105,17 +107,10 @@ export class IntelligenceCenter {
 
     this.permCard = new PermissionCard(ctx);
 
-    const recess = h('button', {
-      type: 'button',
-      class: 'cp-icon-button',
-      text: '−',
-      title: tr('Return to the office'),
-      attrs: { 'aria-label': tr('Return to the office') },
-      on: { click: () => this.close() },
-    });
+    const recess = iconButton(ICONS.close, tr('Return to the office'), () => this.close(), 'ui-icon-btn--sm ic-close');
 
-    const glyph = h('span', { class: 'ic-bits-glyph', attrs: { 'aria-hidden': 'true' } },
-      h('i', { text: '0' }), h('i', { text: '1' }));
+    const glyph = h('span', { class: 'ic-title-glyph', attrs: { 'aria-hidden': 'true' } });
+    glyph.innerHTML = INTELLIGENCE_CENTER_TITLE_ICON;
 
     const header = h('header', { class: 'cp-window-bar' },
       h('div', { class: 'cp-window-title' },
@@ -146,11 +141,12 @@ export class IntelligenceCenter {
       }),
     );
 
-    const modeSeg = h('div', { class: 'ic-mode-seg', role: 'radiogroup', attrs: { 'aria-label': tr('Work mode') } });
+    const modeSeg = h('div', { class: 'ui-seg ic-mode-seg', role: 'radiogroup', attrs: { 'aria-label': tr('Work mode') } });
     for (const mode of INTELLIGENCE_MODES) {
       const btn = h('button', {
         type: 'button',
         role: 'radio',
+        class: 'ui-seg__opt',
         text: modeLabel(mode),
         attrs: { 'aria-checked': String(mode === this.mode) },
         on: { click: () => this.setMode(mode) },
@@ -158,6 +154,7 @@ export class IntelligenceCenter {
       this.modeButtons.set(mode, btn);
       modeSeg.append(btn);
     }
+    this.syncModeMotion = attachSegmentedMotion(modeSeg);
 
     const composerForm = h('form', { class: 'ic-composer', attrs: { autocomplete: 'off' } },
       h('div', { class: 'ic-composer-head' },
@@ -210,12 +207,14 @@ export class IntelligenceCenter {
       attachScrollbar(sideScroll, tr('Synthesis')).el,
     );
 
+    const body = h('div', { class: 'ic-body' }, teamPane, mainPane, sidePane);
     this.el = h('dialog', {
       class: 'cp-workspace ic-workspace',
       attrs: { id: 'intelligence-center', 'aria-labelledby': 'ic-window-title', 'data-tab': this.activeTab },
-    }, h('div', { class: 'cp-window' }, header, mobileTabs, h('div', { class: 'ic-body' }, teamPane, mainPane, sidePane)));
+    }, h('div', { class: 'cp-window' }, header, mobileTabs, body));
 
-    this.shell = new PopupShell(this.el, () => this.close());
+    // The window unfolds out of the room's table and folds back into it (see wall-panel-motion).
+    this.shell = new PopupShell(this.el, () => this.close(), true, { motion: 'unfold', content: () => [mobileTabs, body] });
     this.el.addEventListener('close', () => {
       this.button.setAttribute('aria-expanded', 'false');
       this.closeStreams();
@@ -255,7 +254,7 @@ export class IntelligenceCenter {
       launch.style.setProperty('--meeting-asset-h', `${height}px`);
     });
     launch.addEventListener('click', () => {
-      if (position) this.open({ rect: position, approach: table.approach });
+      if (position) this.open({ rect: position, approach: table.approach, track: () => position });
     });
   }
 
@@ -299,6 +298,7 @@ export class IntelligenceCenter {
   private setMode(mode: IntelligenceMode): void {
     this.mode = mode;
     for (const [key, btn] of this.modeButtons) setAttr(btn, 'aria-checked', String(key === mode));
+    this.syncModeMotion();
     setText(this.modeDesc, modeDescription(mode));
   }
 
@@ -336,6 +336,7 @@ export class IntelligenceCenter {
     setText(this.subtitle, tr('Intelligence room · {0} active agents ({1} ready to receive)', [list.length, eligibleCount]));
     setText(this.teamCount, String(list.length));
     setText(this.modeDesc, modeDescription(this.mode));
+    this.syncModeMotion();
 
     this.renderTeam(list);
     this.renderCoordinator(chosen);

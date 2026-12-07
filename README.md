@@ -106,9 +106,11 @@ A sobreposição e os píxeis alterados precisam de imagens com o mesmo tamanho.
 
 ### 🛰️ Sala de Inteligência
 
-[![Central de Inteligência com onze participantes selecionados, o modo Revisão cruzada ativo, um pedido escrito para todos e a escolha do coordenador.](docs/images/readme/inteligencia.png)](docs/images/readme/inteligencia.png)
+[![Central de Inteligência em modo Revisão cruzada, com participantes selecionados, um pedido preparado, a escolha do coordenador e um cartão de aprovação na coluna direita.](docs/images/readme/inteligencia.png)](docs/images/readme/inteligencia.png)
 
-A **Central de Inteligência** abre a partir da Sala de Inteligência, da barra do escritório ou do botão **Enviar a todos** na Central de Projetos. Escolhe os participantes, define um coordenador e envia o mesmo pedido a todas as sessões selecionadas, num de três modos:
+A **Central de Inteligência** abre a partir da Sala de Inteligência, da barra do escritório ou do botão **Enviar a todos** na Central de Projetos. Quando a abres pela mesa da sala, a câmara aproxima-se e a Central desdobra-se. Ao fechar, a janela volta a recolher para a mesa. Em ecrãs largos, a Central ocupa **1440 × 810 px**, tal como a TV da Sala de Revisão.
+
+Escolhe os participantes, define um coordenador e envia o mesmo pedido a todas as sessões selecionadas num destes modos.
 
 | Modo | O que cada agente faz |
 | --- | --- |

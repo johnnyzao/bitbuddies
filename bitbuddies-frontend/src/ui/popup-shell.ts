@@ -1,20 +1,35 @@
 import type { Rect } from '../art/api';
 import type { OfficeSurfaceWorld } from '../world';
-import { WALL_PANEL_CLOSE_MS, WALL_PANEL_EASING, WALL_PANEL_OPEN_MS, wallPanelFrames } from './wall-panel-motion';
+import {
+  shrinkFrame, UNFOLD_CONTENT_FRAMES, UNFOLD_DIVE, UNFOLD_FADE_MS, UNFOLD_PANEL_DELAY_MS,
+  UNFOLD_PANEL_EASING, UNFOLD_SHRINK_MS, unfoldFrames, WALL_PANEL_CLOSE_MS, WALL_PANEL_EASING, WALL_PANEL_OPEN_MS, wallPanelFrames,
+} from './wall-panel-motion';
 import './popup-shell.css';
 
-export type PopupOrigin = { rect: Rect; approach: OfficeSurfaceWorld['approach'] };
+/** Where an office surface window comes from. `track` reports where that surface is on screen right now. */
+export type PopupOrigin = { rect: Rect; approach: OfficeSurfaceWorld['approach']; track?: () => Rect | null };
+
+export type PopupShellOptions = {
+  /** `unfold` dives into the surface and unfolds the window out of it (the Intelligence Center). */
+  motion?: 'wall' | 'unfold';
+  /** Window parts that fade in after the unfold and fade out before the shrink. */
+  content?: () => readonly Element[];
+};
 
 /** The office window from Identity R03. Replay uses the same shell without blocking the map. */
 export class PopupShell {
   private motion?: Animation;
   private origin?: Rect;
+  private track?: () => Rect | null;
   private returnCamera?: (duration: number) => void;
+  private contentMotion: Animation[] = [];
+  private shrinkRaf = 0;
 
   constructor(
     private readonly el: HTMLDialogElement,
     dismiss: () => void,
     private readonly modal = true,
+    private readonly options: PopupShellOptions = {},
   ) {
     el.classList.add('bb-popup');
     el.addEventListener('cancel', (event) => {
@@ -46,7 +61,18 @@ export class PopupShell {
       this.el.setAttribute('open', '');
     }
     let motion: Animation | undefined;
-    if (origin && typeof this.el.animate === 'function') {
+    if (origin && typeof this.el.animate === 'function' && this.options.motion === 'unfold') {
+      const target = this.el.getBoundingClientRect();
+      this.origin = origin.rect;
+      this.track = origin.track;
+      this.setSurfaceVeil(WALL_PANEL_OPEN_MS);
+      this.returnCamera = origin.approach({ x: target.left + target.width / 2, y: target.top + target.height / 2 }, WALL_PANEL_OPEN_MS, UNFOLD_DIVE);
+      const duration = WALL_PANEL_OPEN_MS - UNFOLD_PANEL_DELAY_MS;
+      motion = this.play(unfoldFrames(origin.rect, target), duration, UNFOLD_PANEL_EASING, UNFOLD_PANEL_DELAY_MS);
+      this.contentMotion = (this.options.content?.() ?? []).map(part => part.animate(UNFOLD_CONTENT_FRAMES, {
+        duration, delay: UNFOLD_PANEL_DELAY_MS, fill: 'both',
+      }));
+    } else if (origin && typeof this.el.animate === 'function') {
       const target = this.el.getBoundingClientRect();
       this.origin = origin.rect;
       this.setSurfaceVeil(WALL_PANEL_OPEN_MS);
@@ -70,7 +96,7 @@ export class PopupShell {
       else this.el.removeAttribute('open');
     };
     // Like the planning board, an interrupted approach returns immediately.
-    if (immediate || typeof this.el.animate !== 'function' || (this.origin && this.motion && !this.el.dataset.closing)) {
+    if (immediate || typeof this.el.animate !== 'function' || (this.origin && (this.motion || this.contentMotion.length) && !this.el.dataset.closing)) {
       this.returnCamera?.(0);
       this.reset();
       this.clearOrigin();
@@ -80,6 +106,10 @@ export class PopupShell {
     if (this.el.dataset.closing) return;
     this.el.dataset.closing = 'true';
     let motion: Animation | undefined;
+    if (this.origin && this.options.motion === 'unfold') {
+      this.leaveIntoSurface(finishClose);
+      return;
+    }
     if (this.origin) {
       this.setSurfaceVeil(WALL_PANEL_CLOSE_MS);
       this.returnCamera?.(WALL_PANEL_CLOSE_MS);
@@ -106,29 +136,78 @@ export class PopupShell {
     }, () => {});
   }
 
+  /** Contents fade first; then the window follows the table on screen while the camera returns, and melts into it. */
+  private leaveIntoSurface(finishClose: () => void): void {
+    this.motion?.cancel();
+    this.motion = undefined;
+    this.setSurfaceVeil(WALL_PANEL_CLOSE_MS);
+    const parts = this.options.content?.() ?? [];
+    for (const animation of this.contentMotion) animation.cancel();
+    this.contentMotion = parts.map(part => part.animate(
+      [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(4px)' }],
+      { duration: UNFOLD_FADE_MS, easing: 'ease-in', fill: 'both' },
+    ));
+    const fallback = this.origin;
+    const done = () => {
+      finishClose();
+      this.reset();
+      this.clearOrigin();
+    };
+    const fade = setTimeout(() => {
+      if (!this.el.dataset.closing) return;
+      const panel = this.el.getBoundingClientRect();
+      this.returnCamera?.(UNFOLD_SHRINK_MS);
+      this.returnCamera = undefined;
+      const start = performance.now();
+      const step = (now: number) => {
+        if (!this.el.dataset.closing) return;
+        const progress = Math.min(1, (now - start) / UNFOLD_SHRINK_MS);
+        const table = this.track?.() ?? fallback;
+        if (table) {
+          const frame = shrinkFrame(panel, table, progress);
+          this.el.style.transform = frame.transform;
+          this.el.style.opacity = String(frame.opacity);
+        }
+        if (progress < 1) this.shrinkRaf = requestAnimationFrame(step);
+        else done();
+      };
+      this.shrinkRaf = requestAnimationFrame(step);
+    }, UNFOLD_FADE_MS);
+    this.cancelLeaving = () => clearTimeout(fade);
+  }
+
+  private cancelLeaving = () => {};
+
   private setSurfaceVeil(duration: number): void {
     this.el.dataset.surface = '';
     this.el.style.setProperty('--bb-popup-surface-duration', `${duration}ms`);
   }
 
   private clearOrigin(): void {
-    this.origin = this.returnCamera = undefined;
+    this.origin = this.returnCamera = this.track = undefined;
     delete this.el.dataset.surface;
     this.el.style.removeProperty('--bb-popup-surface-duration');
   }
 
-  private play(frames: Keyframe[], duration: number, easing?: string): Animation | undefined {
+  private play(frames: Keyframe[], duration: number, easing?: string, delay = 0): Animation | undefined {
     this.motion?.cancel();
     if (typeof this.el.animate !== 'function') {
       this.motion = undefined;
       return undefined;
     }
-    return this.motion = this.el.animate(frames, { duration, fill: 'both', easing });
+    return this.motion = this.el.animate(frames, { duration, delay, fill: 'both', easing });
   }
 
   private reset(): void {
     this.motion?.cancel();
     this.motion = undefined;
+    for (const animation of this.contentMotion) animation.cancel();
+    this.contentMotion = [];
+    this.cancelLeaving();
+    this.cancelLeaving = () => {};
+    cancelAnimationFrame(this.shrinkRaf);
+    this.el.style.removeProperty('transform');
+    this.el.style.removeProperty('opacity');
     delete this.el.dataset.closing;
   }
 }
