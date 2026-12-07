@@ -258,6 +258,10 @@ pub(crate) fn routes(app: Arc<crate::api::App>) -> Router<Arc<crate::api::App>> 
                 .merge(post(sessions::start).layer(DefaultBodyLimit::max(sessions::REQUEST_BYTES))),
         )
         .route(
+            "/api/bitbuddies/claude-image-pilot",
+            post(sessions::start_claude_pilot).layer(DefaultBodyLimit::max(crate::messages::BODY_LIMIT)),
+        )
+        .route(
             "/api/bitbuddies/codex/{tab}/turn",
             post(sessions::send).layer(DefaultBodyLimit::max(sessions::REQUEST_BYTES)),
         );

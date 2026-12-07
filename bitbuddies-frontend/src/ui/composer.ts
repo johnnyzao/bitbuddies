@@ -8,6 +8,7 @@ import {
 } from './composer-model';
 import { ComposerFieldBinding, composerKey, fitComposer } from './composer-field';
 import { ComposerOutbox } from './composer-outbox';
+import { ChatImages } from './chat-images';
 import type { UiContext } from './context';
 import { DictationButton, DictationNotice, dictationAvailable, insertDictation, writeDictation } from './dictation';
 import { composerControls, composerDictationStatus, mountComposerSurface, type ComposerVariant } from './composer-surface';
@@ -30,6 +31,8 @@ export class MessageComposer {
   /** Box agent tool. */
   private provider: Provider = 'claude';
   private readonly fieldBinding = new ComposerFieldBinding();
+  private readonly images?: ChatImages;
+  private readonly imageLimits = new Map<string, { bytes: number; checked: number }>();
 
   private readonly surface: ReturnType<typeof mountComposerSurface>;
   private get box(): HTMLTextAreaElement { return this.surface.field; }
@@ -46,7 +49,7 @@ export class MessageComposer {
     this.delivery = new ComposerOutbox({
       clock: () => Date.now(),
       later: (delay, run) => { setTimeout(run, delay); },
-      send: (agent, text) => ctx.store.sendMessage(agent, text),
+      send: (agent, text, images) => ctx.store.sendMessage(agent, text, images),
       state: id => ctx.store.messageStatus(id),
     }, agent => {
       if (agent === this.agentId) this.syncButton();
@@ -67,6 +70,10 @@ export class MessageComposer {
     const field = this.surface.field;
     if (variant === 'terminal') {
       field.id = 'chat-center-message';
+      this.images = new ChatImages(field, this.el, () => this.syncButton());
+      this.surface.row.before(this.images.list);
+      this.surface.submit.before(this.images.input, this.images.button);
+      this.surface.row.after(this.images.notice);
       this.skills = new ProjectSkillPicker(field, id => this.loadSkills(id), (skill, mention) => {
         const end = mention.end + Number(field.value[mention.end] === ' ');
         const replacement = `${this.skillTrigger}${skill.name} `;
@@ -103,6 +110,7 @@ export class MessageComposer {
     this.skillTrigger = this.provider === 'codex' ? '$' : '/';
     this.skills?.setProject(available && !store.mock ? recipient?.id : undefined, this.skillTrigger);
     this.syncButton();
+    if (available && this.images) this.checkImageInput(draft);
     const receipt = this.delivery.receipt(draft);
     this.surface.showReceipt(receipt.status, Date.now(), receipt.provider ?? this.provider);
     return this.mode.kind;
@@ -173,7 +181,23 @@ export class MessageComposer {
   }
 
   private syncButton(): void {
-    this.surface.submit.disabled = this.mode.kind !== 'ready' || !canSend(this.box.value) || this.delivery.receipt(this.agentId).status?.phase === 'sending';
+    const ready = this.mode.kind === 'ready';
+    const sending = this.delivery.busy(this.agentId);
+    const maxBytes = this.imageLimits.get(this.agentId)?.bytes ?? 0;
+    this.images?.render(this.agentId, ready, ready && !sending, maxBytes);
+    const hasImages = this.images?.has(this.agentId);
+    const imageOnly = !this.box.value.trim() && hasImages;
+    this.surface.submit.disabled = !ready || sending || !!(hasImages && !maxBytes) || !(canSend(this.box.value) || imageOnly);
+  }
+
+  private checkImageInput(agent: string): void {
+    const current = this.imageLimits.get(agent);
+    if (current && Date.now() - current.checked < 8_000) return;
+    this.imageLimits.set(agent, { bytes: current?.bytes ?? 0, checked: Date.now() });
+    void this.ctx.store.chatImageLimit(agent).catch(() => 0).then(bytes => {
+      this.imageLimits.set(agent, { bytes, checked: Date.now() });
+      if (agent === this.agentId) this.syncButton();
+    });
   }
 
   /** Grows with text up to the limit of CSS (~ 6 lines; then rolls). Hidden, measures when it appears. */
@@ -185,12 +209,13 @@ export class MessageComposer {
     const store = this.ctx.store;
     if (this.mode.kind !== 'ready' || (!store.mock && (!access().messages || store.replaying))) return;
     const agent = this.agentId;
+    if (this.images?.has(agent) && !this.imageLimits.get(agent)?.bytes) return;
     const raw = this.box.value;
     await this.delivery.submit(agent, raw, this.provider, () => {
       if (this.agentId !== agent || this.box.value !== raw) return;
       this.box.value = '';
       this.skills?.update();
       this.resize();
-    });
+    }, this.images?.submission(agent));
   }
 }

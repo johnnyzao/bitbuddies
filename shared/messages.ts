@@ -4,6 +4,21 @@ import { tr } from './i18n';
 
 export const MESSAGE_MAX = 20_000;
 export const MESSAGE_TOOL = 'BitBuddiesMessage';
+export const MESSAGE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
+
+export interface MessageImage {
+  mime: typeof MESSAGE_IMAGE_TYPES[number];
+  data: string;
+}
+
+export function messageError(reason: string): string {
+  switch (reason) {
+    case 'Wait for an empty Claude Code prompt before sending images.': return tr("Wait for an empty Claude Code prompt before sending images.");
+    case 'Could not attach the images to this Claude Code session.': return tr("Could not attach the images to this Claude Code session.");
+    case 'Claude Code did not confirm the image message. Check the conversation before resending.': return tr("Claude Code did not confirm the image message. Check the conversation before resending.");
+    default: return reason;
+  }
+}
 
 /** A feed receipt describes delivery or queueing, not whether the agent read the text. */
 export function describeMessage(body: string): ActivityDescription & { tool: string } {

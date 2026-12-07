@@ -8,6 +8,10 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- O **Claude Code** aceita imagens com miniatura na Central de Projetos e nas conversas em segundo plano do Centro de Chats. O Claude Code oficial recebe cada imagem como anexo na própria conversa, sem separar o histórico, as ferramentas ou as permissões do projeto.
+
+- No Centro de chats, podes selecionar, colar ou arrastar imagens para as sessões Codex da Central de Projetos e para as sessões Antigravity ligadas por uma ponte que suporte imagens. As miniaturas ficam no rascunho até enviares. Nas sessões cuja ponte só aceita texto, o chat indica que o anexo se faz no terminal da própria sessão.
+
 - No Circuito de bits, os emoji da linha de atividade dão lugar a ícones em pixel art da identidade, de 16 × 16 px e animados: balão, lápis, livro, lupa, engrenagem, cadeados, foguetão, pirilampo e os restantes. As atividades já gravadas também os mostram. O ponto de presença passa a uma lâmpada de 12 px com forma ou cor própria para cada estado: a shell é uma mini ampulheta, o concluído tem um visto e o «a sair» fica pequeno e esbatido. O selo do turno concluído foi redesenhado.
 
 - Em ecrãs largos, a ficha do agente surge do fundo com uma altura reduzida e mostra o perfil até «Enviar mensagem». A vida social e o resto da ficha ficam acessíveis com scroll. As posições guardadas da ficha flutuante são repostas uma vez para aplicar a nova altura.

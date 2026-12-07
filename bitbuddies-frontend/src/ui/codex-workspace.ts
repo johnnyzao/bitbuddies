@@ -28,6 +28,7 @@ export interface CodexTab {
   id: string;
   project: string;
   thread: string | null;
+  claudeImagePilot?: boolean;
   messages: CodexMessage[];
   status: 'idle' | 'queued' | 'working' | 'waiting' | 'closing';
   error: string | null;
@@ -40,7 +41,7 @@ interface CodexTabSummary extends Omit<CodexTab, 'messages'> {
 }
 
 interface Conversation { revision: number; messages: CodexMessage[] }
-interface Workspace { root: string | null; projects: string[]; ready: boolean; attachments: boolean; effort?: boolean; tabs: CodexTabSummary[] }
+interface Workspace { root: string | null; projects: string[]; ready: boolean; attachments: boolean; effort?: boolean; claudeImages?: boolean; tabs: CodexTabSummary[] }
 const emptyMessages: CodexMessage[] = [];
 
 const endpoint = '/api/bitbuddies/codex';
@@ -114,12 +115,12 @@ export class CodexWorkspace {
     if (active && selectionChanged && !this.busy) void this.load();
   }
 
-  agentFor(tab: Pick<CodexTab, 'project' | 'thread'>, agents = this.ctx.store.snapshot?.agents ?? []): AgentInfo | undefined {
+  agentFor(tab: Pick<CodexTab, 'project' | 'thread' | 'claudeImagePilot'>, agents = this.ctx.store.snapshot?.agents ?? []): AgentInfo | undefined {
     const root = this.data?.root;
     if (!tab.thread || !root) return undefined;
     const path = projectPathKey(`${root}/${tab.project}`);
     const rooms = this.ctx.store.snapshot?.rooms ?? [];
-    const matches = agents.filter(agent => agent.kind === 'main' && agent.provider === 'codex'
+    const matches = agents.filter(agent => agent.kind === 'main' && (agent.provider ?? 'claude') === (tab.claudeImagePilot ? 'claude' : 'codex')
       && agent.sessionId === tab.thread && agent.status !== 'offline');
     const inProject = matches.filter(agent => rooms.some(room => room.id === agent.roomId && projectPathKey(room.path) === path));
     return inProject.length === 1 ? inProject[0] : undefined;

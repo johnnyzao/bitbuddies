@@ -186,8 +186,17 @@ pub(crate) async fn launch_host(
     .fields())
 }
 
-fn background_command(bin: &Path, folder: &Path, prompt: &str) -> Command {
-    let label = prompt
+pub(super) async fn start_for_images(bin: &Path, folder: &Path, prompt: &str) -> Result<String, &'static str> {
+    let folder = checked_folder(folder).ok_or("folder not found on this computer")?;
+    match background(named_background(bin, &folder, prompt), BackgroundCheck::Receipt).await {
+        Background::Started(Some(id)) => Ok(id),
+        Background::Untrusted => Err("claude workspace not trusted"),
+        _ => Err("claude background launch not confirmed"),
+    }
+}
+
+fn named_background(bin: &Path, folder: &Path, title: &str) -> Command {
+    let label = title
         .lines()
         .find(|line| !line.trim().is_empty())
         .unwrap_or("New agent");
@@ -196,6 +205,11 @@ fn background_command(bin: &Path, folder: &Path, prompt: &str) -> Command {
     command
         .current_dir(display_path(folder))
         .args(["--bg", "-n", &name]);
+    command
+}
+
+fn background_command(bin: &Path, folder: &Path, prompt: &str) -> Command {
+    let mut command = named_background(bin, folder, prompt);
     if !prompt.trim().is_empty() {
         command.args(["--", prompt]);
     }

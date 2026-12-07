@@ -66,7 +66,7 @@ export function mountComposerSurface(variant: ComposerVariant, microphone: HTMLB
   const element = h('div', { class: 'ui-msg ui-msg--' + variant }, hint, row, dictationStatus, receipt, tip);
 
   return {
-    element, field, submit,
+    element, field, submit, row,
     show({ input, row: visible, hint: explanation, tip: advice }: SurfaceState, microphoneVisible: boolean) {
       field.disabled = input.disabled;
       setAttr(field, 'placeholder', input.placeholder);

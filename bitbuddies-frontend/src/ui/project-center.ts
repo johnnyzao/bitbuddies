@@ -1,4 +1,5 @@
 import { tr } from '../../../shared/i18n';
+import { messageError } from '../../../shared/messages';
 import type { AgentInfo } from '../../../shared/types';
 import type { Rect } from '../art/api';
 import { access } from '../net/access';
@@ -39,6 +40,7 @@ function storedEngines(): Record<string, Engine> {
     const data: unknown = JSON.parse(localStorage.getItem(engineKey) ?? '{}');
     if (!data || typeof data !== 'object') return {};
     return Object.fromEntries(Object.entries(data)
+      .map(([project, engine]) => [project, engine === 'claude-image-pilot' ? 'claude' : engine])
       .filter((entry): entry is [string, Engine] => ENGINES.includes(entry[1] as Engine)));
   } catch { return {}; }
 }
@@ -254,9 +256,10 @@ export class ProjectCenter {
     const starting = launch && data?.tabs.find(tab => tab.id === launch.chat.id);
     const codexPending = !!launch && starting?.status !== 'idle';
     const claudePending = this.claudeStarting || this.claudeLaunch?.project === project;
-    const pending = engine === 'codex' ? codexPending : claudePending;
-    const failed = engine === 'codex'
-      ? data?.tabs.find(tab => tab.project === project && tab.status === 'idle' && !!tab.error && !this.workspace.agentFor(tab))
+    const codex = engine === 'codex';
+    const pending = codex ? codexPending : claudePending;
+    const failed = codex
+      ? data?.tabs.find(tab => !tab.claudeImagePilot && tab.project === project && tab.status === 'idle' && !!tab.error && !this.workspace.agentFor(tab))
       : undefined;
     const codexError = failed?.error === 'This reasoning level is no longer available for the Codex model.'
       ? tr("This reasoning level is no longer available for the Codex model.")
@@ -278,14 +281,14 @@ export class ProjectCenter {
     setHidden(this.feedback, !reason);
     setHidden(this.cleanup, !failed);
     this.cleanup.disabled = !this.workspace.ready || this.workspace.busy;
-    const codex = engine === 'codex';
     const busy = codex ? this.workspace.busy : this.claudeStarting;
     this.engineMenu.setDisabled(busy || pending);
     this.effort.sync(codex && !mock && data?.effort === true && this.workspace.ready ? project : '', busy || pending || !!failed);
     this.composer.render(project && !mock ? {
       key: project, first: true, name: ENGINE_NAME[engine], pending: busy || pending,
       enabled: this.engineAvailable(engine) && !busy && !pending && !failed,
-      attachments: codex ? data?.attachments === true : engine === 'claude',
+      attachments: codex ? data?.attachments === true : engine === 'claude' && data?.claudeImages === true,
+      nativeImageLimit: engine === 'claude' && data?.claudeImages ? 64 * 1024 * 1024 : undefined,
       skillProject: codex ? project : undefined,
     } : undefined);
   }
@@ -345,8 +348,10 @@ export class ProjectCenter {
         return true;
       }
       const error = tab?.status === 'idle' ? tab.error : undefined;
-      if (error || (!tab && launch.seen && data && !this.workspace.refreshError) || this.ctx.now() - chat.at >= CODEX_REVEAL_MS) {
-        chat.error = error || tr("The terminal could not be opened. Check that you have local access and that the session is still running.");
+      if (error || (!tab && launch.seen && data && !this.workspace.refreshError) || this.ctx.now() - chat.at >= (chat.engine ? CLAUDE_REVEAL_MS : CODEX_REVEAL_MS)) {
+        chat.error = error === 'Claude image pilot requires the official local Claude Code login.'
+          ? tr("Claude image pilot requires the official local Claude Code login.")
+          : error || tr("The terminal could not be opened. Check that you have local access and that the session is still running.");
         this.launches.delete(project);
         this.ctx.invalidate();
       }
@@ -482,7 +487,7 @@ export class ProjectCenter {
     try {
       const { id } = await this.workspace.start({ project, text, attachments, skills, effort: this.effort.value(project) });
       this.effort.sync('', false);
-      const chat = { id, project, text, at: this.ctx.now() };
+      const chat: StartingCodexChat = { id, project, text, at: this.ctx.now() };
       const reveal = this.el.open && !this.el.dataset.closing && this.project === project && this.workspace.available();
       const opened = reveal && !!this.ctx.terminals?.openStartingCodex(chat, () => this.recess(false), this.button);
       this.launches.set(project, { chat, reveal: reveal && !opened, opened, seen: false });
@@ -504,11 +509,11 @@ export class ProjectCenter {
     const since = Date.now() - 5_000;
     this.ctx.invalidate();
     try {
-      const ids: string[] = [];
-      for (const file of attachments) {
-        ids.push((await spawnRequest<{ id: string }>('/attachments', { name: file.name, data: file.data })).id);
+      if (attachments.some(file => !file.mime?.startsWith('image/'))) {
+        throw new Error(tr("Use PNG, JPEG, GIF or WebP images."));
       }
-      let reply = await spawnRequest<HostLaunchReply>('', { folder: path, prompt: text, inOffice: true, ...(ids.length ? { attachments: ids } : {}) });
+      const images = attachments.map(file => ({ mime: file.mime!, data: file.data }));
+      let reply = await spawnRequest<HostLaunchReply>('', { folder: path, prompt: text, inOffice: true, ...(images.length ? { images } : {}) });
       const until = Date.now() + 90_000;
       while ((reply.status === 'queued' || reply.status === 'sent') && Date.now() < until) {
         await new Promise(resolve => setTimeout(resolve, 700));
@@ -521,7 +526,7 @@ export class ProjectCenter {
         if (reply.error === 'claude background launch not confirmed') {
           throw new Error(tr("Claude Code did not start the session."));
         }
-        throw new Error(reply.error || tr("Claude Code did not start the session."));
+        throw new Error(reply.error ? messageError(reply.error) : tr("Claude Code did not start the session."));
       }
       if (reply.how === 'app') {
         // The CLI was unavailable and the Claude app opened instead: there is no background session to follow.
@@ -531,7 +536,7 @@ export class ProjectCenter {
       this.claudeLaunch = { project, path, since, reveal: this.el.open && this.project === project, jobId: reply.jobId };
       return true;
     } catch (error) {
-      this.problem = error instanceof Error ? error.message : tr("Could not send the request.");
+      this.problem = error instanceof Error ? messageError(error.message) : tr("Could not send the request.");
       return false;
     } finally {
       this.claudeStarting = false;
@@ -567,7 +572,7 @@ export class ProjectCenter {
   }
 
   private async closeFailed(): Promise<void> {
-    const tab = this.workspace.data?.tabs.find(tab => tab.project === this.project && tab.status === 'idle' && !!tab.error && !this.workspace.agentFor(tab));
+    const tab = this.workspace.data?.tabs.find(tab => !tab.claudeImagePilot && tab.project === this.project && tab.status === 'idle' && !!tab.error && !this.workspace.agentFor(tab));
     if (!tab || !this.workspace.available() || this.workspace.busy) return;
     this.problem = '';
     try {

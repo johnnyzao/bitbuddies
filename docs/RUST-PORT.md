@@ -63,6 +63,8 @@ Na Central de Projetos, o botão dividido ao lado de «Enviar» escolhe o motor 
 
 Se o Claude Code ainda não confiar na pasta, a Central mantém a mensagem por enviar. Abre o Claude Code nesse projeto e decide no pedido de confiança do próprio Claude antes de tentar novamente no BitBuddies. A Central não abre a aplicação Claude nem muda as decisões de confiança automaticamente.
 
+No Claude Code, uma imagem anexada na Central ou numa conversa em segundo plano do Centro de Chats entra no campo de mensagem do próprio terminal Claude Code. A ponte confirma o identificador da sessão e os anexos antes de enviar. Não escreve por cima de um rascunho nem responde a um pedido de permissão. Sessões interativas exteriores continuam a receber imagens através do respetivo terminal.
+
 Para sessões Codex abertas na raiz `Projects`, o BitBuddies usa alterações a ficheiros para inferir a sala. Com alterações em vários projetos, a sessão fica na sala da raiz e apresenta os projetos detetados. Os caminhos do transcript e a pasta de trabalho do Codex conservam os seus valores.
 
 Para transferir uma instalação do BitBuddies anterior, copiar `activity-journal.json` e, se existir, `hidden-projects.json` do antigo `.runtime/app` para a pasta de estado do Prédio antigo antes da primeira abertura. Conservar uma cópia e confirmar os eventos e as escolhas ao abrir. Os endpoints do Prédio antigo exigem uma ligação de loopback.

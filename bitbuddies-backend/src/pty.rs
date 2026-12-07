@@ -38,7 +38,7 @@ use tokio::sync::broadcast;
 
 const MAX_TERMINALS: usize = 6;
 const KEEP_AFTER_EXIT: u64 = 30_000;
-const INHERITED_SESSION_VARS: &[&str] = &[
+pub(crate) const INHERITED_SESSION_VARS: &[&str] = &[
     "CLAUDECODE",
     "AI_AGENT",
     "CLAUDE_PID",

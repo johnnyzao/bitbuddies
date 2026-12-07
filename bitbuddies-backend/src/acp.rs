@@ -132,8 +132,30 @@ fn permission_result(params: &Value, allow: bool) -> Value {
 }
 
 enum Order {
-    Prompt(String, oneshot::Sender<Reply<()>>),
+    Prompt(Prompt, oneshot::Sender<Reply<()>>),
     Close,
+}
+
+struct Prompt { text: String, images: Vec<Value> }
+
+impl Prompt {
+    fn content(&self) -> Vec<Value> {
+        let mut blocks = Vec::with_capacity(self.images.len() + 1);
+        if !self.text.is_empty() {
+            blocks.push(json!({"type":"text","text":self.text}));
+        }
+        blocks.extend(self.images.iter().cloned());
+        blocks
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn chat_image_prompt_keeps_the_native_acp_image_block() {
+    let data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=";
+    let images = crate::messages::images::parse(Some(&json!([{"mime":"image/png","data":data}]))).unwrap();
+    let prompt = Prompt { text: String::new(), images: images.into_iter().map(crate::messages::images::Image::acp).collect() };
+    assert_eq!(prompt.content(), vec![json!({"type":"image","mimeType":"image/png","data":data})]);
 }
 
 pub(crate) struct Engine {
@@ -193,7 +215,7 @@ impl Engine {
         };
         if !prompt.is_empty() {
             let (done, _) = oneshot::channel();
-            let _ = sender.try_send(Order::Prompt(prompt.to_owned(), done));
+            let _ = sender.try_send(Order::Prompt(Prompt { text: prompt.to_owned(), images: Vec::new() }, done));
         }
         self.sessions
             .lock()
@@ -204,9 +226,9 @@ impl Engine {
     }
 
     /// Queues a message. The session takes it when the current turn ends.
-    pub(crate) async fn prompt(&self, session: &str, text: &str) -> Reply<()> {
+    pub(crate) async fn prompt(&self, session: &str, text: &str, images: Vec<Value>) -> Reply<()> {
         let text = valid_prompt(text).and_then(|text| {
-            (!text.is_empty())
+            (!text.is_empty() || !images.is_empty())
                 .then_some(text)
                 .ok_or("empty message")
         })?;
@@ -219,7 +241,7 @@ impl Engine {
             .ok_or("Antigravity session unavailable")?;
         let (done, reply) = oneshot::channel();
         sender
-            .try_send(Order::Prompt(text.to_owned(), done))
+            .try_send(Order::Prompt(Prompt { text: text.to_owned(), images }, done))
             .map_err(|_| "the Antigravity session queue is full")?;
         tokio::time::timeout(OPEN_TIMEOUT + Duration::from_secs(5), reply)
             .await
@@ -251,9 +273,19 @@ impl Engine {
                     .await?;
                 Ok(json!({"session":session}))
             }
-            Some("prompt") => {
+            Some("prompt" | "image-prompt") => {
                 let session = job["session"].as_str().ok_or("invalid request")?;
-                self.prompt(session, job["text"].as_str().unwrap_or_default())
+                let images = if job["kind"] == "image-prompt" {
+                    let images = job["images"].as_array().filter(|images| !images.is_empty()).ok_or("invalid request")?;
+                    if images.iter().any(|block| block["type"] != "image" || block["mimeType"].as_str().is_none()
+                        || block["data"].as_str().is_none_or(str::is_empty)) {
+                        return Err("invalid image attachment");
+                    }
+                    images.clone()
+                } else {
+                    Vec::new()
+                };
+                self.prompt(session, job["text"].as_str().unwrap_or_default(), images)
                     .await?;
                 Ok(json!({}))
             }
@@ -282,7 +314,7 @@ struct Live {
     record: AcpRecord,
     log: Log,
     connection: Option<Connection>,
-    queue: VecDeque<String>,
+    queue: VecDeque<Prompt>,
     /// JSON-RPC id of the `session/prompt` in progress.
     turn: Option<u64>,
     asking: usize,
@@ -343,7 +375,7 @@ impl Live {
         }
     }
 
-    async fn enqueue(&mut self, text: String) -> Reply<()> {
+    async fn enqueue(&mut self, prompt: Prompt) -> Reply<()> {
         if self.queue.len() >= MAX_QUEUE {
             return Err("the Antigravity session queue is full");
         }
@@ -357,8 +389,11 @@ impl Live {
             connection.restore_skills(&self.id, &mut self.log);
             self.connection = Some(connection);
         }
+        if !prompt.images.is_empty() && self.connection.as_ref().is_none_or(|connection| !connection.prompt_images) {
+            return Err("Attach images in the session terminal.");
+        }
         self.active = Instant::now();
-        self.queue.push_back(text);
+        self.queue.push_back(prompt);
         self.dispatch().await;
         Ok(())
     }
@@ -370,19 +405,19 @@ impl Live {
         let Some(connection) = self.connection.as_mut() else {
             return;
         };
-        let Some(text) = self.queue.pop_front() else {
+        let Some(prompt) = self.queue.pop_front() else {
             return;
         };
         let id = connection.id();
         let request = json!({"jsonrpc":"2.0","id":id,"method":"session/prompt",
-            "params":{"sessionId":self.id,"prompt":[{"type":"text","text":text}]}});
+            "params":{"sessionId":self.id,"prompt":prompt.content()}});
         if connection.write(&request).await.is_err() {
-            self.queue.push_front(text);
+            self.queue.push_front(prompt);
             self.lost();
             return;
         }
         self.turn = Some(id);
-        self.log.user(&text, now());
+        self.log.user(if prompt.text.is_empty() { "Image attachment" } else { &prompt.text }, now());
         self.record.state("working");
     }
 
@@ -457,6 +492,7 @@ struct Connection {
     output: Lines<BufReader<ChildStdout>>,
     next: u64,
     opening_skills: Option<Value>,
+    prompt_images: bool,
 }
 
 impl Connection {
@@ -480,8 +516,9 @@ impl Connection {
             output,
             next: 0,
             opening_skills: None,
+            prompt_images: false,
         };
-        connection
+        let hello = connection
             .call(
                 "initialize",
                 json!({"protocolVersion":1,
@@ -489,6 +526,7 @@ impl Connection {
                     "clientInfo":{"name":"bitbuddies","title":"BitBuddies","version":env!("CARGO_PKG_VERSION")}}),
             )
             .await?;
+        connection.prompt_images = hello["agentCapabilities"]["promptCapabilities"]["image"] == true;
         let cwd = display_path(folder);
         let opened = match resume {
             Some(session) => {

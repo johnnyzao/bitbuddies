@@ -1,10 +1,11 @@
 import type { OutboxMessage, Provider } from '../../../shared/types';
+import type { MessageImage } from '../../../shared/messages';
 import { canSend, isSettled, LOST_ERROR, messageText, OFFLINE_ERROR, POLL_LIMIT_MS, pollDelay, timeoutError, type SendState } from './composer-model';
 
 type Channel = {
   clock: () => number;
   later: (delay: number, step: () => void) => void;
-  send: (agent: string, text: string) => Promise<{ message: OutboxMessage } | { error: string }>;
+  send: (agent: string, text: string, images?: MessageImage[]) => Promise<{ message: OutboxMessage } | { error: string }>;
   state: (id: string) => Promise<OutboxMessage | null | undefined>;
 };
 type AgentOutbox = {
@@ -12,6 +13,7 @@ type AgentOutbox = {
   status?: SendState;
   provider?: Provider;
   dispatch?: object;
+  finishImages?: () => void;
 };
 
 /** Match drafts and delivery receipts to agent sessions, even when the visible composer changes. */
@@ -22,21 +24,31 @@ export class ComposerOutbox {
 
   draft(agent: string): string { return this.agents.get(agent)?.draft ?? ''; }
   edit(agent: string, draft: string): void { this.slot(agent).draft = draft; }
+  busy(agent: string): boolean {
+    const saved = this.agents.get(agent);
+    return saved?.status?.phase === 'sending' || !!saved?.finishImages;
+  }
   receipt(agent: string) {
     const saved = this.agents.get(agent);
     return { status: saved?.status, provider: saved?.provider };
   }
 
-  async submit(agent: string, raw: string, provider: Provider, clearView: () => void): Promise<void> {
-    if (!canSend(raw)) return;
+  async submit(agent: string, raw: string, provider: Provider, clearView: () => void,
+    images?: { encode: () => Promise<MessageImage[]>; clear: () => void; error: string }): Promise<void> {
+    if (!canSend(raw) && !(images && !raw.trim())) return;
     const saved = this.slot(agent);
-    if (saved.status?.phase === 'sending') return;
+    if (this.busy(agent)) return;
     const dispatch = {};
     saved.dispatch = dispatch;
     saved.provider = provider;
     this.note(agent, saved, { phase: 'sending', at: this.io.clock() });
+    const attachments = images && await images.encode().catch(() => undefined);
+    if (images && !attachments) {
+      this.note(agent, saved, { phase: 'rejected', error: images.error, at: this.io.clock() });
+      return;
+    }
     let response: Awaited<ReturnType<Channel['send']>>;
-    try { response = await this.io.send(agent, messageText(raw)); }
+    try { response = attachments ? await this.io.send(agent, messageText(raw), attachments) : await this.io.send(agent, messageText(raw)); }
     catch { response = { error: OFFLINE_ERROR }; }
     if (saved.dispatch !== dispatch) return;
     if ('error' in response) {
@@ -44,11 +56,16 @@ export class ComposerOutbox {
       return;
     }
 
-    if ((saved.draft ?? '') === raw) {
-      delete saved.draft;
-      clearView();
-    }
+    const removeDraft = () => {
+      images?.clear();
+      if ((saved.draft ?? '') === raw) {
+        delete saved.draft;
+        clearView();
+      }
+    };
     const receipt = response.message;
+    if (!images || receipt.status === 'delivered') removeDraft();
+    else if (!isSettled(receipt.status)) saved.finishImages = removeDraft;
     this.note(agent, saved, { phase: receipt.status, id: receipt.id, error: receipt.error, at: this.io.clock() });
     if (!isSettled(receipt.status)) this.follow(agent, saved, dispatch, receipt.id, this.io.clock());
   }
@@ -63,6 +80,10 @@ export class ComposerOutbox {
   }
 
   private note(agent: string, outbox: AgentOutbox, detail: SendState): void {
+    if (isSettled(detail.phase)) {
+      if (detail.phase === 'delivered') outbox.finishImages?.();
+      outbox.finishImages = undefined;
+    }
     outbox.status = detail;
     this.refresh(agent);
   }

@@ -4,6 +4,7 @@ pub(crate) mod skills;
 pub(crate) mod files;
 pub(crate) mod resets;
 pub(crate) mod effort;
+pub(crate) mod claude_pilot;
 
 use crate::{
     api::{ApiError, ApiResult, App, bad_input, error, not_found},
@@ -40,9 +41,10 @@ const MAX_PROMPT: usize = 8_000;
 const MAX_WAITING: usize = 3;
 const MAX_FILES: usize = 8;
 const MAX_FILE_BYTES: usize = 4 * 1024 * 1024;
-const MAX_SESSION_FILE_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const MAX_SESSION_FILE_BYTES: usize = 64 * 1024 * 1024;
 pub(crate) const REQUEST_BYTES: usize = 6 * 1024 * 1024;
-pub(crate) const POLL_BYTES: usize = 2 * REQUEST_BYTES;
+const LEGACY_POLL_BYTES: usize = 2 * REQUEST_BYTES;
+pub(crate) const POLL_BYTES: usize = crate::messages::BODY_LIMIT + 1024 * 1024;
 const MAX_REPLY: usize = 48_000;
 const TURN_TIMEOUT: Duration = Duration::from_secs(300);
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(90);
@@ -77,6 +79,7 @@ mod tests {
         let router = local(router);
         let mut tab = Tab {
             id: "sample".into(), project: "Project".into(), thread: None, effort: Some(effort::Effort::Ultra),
+            claude_pilot: false,
             messages: Vec::new(), messages_revision: 0, status: "idle", error: None,
             intervention: None, decision: None, queued: VecDeque::new(), running: None, origin: None,
         };
@@ -108,6 +111,7 @@ mod tests {
         let (send, receive) = oneshot::channel();
         let tab = Tab {
             id: "sample".into(), project: "Project".into(), thread: Some(thread.into()), effort: None,
+            claude_pilot: false,
             messages: Vec::new(), messages_revision: 0, status: "waiting", error: None,
             intervention: Some(Intervention {
                 id: "decision".into(), title: "Approve this command?".into(),
@@ -127,6 +131,68 @@ mod tests {
         assert!(approvals[0].allowed);
         assert_eq!(approvals[0].thread, thread);
     }
+
+    #[tokio::test]
+    async fn chat_image_turn_uses_native_codex_inputs_without_the_old_count_limit() {
+        let mut fixture = Fixture::new();
+        fixture.config.docker = true;
+        let (app, _) = fixture.app();
+        let thread = "b159489a-9c2c-4c4a-af67-371dc8fe3dff";
+        let tab = Tab {
+            id: "image".into(), project: "Project".into(), thread: Some(thread.into()), effort: None,
+            claude_pilot: false,
+            messages: Vec::new(), messages_revision: 0, status: "idle", error: None,
+            intervention: None, decision: None, queued: VecDeque::new(), running: None, origin: None,
+        };
+        {
+            let mut workspace = app.codex_workspace.lock().unwrap();
+            workspace.host_seen = now();
+            workspace.host_attachments = true;
+            assert!(workspace.chat_image_limit(&app, thread).is_none());
+            workspace.tabs.insert(tab.id.clone(), tab);
+            assert!(workspace.chat_image_limit(&app, thread).unwrap() > 4 * 1024 * 1024);
+        }
+        let png = json!({"mime":"image/png","data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII="});
+        let images = crate::messages::images::parse(Some(&json!([png, png, png, png, png]))).unwrap();
+        let receipt = send_chat_images(app.clone(), "synthetic-agent".into(), thread, "", images).unwrap().0;
+        assert_eq!(receipt["status"], "queued");
+        let mut workspace = app.codex_workspace.lock().unwrap();
+        let work = Workspace::take(workspace.tabs.get_mut("image").unwrap()).unwrap();
+        assert_eq!(work.thread.as_deref(), Some(thread));
+        let mut folder = AttachmentFolder::new().unwrap();
+        let blocks = folder.input(work.prompt.as_deref().unwrap(), &work.attachments).unwrap();
+        assert_eq!(blocks[1..].len(), 5);
+        assert!(blocks[1..].iter().all(|block| block["type"] == "localImage"));
+        assert!(!blocks[0]["text"].as_str().unwrap().contains(".png"));
+    }
+
+    #[tokio::test]
+    async fn claude_image_pilot_owns_only_the_conversation_it_starts() {
+        let mut fixture = Fixture::new();
+        fixture.config.docker = true;
+        let (app, _) = fixture.app();
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=";
+        let request = json!({"project":"Project","text":"","images":[{"mime":"image/png","data":png}]});
+        assert!(start_claude_pilot(State(app.clone()), Json(request.clone())).await.is_err());
+        {
+            let mut workspace = app.codex_workspace.lock().unwrap();
+            workspace.host_seen = now();
+            workspace.host_projects = vec!["Project".into()];
+            workspace.host_claude_image_pilot = true;
+        }
+        let launched = start_claude_pilot(State(app.clone()), Json(request)).await.unwrap().0;
+        let tab = launched["id"].as_str().unwrap();
+        let thread = "b159489a-9c2c-4c4a-af67-371dc8fe3dff";
+        let mut workspace = app.codex_workspace.lock().unwrap();
+        let work = Workspace::take(workspace.tabs.get_mut(tab).unwrap()).unwrap();
+        assert!(work.claude_pilot);
+        assert_eq!(work.attachments[0].data, png);
+        assert!(!workspace.owns_claude_pilot(thread));
+        workspace.started(Started { work: work.id, tab: tab.into(), thread: thread.into() });
+        assert!(workspace.owns_claude_pilot(thread));
+        assert!(workspace.pilot_image_limit(&app, thread).is_some());
+        assert!(workspace.chat_image_limit(&app, thread).is_none());
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -143,6 +209,8 @@ pub(crate) struct Work {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     effort: Option<effort::Effort>,
     queued_at: u64,
+    #[serde(default)]
+    claude_pilot: bool,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -184,6 +252,8 @@ struct Message {
     attachments: Vec<AttachmentLabel>,
     queued: bool,
     failed: bool,
+    #[serde(skip)]
+    chat_receipt: Option<(String, u64)>,
 }
 
 #[derive(Serialize)]
@@ -191,6 +261,7 @@ struct Tab {
     id: String,
     project: String,
     thread: Option<String>,
+    claude_pilot: bool,
     #[serde(skip)]
     effort: Option<effort::Effort>,
     messages: Vec<Message>,
@@ -267,6 +338,8 @@ pub(crate) struct Workspace {
     generation: String,
     host_projects: Vec<String>,
     host_attachments: bool,
+    host_native_images: bool,
+    host_claude_image_pilot: bool,
     host_skills: bool,
     host_banked_resets: bool,
     host_effort: bool,
@@ -284,6 +357,8 @@ impl Default for Workspace {
             generation: unique_id(),
             host_projects: Vec::new(),
             host_attachments: false,
+            host_native_images: false,
+            host_claude_image_pilot: false,
             host_skills: false,
             host_banked_resets: false,
             host_effort: false,
@@ -324,6 +399,65 @@ impl Workspace {
 
     fn accepts_attachments(&self, app: &App) -> bool {
         self.ready(app) && (!app.config.docker || self.host_attachments)
+    }
+
+    fn chat_tab(&self, thread: &str, pilot: bool) -> Option<&Tab> {
+        self.tabs.values().find(|tab| tab.claude_pilot == pilot && tab.thread.as_deref() == Some(thread) && tab.status != "closing")
+    }
+
+    pub(crate) fn chat_image_limit(&self, app: &App, thread: &str) -> Option<usize> {
+        if !self.accepts_attachments(app) || self.chat_tab(thread, false).is_none() {
+            return None;
+        }
+        Some(if app.config.docker && !self.host_native_images {
+            // Older helpers cap a whole poll response. Only hand out one job per poll.
+            (LEGACY_POLL_BYTES - 1024 * 1024) / 4 * 3
+        } else {
+            MAX_SESSION_FILE_BYTES
+        })
+    }
+
+    fn accepts_claude_pilot(&self, app: &App) -> bool {
+        self.ready(app) && if app.config.docker { self.host_claude_image_pilot }
+        else { claude_pilot::available(app.config.claude_bin.as_deref()) }
+    }
+
+    pub(crate) fn pilot_image_limit(&self, app: &App, thread: &str) -> Option<usize> {
+        (self.accepts_claude_pilot(app) && self.chat_tab(thread, true).is_some()).then_some(MAX_SESSION_FILE_BYTES)
+    }
+
+    pub(crate) fn owns_claude_pilot(&self, thread: &str) -> bool {
+        self.chat_tab(thread, true).is_some()
+    }
+
+    /// Keep a pilot selectable between CLI turns without adopting any unowned Claude session.
+    pub(crate) fn project_claude_pilots(&self, sessions: &mut [crate::sources::Session]) {
+        use crate::config::Provider;
+        for tab in self.tabs.values().filter(|tab| tab.claude_pilot && tab.status != "closing") {
+            let Some(thread) = tab.thread.as_deref() else { continue };
+            let mut matching = sessions.iter_mut().filter(|s| s.provider == Provider::Claude && s.id == thread
+                && s.data.parent.is_none() && !s.data.cwd.is_empty());
+            if let Some(session) = matching.next() && matching.next().is_none() {
+                session.agent = Some(format!("{}:{}", session.account, session.id));
+                session.data.status = if tab.running.is_some() { "working" } else { "idle" };
+            }
+        }
+    }
+
+    pub(crate) fn chat_image_receipt(&self, id: &str) -> Option<Value> {
+        let (prefix, id) = id.strip_prefix("native-codex-").map(|id| ("native-codex-", id))
+            .or_else(|| id.strip_prefix("native-claude-").map(|id| ("native-claude-", id)))?;
+        self.tabs.values().find_map(|tab| {
+            let message = tab.messages.iter().find(|message| message.id == id)?;
+            let (agent, at) = message.chat_receipt.as_ref()?;
+            let status = if message.failed { "failed" } else if message.queued { "queued" } else { "delivered" };
+            let mut receipt = json!({"id":format!("{prefix}{id}"),"agentId":agent,
+                "status":status,"createdAt":at,"updatedAt":now()});
+            if message.failed {
+                receipt["error"] = json!(tab.error.as_deref().unwrap_or("The session did not take the message."));
+            }
+            Some(receipt)
+        })
     }
 
     fn accepts_skills(&self, app: &App) -> bool {
@@ -437,6 +571,7 @@ impl Workspace {
                     attachments: Vec::new(),
                     queued: false,
                     failed: false,
+                    chat_receipt: None,
                 },
             );
         }
@@ -537,6 +672,7 @@ pub(crate) async fn overview(State(app): State<Arc<App>>) -> ApiResult {
         "id": tab.id,
         "project": tab.project,
         "thread": tab.thread,
+        "claudeImagePilot": tab.claude_pilot,
         "status": tab.status,
         "error": tab.error,
         "intervention": tab.intervention,
@@ -547,7 +683,9 @@ pub(crate) async fn overview(State(app): State<Arc<App>>) -> ApiResult {
         }).collect::<Vec<_>>(),
     })).collect();
     Ok(Json(json!({"root": root, "projects": projects, "ready": workspace.ready(&app),
-        "attachments": workspace.accepts_attachments(&app), "effort": workspace.accepts_effort(&app), "tabs": tabs})))
+        "attachments": workspace.accepts_attachments(&app), "effort": workspace.accepts_effort(&app),
+        "claudeImagePilot": workspace.accepts_claude_pilot(&app),
+        "claudeImages": app.jobs.lock().expect("jobs lock").claude_images_ready(&app.config, now()), "tabs": tabs})))
 }
 
 pub(crate) async fn conversation(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult {
@@ -560,6 +698,35 @@ pub(crate) async fn conversation(State(app): State<Arc<App>>, Path(id): Path<Str
 pub(crate) async fn start(State(app): State<Arc<App>>, Json(body): Json<Start>) -> ApiResult {
     let id = open_tab(app, body, None)?;
     Ok(Json(json!({"id": id})))
+}
+
+pub(crate) async fn start_claude_pilot(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+    let project = body["project"].as_str().ok_or_else(bad_input)?.to_owned();
+    let images = crate::messages::images::parse(body.get("images"))?;
+    let text = body["text"].as_str().map(str::trim).unwrap_or_default();
+    if images.is_empty() && text.is_empty() || text.encode_utf16().count() > 20_000 || text.contains('\0') {
+        return Err(bad_input());
+    }
+    let (id, work) = {
+        let mut workspace = app.codex_workspace.lock().expect("project sessions");
+        workspace.expire();
+        if !workspace.accepts_claude_pilot(&app) {
+            return Err(error(StatusCode::SERVICE_UNAVAILABLE, "Claude image pilot is not available on this computer."));
+        }
+        if !known_project(&app, &workspace, &project) { return Err(not_found()); }
+        let id = unique_id();
+        let mut tab = Tab {
+            id: id.clone(), project, thread: None, claude_pilot: true, effort: None,
+            messages: Vec::new(), messages_revision: 0, status: "idle", error: None,
+            intervention: None, decision: None, queued: VecDeque::new(), running: None, origin: None,
+        };
+        let turn = Prompt { text: text.to_owned(), attachments: claude_pilot::attachments(images), skills: Vec::new() };
+        let work = queue(&mut tab, id.clone(), Some(turn), app.config.docker);
+        workspace.tabs.insert(id.clone(), tab);
+        (id, work)
+    };
+    run_local(app, work);
+    Ok(Json(json!({"id":id})))
 }
 
 /// Opens a Project Center tab for a request that came from outside the office, such as a Dot.
@@ -642,6 +809,7 @@ fn open_tab(app: Arc<App>, body: Start, origin: Option<Origin>) -> Result<String
         id: id.clone(),
         project: body.project,
         thread: None,
+        claude_pilot: false,
         effort: body.effort,
         messages: Vec::new(),
         messages_revision: 0,
@@ -671,6 +839,52 @@ pub(crate) async fn send(
         tab,
         Some(valid_prompt(&body.text, body.attachments, body.skills)?),
     )
+}
+
+pub(crate) fn send_chat_images(
+    app: Arc<App>,
+    agent: String,
+    thread: &str,
+    text: &str,
+    images: Vec<crate::messages::images::Image>,
+) -> ApiResult {
+    send_managed_message(app, agent, thread, text, images, false)
+}
+
+pub(crate) fn send_managed_message(
+    app: Arc<App>,
+    agent: String,
+    thread: &str,
+    text: &str,
+    images: Vec<crate::messages::images::Image>,
+    pilot: bool,
+) -> ApiResult {
+    let (receipt, local) = {
+        let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+        workspace.expire();
+        let limit = if pilot { workspace.pilot_image_limit(&app, thread) }
+            else { workspace.chat_image_limit(&app, thread) }.ok_or_else(crate::messages::images_unavailable)?;
+        // The input has already been decoded and checked. Compare the encoded size without re-decoding.
+        if images.iter().map(|image| image.data.len() / 4 * 3 - image.data.bytes().rev().take_while(|byte| *byte == b'=').count()).sum::<usize>() > limit {
+            return Err(crate::messages::images::too_large());
+        }
+        let id = workspace.chat_tab(thread, pilot).expect("matched managed thread").id.clone();
+        let tab = workspace.tabs.get_mut(&id).expect("matched managed tab");
+        if tab.queued.len() >= MAX_WAITING {
+            return Err(error(StatusCode::TOO_MANY_REQUESTS, "The queue for this session is full."));
+        }
+        let attachments = images.into_iter().enumerate().map(|(index, image)| Attachment {
+            label: AttachmentLabel { id: unique_id(), name: format!("image-{}.{}", index + 1, image.extension) },
+            data: image.data,
+        }).collect();
+        let local = queue(tab, id, Some(Prompt { text: text.trim().to_owned(), attachments, skills: Vec::new() }), app.config.docker);
+        let message = tab.messages.last_mut().expect("queued chat image turn");
+        let key = if pilot { format!("native-claude-{}", message.id) } else { format!("native-codex-{}", message.id) };
+        message.chat_receipt = Some((agent, now()));
+        (workspace.chat_image_receipt(&key).expect("new receipt"), local)
+    };
+    run_local(app, local);
+    Ok(Json(receipt))
 }
 
 fn valid_prompt(
@@ -796,6 +1010,9 @@ fn dispatch(app: Arc<App>, id: String, prompt: Option<Prompt>) -> ApiResult {
         let attachments = workspace.accepts_attachments(&app);
         let skills_available = workspace.accepts_skills(&app);
         let tab = workspace.tabs.get_mut(&id).ok_or_else(not_found)?;
+        if tab.claude_pilot && prompt.is_some() {
+            return Err(error(StatusCode::CONFLICT, "Use the chat center to continue the Claude image pilot."));
+        }
         if tab.status == "closing" || (prompt.is_none() && tab.status != "idle") {
             return Err(error(
                 StatusCode::CONFLICT,
@@ -861,6 +1078,7 @@ fn queue(tab: &mut Tab, id: String, prompt: Option<Prompt>, docker: bool) -> Opt
                 .collect(),
             queued: true,
             failed: false,
+            chat_receipt: None,
         });
     }
     let (prompt, attachments, skills) = prompt.map_or((None, Vec::new(), Vec::new()), |prompt| {
@@ -876,6 +1094,7 @@ fn queue(tab: &mut Tab, id: String, prompt: Option<Prompt>, docker: bool) -> Opt
         skills,
         thread: tab.thread.clone(),
         queued_at: now(),
+        claude_pilot: tab.claude_pilot,
     });
     if docker { None } else { Workspace::take(tab) }
 }
@@ -888,7 +1107,7 @@ fn run_local(app: Arc<App>, local: Option<Work>) {
                 let reporter = Reporter::Local(Arc::downgrade(&app));
                 let completion = app
                     .codex_processes
-                    .execute(app.config.codex_bin.as_deref(), work, reporter)
+                    .execute(app.config.codex_bin.as_deref(), app.config.claude_bin.as_deref(), work, reporter)
                     .await;
                 next = app
                     .codex_workspace
@@ -930,6 +1149,10 @@ pub(crate) struct HostProjects {
     #[serde(default)]
     attachments: bool,
     #[serde(default)]
+    native_images: bool,
+    #[serde(default)]
+    claude_image_pilot: bool,
+    #[serde(default)]
     skills: bool,
     #[serde(default)]
     banked_resets: bool,
@@ -959,6 +1182,8 @@ pub(crate) async fn poll(
         }
         workspace.host_id = id.to_owned();
         workspace.host_attachments = data.attachments;
+        workspace.host_native_images = data.native_images;
+        workspace.host_claude_image_pilot = data.claude_image_pilot;
         workspace.host_skills = data.skills;
         workspace.host_banked_resets = data.banked_resets;
         workspace.host_effort = data.effort;
@@ -970,8 +1195,9 @@ pub(crate) async fn poll(
         let work: Vec<_> = workspace
             .tabs
             .values_mut()
+            .filter(|tab| !tab.claude_pilot || data.claude_image_pilot)
             .filter_map(Workspace::take)
-            .take(2)
+            .take(1)
             .collect();
         let skill_requests = workspace.skill_requests.take_batch();
         let reset_requests = workspace.reset_requests.take_batch();
@@ -1323,10 +1549,18 @@ impl Processes {
     pub(crate) async fn execute(
         &self,
         bin: Option<&FsPath>,
+        claude: Option<&FsPath>,
         work: Work,
         reporter: Reporter,
     ) -> Completion {
-        let result = match work.prompt.as_deref() {
+        let result = if work.claude_pilot {
+            if let Some(folder) = project_association::local_root()
+                .and_then(|root| project_association::project_folder(&root, &work.project)) {
+                claude_pilot::execute(claude, &folder, &work, &reporter).await
+            } else {
+                failure(work.thread.clone(), "Project folder is not available.")
+            }
+        } else { match work.prompt.as_deref() {
             Some(prompt) => self.turn(bin, &work, prompt, &reporter).await,
             None => {
                 let slot = self.sessions.lock().await.remove(&work.tab);
@@ -1337,7 +1571,7 @@ impl Processes {
                 }
                 ResultData::default()
             }
-        };
+        } };
         Completion {
             id: work.id,
             tab: work.tab,
@@ -1465,7 +1699,7 @@ fn bounded(mut text: String, bytes: usize) -> String {
     text
 }
 
-fn valid_thread(id: &str) -> bool {
+pub(crate) fn valid_thread(id: &str) -> bool {
     id.len() == 36
         && id
             .bytes()

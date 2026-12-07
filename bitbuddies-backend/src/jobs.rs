@@ -1,5 +1,6 @@
 mod catalog;
 mod claude;
+mod claude_images;
 mod files;
 mod mailbox;
 mod process;
@@ -8,6 +9,7 @@ mod tests;
 mod voice;
 
 pub(crate) use claude::{launch_host, valid_job_id};
+pub(crate) use claude_images::{native_job_id, valid_text as valid_claude_native_text};
 pub use files::ATTACHMENT_BODY;
 pub(crate) use voice::{AUDIO_BODY, Whisper, transcribe_host};
 
@@ -26,7 +28,7 @@ use crate::{
 use axum::{
     Json,
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode, header},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -40,6 +42,8 @@ pub struct Jobs {
     audio_ready: Arc<Notify>,
     /// Antigravity ACP jobs: session starts and messages (ids starting with `m-`).
     antigravity: Mailbox<Value, Value, String>,
+    antigravity_images_at: Option<u64>,
+    claude_images: Mailbox<Value, Value, String>,
 }
 
 impl Default for Jobs {
@@ -50,21 +54,44 @@ impl Default for Jobs {
             recordings: Mailbox::new(4, 180_000, 300_000),
             audio_ready: Arc::default(),
             antigravity: Mailbox::new(16, 60_000, 600_000),
+            antigravity_images_at: None,
+            claude_images: Mailbox::new(8, 60_000, 600_000),
         }
     }
 }
 
 impl Jobs {
+    pub(crate) fn claude_images_ready(&self, config: &crate::config::Config, at: u64) -> bool {
+        if config.docker { self.claude_images.host_ready(at) }
+        else { config.claude_bin.is_some() && claude_images::supported() }
+    }
+
+    pub(crate) fn hand_claude_images(&mut self, id: &str, request: Value, at: u64) -> bool {
+        if !self.claude_images.host_ready(at) || !self.claude_images.has_room(at) { return false; }
+        self.claude_images.start(id, String::new(), Some(request), at);
+        true
+    }
+
     pub(crate) fn antigravity_host_ready(&self, at: u64) -> bool {
         self.antigravity.host_ready(at)
     }
 
     /// Queues a message for the host helper. False when no helper is connected.
-    pub(crate) fn hand_prompt(&mut self, id: &str, session: &str, text: &str, at: u64) -> bool {
+    pub(crate) fn antigravity_images_ready(&self, at: u64) -> bool {
+        self.antigravity_images_at.is_some_and(|seen| at.saturating_sub(seen) < 10_000)
+    }
+
+    pub(crate) fn hand_prompt(&mut self, id: &str, session: &str, text: &str, images: Vec<Value>, at: u64) -> bool {
         if !self.antigravity.host_ready(at) || !self.antigravity.has_room(at) {
             return false;
         }
-        let job = json!({"id":id,"kind":"prompt","session":session,"text":text});
+        let job = if images.is_empty() {
+            json!({"id":id,"kind":"prompt","session":session,"text":text})
+        } else if self.antigravity_images_ready(at) {
+            json!({"id":id,"kind":"image-prompt","session":session,"text":text,"images":images})
+        } else {
+            return false;
+        };
         self.antigravity.start(id, String::new(), Some(job), at);
         true
     }
@@ -227,6 +254,11 @@ pub async fn spawn(
     let bridge = state.config.docker;
     let target = Target::from_request(&body, bridge).ok_or_else(bad_input)?;
     let ids = upload_ids(body.get("attachments")).ok_or_else(bad_input)?;
+    let images = crate::messages::images::parse(body.get("images"))?;
+    if !images.is_empty() {
+        if !ids.is_empty() || body["inOffice"] != true { return Err(bad_input()); }
+        return start_claude_images(state, target.display_folder(), &body, images);
+    }
     let folder = target.display_folder();
     let id = unique_id();
     let view = queued_view(&id, bridge, json!({"folder":folder}));
@@ -280,9 +312,63 @@ pub async fn spawn(
     Ok((StatusCode::CREATED, Json(view)))
 }
 
+fn start_claude_images(state: Arc<App>, folder: String, body: &Value, images: Vec<crate::messages::images::Image>) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let text = body["prompt"].as_str().unwrap_or_default();
+    if !claude_images::valid_text(text) { return Err(bad_input()); }
+    let id = format!("ci-{}", unique_id());
+    let bridge = state.config.docker;
+    let view = queued_view(&id, bridge, json!({"folder":folder}));
+    let request = json!({"id":id,"kind":"start","folder":folder,"text":text,
+        "images":images.into_iter().map(crate::messages::images::Image::transport).collect::<Vec<_>>()});
+    {
+        let mut jobs = state.jobs.lock().expect("jobs lock");
+        let at = now();
+        if !jobs.claude_images_ready(&state.config, at) { return Err(crate::messages::images_unavailable()); }
+        if !jobs.claude_images.has_room(at) { return Err(error(StatusCode::TOO_MANY_REQUESTS, "too many pending requests")); }
+        jobs.claude_images.start(&id, folder, bridge.then(|| request.clone()), at);
+    }
+    if !bridge {
+        tokio::spawn(async move {
+            let result = run_claude_images_local(&state.config, &request).await.map_err(str::to_owned);
+            state.jobs.lock().expect("jobs lock").claude_images.finish(&id, result, false, now());
+        });
+    }
+    Ok((StatusCode::CREATED, Json(view)))
+}
+
+pub(crate) async fn run_claude_images_local(config: &crate::config::Config, request: &Value) -> Result<Value, &'static str> {
+    let root = setting_os("BITBUDDIES_ATTACHMENTS_DIR").map(PathBuf::from).unwrap_or_else(|| config.data.join("attachments"));
+    run_claude_images(config.claude_bin.as_deref(), &root, request).await
+}
+
+pub(crate) async fn run_claude_images(bin: Option<&std::path::Path>, root: &std::path::Path, request: &Value) -> Result<Value, &'static str> {
+    let bin = bin.ok_or("Claude Code CLI unavailable")?;
+    let images = crate::messages::images::parse(request.get("images")).map_err(|_| "Invalid chat images.")?;
+    if images.is_empty() { return Err("Invalid chat images."); }
+    let text = request["text"].as_str().filter(|text| text.encode_utf16().count() <= 20_000 && claude_images::valid_text(text))
+        .ok_or("invalid request")?.to_owned();
+    let (job, session) = match request["kind"].as_str() {
+        Some("start") => {
+            let folder = request["folder"].as_str().map(std::path::Path::new).filter(|path| path.is_absolute()).ok_or("invalid request")?;
+            (claude::start_for_images(bin, folder, &text).await?, None)
+        }
+        Some("prompt") => (
+            request["job"].as_str().filter(|id| native_job_id(id)).ok_or("invalid request")?.to_owned(),
+            Some(request["session"].as_str().filter(|id| crate::codex_workspace::valid_thread(id)).ok_or("invalid request")?.to_owned()),
+        ),
+        _ => return Err("invalid request"),
+    };
+    claude_images::deliver(bin, root, claude_images::Target { job: job.clone(), session }, text, images).await?;
+    Ok(json!({"how":"cli","jobId":job}))
+}
+
 pub async fn spawned(State(state): State<Arc<App>>, Path(id): Path<String>) -> ApiResult {
     require_spawn(&state)?;
     let mut jobs = state.jobs.lock().expect("jobs lock");
+    if id.starts_with("ci-") {
+        let (folder, job) = jobs.claude_images.read(&id, now()).ok_or_else(not_found)?;
+        return Ok(Json(render(&id, job, "opened", Value::clone, json!({"folder":folder}))));
+    }
     let (folder, job) = jobs.starts.read(&id, now()).ok_or_else(not_found)?;
     Ok(Json(render(
         &id,
@@ -409,12 +495,25 @@ pub struct BridgeQuery {
     wait: Option<String>,
     limit: Option<usize>,
     claude_office: Option<String>,
+    native_images: Option<String>,
 }
 
 enum Channel {
     Spawn,
     Dictation,
     Antigravity,
+    ClaudeImages,
+}
+
+pub(crate) const CLAUDE_IMAGES_HELPER: &str = "x-bitbuddies-claude-images";
+
+fn require_claude_helper(channel: &Channel, state: &App, headers: &HeaderMap) -> Result<(), ApiError> {
+    if matches!(channel, Channel::ClaudeImages) && (!crate::pty::bridge::local(headers, state)
+        || headers.contains_key(header::ORIGIN) || headers.contains_key("sec-fetch-site")
+        || !headers.get(CLAUDE_IMAGES_HELPER).is_some_and(|version| version == "1")) {
+        return Err(error(StatusCode::FORBIDDEN, "restricted to the container's host helper"));
+    }
+    Ok(())
 }
 
 impl Channel {
@@ -429,6 +528,7 @@ impl Channel {
             "spawn" if state.config.spawn => Ok(Self::Spawn),
             "dictation" if state.config.messages => Ok(Self::Dictation),
             "antigravity" if state.config.messages => Ok(Self::Antigravity),
+            "claude-images" if state.config.messages || state.config.spawn => Ok(Self::ClaudeImages),
             _ => Err(error(StatusCode::FORBIDDEN, "host helper disabled")),
         }
     }
@@ -438,9 +538,12 @@ pub async fn host_poll(
     State(state): State<Arc<App>>,
     Path(kind): Path<String>,
     Query(query): Query<BridgeQuery>,
+    headers: HeaderMap,
 ) -> ApiResult {
     let limit = query.limit.unwrap_or(usize::MAX).max(1);
-    match Channel::select(&state, &kind)? {
+    let channel = Channel::select(&state, &kind)?;
+    require_claude_helper(&channel, &state, &headers)?;
+    match channel {
         Channel::Spawn => {
             let mut jobs = state.jobs.lock().expect("jobs lock");
             let at = now();
@@ -478,13 +581,18 @@ pub async fn host_poll(
             Ok(Json(json!({"dictations":dictations})))
         }
         Channel::Antigravity => {
-            let batch = state
-                .jobs
-                .lock()
-                .expect("jobs lock")
-                .antigravity
-                .checkout(now(), limit);
+            let mut mailbox = state.jobs.lock().expect("jobs lock");
+            let at = now();
+            if query.native_images.as_deref() == Some("1") {
+                mailbox.antigravity_images_at = Some(at);
+            }
+            let batch = mailbox.antigravity.checkout(at, limit.min(1));
             let jobs: Vec<_> = batch.into_iter().map(|(_, job)| job).collect();
+            Ok(Json(json!({"jobs":jobs})))
+        }
+        Channel::ClaudeImages => {
+            let mut mailbox = state.jobs.lock().expect("jobs lock");
+            let jobs: Vec<_> = mailbox.claude_images.checkout(now(), 1).into_iter().map(|(_, job)| job).collect();
             Ok(Json(json!({"jobs":jobs})))
         }
     }
@@ -506,9 +614,11 @@ fn host_result<T>(result: &Value, parse: impl FnOnce(&Value) -> Option<T>) -> Re
 pub async fn host_ack(
     State(state): State<Arc<App>>,
     Path(kind): Path<String>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> ApiResult {
     let channel = Channel::select(&state, &kind)?;
+    require_claude_helper(&channel, &state, &headers)?;
     let mut settled = Vec::new();
     let mut jobs = state.jobs.lock().expect("jobs lock");
     let at = now();
@@ -516,6 +626,7 @@ pub async fn host_ack(
         Channel::Spawn => jobs.starts.acknowledge(at),
         Channel::Dictation => jobs.recordings.acknowledge(at),
         Channel::Antigravity => jobs.antigravity.acknowledge(at),
+        Channel::ClaudeImages => jobs.claude_images.acknowledge(at),
     }
     for result in body["results"].as_array().into_iter().flatten().take(16) {
         let Some(id) = result["id"].as_str() else {
@@ -560,6 +671,15 @@ pub async fn host_ack(
                     settled.push((id.to_owned(), outcome.clone().map(|_| ())));
                 }
                 jobs.antigravity.finish(id, outcome, true, at);
+            }
+            Channel::ClaudeImages => {
+                if !jobs.claude_images.checked_out(id) { continue; }
+                let outcome = host_result(result, |reply| {
+                    let job = reply["jobId"].as_str().filter(|job| native_job_id(job))?;
+                    Some(json!({"how":"cli","jobId":job}))
+                });
+                if id.starts_with("m-") { settled.push((id.to_owned(), outcome.clone().map(|_| ()))); }
+                jobs.claude_images.finish(id, outcome, true, at);
             }
         }
     }

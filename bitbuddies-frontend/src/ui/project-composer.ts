@@ -1,10 +1,11 @@
 import { tr } from '../../../shared/i18n';
+import { MESSAGE_IMAGE_TYPES } from '../../../shared/messages';
 import { DictationButton, dictationAvailable, insertDictation } from './dictation';
 import { h, setHidden, setText } from './dom';
 import { ProjectSkillPicker, updateSkillSelections, type ProjectSkill, type SkillSelection } from './project-skills';
 
 export interface AttachmentLabel { id: string; name: string }
-export interface Attachment extends AttachmentLabel { data: string }
+export interface Attachment extends AttachmentLabel { data: string; mime?: string }
 interface DraftFile extends AttachmentLabel { file: File; url?: string }
 interface Draft { text: string; files: DraftFile[]; skills: SkillSelection[] }
 interface Mode {
@@ -12,6 +13,7 @@ interface Mode {
   first: boolean;
   enabled: boolean;
   attachments: boolean;
+  nativeImageLimit?: number;
   skillProject?: string;
   pending: boolean;
   name: string;
@@ -24,7 +26,7 @@ const imageTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'
 function encode(file: DraftFile): Promise<Attachment> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve({ id: file.id, name: file.name, data: String(reader.result).split(',')[1] ?? '' });
+    reader.onload = () => resolve({ id: file.id, name: file.name, mime: file.file.type, data: String(reader.result).split(',')[1] ?? '' });
     reader.onerror = () => reject(new Error(tr("Could not read {0}.", [file.name])));
     reader.readAsDataURL(file.file);
   });
@@ -163,6 +165,7 @@ export class ProjectComposer {
     this.input.disabled = !mode.enabled || this.sending;
     if (changed || this.input.disabled) this.skillPicker.update();
     this.attach.disabled = !mode.attachments || this.input.disabled;
+    this.fileInput.accept = mode.nativeImageLimit ? MESSAGE_IMAGE_TYPES.join(',') : '';
     this.attach.title = mode.attachments ? tr("Attach files or paste an image") : tr("Attachments are available in Codex sessions started in BitBuddies.");
     if (!this.dictation.busy) this.dictation.el.disabled = !this.dictationEnabled || this.input.disabled;
     this.updateSend();
@@ -249,8 +252,17 @@ export class ProjectComposer {
       return;
     }
     if (this.input.disabled) return;
-    if (draft.files.length + files.length > 8
-        || [...draft.files.map(item => item.file), ...files].reduce((size, file) => size + file.size, 0) > maxBytes) {
+    const nativeLimit = this.mode?.nativeImageLimit;
+    if (nativeLimit && [...draft.files.map(item => item.file), ...files].some(file => !imageTypes.has(file.type))) {
+      this.say(tr("Use PNG, JPEG, GIF or WebP images."));
+      return;
+    }
+    if (nativeLimit && [...draft.files.map(item => item.file), ...files].reduce((size, file) => size + file.size, 0) > nativeLimit) {
+      this.say(tr("These images are too large to send through BitBuddies."));
+      return;
+    }
+    if (!nativeLimit && (draft.files.length + files.length > 8
+        || [...draft.files.map(item => item.file), ...files].reduce((size, file) => size + file.size, 0) > maxBytes)) {
       this.say(tr("You can send up to 8 attachments and 4 MB total per request."));
       return;
     }

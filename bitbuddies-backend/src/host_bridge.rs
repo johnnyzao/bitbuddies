@@ -29,6 +29,7 @@ const DISABLED_INTERVAL: Duration = Duration::from_secs(60);
 enum Queue {
     Codex,
     Spawn,
+    ClaudeImages,
     Antigravity,
     Dictation,
     File,
@@ -47,7 +48,8 @@ impl Queue {
         let (path, query, key, reply_limit, wait) = match self {
             Self::Codex => ("/api/codex/bridge", "", "messages", SMALL_REPLY, false),
             Self::Spawn => ("/api/host/spawn", "?limit=1&claude_office=1", "spawns", 8 * jobs::ATTACHMENT_BODY, false),
-            Self::Antigravity => ("/api/host/antigravity", "?limit=4", "jobs", SMALL_REPLY, false),
+            Self::ClaudeImages => ("/api/host/claude-images", "", "jobs", crate::messages::BODY_LIMIT, false),
+            Self::Antigravity => ("/api/host/antigravity", "?limit=1&native_images=1", "jobs", crate::messages::BODY_LIMIT, false),
             Self::Dictation => ("/api/host/dictation", "?wait=1&limit=1", "dictations", jobs::AUDIO_BODY, true),
             Self::File => ("/api/host/files", "?wait=1", "files", SMALL_REPLY, true),
         };
@@ -212,6 +214,7 @@ impl Bridge {
                 Ok(json!({}))
             }
             Queue::Spawn => jobs::launch_host(self.claude.as_deref(), &self.attachments, job).await,
+            Queue::ClaudeImages => jobs::run_claude_images(self.claude.as_deref(), &self.attachments, job).await,
             Queue::Antigravity => {
                 let engine = self.antigravity.as_ref().ok_or("Antigravity unavailable")?;
                 engine.handle(job).await
@@ -245,9 +248,10 @@ impl Bridge {
     }
 
     async fn claim(&self, lane: &Lane) -> Result<Batch, Round> {
-        let reply = self
+        let request = self
             .client
-            .post(format!("{}{}/poll{}", self.base, lane.path, lane.query))
+            .post(format!("{}{}/poll{}", self.base, lane.path, lane.query));
+        let reply = image_helper_header(request, lane)
             .json(&json!({}))
             .timeout(Duration::from_secs(if lane.wait { 30 } else { 5 }))
             .send()
@@ -264,8 +268,8 @@ impl Bridge {
     }
 
     async fn acknowledge(&self, lane: &Lane, body: Value) -> bool {
-        self.client
-            .post(format!("{}{}/ack", self.base, lane.path))
+        let request = self.client.post(format!("{}{}/ack", self.base, lane.path));
+        image_helper_header(request, lane)
             .json(&body)
             .timeout(Duration::from_secs(5))
             .send()
@@ -344,7 +348,8 @@ impl Bridge {
                 .client
                 .post(format!("{prefix}/poll"))
                 .header(BRIDGE_HEADER, &bridge_id)
-                .json(&json!({"projects":projects,"attachments":true,"skills":true,"bankedResets":true,"effort":true}))
+                .json(&json!({"projects":projects,"attachments":true,"nativeImages":true,"skills":true,"bankedResets":true,"effort":true,
+                    "claudeImagePilot":crate::codex_workspace::claude_pilot::available(self.claude.as_deref())}))
                 .timeout(Duration::from_secs(5))
                 .send()
                 .await
@@ -440,8 +445,9 @@ impl Bridge {
                     );
                     let id = bridge_id.clone();
                     let bin = bin.clone();
+                    let claude = self.claude.clone();
                     tokio::spawn(async move {
-                        let completed = processes.execute(Some(&bin), work, reporter).await;
+                        let completed = processes.execute(Some(&bin), claude.as_deref(), work, reporter).await;
                         for _ in 0..3 {
                             if client
                                 .post(&ack)
@@ -493,7 +499,7 @@ impl Bridge {
             self.listen(Queue::File),
             async {
                 if self.claude.is_some() {
-                    self.listen(Queue::Spawn).await;
+                    tokio::join!(self.listen(Queue::Spawn), self.listen(Queue::ClaudeImages));
                 }
             },
             async {
@@ -513,6 +519,11 @@ impl Bridge {
             },
         );
     }
+}
+
+fn image_helper_header(request: reqwest::RequestBuilder, lane: &Lane) -> reqwest::RequestBuilder {
+    if lane.path == Queue::ClaudeImages.lane().path { request.header(jobs::CLAUDE_IMAGES_HELPER, "1") }
+    else { request }
 }
 
 async fn read_reply(mut reply: reqwest::Response, limit: usize) -> Option<Value> {
@@ -680,7 +691,7 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
     tokio::select! {
         result = crate::shutdown_signal() => result?,
         _ = async {
-            tokio::join!(bridge.listen(Queue::Spawn), bridge.listen(Queue::File), bridge.listen_workspace(), bridge.report_claude_presence(), crate::pty::bridge::connect(&bridge.client, &bridge.base), async {
+            tokio::join!(bridge.listen(Queue::Spawn), async { if bridge.claude.is_some() { bridge.listen(Queue::ClaudeImages).await; } }, bridge.listen(Queue::File), bridge.listen_workspace(), bridge.report_claude_presence(), crate::pty::bridge::connect(&bridge.client, &bridge.base), async {
                 if bridge.codex.is_some() { bridge.listen(Queue::Codex).await; }
             }, async {
                 if bridge.whisper.is_some() { bridge.listen(Queue::Dictation).await; }

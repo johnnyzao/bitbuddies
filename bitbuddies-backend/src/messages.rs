@@ -22,6 +22,8 @@ use std::{
 
 const PRESENCE_TTL: u64 = 15_000;
 mod delivery_book;
+pub(crate) mod images;
+pub(crate) const BODY_LIMIT: usize = images::BODY_LIMIT;
 use delivery_book::{
     CONVERSATION_LEFT, Delivery, MAX_OPEN, ReceiptChannel, Target, bridge_claims, claude_claims,
     commit_receipts,
@@ -169,10 +171,11 @@ pub async fn send(
         .as_str()
         .filter(|id| !id.is_empty() && id.len() <= 300)
         .ok_or_else(bad_input)?;
+    let mut attachments = images::parse(body.get("images"))?;
     let text = body["text"]
         .as_str()
         .filter(|text| {
-            !text.trim().is_empty() && text.encode_utf16().count() <= 20_000 && !text.contains('\0')
+            (!text.trim().is_empty() || !attachments.is_empty()) && text.encode_utf16().count() <= 20_000 && !text.contains('\0')
         })
         .ok_or_else(bad_input)?;
     let at = now();
@@ -195,6 +198,30 @@ pub async fn send(
             "antigravity" => Provider::Antigravity,
             _ => Provider::Claude,
         };
+        let demo = agent_id.starts_with("demo:");
+        let claude_job = (provider == Provider::Claude && !demo && !attachments.is_empty())
+            .then(|| agent["claudeJobId"].as_str().filter(|id| crate::jobs::native_job_id(id))).flatten();
+        if provider == Provider::Claude && !demo
+            && state.codex_workspace.lock().expect("project sessions").owns_claude_pilot(session)
+        {
+            let session = session.to_owned();
+            drop(office);
+            let receipt = crate::codex_workspace::send_managed_message(
+                state.clone(), agent_id.to_owned(), &session, text, attachments, true,
+            )?;
+            return Ok((StatusCode::CREATED, receipt));
+        }
+        if !attachments.is_empty() && !demo {
+            if provider == Provider::Codex {
+                let session = session.to_owned();
+                drop(office);
+                let receipt = crate::codex_workspace::send_chat_images(state.clone(), agent_id.to_owned(), &session, text, attachments)?;
+                return Ok((StatusCode::CREATED, receipt));
+            }
+            if claude_job.is_none() && (provider != Provider::Antigravity || !antigravity_images_ready(&state, at)) {
+                return Err(images_unavailable());
+            }
+        }
         let mut messages = state.messages.lock().expect("message lock");
         if messages.queue.len() >= 1024
             || messages
@@ -215,23 +242,48 @@ pub async fn send(
             provider,
             account: account.to_owned(),
         };
+        let text = if demo && text.trim().is_empty() {
+            "Image attachment"
+        } else {
+            text
+        };
         let entry = Delivery::new(format!("m-{}", unique_id()), target, text.to_owned(), at);
         let run = provider == Provider::Codex
             && !agent_id.starts_with("demo:")
             && state.config.codex_bin.is_some()
             && messages.workers.insert(agent_id.to_owned());
         let mut entry = entry;
+        let claude = if let Some(job) = claude_job {
+            if !crate::jobs::valid_claude_native_text(text) { return Err(bad_input()); }
+            let request = json!({"id":entry.id,"kind":"prompt","job":job,"session":session,"text":text,
+                "images":std::mem::take(&mut attachments).into_iter().map(images::Image::transport).collect::<Vec<_>>()});
+            let mut jobs = state.jobs.lock().expect("jobs lock");
+            if !jobs.claude_images_ready(&state.config, at) { return Err(images_unavailable()); }
+            let local = if state.config.docker {
+                if !jobs.hand_claude_images(&entry.id, request, at) { return Err(images_unavailable()); }
+                None
+            } else { Some(request) };
+            entry.reserve(at);
+            local
+        } else { None };
         let handoff = (provider == Provider::Antigravity && !agent_id.starts_with("demo:")).then(|| {
             entry.reserve(at);
-            (entry.id.clone(), session.to_owned(), text.to_owned())
+            (entry.id.clone(), session.to_owned(), text.to_owned(), attachments.into_iter().map(images::Image::acp).collect())
         });
         let view = entry.view();
         messages.queue.push_back(entry);
-        (view, (run, handoff))
+        (view, (run, handoff, claude))
     };
-    let (run, handoff) = run;
-    if let Some((id, session, text)) = handoff {
-        hand_to_antigravity(&state, id, session, text, at);
+    let (run, handoff, claude) = run;
+    if let Some(request) = claude {
+        let state = state.clone();
+        tokio::spawn(async move {
+            let result = crate::jobs::run_claude_images_local(&state.config, &request).await.map(|_| ()).map_err(str::to_owned);
+            settle(&state, request["id"].as_str().unwrap_or_default(), result);
+        });
+    }
+    if let Some((id, session, text, images)) = handoff {
+        hand_to_antigravity(&state, id, session, text, images, at);
     }
     if run && let Some(bin) = state.config.codex_bin.clone() {
         let state = state.clone();
@@ -241,6 +293,39 @@ pub async fn send(
         });
     }
     Ok((StatusCode::CREATED, Json(message)))
+}
+
+pub(crate) fn images_unavailable() -> ApiError {
+    error(StatusCode::CONFLICT, "Attach images in the session terminal.")
+}
+
+fn antigravity_images_ready(state: &App, at: u64) -> bool {
+    state.acp.is_some() || (state.config.docker && state.jobs.lock().expect("jobs lock").antigravity_images_ready(at))
+}
+
+pub async fn image_input(State(state): State<Arc<App>>, Path(id): Path<String>) -> ApiResult {
+    enabled(&state)?;
+    let (provider, session, job) = {
+        let office = state.office.lock().expect("office lock");
+        let agent = office.agent(&id).ok_or_else(not_found)?;
+        if agent["kind"] != "main" || agent["canMessage"] != true
+            || matches!(str_at(agent, "status"), "offline" | "done") {
+            return Err(not_found());
+        }
+        (str_at(agent, "provider").to_owned(), str_at(agent, "sessionId").to_owned(), agent["claudeJobId"].as_str().is_some_and(crate::jobs::native_job_id))
+    };
+    let limit = if id.starts_with("demo:") {
+        Some(images::MAX_BYTES)
+    } else {
+        match provider.as_str() {
+            "codex" => state.codex_workspace.lock().expect("codex workspace").chat_image_limit(&state, &session),
+            "claude" if job && state.jobs.lock().expect("jobs lock").claude_images_ready(&state.config, now()) => Some(images::MAX_BYTES),
+            "claude" => state.codex_workspace.lock().expect("project sessions").pilot_image_limit(&state, &session),
+            "antigravity" if antigravity_images_ready(&state, now()) => Some(images::MAX_BYTES),
+            _ => None,
+        }
+    };
+    Ok(Json(json!({"native": limit.is_some(),"maxBytes":limit})))
 }
 
 async fn run_codex(state: Arc<App>, bin: PathBuf, agent: String) {
@@ -294,14 +379,14 @@ async fn run_codex(state: Arc<App>, bin: PathBuf, agent: String) {
 }
 
 /// Hands a message to the ACP engine: in this server, or through the host helper in Docker.
-fn hand_to_antigravity(state: &Arc<App>, id: String, session: String, text: String, at: u64) {
+fn hand_to_antigravity(state: &Arc<App>, id: String, session: String, text: String, images: Vec<Value>, at: u64) {
     if let Some(engine) = state.acp.clone() {
         let state = state.clone();
         tokio::spawn(async move {
-            let result = engine.prompt(&session, &text).await.map_err(str::to_owned);
+            let result = engine.prompt(&session, &text, images).await.map_err(str::to_owned);
             settle(&state, &id, result);
         });
-    } else if !state.jobs.lock().expect("jobs lock").hand_prompt(&id, &session, &text, at) {
+    } else if !state.jobs.lock().expect("jobs lock").hand_prompt(&id, &session, &text, images, at) {
         settle(state, &id, Err("the host helper is unavailable".into()));
     }
 }
@@ -350,6 +435,10 @@ pub(crate) async fn queue_codex(
 
 pub async fn status(State(state): State<Arc<App>>, Path(id): Path<String>) -> ApiResult {
     enabled(&state)?;
+    if id.starts_with("native-codex-") || id.starts_with("native-claude-") {
+        return state.codex_workspace.lock().expect("codex workspace").chat_image_receipt(&id)
+            .map(Json).ok_or_else(not_found);
+    }
     let messages = state.messages.lock().expect("message lock");
     Ok(Json(
         messages

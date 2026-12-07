@@ -1,5 +1,5 @@
 import { tr } from '../../../shared/i18n';
-import { MESSAGE_MAX } from '../../../shared/messages';
+import { MESSAGE_MAX, messageError } from '../../../shared/messages';
 import type { AgentInfo, OutboxStatus, Provider } from '../../../shared/types';
 
 export { enterSends } from './composer-field';
@@ -134,7 +134,7 @@ export function sendStatusText(status: SendState | undefined, now: number, provi
   if (!status) return '';
   const view = presentation(status.phase);
   if (!view || (view.visibleFor !== undefined && now - status.at >= view.visibleFor)) return '';
-  return view.text({ channel: composerChannel(provider), error: status.error });
+  return view.text({ channel: composerChannel(provider), error: status.error && messageError(status.error) });
 }
 
 // Retry a slow receipt less aggressively without changing when it expires.

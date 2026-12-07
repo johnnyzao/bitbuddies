@@ -69,4 +69,30 @@ describe('agent drafts and receipts', () => {
     expect(outbox.draft('a')).toBe('');
     expect(clear).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['claude', 'codex', 'antigravity'] as const)('sends an image-only draft to %s and keeps it on refusal', async provider => {
+    const { channel, outbox } = fixture();
+    const files = [{ mime: 'image/png' as const, data: 'fixture' }];
+    const attachments = { encode: vi.fn().mockResolvedValue(files), clear: vi.fn(), error: 'Could not read the images.' };
+    channel.send.mockResolvedValueOnce({ error: 'not available' }).mockResolvedValueOnce({ message: item('m', 'delivered') });
+    await outbox.submit('a', '', provider, vi.fn(), attachments);
+    expect(channel.send).toHaveBeenLastCalledWith('a', '', files);
+    expect(attachments.clear).not.toHaveBeenCalled();
+    await outbox.submit('a', '', provider, vi.fn(), attachments);
+    expect(attachments.clear).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the image and text drafts when the terminal rejects an asynchronous upload', async () => {
+    const { channel, outbox, tick } = fixture();
+    const attachments = { encode: vi.fn().mockResolvedValue([{ mime: 'image/png', data: 'fixture' }]), clear: vi.fn(), error: 'unreadable' };
+    outbox.edit('a', 'screenshot');
+    channel.send.mockResolvedValueOnce({ message: item('m', 'sent') });
+    channel.state.mockResolvedValueOnce(item('m', 'failed'));
+    await outbox.submit('a', 'screenshot', 'claude', vi.fn(), attachments);
+    expect(outbox.busy('a')).toBe(true);
+    await tick();
+    expect(outbox.busy('a')).toBe(false);
+    expect(outbox.draft('a')).toBe('screenshot');
+    expect(attachments.clear).not.toHaveBeenCalled();
+  });
 });

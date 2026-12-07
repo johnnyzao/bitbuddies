@@ -1327,6 +1327,31 @@ async fn native_demo_uses_interactive_permissions_messages_and_separate_statisti
 }
 
 #[tokio::test]
+async fn chat_images_never_fall_back_to_the_external_codex_text_queue() {
+    let fixture = Fixture::new();
+    let (state, app) = fixture.app();
+    let agent = format!(".codex-fixture:{SESSION}");
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=";
+    let image = json!({"mime":"image/png","data":png,"name":"../../untrusted.png"});
+    let send = |images: Value| request(&app, Method::POST, "/api/messages",
+        Some(json!({"agentId":agent,"text":"","images":images})));
+    let root = state.config.data.join("chat-images");
+    assert_eq!(send(json!([image])).await.status(), StatusCode::CONFLICT);
+    assert!(!root.exists());
+    let poll = || request(&app, Method::POST, "/api/codex/bridge/poll", Some(json!({})));
+    assert_eq!(poll().await.status(), StatusCode::OK);
+    assert_eq!(send(json!([{"mime":"image/jpeg","data":png}])).await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let capability = json_body(request(&app, Method::GET, &format!("/api/messages/{agent}/image-input"), None).await).await;
+    assert_eq!(capability["native"], false);
+    let result = send(json!([image])).await;
+    assert_eq!(result.status(), StatusCode::CONFLICT);
+    assert_eq!(json_body(result).await["error"], "Attach images in the session terminal.");
+    let claimed = json_body(poll().await).await;
+    assert_eq!(claimed["messages"], json!([]));
+    assert!(!root.exists());
+}
+
+#[tokio::test]
 async fn codex_bridge_delivers_each_message_once_in_order() {
     let fixture = Fixture::new();
     let (_, app) = fixture.app();

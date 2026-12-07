@@ -127,6 +127,10 @@ impl<T, R, M> Mailbox<T, R, M> {
             ticket.since = now;
         }
     }
+
+    pub fn checked_out(&self, id: &str) -> bool {
+        self.tickets.iter().any(|ticket| ticket.id == id && matches!(ticket.phase, Phase::CheckedOut))
+    }
 }
 
 #[cfg(test)]

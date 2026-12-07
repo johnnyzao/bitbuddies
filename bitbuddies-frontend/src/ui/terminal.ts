@@ -375,7 +375,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
       : target.type === 'starting-codex' ? target.launch.project : this.latestAgent?.title?.trim() || this.latestAgent?.name || '';
     setText(this.caption, title);
     setTitle(this.caption, title);
-    const status = target.type === 'starting-codex' ? target.launch.error || tr("Starting the {0} session…", ['Codex'])
+    const status = target.type === 'starting-codex' ? target.launch.error || tr("Starting the {0} session…", [target.launch.engine ?? 'Codex'])
       : this.connection === 'open' ? tr('Connected') : this.connection === 'failed' ? tr('Connection unavailable') : tr('reconnecting…');
     this.monitor.render(live, title, status);
     if (target.type === 'starting-codex') {
@@ -452,7 +452,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     if (archive) updateAccountChip(this.account, this.ctx.account(archive.account), archive.account, archive.provider);
     setText(this.title, name);
     setTitle(this.title, archive ? name : '');
-    this.provider.render(starting ? 'codex' : archive || agent ? providerOf(archive ?? agent) : undefined);
+    this.provider.render(starting ? (starting.engine ? 'claude' : 'codex') : archive || agent ? providerOf(archive ?? agent) : undefined);
     setHidden(this.role, !agent);
     if (agent) {
       setVariant(this.role, 'ui-role--', agent.kind);
@@ -483,8 +483,8 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const now = this.ctx.now();
     if (target.type === 'starting-codex') {
       const status = { kind: target.launch.error ? 'ended' : 'working', text: target.launch.error ? tr('Connection unavailable')
-        : tr("Starting the {0} session…", ['Codex']) } as const;
-      this.footer.update(status, 'codex', now);
+        : tr("Starting the {0} session…", [target.launch.engine ?? 'Codex']) } as const;
+      this.footer.update(status, target.launch.engine ? 'claude' : 'codex', now);
     } else if (target.type === 'archive') {
       const lastAt = Math.max(target.session.lastAt, this.viewport.latest);
       const text = sessionEndedText(lastAt, now);

@@ -170,6 +170,7 @@ impl App {
             self.bitbuddies_office().codex_shells(thread, disk, at)
         });
         sessions.extend(crate::antigravity::sessions(&self.config, at));
+        self.codex_workspace.lock().expect("project sessions").project_claude_pilots(&mut sessions);
         let mut office = self.office.lock().expect("office lock");
         office.sessions = sessions;
         self.apply_hooks(&mut office, at);
@@ -290,6 +291,10 @@ impl App {
                 antigravity,
                 at,
             );
+            let workspace = self.codex_workspace.lock().expect("project sessions");
+            office.message_agents.extend(office.sessions.iter().filter(|session|
+                session.provider == Provider::Claude && workspace.pilot_image_limit(self, &session.id).is_some()
+            ).filter_map(|session| session.agent.clone()));
         }
         let (pty, sessions) = pty::snapshot(self);
         office.pty_status = pty;
@@ -331,8 +336,9 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/mod/summary", get(summary))
         .route("/api/demo", post(demo))
         .route("/api/codex/events", post(hook))
-        .route("/api/messages", post(messages::send))
+        .route("/api/messages", post(messages::send).layer(DefaultBodyLimit::max(messages::BODY_LIMIT)))
         .route("/api/messages/{id}", get(messages::status))
+        .route("/api/messages/{id}/image-input", get(messages::image_input))
         .route("/api/messages/{id}/skills", get(messages::skills))
         .route("/api/mod/inbox", post(messages::inbox))
         .route("/api/mod/inbox/ack", post(messages::inbox_ack))
@@ -352,7 +358,7 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/agents/{id}/dismiss", post(dismiss_agent))
         .route("/api/agents/{id}/takeover", post(pty::takeover))
         .route("/api/agents/{id}/attach", post(pty::bridge::attach_agent))
-        .route("/api/spawn", get(jobs::spawn_status).post(jobs::spawn))
+        .route("/api/spawn", get(jobs::spawn_status).post(jobs::spawn).layer(DefaultBodyLimit::max(crate::messages::BODY_LIMIT)))
         .route("/api/spawn/folders", get(jobs::folders))
         .route(
             "/api/spawn/attachments",

@@ -2,6 +2,7 @@ import type { AppearanceParts } from '../../../shared/appearance';
 import type { DemoPermissionKind } from '../../../shared/demo/permission';
 import { DemoSimulator } from '../../../shared/demo/simulator';
 import { tr } from '../../../shared/i18n';
+import type { MessageImage } from '../../../shared/messages';
 import type {
   Activity, AgentDetail, AgentInfo, BankedResetConsumeResult, BankedResetCredit,
   BankedResetsSnapshot, FeedItem, OfficeSnapshot, OutboxMessage,
@@ -233,12 +234,25 @@ export class OfficeStore {
     return errorText(await optionalJson(response)) ?? tr("Couldn't save the character (error {0}).", [response.status]);
   }
 
-  async sendMessage(agentId: string, text: string): Promise<ServerMessage> {
-    if (this.mock) return this.stageDemoMessage(agentId, text);
-    const response = await request('/api/messages', 'POST', { agentId, text });
+  async sendMessage(agentId: string, text: string, images?: MessageImage[]): Promise<ServerMessage> {
+    if (this.mock) return this.stageDemoMessage(agentId, text || tr('Image attachment'));
+    const response = await request('/api/messages', 'POST', { agentId, text, ...(images?.length && { images }) });
     const body = await optionalJson(response);
     if (response.status === 201 && body && typeof body === 'object') return { message: body as OutboxMessage };
-    return { error: errorText(body) ?? tr('error {0}', [response.status]) };
+    const detail = errorText(body);
+    return { error: detail === 'Invalid chat images.' ? tr('Invalid chat images.')
+      : detail === 'Attach images in the session terminal.' ? tr('Attach images in the session terminal.')
+      : response.status === 413 && images?.length ? tr('These images are too large to send through BitBuddies.')
+      : detail ?? tr('error {0}', [response.status]) };
+  }
+
+  async chatImageLimit(agentId: string): Promise<number> {
+    if (this.mock) return 64 * 1024 * 1024;
+    const url = '/api/messages/' + encodeURIComponent(agentId) + '/image-input';
+    const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(5_000) });
+    if (!response.ok) return 0;
+    const { native, maxBytes } = await response.json();
+    return native === true && Number.isSafeInteger(maxBytes) && maxBytes > 0 ? maxBytes : 0;
   }
 
   async messageStatus(id: string): Promise<OutboxMessage | null> {
