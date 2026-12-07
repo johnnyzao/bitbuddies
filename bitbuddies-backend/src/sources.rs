@@ -114,6 +114,8 @@ pub struct Transcript {
     pub status_since: u64,
     pub registry_status: Option<&'static str>,
     pub(crate) claude_job_id: Option<String>,
+    /// Questions a Claude background job is blocked on; they reach neither hooks nor the transcript.
+    pub(crate) job_questions: Option<Vec<Value>>,
     pub model: Option<String>,
     pub branch: Option<String>,
     pub entries: Vec<Value>,
@@ -798,7 +800,7 @@ impl Scanner {
                     sessions.push(session);
                 } else {
                     for record in registers {
-                        sessions.push(apply_claude_registration(session.clone(), &record));
+                        sessions.push(apply_claude_registration(session.clone(), &record, &profile.path));
                     }
                 }
             }
@@ -813,7 +815,7 @@ impl Scanner {
                         size: 0,
                         data: Transcript::default(),
                     };
-                    sessions.push(apply_claude_registration(session, &record));
+                    sessions.push(apply_claude_registration(session, &record, &profile.path));
                 }
             }
         }
@@ -1019,7 +1021,15 @@ fn process_exists(session: &ClaudeRegistration) -> bool {
         || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
-fn apply_claude_registration(mut session: Session, record: &Value) -> Session {
+/// Reads the questions a Claude background job shows in its own view while it waits for the person.
+fn job_questions(home: &Path, job: &str) -> Option<Vec<Value>> {
+    let path = home.join("jobs").join(job).join("state.json");
+    path.metadata().ok().filter(|meta| meta.is_file() && meta.len() <= 512 * 1024)?;
+    let state: Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    crate::permissions::questions(&state["block"]["questions"])
+}
+
+fn apply_claude_registration(mut session: Session, record: &Value, home: &Path) -> Session {
     session.agent = Some(format!("{}:{}", session.account, record["pid"]));
     session.data.claude_job_id = record["jobId"]
         .as_str()
@@ -1045,6 +1055,10 @@ fn apply_claude_registration(mut session: Session, record: &Value) -> Session {
             .as_u64()
             .unwrap_or(session.data.last);
     }
+    session.data.job_questions = match (&session.data.claude_job_id, session.data.status) {
+        (Some(job), "waiting") => job_questions(home, job),
+        _ => None,
+    };
     session.data.shells.retain(|job| {
         let stale_process = job.requested.saturating_add(2_000) < session.data.start;
         let idle_without_shell = status == Some("idle")

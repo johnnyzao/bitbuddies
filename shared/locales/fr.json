@@ -2141,5 +2141,7 @@
   "End active?": "Arrêter active ?",
   "Dismissing…": "Congédiement…",
   "Dismissed": "Congédié",
-  "Requested by your Dot · {0}": "Demandé par ton Dot · {0}"
+  "Requested by your Dot · {0}": "Demandé par ton Dot · {0}",
+  "This session asks in Claude Code. Answer there to continue.": "Cette session pose ses questions dans Claude Code. Réponds-y pour continuer.",
+  "{0} · the questions are above; answer in Claude Code": "{0} · les questions sont au-dessus ; réponds dans Claude Code"
 }

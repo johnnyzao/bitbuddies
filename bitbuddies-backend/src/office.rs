@@ -314,6 +314,12 @@ impl Office {
             }
             if agent["status"] == "waiting" {
                 agent["waitingFor"] = json!("reply in the terminal");
+                if let Some(questions) = &session.data.job_questions {
+                    agent["waitingFor"] = json!("answer a question");
+                    agent["activity"] = json!({"id":format!("{id}:job-ask:{}", agent["statusSince"]),
+                        "kind":"ask","at":agent["statusSince"],"tool":"AskUserQuestion","icon":"❓",
+                        "text":"Asking for an answer","questions":questions});
+                }
             }
             if let Some(permission) = self.permissions.get(id) {
                 agent["permission"] = permission.clone();

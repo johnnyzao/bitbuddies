@@ -1916,3 +1916,52 @@ async fn windows_pty_accepts_input_and_reports_exit() {
     );
     assert!(captured.contains("event: exit"));
 }
+
+#[tokio::test]
+async fn background_job_questions_reach_the_agent_card() {
+    let mut fixture = Fixture::new();
+    let profile = fixture.root.join(".claude-jobs");
+    let registry = profile.join("sessions");
+    let job = profile.join("jobs/fixture1");
+    fs::create_dir_all(profile.join("projects/job-fixture")).unwrap();
+    fs::create_dir_all(&registry).unwrap();
+    fs::create_dir_all(&job).unwrap();
+    let pid = std::process::id();
+    fs::write(
+        registry.join(format!("{pid}.json")),
+        json!({"pid":pid,"sessionId":SESSION,"cwd":fixture.root,"status":"waiting","jobId":"fixture1",
+            "kind":"bg","waitingFor":"input needed"})
+        .to_string(),
+    )
+    .unwrap();
+    let blocked = json!({"state":"working","block":{"questions":[{"question":"Which layout?","options":[
+        {"label":"Inline","description":"A tab in the strip"},{"label":"Popover"}]}]}});
+    fs::write(job.join("state.json"), blocked.to_string()).unwrap();
+    fixture.config.profiles.push(Profile {
+        id: ".claude-jobs".into(),
+        provider: Provider::Claude,
+        path: profile.canonicalize().unwrap(),
+    });
+    let agent = |snapshot: Value| {
+        snapshot["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|agent| agent["sessionId"] == SESSION)
+            .expect("the background job is in the office")
+            .clone()
+    };
+    let (_, app) = fixture.app();
+    let card = agent(json_body(request(&app, Method::GET, "/api/snapshot", None).await).await);
+    assert_eq!(card["status"], "waiting");
+    assert_eq!(card["waitingFor"], "answer a question");
+    assert_eq!(card["activity"]["kind"], "ask");
+    assert_eq!(card["activity"]["questions"][0]["question"], "Which layout?");
+    assert_eq!(card["activity"]["questions"][0]["options"][1]["label"], "Popover");
+
+    fs::write(job.join("state.json"), json!({"state":"working"}).to_string()).unwrap();
+    let (_, app) = fixture.app();
+    let card = agent(json_body(request(&app, Method::GET, "/api/snapshot", None).await).await);
+    assert_eq!(card["waitingFor"], "reply in the terminal");
+    assert!(card["activity"].get("questions").is_none());
+}

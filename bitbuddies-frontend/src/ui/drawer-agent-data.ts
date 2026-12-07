@@ -1,3 +1,4 @@
+import { describeWaitingFor } from '../../../shared/activity';
 import { tr } from '../../../shared/i18n';
 import type { AccessInfo, AccountInfo, AgentInfo, Provider, RoomInfo } from '../../../shared/types';
 import { formatDateTime, formatDuration, formatInt, formatTokens, formatUSD, permissionLabel, plural, prettyModel, relativeTime } from './format';
@@ -150,7 +151,7 @@ export function agentWaitingNotice(input: {
 
   const name = account?.name ?? agent.account;
   const host = provider === 'codex' ? tr("Codex{0}", [/codex/i.test(name) ? '' : ` (${name})`]) : tr("the {0} terminal", [name]);
-  const note = agent.waitingFor ? `: ${agent.waitingFor}` : '.';
+  const note = agent.waitingFor ? `: ${describeWaitingFor(agent.waitingFor)}` : '.';
   const text = tr("Go to {0} in {1} to reply{2}", [host, room?.name ?? tr("your project"), note]);
   const question = provider !== 'codex' && agent.activity?.kind === 'ask' ? agent.activity : undefined;
   return { show: !inlinePermission, text, question, showHint: !!question?.questions?.length && !inlinePermission && canAnswerLocally };

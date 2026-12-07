@@ -1,17 +1,48 @@
 import { ASK_TOOL } from '../../../shared/answers';
 import { tr } from '../../../shared/i18n';
-import type { AgentInfo, PermissionRequestInfo } from '../../../shared/types';
+import type { AgentInfo, AskQuestion, PermissionRequestInfo } from '../../../shared/types';
 import { access } from '../net/access';
 import type { UiContext } from './context';
 import { h, setHidden, setText, setTitle } from './dom';
 import { PermissionInteraction } from './permission-interaction';
-import { PermissionQuestions } from './permission-questions';
+import { PermissionQuestions, questionOverview } from './permission-questions';
 
 export function liveChatQuestion(agent: AgentInfo | undefined, now: number): PermissionRequestInfo | undefined {
   const request = agent?.permission;
   if (agent?.status === 'waiting' && request?.tool === ASK_TOOL &&
     (request.provider === undefined || request.provider === 'claude') &&
     request.expiresAt > now && request.questions?.length) return request;
+}
+
+/** Questions a Claude background job asks in its own view: BitBuddies can show them but not answer them. */
+export function terminalChatQuestion(agent: AgentInfo | undefined): AskQuestion[] | undefined {
+  const activity = agent?.activity;
+  if (agent?.status === 'waiting' && !agent.permission && activity?.kind === 'ask' && activity.questions?.length) {
+    return activity.questions;
+  }
+}
+
+export class TerminalQuestion {
+  readonly el: HTMLElement;
+  private readonly body = h('div', { class: 'ui-ask' });
+  private last = '';
+
+  constructor() {
+    this.el = h('section', { class: 'ui-perm ui-chat-question', role: 'region', attrs: { 'data-kind': 'ask', 'aria-label': tr("Agent's questions") } },
+      h('strong', { class: 'ui-perm__title', text: tr("Agent's questions") }),
+      this.body,
+      h('p', { class: 'ui-ask__answer-hint', text: tr("This session asks in Claude Code. Answer there to continue.") }));
+  }
+
+  render(agent: AgentInfo | undefined): HTMLElement | undefined {
+    const questions = terminalChatQuestion(agent);
+    const revision = questions ? JSON.stringify(questions) : '';
+    if (revision !== this.last) {
+      this.last = revision;
+      this.body.replaceChildren(questions ? questionOverview(questions) : '');
+    }
+    return questions && this.el;
+  }
 }
 
 /** Reuses the office decision channel. Transcript rows alone never authorize an answer. */

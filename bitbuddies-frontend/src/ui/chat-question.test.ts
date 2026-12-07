@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { AgentInfo, PermissionRequestInfo } from '../../../shared/types';
-import { liveChatQuestion } from './chat-question';
+import { liveChatQuestion, terminalChatQuestion } from './chat-question';
 
 const ticket: PermissionRequestInfo = {
   id: 'permission-1', questionUseId: 'claude-call-1', tool: 'AskUserQuestion',
@@ -16,4 +16,14 @@ test('only an open Claude question ticket enables the chat form', () => {
   expect(liveChatQuestion({ ...agent, permission: undefined }, 19)).toBeUndefined();
   expect(liveChatQuestion({ ...agent, permission: { ...ticket, tool: 'Bash' } }, 19)).toBeUndefined();
   expect(liveChatQuestion({ ...agent, permission: { ...ticket, provider: 'codex' } }, 19)).toBeUndefined();
+});
+
+test('a background job question is shown in the chat without an office ticket', () => {
+  const questions = ticket.questions!;
+  const asking = { id: 'claude-job-1', status: 'waiting',
+    activity: { id: 'ask', kind: 'ask', icon: '❓', text: 'Asking for an answer', at: 1, questions } } as AgentInfo;
+  expect(terminalChatQuestion(asking)).toBe(questions);
+  expect(terminalChatQuestion({ ...asking, status: 'working' })).toBeUndefined();
+  expect(terminalChatQuestion({ ...asking, permission: ticket })).toBeUndefined();
+  expect(terminalChatQuestion({ ...asking, activity: { ...asking.activity!, kind: 'read' } })).toBeUndefined();
 });

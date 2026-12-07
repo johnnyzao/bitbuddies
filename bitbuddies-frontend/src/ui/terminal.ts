@@ -1,8 +1,9 @@
 import type { AgentInfo, Provider, RecentSession } from '../../../shared/types';
+import { describeWaitingFor } from '../../../shared/activity';
 import { intlLocale, tr } from '../../../shared/i18n';
 import { TranscriptStream, type TranscriptConnection } from '../net/transcript-stream';
 import { ChatEngineBadge, ChatMonitor, ChatNavigation } from './chat-center';
-import { ChatQuestion } from './chat-question';
+import { ChatQuestion, TerminalQuestion, terminalChatQuestion } from './chat-question';
 import './chat-center.css';
 import { attachScrollbar } from './component-motion';
 import { MessageComposer } from './composer';
@@ -87,8 +88,11 @@ export function terminalFooter(agent: AgentInfo | undefined, agents: readonly Ag
     return withStatus('shell', message, shell.since);
   }
   if (agent.status === 'waiting') {
-    const label = agent.waitingFor ? tr("Waiting on you: {0}", [agent.waitingFor]) : tr("Waiting on you");
-    return withStatus('waiting', agent.permission ? label : noOfficeApproval[providerOf(agent)](label), agent.statusSince);
+    const label = agent.waitingFor ? tr("Waiting on you: {0}", [describeWaitingFor(agent.waitingFor)]) : tr("Waiting on you");
+    const text = agent.permission ? label
+      : terminalChatQuestion(agent) ? tr("{0} · the questions are above; answer in Claude Code", [label])
+      : noOfficeApproval[providerOf(agent)](label);
+    return withStatus('waiting', text, agent.statusSince);
   }
   if (agent.status === 'working') {
     const activity = agent.activity?.text.trim().replace(/(?:…|\.{1,3})$/, '');
@@ -174,6 +178,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private readonly stream: TranscriptStream;
   private readonly viewport: TranscriptViewport;
   private readonly question: ChatQuestion;
+  private readonly terminalQuestion = new TerminalQuestion();
   private readonly actions?: TermActions;
   private readonly tabs: TermTabs;
   private readonly movable: Movable;
@@ -361,7 +366,8 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.actions?.render(live ?? null);
     this.composer.render(live, target.id);
     const question = this.question.render(live);
-    this.viewport.presentQuestion(question ? this.question.el : undefined, question?.questionUseId);
+    const terminalQuestion = question ? undefined : this.terminalQuestion.render(live);
+    this.viewport.presentQuestion(question ? this.question.el : terminalQuestion, question?.questionUseId);
     this.viewport.setLiveThinking(this.connection === 'open' && live?.status === 'working' && !this.ctx.store.replaying);
     this.updateFooter(live);
     const title = target.type === 'archive' ? target.session.title?.trim() || tr('Untitled session')
