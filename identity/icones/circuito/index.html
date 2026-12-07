@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="pt-PT" data-theme="dia">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BitBuddies · Ícones do Circuito de bits</title>
+<link rel="icon" href="../../assets/brand/bitbuddies/icon-32.png">
+<link rel="stylesheet" href="../../assets/brand/fonts/typography.css">
+<!--
+  Estudo original r1 · ícones de estado do Circuito de bits.
+  Modelo: Claude Opus 5.5 (esforço high), com as skills pixel-character-art e pixel-sprite-animation.
+  Base: inventário identity/icones/estados-circuito.html (6 de dezembro de 2026).
+  Revisão do marcador «A aguardar instruções»: GPT-6.2 Astra, reticências estáticas na grelha nativa.
+  Paleta: identity/assets/brand/bitbuddies/palette.css (Dia e Noite). Fontes: Pixelify Sans e Jersey 15 (OFL).
+  Dados de demonstração fictícios. Sem ligação à aplicação live.
+-->
+<style>
+:root[data-theme="dia"] {
+  color-scheme: light;
+  --bg: #dce8ed; --surface: #cfdee5; --field: #f2fbff; --text: #151c1f; --muted: #3b4d58;
+  --structure: #4b6071; --focus: #34576a; --running: #4d9465; --paused: #bd792b; --blocked: #c6595b;
+}
+:root[data-theme="noite"] {
+  color-scheme: dark;
+  --bg: #151c1f; --surface: #293843; --field: #25333d; --text: #f2fbff; --muted: #bccdd9;
+  --structure: #687eaa; --focus: #a9e9e9; --running: #8dd1a1; --paused: #efb769; --blocked: #f19595;
+}
+:root { --line: color-mix(in srgb, var(--text) 16%, transparent); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Pixelify Sans", system-ui, sans-serif; }
+.page { width: min(1180px, calc(100% - 48px)); margin-inline: auto; padding: 28px 0 56px; }
+header.top { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; justify-content: space-between; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+a { color: var(--focus); text-underline-offset: 3px; }
+.back-link { display: inline-block; margin-bottom: 12px; }
+h1 { margin: 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: -0.5px; }
+h2 { margin: 34px 0 6px; font-size: 21px; }
+h3 { margin: 0; font: 400 19px/1.1 "Jersey 15", system-ui, sans-serif; letter-spacing: .3px; }
+p { margin: 4px 0 0; color: var(--muted); max-width: 82ch; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg { display: inline-flex; padding: 3px; gap: 3px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
+button { font: inherit; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 5px 11px; cursor: pointer; }
+button:hover { color: var(--text); }
+button[aria-pressed="true"] { background: var(--field); color: var(--text); border-color: var(--line); }
+button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+canvas { image-rendering: pixelated; display: block; flex: none; }
+.phase { font: 12px/1 ui-monospace, Consolas, monospace; color: var(--muted); align-self: center; min-width: 9ch; }
+
+/* Context: two Circuit sidebars side by side */
+.context { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; margin-top: 14px; }
+.dock { border: 1px solid var(--line); border-radius: 8px; background: var(--field); overflow: hidden; }
+.dock-head { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 14px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.dock-head span { color: var(--muted); font-size: 12px; }
+.row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.avatar { width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center; grid-row: span 2; }
+.avatar::before { content: ""; width: 24px; height: 24px; background: url("../../assets/agents/human-previews/cast.png") 0 var(--portrait-y) no-repeat; image-rendering: pixelated; }
+.name { font-weight: 650; font-size: 13.5px; display: flex; gap: 8px; align-items: baseline; }
+.name small { color: var(--muted); font-weight: 400; font-size: 11.5px; }
+.activity { grid-column: 2 / 4; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+.activity .text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.activity .emoji { width: 16px; text-align: center; font: 13px/16px "Segoe UI Emoji", "Apple Color Emoji", system-ui; }
+.presence-cell { width: 13px; height: 13px; display: grid; place-items: center; }
+.row.is-done { background: color-mix(in srgb, var(--running) 8%, transparent); }
+.row.is-wait { background: color-mix(in srgb, var(--paused) 8%, transparent); }
+.row.is-shell { background: color-mix(in srgb, var(--focus) 6%, transparent); }
+.row.is-gone { opacity: .58; }
+
+/* Current CSS presence dot (from agent-presence.css / inventory) */
+.dot { --c: var(--muted); width: 9px; height: 9px; border-radius: 2px; background: var(--c); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 22%, transparent), 0 0 8px color-mix(in srgb, var(--c) 55%, transparent); }
+.dot.working { --c: var(--running); }
+.dot.waiting { --c: var(--paused); animation: ping 1.1s ease-in-out infinite; }
+.dot.shell { --c: var(--focus); }
+.dot.idle { --c: var(--muted); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 18%, transparent); }
+.dot.done { --c: var(--focus); }
+.dot.offline { --c: var(--muted); box-shadow: none; }
+@keyframes ping { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 30%, transparent), 0 0 14px color-mix(in srgb, var(--c) 80%, transparent); } }
+
+/* Comparison tables */
+table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+th { color: var(--muted); font-weight: 400; font-size: 12px; }
+td.pair { white-space: nowrap; }
+.pair-in { display: flex; align-items: center; gap: 14px; }
+.big-emoji { font: 40px/48px "Segoe UI Emoji", "Apple Color Emoji", system-ui; width: 48px; text-align: center; }
+.small-emoji { font: 13px/16px "Segoe UI Emoji", "Apple Color Emoji", system-ui; width: 16px; text-align: center; }
+.frame { padding: 4px; border-radius: 6px; background: var(--surface); }
+td .label { font-weight: 650; }
+td .when { color: var(--muted); font-size: 12px; }
+.tag { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.tag.emoji { background: color-mix(in srgb, var(--paused) 22%, transparent); color: var(--paused); }
+.tag.ok { background: color-mix(in srgb, var(--running) 22%, transparent); color: var(--running); }
+.reuse { color: var(--muted); font-size: 12px; }
+.notes { margin-top: 30px; padding-top: 18px; border-top: 1px solid var(--line); }
+.notes li { color: var(--muted); margin: 5px 0; max-width: 90ch; }
+.boards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 12px; }
+.board { padding: 14px; border-radius: 8px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.board.light { background: #f2fbff; }
+.board.dark { background: #151c1f; }
+@media (max-width: 860px) {
+  .context, .boards { grid-template-columns: 1fr; }
+  .hide-sm { display: none; }
+}
+@media (max-width: 420px) {
+  .page { width: calc(100% - 24px); }
+  th, td { padding-inline: 5px; }
+  td:not(.pair) { overflow-wrap: anywhere; }
+  .pair-in { gap: 6px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <a class="back-link" href="../../index.html">← Identidade BitBuddies</a>
+      <h1>Ícones do Circuito de bits</h1>
+      <p>Prancha de referência do conjunto aprovado a 7 de dezembro de 2026, a partir do <a href="../estados-circuito.html">inventário do Circuito</a>. Cada linha compara o sinal <strong>anterior</strong> com o desenho em <strong>pixel art</strong> na grelha nativa.</p>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Tema">
+        <button type="button" data-theme-set="dia" aria-pressed="true">Dia</button>
+        <button type="button" data-theme-set="noite" aria-pressed="false">Noite</button>
+      </div>
+      <div class="seg" role="group" aria-label="Animação">
+        <button type="button" id="play" aria-pressed="true">A tocar</button>
+        <button type="button" id="step">Fase +1</button>
+        <button type="button" id="rest">Repouso</button>
+      </div>
+      <span class="phase" id="phase">fase 0</span>
+    </div>
+  </header>
+
+  <h2>No Circuito, à escala real</h2>
+  <p>A mesma barra lateral com dados fictícios e retratos do elenco humano BitBuddies. Ícones a 16 px e presença a 12 px.</p>
+  <section class="context" id="context"></section>
+
+  <h2>1 · Linha de atividade</h2>
+  <p>Os 22 sinais do inventário e o marcador sem atividade. Os sinais repetidos partilham o mesmo desenho.</p>
+  <table>
+    <thead><tr><th>Antes · 1× e 3×</th><th>Prancha · 1× e 3×</th><th>Sinal</th><th class="hide-sm">Tipo anterior</th></tr></thead>
+    <tbody id="activity"></tbody>
+  </table>
+
+  <h2>2 · Estados aprovados, redesenhados</h2>
+  <p>Os seis estados de <code>repouso.json</code> refeitos com o mesmo motivo (lâmpada, ampulheta, balão, selo, aviso e chávena). O ciclo tem cinco fases, como na prancha atual.</p>
+  <table>
+    <thead><tr><th>Antes · 1× e 3×</th><th>Prancha · 1× e 3×</th><th>Estado</th><th class="hide-sm">Usado na linha de atividade</th></tr></thead>
+    <tbody id="states"></tbody>
+  </table>
+
+  <h2>3 · Ponto de presença</h2>
+  <p>Antes, a shell e o concluído partilhavam a cor, tal como o inativo e o a sair. Na prancha, cada estado tem forma ou cor própria, em grelha de 12 × 12 px.</p>
+  <table>
+    <thead><tr><th>Antes · 1× e 3×</th><th>Prancha · 1× e 3×</th><th>Estado</th><th class="hide-sm">Leitura</th></tr></thead>
+    <tbody id="presence"></tbody>
+  </table>
+
+  <h2>Prova de fundo</h2>
+  <p>Todos os ícones novos a 1× e a 2×, sobre o claro e o escuro da paleta, para conferir contorno e transparência.</p>
+  <div class="boards">
+    <div class="board light" id="board-light"></div>
+    <div class="board dark" id="board-dark"></div>
+  </div>
+
+  <section class="notes">
+    <h3>Notas</h3>
+    <ul>
+      <li>Estilo herdado do conjunto aprovado: contorno grafite <code>#151c1f</code>, luz no topo esquerdo, sombra em baixo à direita e um píxel de separação entre peças.</li>
+      <li>Cores das rampas: tons de estado, foco, estrutura e retrato da paleta BitBuddies. Os tons de luz são misturas com <code>#f2fbff</code>.</li>
+      <li>O foguetão fica na vertical: na diagonal do emoji, a 16 px, a silhueta perdia-se.</li>
+      <li>Os ícones de atividade dependem do tipo no cliente, como o selo, para cobrir também as atividades já gravadas com emoji.</li>
+      <li>Fase de 380 ms, como nas reações. A reprodução começa ao abrir a prancha.</li>
+      <li>Em «A aguardar instruções», as reticências aprovadas substituem o quadrado de 2 × 2 px e ficam imóveis para não sugerir trabalho em curso.</li>
+    </ul>
+  </section>
+</div>
+
+<script src="current-states.js"></script>
+<script src="icons.js"></script>
+<script>
+'use strict';
+(() => {
+  const { Painter, activity, states, presence } = window.BB_ICONS;
+  const sets = { activity: [activity, 16], states: [states, 16], presence: [presence, 12] };
+  const live = [];
+  let phase = 0, playing = true, timer = null;
+
+  function paintIcon(canvas, set, id, frame) {
+    const [defs, n] = sets[set];
+    const def = defs[id];
+    const p = new Painter(n);
+    def.draw(p, frame % def.frames);
+    const out = p.render();
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, n, n);
+    ctx.globalAlpha = def.alpha ?? 1;
+    out.forEach((c, k) => { if (c) { ctx.fillStyle = c; ctx.fillRect(k % n, Math.floor(k / n), 1, 1); } });
+  }
+  function icon(set, id, scale) {
+    const n = sets[set][1];
+    const c = document.createElement('canvas');
+    c.width = c.height = n;
+    c.setAttribute('aria-hidden', 'true');
+    c.style.width = c.style.height = n * scale + 'px';
+    live.push([c, set, id]);
+    paintIcon(c, set, id, phase);
+    return c;
+  }
+  function currentState(id, scale) {
+    const g = id === 'blank'
+      ? { rows: ['##', '##'], x: 7, y: 7, colors: { '#': '#4b6071' } }
+      : window.CURRENT_STATES[id];
+    const c = document.createElement('canvas');
+    c.width = c.height = 16;
+    c.setAttribute('aria-hidden', 'true');
+    c.style.width = c.style.height = 16 * scale + 'px';
+    const ctx = c.getContext('2d');
+    g.rows.forEach((row, y) => [...row].forEach((ch, x) => {
+      const col = g.colors[ch];
+      if (ch !== '.' && col) { ctx.fillStyle = col; ctx.fillRect(g.x + x, g.y + y, 1, 1); }
+    }));
+    return c;
+  }
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const framed = (node) => { const f = el('span', 'frame'); f.append(node); return f; };
+  function pairCell(small, big) { const td = el('td', 'pair'); const d = el('div', 'pair-in'); d.append(small, framed(big)); td.append(d); return td; }
+
+  // ---------- activity table ----------
+  const ACT = [
+    ['state:seal', 'state:seal', 'Turno concluído', 'Fim de um turno', 'ok'],
+    ['💬', 'prompt', 'Nova instrução', 'O utilizador escreve ao agente', 'emoji'],
+    ['✍️', 'respond', 'A escrever uma resposta', 'O agente responde', 'emoji'],
+    ['📖', 'read', 'A ler um ficheiro', 'Read, read_file', 'emoji'],
+    ['📝', 'edit', 'A editar um ficheiro', 'Edit, Write, apply_patch', 'emoji'],
+    ['🔎', 'search', 'A pesquisar', 'Grep, Glob, search', 'emoji'],
+    ['👥', 'delegate', 'A delegar uma tarefa', 'Agent, spawn_agent', 'emoji'],
+    ['❓', 'ask', 'A pedir uma resposta', 'AskUserQuestion, request_user_input', 'emoji'],
+    ['⚙️', 'run', 'A executar um comando', 'Qualquer comando de shell', 'emoji'],
+    ['🔧', 'other', 'A usar uma ferramenta', 'Ferramenta sem categoria', 'emoji'],
+    ['⏳', 'state:hourglass', 'À espera do comando', 'Shell em curso', 'emoji'],
+    ['✅', 'cmdDone', 'Comando terminado', 'Shell em segundo plano acabou bem', 'emoji'],
+    ['❌', 'cmdFail', 'Comando falhou', 'Shell acabou com erro', 'emoji'],
+    ['🛑', 'cmdStop', 'Comando interrompido', 'Shell morta', 'emoji'],
+    ['🔐', 'approvalAsk', 'Pedido de aprovação', 'Permissão pendente', 'emoji'],
+    ['❓', 'ask', 'Pergunta', 'Pergunta pendente', 'emoji'],
+    ['🔓', 'approved', 'Aprovação confirmada', 'Depois de aprovar', 'emoji'],
+    ['🔒', 'refused', 'Recusa confirmada', 'Depois de recusar', 'emoji'],
+    ['🎉', 'celebrate', 'PR fundido / release publicada', 'GitHub', 'emoji'],
+    ['🚀', 'push', 'Commits enviados', 'GitHub · push', 'emoji'],
+    ['✅', 'cmdDone', 'CI passou', 'GitHub · CI', 'emoji'],
+    ['🚨', 'ciFail', 'CI falhou', 'GitHub · CI', 'emoji'],
+    ['·', 'blank', 'A aguardar instruções', 'Quando ainda não há atividade', 'ok'],
+  ];
+  const TAGS = { emoji: 'Emoji', ok: 'Aprovado' };
+  const ref = (key) => key.startsWith('state:') ? ['states', key.slice(6)] : ['activity', key];
+  const tbody = document.getElementById('activity');
+  for (const [glyph, key, label, when, type] of ACT) {
+    const tr = el('tr');
+    let small, big;
+    if (key === 'blank') { small = currentState('blank', 1); big = currentState('blank', 3); }
+    else if (glyph.startsWith('state:')) { small = currentState('concluido', 1); big = currentState('concluido', 3); }
+    else { small = el('span', 'small-emoji', glyph); big = el('span', 'big-emoji', glyph); }
+    tr.append(pairCell(small, big));
+    const [set, id] = ref(key);
+    tr.append(pairCell(icon(set, id, 1), icon(set, id, 3)));
+    const info = el('td'); info.append(el('div', 'label', label), el('div', 'when', when)); tr.append(info);
+    const t = el('td', 'hide-sm'); t.append(el('span', 'tag ' + type, TAGS[type])); tr.append(t);
+    tbody.append(tr);
+  }
+
+  // ---------- states table ----------
+  const ST = [
+    ['em-execucao', 'lamp', 'Em execução · lâmpada', '—'],
+    ['em-espera', 'hourglass', 'Em espera · ampulheta', 'À espera do comando (⏳)'],
+    ['revisao', 'review', 'Revisão · balão', '—'],
+    ['concluido', 'seal', 'Concluído · selo', 'Turno concluído'],
+    ['bloqueado', 'blocked', 'Bloqueado · aviso', '—'],
+    ['pausa', 'cup', 'Pausa · chávena', '—'],
+  ];
+  const sbody = document.getElementById('states');
+  for (const [cur, id, label, use] of ST) {
+    const tr = el('tr');
+    tr.append(pairCell(currentState(cur, 1), currentState(cur, 3)));
+    tr.append(pairCell(icon('states', id, 1), icon('states', id, 3)));
+    tr.append(el('td', 'label', label), el('td', 'hide-sm reuse', use));
+    sbody.append(tr);
+  }
+
+  // ---------- presence table ----------
+  const PR = [
+    ['working', 'A trabalhar', 'Lâmpada verde, fixa.'],
+    ['waiting', 'Precisa de ti', 'Lâmpada âmbar com halo de píxeis a pulsar.'],
+    ['shell', 'À espera da shell', 'Mini ampulheta gelo com areia a cair (forma própria).'],
+    ['idle', 'Inativo', 'Lâmpada cinza, fixa.'],
+    ['done', 'Concluído', 'Lâmpada gelo com visto (já não se confunde com a shell).'],
+    ['offline', 'A sair', 'Lâmpada pequena e esbatida (já não se confunde com inativo).'],
+  ];
+  const dot = (cls, scale) => { const w = el('span', 'presence-cell'); const d = el('span', 'dot ' + cls); if (scale > 1) { w.style.width = w.style.height = '36px'; d.style.transform = `scale(${scale})`; } w.append(d); return w; };
+  const pbody = document.getElementById('presence');
+  for (const [id, label, read] of PR) {
+    const tr = el('tr');
+    tr.append(pairCell(dot(id, 1), dot(id, 3)));
+    tr.append(pairCell(icon('presence', id, 1), icon('presence', id, 3)));
+    tr.append(el('td', 'label', label), el('td', 'hide-sm reuse', read));
+    pbody.append(tr);
+  }
+
+  // ---------- context docks ----------
+  const AGENTS = [
+    ['Leonor', 'loja-virtual', '#a8b8ce', 'working', '', ['📝', 'edit', 'A editar checkout.ts']],
+    ['Tomé', 'api-pagamentos', '#c6ecd1', 'waiting', 'is-wait', ['🔐', 'approvalAsk', 'Pedido de aprovação: npm publish']],
+    ['Benedita', 'app-mobile', '#f9dcae', 'shell', 'is-shell', ['⏳', 'state:hourglass', 'À espera do comando: npm test · 1:12']],
+    ['Custódio', 'site-institucional', '#dfe6f0', 'working', '', ['🔎', 'search', 'A pesquisar «stock»']],
+    ['Graciete', 'data-pipeline', '#a9e9e9', 'done', 'is-done', ['seal', 'state:seal', 'Turno concluído']],
+    ['Albano', 'chatbot-suporte', '#f9c9c9', 'working', '', ['❌', 'cmdFail', 'Comando falhou: cargo build']],
+    ['Felismina', 'loja-virtual', '#c6ecd1', 'idle', '', ['🚀', 'push', 'Commits enviados para main']],
+    ['Felisberto', 'app-mobile', '#dfe6f0', 'idle', '', ['·', 'blank', 'A aguardar instruções']],
+    ['Rogério', 'app-mobile', '#a8b8ce', 'offline', 'is-gone', ['🎉', 'celebrate', 'PR fundido #128']],
+  ];
+  const context = document.getElementById('context');
+  for (const mode of ['atual', 'novo']) {
+    const dock = el('div', 'dock');
+    const head = el('div', 'dock-head'); head.append(el('h3', null, mode === 'atual' ? 'Antes' : 'Prancha'), el('span', null, `Circuito de bits · ${AGENTS.length} agentes`));
+    dock.append(head);
+    for (const [index, [name, project, color, pres, cls, [glyph, key, text]]] of AGENTS.entries()) {
+      const row = el('div', 'row ' + cls);
+      const av = el('div', 'avatar');
+      av.style.background = color;
+      av.style.setProperty('--portrait-y', (2 - (index % 3) * 136) + 'px');
+      av.setAttribute('aria-hidden', 'true');
+      const nm = el('div', 'name'); nm.append(el('span', null, name), el('small', null, project));
+      const pc = mode === 'atual' ? dot(pres, 1) : icon('presence', pres, 1);
+      const act = el('div', 'activity');
+      let ic;
+      if (mode === 'atual') {
+        const oldArt = key === 'blank' ? 'blank' : glyph === 'seal' ? 'concluido' : null;
+        ic = oldArt ? currentState(oldArt, 1) : el('span', 'emoji', glyph);
+      }
+      else { const [set, id] = ref(key); ic = icon(set, id, 1); }
+      act.append(ic, el('span', 'text', text));
+      row.append(av, nm, pc, act);
+      dock.append(row);
+    }
+    context.append(dock);
+  }
+
+  // ---------- boards ----------
+  const all = [...Object.keys(activity).map(k => ['activity', k]), ...Object.keys(states).map(k => ['states', k]), ...Object.keys(presence).map(k => ['presence', k])];
+  for (const id of ['board-light', 'board-dark']) {
+    const b = document.getElementById(id);
+    for (const [set, k] of all) b.append(icon(set, k, 1));
+    for (const [set, k] of all) b.append(icon(set, k, 2));
+  }
+
+  // ---------- playback ----------
+  const phaseEl = document.getElementById('phase');
+  function redraw() { for (const [c, set, id] of live) paintIcon(c, set, id, phase); phaseEl.textContent = 'fase ' + phase % 60; }
+  function tick() { phase++; redraw(); }
+  function start() { timer = setInterval(tick, 380); }
+  const play = document.getElementById('play');
+  play.onclick = () => {
+    playing = !playing;
+    play.setAttribute('aria-pressed', String(playing));
+    play.textContent = playing ? 'A tocar' : 'Em pausa';
+    if (playing) start(); else clearInterval(timer);
+  };
+  document.getElementById('step').onclick = () => { if (playing) play.click(); tick(); };
+  document.getElementById('rest').onclick = () => { if (playing) play.click(); phase = 0; redraw(); };
+  for (const b of document.querySelectorAll('[data-theme-set]')) b.onclick = () => {
+    document.documentElement.dataset.theme = b.dataset.themeSet;
+    for (const o of document.querySelectorAll('[data-theme-set]')) o.setAttribute('aria-pressed', String(o === b));
+  };
+  start();
+})();
+</script>
+</body>
+</html>

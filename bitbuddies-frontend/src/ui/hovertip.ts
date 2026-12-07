@@ -91,7 +91,7 @@ export class HoverTip implements UiComponent {
     if (view.title) setText(task, view.title);
     setText(state.since, view.since);
     if (view.command) updateShellActivityLine(activity, view.command, now);
-    else updateActivityLine(activity, a.activity);
+    else updateActivityLine(activity, view.activity, view.fallback);
     setHidden(mood, !view.command);
     if (view.mood) setText(mood, view.mood);
   }

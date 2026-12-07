@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { activityIcon, presenceIconRef } from './circuit-icons';
+import { activityIcon, iconFrames, iconPixels, presenceIconRef } from './circuit-icons';
 import { paintAgentPresence } from './agent-presence';
 import { DONE_SEAL_MS, DONE_SEAL_ROWS, donePose } from './done-seal';
 import { officeElements } from './test-support/office-elements';
@@ -42,6 +42,27 @@ it('maps every recorded emoji of the Circuit inventory to an approved icon and k
   const icon = line.querySelector<HTMLElement>('.ui-activity__icon')!;
   expect(icon.textContent).toBe('🧠');
   expect(icon.classList.contains('ui-px-sprite')).toBe(false);
+});
+
+it('shows a static three-dot icon while waiting for instructions without an activity', () => {
+  officeElements();
+  const line = createActivityLine();
+  updateActivityLine(line, undefined, 'Waiting for instructions');
+  const icon = line.querySelector<HTMLElement>('.ui-activity__icon');
+  expect(line.textContent).toContain('Waiting for instructions');
+  expect(icon?.dataset.icon).toBe('activity:blank');
+  expect(iconFrames('activity', 'blank')).toBe(1);
+  const pixels = iconPixels('activity', 'blank');
+  expect(pixels).toHaveLength(16 * 16);
+  const rows = Array.from({ length: 16 }, (_, y) =>
+    pixels.slice(y * 16, (y + 1) * 16).map(color => color ? '#' : '.').join(''));
+  expect(rows.slice(6, 10)).toEqual([
+    '..##...##...##..',
+    '.####.####.####.',
+    '.####.####.####.',
+    '..##...##...##..',
+  ]);
+  expect(pixels.filter(Boolean)).toHaveLength(36);
 });
 
 it('paints a distinct presence lamp for each agent state', () => {

@@ -8,29 +8,35 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- A ligação da galeria de identidade para o catálogo de crescimento do Circuit abre a simulação de 11 a 100 moradas, mesmo quando a galeria é aberta a partir de ficheiros locais.
+
 - O **Claude Code** aceita imagens com miniatura na Central de Projetos e nas conversas em segundo plano do Centro de Chats. O Claude Code oficial recebe cada imagem como anexo na própria conversa, sem separar o histórico, as ferramentas ou as permissões do projeto.
 
-- No Centro de chats, podes selecionar, colar ou arrastar imagens para as sessões Codex da Central de Projetos e para as sessões Antigravity ligadas por uma ponte que suporte imagens. As miniaturas ficam no rascunho até enviares. Nas sessões cuja ponte só aceita texto, o chat indica que o anexo se faz no terminal da própria sessão.
-
 - No Circuito de bits, os emoji da linha de atividade dão lugar a ícones em pixel art da identidade, de 16 × 16 px e animados: balão, lápis, livro, lupa, engrenagem, cadeados, foguetão, pirilampo e os restantes. As atividades já gravadas também os mostram. O ponto de presença passa a uma lâmpada de 12 px com forma ou cor própria para cada estado: a shell é uma mini ampulheta, o concluído tem um visto e o «a sair» fica pequeno e esbatido. O selo do turno concluído foi redesenhado.
+
+- «A aguardar instruções» passa a mostrar três pontos estáticos em pixel art. A [prancha animada dos ícones do Circuito](identity/icones/circuito/index.html) fica guardada na galeria da identidade com a comparação antes e depois.
+
+- No Circuito de bits, um agente inativo deixa de mostrar a última ferramenta como se ainda estivesse a trabalhar. O cartão mostra «A aguardar instruções» e mantém o histórico, os pedidos pendentes e os sinais de conclusão.
 
 - Em ecrãs largos, a ficha do agente surge do fundo com uma altura reduzida e mostra o perfil até «Enviar mensagem». A vida social e o resto da ficha ficam acessíveis com scroll. As posições guardadas da ficha flutuante são repostas uma vez para aplicar a nova altura.
 
 - O seletor `/` do Claude Code também recebe as skills das sessões em segundo plano sem terminal aberto, com o plugin `bitbuddies-messages` 1.0.4.
 
-- No Centro de Chats, `$` no Codex e `/` no Claude Code e no Antigravity abrem o seletor de skills da conversa. As setas percorrem a lista, Enter ou Tab insere a skill e Enviar invoca-a no motor ativo.
+- No Centro de chats, o botão de anexar usa o clipe da identidade e o de enviar mostra uma seta em pixel art, legível mesmo sem uma mensagem para enviar.
 
 - No Centro de chats, o negrito e os títulos das mensagens usam a cor de texto do tema e permanecem legíveis em Dia e Noite.
 
-- O Centro de chats distingue uma sessão do Claude que ainda não se ligou ao BitBuddies de uma instalação em falta e indica como reconectar sessões em segundo plano.
-
-- No Centro de chats, o botão de anexar usa o clipe da identidade e o de enviar mostra uma seta em pixel art, legível mesmo sem uma mensagem para enviar.
+- Os objetos interativos do escritório ficam atrás dos menus e só podem ser ativados quando não estão tapados, mesmo parcialmente.
 
 - No Centro de chats, «Entregue» ganha um verde com contraste em Dia e Noite. No topo, os rótulos do agente principal e do subagente ficam em azul-ardósia e azul-gelo, respetivamente.
 
-- Os objetos interativos do escritório ficam atrás dos menus e só podem ser ativados quando não estão tapados, mesmo parcialmente.
+- No Centro de chats, podes selecionar, colar ou arrastar imagens para as sessões Codex da Central de Projetos e para as sessões Antigravity ligadas por uma ponte que suporte imagens. As miniaturas ficam no rascunho até enviares. Nas sessões cuja ponte só aceita texto, o chat indica que o anexo se faz no terminal da própria sessão.
+
+- No Centro de Chats, `$` no Codex e `/` no Claude Code e no Antigravity abrem o seletor de skills da conversa. As setas percorrem a lista, Enter ou Tab insere a skill e Enviar invoca-a no motor ativo.
 
 - Quando uma sessão do Claude Code em segundo plano fica à espera de uma resposta, as perguntas e as opções aparecem num cartão destacado no fim da conversa no Centro de chats e na ficha do agente, em vez de só «À espera de resposta». O cartão indica que a resposta se dá no Claude Code. O motivo da espera passa a aparecer traduzido no rodapé e na ficha. No Docker, o botão «Responder no terminal» abre a sessão com `claude attach` num terminal da BitBuddies, através da ponte do computador, sem a parar. O contentor passa a ler a pasta `jobs` da conta Claude, só para leitura.
+
+- O Centro de chats distingue uma sessão do Claude que ainda não se ligou ao BitBuddies de uma instalação em falta e indica como reconectar sessões em segundo plano.
 
 - No chat e no terminal do agente, as bolinhas das linhas de ferramenta e de resposta dão lugar ao `0` da marca `01`, com 6 × 8 px e as mesmas cores. Enquanto uma ferramenta espera pelo resultado, o `0` pulsa.
 

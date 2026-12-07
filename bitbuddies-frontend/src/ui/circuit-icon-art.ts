@@ -1,5 +1,5 @@
 /**
- * Circuit status icons approved on 2026-12-07 in `.runtime/previews/circuito-icones` (proposal r1).
+ * Circuit status icons approved on 2026-12-07, documented in identity/icones/circuito/index.html.
  *
  * Drawn by Claude Opus 5.5 with pixel-character-art (rest pose, silhouette, colour groups, gaps between
  * pieces) and pixel-sprite-animation (frames built on the rest pose with a fixed anchor), from the motifs
@@ -289,7 +289,11 @@ export const activity: Record<string, IconDef> = {
     if (f > 0) p.dots(lit ? '#f19595' : ray, [left, top, right][f - 1]);
     if (lit) p.dots('#f19595', f === 1 ? right : left);
   } },
-  blank: { frames: 1, draw(p: Painter) { p.dots(SLATE, [[7, 7], [8, 7], [7, 8], [8, 8]]); } },
+  // The approved ellipsis stays still so it does not suggest ongoing work.
+  blank: { frames: 1, draw(p: Painter) {
+    const dots = p.part(R.slate);
+    for (const x of [2, 7, 12]) p.rect(dots, x, 7, 2, 2);
+  } },
 };
 
 export const states: Record<string, IconDef> = {

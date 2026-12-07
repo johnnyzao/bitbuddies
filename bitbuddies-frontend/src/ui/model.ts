@@ -1,7 +1,7 @@
 import type { AccountInfo, AgentInfo, AgentStatus, OfficeSnapshot, RoomInfo, TaskItem } from '../../../shared/types';
 import { tr } from '../../../shared/i18n';
 import { normalizeSearch } from './format';
-import { shellCounterWaits } from './shell-presentation';
+import { shellCounterWaits, shellDoneKind } from './shell-presentation';
 
 export * from './shell-presentation';
 
@@ -19,6 +19,12 @@ export const statusLabel = (status: AgentStatus): string => STATUS_LABEL[status]
 
 export function activityFallback({ status, waitingFor }: Pick<AgentInfo, 'status' | 'waitingFor'>): string {
   return status === 'waiting' && waitingFor ? tr("Needs you: {0}", [waitingFor]) : state[status]?.line ?? state.idle.line;
+}
+
+/** The snapshot retains the last recorded event, which need not be current once the agent rests. */
+export function currentAgentActivity({ status, activity }: Pick<AgentInfo, 'status' | 'activity'>): AgentInfo['activity'] {
+  if (status === 'idle' && activity?.kind !== 'done' && !shellDoneKind(activity)) return undefined;
+  return activity;
 }
 
 export const roleLabel = ({ kind, role }: Pick<AgentInfo, 'kind' | 'role'>): string =>

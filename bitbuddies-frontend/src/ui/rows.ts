@@ -3,7 +3,6 @@ import type { AccountInfo, AgentInfo } from '../../../shared/types';
 import { createAvatar, updateAvatar, type AvatarSize } from './avatar';
 import { h, setAttr, setHidden, setStyleVar, setText, setTitle, setVariant } from './dom';
 import { readAgentRow } from './agent-row-reading';
-import { activityFallback } from './model';
 import {
   createAccountChip,
   createActivityLine,
@@ -64,7 +63,7 @@ export function createAgentRow(first: AgentInfo, pick: (id: string) => void, sca
     updateStatusDot(stateDot, view.presence);
     setVariant(row, 'is-', view.presence);
     if (view.waiter) updateShellActivityLine(activityLine, view.waiter, time);
-    else updateActivityLine(activityLine, actor.activity, activityFallback(actor));
+    else updateActivityLine(activityLine, view.activity, view.fallback);
     setHidden(completion, !view.done);
     row.classList.toggle('is-selected', current);
     setAttr(row, 'aria-current', current ? 'true' : null);

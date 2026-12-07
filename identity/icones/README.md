@@ -29,9 +29,11 @@ Em 6 de dezembro de 2026, o utilizador aprovou a variante B a 1× da [preview `t
 
 ## Ícones de estado do Circuito
 
-Em 7 de dezembro de 2026, o utilizador aprovou todos os ícones da [preview `circuito-icones`](../../.runtime/previews/circuito-icones/index.html), que partiu do [inventário](estados-circuito.html). O Claude Opus 5.5 redesenhou com `pixel-character-art` e `pixel-sprite-animation` os 22 sinais da linha de atividade, os seis estados e os seis pontos de presença. Cada ícone conserva o motivo do anterior, com contorno grafite, luz no topo esquerdo, sombra em baixo à direita e um píxel entre as peças. As cores vêm da paleta BitBuddies, e os tons de luz são misturas com `#f2fbff`.
+Em 7 de dezembro de 2026, o utilizador aprovou o conjunto agora guardado na [prancha animada do Circuito](circuito/index.html), que partiu do [inventário](estados-circuito.html). O Claude Opus 5.5 redesenhou com `pixel-character-art` e `pixel-sprite-animation` os 22 sinais da linha de atividade, os seis estados e os seis pontos de presença. Cada ícone conserva o motivo do anterior, com contorno grafite, luz no topo esquerdo, sombra em baixo à direita e um píxel entre as peças. As cores vêm da paleta BitBuddies, e os tons de luz são misturas com `#f2fbff`.
 
 Os ícones de atividade e os estados usam uma grelha de 16 × 16 px, e a presença usa 12 × 12 px. O fotograma 0 é a pose de repouso e cada fase dura 380 ms. Houve três desvios aprovados: o foguetão está na vertical, o bloqueado é um triângulo de aviso e a «revisão» conserva o «?» dentro do balão. O cliente escolhe o ícone pelo emoji gravado pelo backend e pelo tipo da atividade. A shell e o concluído deixaram de partilhar a cor no ponto de presença, tal como o inativo e o a sair. [Desenhos](../../bitbuddies-frontend/src/ui/circuit-icon-art.ts) · [Sprites e correspondência](../../bitbuddies-frontend/src/ui/circuit-icons.ts) · [Selo do turno](../../bitbuddies-frontend/src/ui/done-seal.ts)
+
+A prancha inclui a revisão de GPT‑6.2 Astra para «A aguardar instruções», aprovada pelo utilizador. As reticências estáticas substituem o quadrado de 2 × 2 px no cliente e não simulam trabalho em curso. [Desenho da prancha](circuito/icons.js)
 
 ## Reações
 

@@ -7,8 +7,8 @@ const source = join(root, 'identity');
 const output = join(root, 'dist', 'gallery');
 const gallery = join(output, 'identity');
 const excluded = new Set([
-  // The Circuit prototype remains a standalone source archive.
-  join(source, 'circuit'),
+  // The R09 prototype remains in the source archive.
+  join(source, 'circuit', 'r09-proposta-ui'),
   join(source, 'escritorio', 'mundo'),
 ]);
 

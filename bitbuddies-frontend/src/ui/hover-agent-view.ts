@@ -1,7 +1,7 @@
 import { tr } from '../../../shared/i18n';
 import type { AgentInfo } from '../../../shared/types';
 import { formatDuration } from './format';
-import { shellStage, shellWaitIn, statusLabel } from './model';
+import { activityFallback, currentAgentActivity, shellStage, shellWaitIn, statusLabel } from './model';
 
 export function hoverAgent(agent: AgentInfo, neighbours: readonly AgentInfo[], now: number) {
   const command = shellWaitIn(agent, neighbours, now);
@@ -13,6 +13,7 @@ export function hoverAgent(agent: AgentInfo, neighbours: readonly AgentInfo[], n
   const phase = reason ? `${statusLabel(agent.status)}: ${reason}` : name + (agent.kind === 'sub' ? ` · ${agent.role}` : '');
   return {
     status, phase, command, title: agent.title?.trim() ?? '',
+    activity: currentAgentActivity(agent), fallback: status === 'idle' ? activityFallback(agent) : undefined,
     since: agent.statusSince && duration >= 60_000 ? tr("{0} ago", [formatDuration(duration)]) : '',
     mood: stage ? `${stage.emoji} ${stage.text}` : '',
   };

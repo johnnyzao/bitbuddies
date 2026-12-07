@@ -1,7 +1,7 @@
 import { tr } from '../../../shared/i18n';
 import type { AccountInfo, AgentInfo } from '../../../shared/types';
 import { formatDuration } from './format';
-import { shellLine, shellWaitIn, statusLabel } from './model';
+import { activityFallback, currentAgentActivity, shellLine, shellWaitIn, statusLabel } from './model';
 import { hasSeenCompletedReply } from './session-reply';
 
 export function readAgentRow(
@@ -16,19 +16,21 @@ export function readAgentRow(
   const idle = span >= 60_000 ? formatDuration(span) : null;
   const done = live && !waiter && hasSeenCompletedReply(actor);
   const task = actor.title?.trim() ?? '';
+  const activity = currentAgentActivity(actor);
+  const fallback = activityFallback(actor);
 
   const identity = isLead ? tr('main agent') : tr('subagent {0}', [actor.role]);
   const tool = actor.provider === 'codex' ? ' (Codex)' : '';
   const accountName = (account?.name ?? actor.account) + tool;
   const work = waiter
     ? tr('{0}, for {1}', [shellLine(waiter, at).label, formatDuration(at - waiter.since)])
-    : actor.activity?.text;
+    : activity?.text ?? fallback;
   let spoken = [actor.name, identity, accountName, statusLabel(presence)].join(', ');
   if (work) spoken += ': ' + work;
   if (done) spoken += ' · ' + tr('No action needed');
 
   return {
-    presence, waiter, done, task, spoken,
+    presence, waiter, done, task, activity, fallback, spoken,
     subtitle: idle === null ? null : {
       label: tr('idle {0}', [idle]), details: tr('Idle for {0}', [idle]),
     },
