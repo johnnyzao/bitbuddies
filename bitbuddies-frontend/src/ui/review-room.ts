@@ -7,6 +7,7 @@ import type { ReviewScreenWorld } from '../world';
 import { ChoiceMenu, type ChoiceOption } from './component-motion';
 import { DELIVERIES_URL, fileUrl, parseDeliveries } from './deliveries';
 import { h } from './dom';
+import { mountOfficeSurface } from './office-surface-launch';
 import { safeLocalStorage } from './prefs';
 import { createReviewCrt } from './review-crt';
 import { mountImageComparison } from './review-image-comparison';
@@ -56,7 +57,7 @@ function preview(attachment: DeliveryAttachment, url = fileUrl(attachment)): HTM
   return screen;
 }
 
-export function mountReviewRoom(world: ReviewScreenWorld, store: OfficeStore, showDelivery: (delivery: DeliveryInfo) => void): void {
+export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, store: OfficeStore, showDelivery: (delivery: DeliveryInfo) => void): void {
   const storage = store.mock ? null : safeLocalStorage();
   const reviewed = new Set<string>();
   try {
@@ -77,7 +78,8 @@ export function mountReviewRoom(world: ReviewScreenWorld, store: OfficeStore, sh
   const glass = h('div', { class: 'ui-review-glass' }, picture);
   const panel = h('div', { class: 'ui-review-panel' }, glass);
   const dialog = h('dialog', { class: 'ui-review-dialog', attrs: { id: 'review-room', 'aria-labelledby': title.id } }, panel);
-  document.body.append(launch, dialog);
+  mountOfficeSurface(root, launch);
+  root.ownerDocument.body.append(dialog);
   const crt = createReviewCrt(dialog, panel, glass, picture);
 
   let position: Rect | null = null;

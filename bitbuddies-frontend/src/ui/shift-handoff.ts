@@ -8,6 +8,7 @@ import { h, iconButton, setHidden, setText } from './dom';
 import { feedText } from './feed';
 import { formatClock, formatDateTime, formatInt } from './format';
 import { ICONS } from './icons';
+import { mountOfficeSurface } from './office-surface-launch';
 import { focusPermission, isQuestionRequest } from './permission';
 import { PopupShell } from './popup-shell';
 import type { ProjectGoals } from './project-goals';
@@ -47,7 +48,7 @@ export class ShiftHandoff implements UiComponent {
       button.setAttribute('aria-haspopup', 'dialog');
       button.setAttribute('aria-controls', 'ui-shift-handoff');
     }
-    ctx.root.append(this.deskButton);
+    mountOfficeSurface(ctx.root, this.deskButton);
     surface.onPosition(bounds => {
       this.deskVisible = !!bounds;
       if (bounds) {

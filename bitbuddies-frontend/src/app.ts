@@ -42,7 +42,7 @@ export function start(entryUrl?: string): void {
   if (fromCircuit) restoreStandaloneCircuitPlayer(world);
   if (params.get('view') === 'circuit') void circuit?.show();
   else if (circuit) scheduleCircuitPrewarm(loadCircuitView);
-  mountMeetingBoard(world.meetingBoard, store.mock);
+  mountMeetingBoard(uiRoot, world.meetingBoard, store.mock);
   void connectOffice(store, loadAccess);
 
   // Facilitates debugging by the browser console.

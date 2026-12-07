@@ -10,6 +10,7 @@ import { attachScrollbar, ChoiceMenu, componentMotion } from './component-motion
 import type { StartingCodexChat, UiContext } from './context';
 import { h, iconButton, setHidden, setText } from './dom';
 import { normalizeSearch } from './format';
+import { mountOfficeSurface } from './office-surface-launch';
 import { PopupShell, type PopupOrigin } from './popup-shell';
 import { ProjectComposer, type Attachment } from './project-composer';
 import { ProjectEffort } from './project-effort';
@@ -190,7 +191,7 @@ export class ProjectCenter {
     const label = tr("Project Center");
     const launch = h('button', { type: 'button', class: 'ui-meeting-launch cp-book-launch', title: label, hidden: true,
       attrs: { 'aria-label': label, 'aria-haspopup': 'dialog', 'aria-controls': this.el.id } });
-    document.body.append(launch);
+    mountOfficeSurface(this.ctx.root, launch);
     let position: Rect | null = null;
     book.onPosition(rect => {
       const previous = position;

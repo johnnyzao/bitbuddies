@@ -326,7 +326,7 @@ function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fr
   ctx.terminals = router;
 
   const deliveries = new Deliveries(ctx, terminal);
-  mountReviewRoom(world.reviewScreen, store, delivery => deliveries.openDelivery(delivery));
+  mountReviewRoom(root, world.reviewScreen, store, delivery => deliveries.openDelivery(delivery));
   topbar.addPanelButton(deliveries.button, tr("Deliveries"));
   const goals = new ProjectGoals(ctx, id => deliveries.openById(id));
   const handoff = new ShiftHandoff(ctx, world.receptionDesk, delivery => deliveries.openDelivery(delivery), goals);

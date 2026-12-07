@@ -48,6 +48,13 @@
 }
 
 #ui > :is(.ui-toasts, .ui-tip, .ui-sr) { pointer-events: none; }
+#ui > .ui-office-surfaces {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.ui-office-surfaces > button { pointer-events: auto; }
 .ui-sr {
   position: fixed;
   inline-size: 1px;

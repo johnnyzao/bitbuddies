@@ -4,6 +4,7 @@ import type { OfficeSurfaceWorld } from '../world';
 import { brandMark } from './brand';
 import { h } from './dom';
 import { connectMeetingNotes } from './meeting-notes';
+import { mountOfficeSurface } from './office-surface-launch';
 import { WALL_PANEL_OPEN_MS as APPROACH_MS, WALL_PANEL_CLOSE_MS as RETURN_MS, WALL_PANEL_EASING, wallPanelFrames } from './wall-panel-motion';
 import './meeting-board.css';
 
@@ -93,13 +94,14 @@ function template(): string {
     </div>`;
 }
 
-export function mountMeetingBoard(world: OfficeSurfaceWorld, mock: boolean): void {
+export function mountMeetingBoard(root: HTMLElement, world: OfficeSurfaceWorld, mock: boolean): void {
   const label = tr("Open the planning room board");
   const launch = h('button', { type: 'button', class: 'ui-meeting-launch', title: label, hidden: true,
     attrs: { 'aria-label': label, 'aria-haspopup': 'dialog', 'aria-controls': 'meeting-board' } });
   const dialog = h('dialog', { class: 'ui-meeting-dialog', attrs: { id: 'meeting-board', 'aria-labelledby': 'meeting-board-title' } });
   dialog.innerHTML = template();
-  document.body.append(launch, dialog);
+  mountOfficeSurface(root, launch);
+  root.ownerDocument.body.append(dialog);
   const panel = dialog.querySelector<HTMLElement>('.ui-meeting-board')!;
   const close = dialog.querySelector<HTMLButtonElement>('.ui-meeting-close')!;
   const veil = dialog.querySelector<HTMLElement>('.ui-meeting-board-veil')!;

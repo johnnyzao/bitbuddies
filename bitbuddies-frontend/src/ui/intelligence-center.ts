@@ -26,6 +26,7 @@ import {
 } from './intelligence-center-model';
 import { statusLabel } from './model';
 import { INTELLIGENCE_CENTER_ICON } from './office-menu-art';
+import { mountOfficeSurface } from './office-surface-launch';
 import { PermissionCard, permissionAgents } from './permission';
 import { PopupShell, type PopupOrigin } from './popup-shell';
 import { terminalUrl } from './terminal';
@@ -237,7 +238,7 @@ export class IntelligenceCenter {
       hidden: true,
       attrs: { 'aria-label': label, 'aria-haspopup': 'dialog', 'aria-controls': this.el.id },
     });
-    document.body.append(launch);
+    mountOfficeSurface(this.ctx.root, launch);
     let position: Rect | null = null;
     table.onPosition(rect => {
       const previous = position;
