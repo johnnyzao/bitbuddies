@@ -89,6 +89,7 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     if state.updates.enabled() {
         tokio::spawn(updates::run(state.clone()));
     }
+    tokio::spawn(github::watch_ci(state.clone()));
     let refresh = state.clone();
     let (stop, stopped) = std::sync::mpsc::channel();
     let scanner = std::thread::Builder::new()

@@ -4,9 +4,11 @@ use serde_json::Value;
 use std::sync::LazyLock;
 
 mod checks;
+mod ci_watch;
 mod command_windows;
 mod room_effects;
 
+pub(crate) use ci_watch::{CiWatch, run as watch_ci};
 use command_windows::segments;
 pub(crate) use room_effects::RoomEffects;
 
@@ -90,7 +92,10 @@ impl Script {
 
 impl Call {
     pub fn of(tool: &str, input: &Value) -> Option<Self> {
-        if matches!(tool, "Bash" | "exec_command" | "shell_command" | "shell") {
+        if matches!(
+            tool,
+            "Bash" | "PowerShell" | "exec_command" | "shell_command" | "shell"
+        ) {
             return Self::bash(
                 input["command"]
                     .as_str()
@@ -163,7 +168,16 @@ impl Call {
 
 fn invocation(words: &[String]) -> Option<Invocation> {
     let (binary, args) = words.split_first()?;
-    match binary.rsplit(['/', '\\']).next()? {
+    let name = binary.rsplit(['/', '\\']).next()?;
+    let name = name
+        .len()
+        .checked_sub(4)
+        .filter(|&end| {
+            name.get(end..)
+                .is_some_and(|ext| ext.eq_ignore_ascii_case(".exe"))
+        })
+        .map_or(name, |end| &name[..end]);
+    match name {
         "git" => {
             let mut args = args.iter();
             let operation = loop {
@@ -299,6 +313,15 @@ pub struct Event {
     pub subject: String,
     pub title: String,
     pub url: Option<String>,
+    /// Where a push landed, so the CI watcher can follow the workflow runs it starts.
+    pub target: Option<PushTarget>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PushTarget {
+    pub repo: Option<String>,
+    pub commit: Option<String>,
+    pub branch: String,
 }
 
 fn pr(action: &str, number: Option<u64>, url: Option<&str>) -> Event {
@@ -322,6 +345,7 @@ fn pr(action: &str, number: Option<u64>, url: Option<&str>) -> Event {
         url: url
             .and_then(|url| PR_URL.find(url))
             .map(|url| url.as_str().to_owned()),
+        target: None,
     }
 }
 
@@ -399,6 +423,42 @@ mod tests {
             .is_none()
         );
     }
+    #[test]
+    fn pushes_from_powershell_record_the_repository_and_commit_for_the_ci_watcher() {
+        let input = serde_json::json!({"command":"if ($true) { & \"C:/Program Files/Git/cmd/git.exe\" push origin main 2>&1 }"});
+        let call = Call::of("PowerShell", &input).unwrap();
+        let output = "To https://github.com/example/project.git\n   005bb7c..12896bf  main -> main";
+        let event =
+            super::detect(&call, &Value::Null, output, false, ExitSource::Envelope, "").unwrap();
+        assert_eq!(event.kind, "push");
+        assert_eq!(
+            event.target,
+            Some(PushTarget {
+                repo: Some("example/project".into()),
+                commit: Some("12896bf".into()),
+                branch: "main".into(),
+            })
+        );
+
+        let receipt = serde_json::json!({"push":{"branch":"main"}});
+        let ssh = "To github.com:example/project.git\n * [new branch]      main -> main";
+        let event = detect("git push -u origin main", &receipt, ssh, false, "").unwrap();
+        let target = event.target.unwrap();
+        assert_eq!(target.repo.as_deref(), Some("example/project"));
+        assert_eq!(target.commit, None);
+        let tail = detect(
+            "git push origin HEAD:main 2>&1 | tail -1",
+            &receipt,
+            "   83b5bb7..4b3ab9e  HEAD -> main",
+            false,
+            "",
+        )
+        .unwrap()
+        .target
+        .unwrap();
+        assert_eq!((tail.repo, tail.commit.as_deref()), (None, Some("4b3ab9e")));
+    }
+
     #[test]
     fn completion_uses_provider_metadata_not_a_line_inside_stdout() {
         let open = Call::bash("gh pr create").unwrap();
@@ -590,12 +650,10 @@ mod tests {
 }
 
 fn push(branch: &str) -> Event {
-    let subject = clean(
-        branch
-            .trim_start_matches("refs/heads/")
-            .trim_start_matches("origin/"),
-        28,
-    );
+    let branch = branch
+        .trim_start_matches("refs/heads/")
+        .trim_start_matches("origin/");
+    let subject = clean(branch, 28);
     let title = if subject.is_empty() {
         "Pushed commits to GitHub".to_owned()
     } else {
@@ -607,6 +665,10 @@ fn push(branch: &str) -> Event {
         subject,
         title,
         url: None,
+        target: (!branch.is_empty()).then(|| PushTarget {
+            branch: clean(branch, 200),
+            ..PushTarget::default()
+        }),
     }
 }
 
@@ -628,6 +690,7 @@ fn ci(passed: bool, subject: &str) -> Event {
         subject,
         title,
         url: None,
+        target: None,
     }
 }
 
@@ -765,6 +828,7 @@ impl ShellReceipt<'_> {
                 title: format!("Published release {tag}"),
                 subject: tag,
                 url: Some(link.get(0)?.as_str().to_owned()),
+                target: None,
             });
         }
         None
@@ -804,7 +868,7 @@ impl ShellReceipt<'_> {
         // A later command can fail after git has already reported a ref update.
         let mut lines = text.lines();
         lines.find(|line| line.starts_with("To ") && !line[3..].trim().is_empty())?;
-        lines.find_map(pushed_ref).map(push)
+        lines.find_map(pushed_ref).map(|(_, branch)| push(branch))
     }
 
     fn interpret(&self) -> Option<Event> {
@@ -814,15 +878,46 @@ impl ShellReceipt<'_> {
         if !self.result.failed
             && let Some(event) = self.from_metadata().or_else(|| self.from_output())
         {
-            return Some(event);
+            return Some(locate_push(event, self.result.text));
         }
-        self.check().or_else(|| self.confirmed_push())
+        self.check()
+            .or_else(|| self.confirmed_push())
+            .map(|event| locate_push(event, self.result.text))
     }
 }
 
-fn pushed_ref(line: &str) -> Option<&str> {
+static PUSH_REMOTE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^To\s+(?:https://|ssh://)?(?:[\w.-]+@)?github\.com[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?\s*$")
+        .unwrap()
+});
+
+/// Read the GitHub repository and the pushed commit from git's own report.
+fn locate_push(mut event: Event, text: &str) -> Event {
+    let Some(target) = event.target.as_mut().filter(|_| event.kind == "push") else {
+        return event;
+    };
+    let mut remote = None;
+    for line in text.lines() {
+        if let Some(found) = PUSH_REMOTE.captures(line.trim()) {
+            remote = Some(format!("{}/{}", &found[1], &found[2]));
+        } else if let Some((commit, branch)) = pushed_ref(line)
+            && branch.trim_start_matches("refs/heads/") == target.branch
+        {
+            target.commit = commit.map(str::to_owned);
+            target.repo = remote.clone();
+        }
+    }
+    if target.repo.is_none() {
+        target.repo = remote;
+    }
+    event
+}
+
+/// Returns the new commit, when git printed one, and the destination ref.
+fn pushed_ref(line: &str) -> Option<(Option<&str>, &str)> {
     let line = line.trim();
     let line = line.strip_prefix(['+', '*']).unwrap_or(line).trim_start();
+    let mut commit = None;
     let refs = if let Some(refs) = line.strip_prefix("[new branch]") {
         refs
     } else {
@@ -834,9 +929,11 @@ fn pushed_ref(line: &str) -> Option<&str> {
                     .bytes()
                     .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
         };
-        if !is_commit(old) || !is_commit(new.strip_prefix('.').unwrap_or(new)) {
+        let new = new.strip_prefix('.').unwrap_or(new);
+        if !is_commit(old) || !is_commit(new) {
             return None;
         }
+        commit = Some(new);
         refs
     };
     let mut fields = refs.split_whitespace();
@@ -844,7 +941,7 @@ fn pushed_ref(line: &str) -> Option<&str> {
     if fields.next()? != "->" {
         return None;
     }
-    fields.next()
+    Some((commit, fields.next()?))
 }
 
 fn merge_rejected(text: &str) -> bool {
@@ -904,7 +1001,17 @@ fn mcp_receipt(call: &RemoteCall, text: &str, branch: &str) -> Option<Event> {
         {
             pr("merged", call.number, None)
         }
-        Op::Push => push(call.branch.as_deref().unwrap_or_default()),
+        Op::Push => {
+            let mut event = push(call.branch.as_deref().unwrap_or_default());
+            if let Some(target) = &mut event.target {
+                target.repo = call.repo.clone();
+                target.commit = body["commit"]["sha"]
+                    .as_str()
+                    .or_else(|| body["sha"].as_str())
+                    .map(str::to_owned);
+            }
+            event
+        }
         Op::View => checks::structured(&body, pr_name.as_deref().unwrap_or(branch)).event()?,
         _ => return None,
     };

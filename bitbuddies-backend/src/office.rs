@@ -78,6 +78,7 @@ pub struct Office {
     seen: HashSet<String>,
     github_notices: HashMap<String, u64>,
     github_effects: crate::github::RoomEffects,
+    pub(crate) ci_watch: crate::github::CiWatch,
     started_at: u64,
     /// Dot requests by Codex thread, copied from the Dot registry (see `crate::dot::sync`).
     pub(crate) dot_origins: HashMap<String, Value>,
@@ -127,6 +128,7 @@ impl Office {
             seen: HashSet::new(),
             github_notices: HashMap::new(),
             github_effects: crate::github::RoomEffects::default(),
+            ci_watch: crate::github::CiWatch::default(),
             started_at: now,
             dot_origins: HashMap::new(),
             dot_revision: 0,
@@ -372,6 +374,8 @@ impl Office {
             }
             mapped.insert(id.clone(), agent.clone());
         }
+        self.ci_watch.observe(mapped.values(), at);
+        self.ci_watch.decorate(&mut mapped);
         self.seats.reconcile(&paths, at);
         let effects = self.github_effects.sample(mapped.values(), at);
         let display = labels(paths.keys().map(String::as_str));

@@ -34,6 +34,8 @@ services:
       BITBUDDIES_MESSAGES: ${BITBUDDIES_MESSAGES:-${BITBUDDIES_MENSAGENS:-}}
       # Set to 0 to disable the GitHub release check, which runs every six hours.
       BITBUDDIES_UPDATE_CHECK: ${BITBUDDIES_UPDATE_CHECK:-}
+      # Set to 0 to stop following GitHub Actions runs after an agent pushes.
+      BITBUDDIES_CI_WATCH: ${BITBUDDIES_CI_WATCH:-}
       BITBUDDIES_LANG: ${BITBUDDIES_LANG:-}
       # Set to 0 to disable Codex sessions in the office.
       BITBUDDIES_CODEX: ${BITBUDDIES_CODEX:-}

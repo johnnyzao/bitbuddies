@@ -322,7 +322,7 @@ fn etag_text(tag: &str) -> Option<String> {
     (!tag.is_empty() && tag.len() <= 200).then(|| tag.to_owned())
 }
 
-fn read_authorization(path: &Path) -> Result<header::HeaderValue, &'static str> {
+pub(crate) fn read_authorization(path: &Path) -> Result<header::HeaderValue, &'static str> {
     const INVALID_TOKEN: &str = "invalid update credential file";
     let file = File::open(path).map_err(|_| "could not read update credentials")?;
     let mut raw = String::new();

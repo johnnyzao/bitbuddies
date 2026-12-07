@@ -1797,7 +1797,10 @@ impl Parser {
             .map(str::to_owned)
             .unwrap_or_else(|| input.to_string());
         let command = input["command"].as_str().or_else(|| input["cmd"].as_str());
-        let is_command = matches!(name, "Bash" | "exec_command" | "shell_command" | "shell");
+        let is_command = matches!(
+            name,
+            "Bash" | "PowerShell" | "exec_command" | "shell_command" | "shell"
+        );
         if let Some(call) = github::Call::of(name, input) {
             self.github.insert(id.to_owned(), call);
         }
@@ -2529,6 +2532,16 @@ fn github_activity(event: github::Event, call: &str, at: u64) -> Value {
         "github":{"kind":event.kind,"subject":event.subject}});
     if let Some(detail) = event.url {
         activity["detail"] = json!(clean(&detail, 300));
+    }
+    if let Some(target) = event.target {
+        let github = &mut activity["github"];
+        github["branch"] = json!(target.branch);
+        if let Some(repo) = target.repo {
+            github["repo"] = json!(clean(&repo, 200));
+        }
+        if let Some(commit) = target.commit {
+            github["commit"] = json!(clean(&commit, 40));
+        }
     }
     if event.kind == "ci_failed" {
         activity["error"] = json!(true);
