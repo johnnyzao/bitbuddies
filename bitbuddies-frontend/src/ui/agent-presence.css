@@ -1,25 +1,33 @@
+/* Presence lamp: approved 12 × 12 px pixel icon (agent-presence.ts). Before it is painted, a plain square. */
 .ui-status-dot {
-  --st: var(--presence-ink, var(--presence-parent-ink, var(--st-idle)));
-  --presence-edge: color-mix(in srgb, var(--st) 22%, transparent);
-  --presence-light: color-mix(in srgb, var(--st) 55%, transparent);
-  --presence-idle-edge: color-mix(in srgb, var(--st) 18%, transparent);
-  --presence-edge-peak: color-mix(in srgb, var(--st) 30%, transparent);
-  --presence-light-peak: color-mix(in srgb, var(--st) 80%, transparent);
-  --dot-size: 9px;
   display: inline-block;
   flex: 0 0 auto;
-  inline-size: var(--dot-size);
-  block-size: var(--dot-size);
-  border-radius: 2px;
-  background-color: var(--st);
-  box-shadow: var(--presence-ring, 0 0 0 2px var(--presence-edge), 0 0 8px var(--presence-light));
-  animation: var(--presence-animation, none);
+  inline-size: 12px;
+  block-size: 12px;
 }
 
-.is-working > .ui-status-dot { --presence-parent-ink: var(--st-working); }
+.ui-status-dot:not(.ui-px-sprite) {
+  inline-size: 8px;
+  block-size: 8px;
+  margin: 2px;
+  background-color: var(--st-idle);
+}
 
-@keyframes bb-presence-ping {
-  50% {
-    box-shadow: 0 0 0 4px var(--presence-edge-peak), 0 0 14px var(--presence-light-peak);
-  }
+/* Approved pixel icons: a horizontal strip of frames played in steps of 380 ms (circuit-icons.ts). */
+.ui-px-sprite {
+  display: inline-block;
+  flex: 0 0 auto;
+  inline-size: var(--icon-size);
+  block-size: var(--icon-size);
+  background-image: var(--icon-sprite);
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: calc(var(--icon-frames) * var(--icon-size)) var(--icon-size);
+  image-rendering: pixelated;
+  opacity: var(--icon-alpha, 1);
+  animation: ui-px-sprite calc(var(--icon-frames) * 380ms) steps(var(--icon-frames)) infinite;
+}
+
+@keyframes ui-px-sprite {
+  to { background-position: calc(-1 * var(--icon-frames) * var(--icon-size)) 0; }
 }

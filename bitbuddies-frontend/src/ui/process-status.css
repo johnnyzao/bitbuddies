@@ -7,33 +7,7 @@
   --process-cycle: 2.4s;
 }
 
-.ui-status-dot.is-shell,
-.ui-help .ui-status-dot.is-shell {
-  --st: var(--process-ink);
-  block-size: 10px;
-  border-radius: 0;
-  clip-path: polygon(0 0, 100% 0, 100% 16%, 62% 50%, 100% 84%, 100% 100%, 0 100%, 0 84%, 38% 50%, 0 16%);
-  background:
-    linear-gradient(var(--st), var(--st)) center bottom / 100% 0% no-repeat,
-    linear-gradient(var(--st), var(--st)) center top / 100% 50% no-repeat,
-    color-mix(in srgb, var(--st) 40%, #223038);
-  animation:
-    office-sand-cycle var(--process-cycle) steps(4, end) infinite,
-    office-sand-flip var(--process-cycle) cubic-bezier(.6, 0, .3, 1) infinite;
-}
-
-@keyframes office-sand-cycle {
-  from { background-size: 100% 0%, 100% 50%; background-position: center bottom, center 0; }
-  85%, to { background-size: 100% 50%, 100% 0%; background-position: center bottom, center 5px; }
-}
-
-@keyframes office-sand-flip {
-  from, 85% { rotate: 0deg; }
-  to { rotate: .5turn; }
-}
-
-.ui-hourglass .ui-px-icon:not(.bitbuddies-control-icon),
-.ui-activity.is-shell .ui-activity__icon {
+.ui-hourglass .ui-px-icon:not(.bitbuddies-control-icon) {
   animation: office-shell-turn var(--process-cycle) cubic-bezier(.5, 0, .3, 1.3) infinite;
 }
 

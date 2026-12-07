@@ -147,7 +147,6 @@
 .ui-ttab__name { flex: 0 0 auto; max-inline-size: 110px; }
 .ui-ttab__doing { min-inline-size: 0; max-inline-size: 150px; color: var(--ui-faint); font-size: 11.5px; }
 .ui-ttab.is-on .ui-ttab__doing { color: var(--ui-muted); }
-.ui-ttab .ui-status-dot { inline-size: 7px; block-size: 7px; }
 .ui-ttab__live { font: 600 11px/1 var(--font-mono, monospace); color: color-mix(in srgb, var(--st-working) 75%, white); }
 
 .ui-ttab__close:not([hidden]) {

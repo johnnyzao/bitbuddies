@@ -1,22 +1,12 @@
 import type { AgentStatus } from '../../../shared/types';
-import { setStyleVar, setVariant } from './dom';
+import { applyIcon, presenceIconRef } from './circuit-icons';
+import { setVariant } from './dom';
 
-type Marker = { token: string; ring?: string; motion?: string };
-const indicators: Record<AgentStatus, Marker> = {
-  working: { token: '--st-working' },
-  waiting: { token: '--st-waiting', motion: 'bb-presence-ping 1.1s ease-in-out infinite' },
-  idle: { token: '--st-idle', ring: '0 0 0 2px var(--presence-idle-edge)' },
-  done: { token: '--st-done' },
-  offline: { token: '--st-offline', ring: 'none' },
-  shell: { token: '--process-ink' },
-};
-
-/** Reuse the same palette and emphasis for the roster, agent cards and legend. */
+/**
+ * Same presence lamp for the roster, agent cards, tabs and legend: the approved 12 × 12 px icons
+ * (circuit-icon-art.ts). Each state has its own colour or shape; waiting pulses and the shell drains its sand.
+ */
 export function paintAgentPresence(dot: HTMLElement, state: AgentStatus): void {
   setVariant(dot, 'is-', state);
-  const marker = indicators[state];
-  if (!marker) return;
-  setStyleVar(dot, '--presence-ink', 'var(' + marker.token + ')');
-  setStyleVar(dot, '--presence-ring', marker.ring ?? '');
-  setStyleVar(dot, '--presence-animation', marker.motion ?? '');
+  applyIcon(dot, presenceIconRef(state));
 }

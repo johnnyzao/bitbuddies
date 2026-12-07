@@ -27,6 +27,12 @@ Os doze desenhos são matrizes originais, desenhadas em [pixeis.js](pixels.js) e
 
 Em 6 de dezembro de 2026, o utilizador aprovou a variante B a 1× da [preview `turno-concluido`](../../.runtime/previews/turno-concluido/index.html). Quando um agente termina o turno, o selo «concluído» de 16 × 16 px carimba a linha de atividade do Circuito de bits. O selo cai 5 px, achata 1 px no contacto e ressalta. Ao mesmo tempo, seis faíscas de 1 px nas cores da reação Brilho saem da borda. Depois, o reflexo aprovado passa uma vez e o selo fica em repouso. A linha acende a 30 % no verde «em execução» e fica a 8 %, com o texto a negrito nesse verde. O Claude Opus 5.5 compôs a animação a partir dos desenhos aprovados, sem os alterar. [Cliente](../../bitbuddies-frontend/src/ui/done-seal.ts) · [Inventário dos ícones de estado do Circuito](estados-circuito.html)
 
+## Ícones de estado do Circuito
+
+Em 7 de dezembro de 2026, o utilizador aprovou todos os ícones da [preview `circuito-icones`](../../.runtime/previews/circuito-icones/index.html), que partiu do [inventário](estados-circuito.html). O Claude Opus 5.5 redesenhou com `pixel-character-art` e `pixel-sprite-animation` os 22 sinais da linha de atividade, os seis estados e os seis pontos de presença. Cada ícone conserva o motivo do anterior, com contorno grafite, luz no topo esquerdo, sombra em baixo à direita e um píxel entre as peças. As cores vêm da paleta BitBuddies, e os tons de luz são misturas com `#f2fbff`.
+
+Os ícones de atividade e os estados usam uma grelha de 16 × 16 px, e a presença usa 12 × 12 px. O fotograma 0 é a pose de repouso e cada fase dura 380 ms. Houve três desvios aprovados: o foguetão está na vertical, o bloqueado é um triângulo de aviso e a «revisão» conserva o «?» dentro do balão. O cliente escolhe o ícone pelo emoji gravado pelo backend e pelo tipo da atividade. A shell e o concluído deixaram de partilhar a cor no ponto de presença, tal como o inativo e o a sair. [Desenhos](../../bitbuddies-frontend/src/ui/circuit-icon-art.ts) · [Sprites e correspondência](../../bitbuddies-frontend/src/ui/circuit-icons.ts) · [Selo do turno](../../bitbuddies-frontend/src/ui/done-seal.ts)
+
 ## Reações
 
 O [catálogo de reações](reacoes.json) inclui a etiqueta de Dúvida e as luvas de lona de Pedra, Papel e Tesoura escolhidas na primeira galeria. A Dúvida distingue uma pergunta de um pedido de autorização, e as luvas aparecem na revelação dos gestos.

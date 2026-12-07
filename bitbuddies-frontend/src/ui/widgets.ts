@@ -7,6 +7,7 @@ import { accountChipLabel, accountProvider, fallbackShort, showsProviderTag } fr
 import { tr } from '../../../shared/i18n';
 import { componentMotion, taskBarProgress } from './component-motion';
 import { paintAgentPresence } from './agent-presence';
+import { activityIcon, applyIcon, clearIcon, SHELL_WAIT_ICON, type IconRef } from './circuit-icons';
 import { createDoneSeal, playDoneSeal } from './done-seal';
 
 /**
@@ -104,6 +105,8 @@ export function createActivityLine(): HTMLElement {
 
 interface ActivityLineView {
   icon: string;
+  /** Approved pixel icon; without one the recorded glyph stays as text. */
+  art?: IconRef;
   text: string;
   title: string;
   error?: boolean;
@@ -118,7 +121,13 @@ function renderActivity(el: HTMLElement, view: ActivityLineView): void {
   else {
     if (fields.seal) { fields.seal.remove(); fields.seal = undefined; fields.sealFor = undefined; }
     el.classList.remove('is-done-stamp');
-    setText(fields.icon, view.icon);
+    if (view.art) {
+      if (fields.icon.textContent) fields.icon.textContent = '';
+      applyIcon(fields.icon, view.art);
+    } else {
+      clearIcon(fields.icon);
+      setText(fields.icon, view.icon);
+    }
   }
   setText(fields.text, view.text);
   setHidden(fields.time, !view.shell);
@@ -137,6 +146,7 @@ function renderActivity(el: HTMLElement, view: ActivityLineView): void {
 
 function showDoneSeal(el: HTMLElement, fields: NonNullable<ReturnType<typeof activityElements.get>>, done: { id: string; at: number }): void {
   if (!fields.seal) {
+    clearIcon(fields.icon);
     fields.icon.textContent = '';
     fields.seal = createDoneSeal();
     fields.icon.append(fields.seal);
@@ -151,10 +161,10 @@ function showDoneSeal(el: HTMLElement, fields: NonNullable<ReturnType<typeof act
 
 export function updateActivityLine(el: HTMLElement, activity: Activity | undefined, fallback = tr("No activity yet")): void {
   const text = activity?.text ?? fallback;
-  // A finished turn stamps the approved seal, whatever glyph the source recorded.
+  // A finished turn stamps the approved seal, whatever glyph the source recorded; other glyphs map to the approved icons.
   const done = activity?.kind === 'done' && !activity.error ? { id: activity.id, at: activity.at } : undefined;
   renderActivity(el, {
-    text, icon: activity?.icon ?? '·', error: activity?.error, done,
+    text, icon: activity?.icon ?? '·', art: activityIcon(activity?.icon ?? '·', activity?.kind), error: activity?.error, done,
     title: activity?.detail ? `${text}\n${activity.detail}` : text,
     result: shellDoneKind(activity),
   });
@@ -167,7 +177,7 @@ export function updateShellActivityLine(el: HTMLElement, wait: ShellWait, now: n
   const rows = [line.text];
   if (wait.main?.command && wait.main.command !== wait.main.label) rows.push(wait.main.command);
   rows.push(`${emoji} ${text}`);
-  renderActivity(el, { icon: '⏳', text: line.label, title: rows.join('\n'), shell: line });
+  renderActivity(el, { icon: '⏳', art: SHELL_WAIT_ICON, text: line.label, title: rows.join('\n'), shell: line });
 }
 
 /** Product name as logo in pixels (text stays for screen readers). */

@@ -33,7 +33,6 @@
 .ui-tip__name { min-width: 0; overflow-wrap: anywhere; font: 720 .84rem/1.2 var(--font-ui); }
 .ui-tip__status { overflow-wrap: anywhere; }
 .ui-tip__since { color: var(--ui-muted); font: 550 .69rem/1 var(--font-ui); white-space: nowrap; }
-.ui-tip .ui-status-dot { inline-size: .45rem; block-size: .45rem; }
 .ui-tip__mood { font-size: .72rem; color: color-mix(in srgb, var(--st-shell) 43%, var(--ui-text)); }
 
 .ui-tip__task {
