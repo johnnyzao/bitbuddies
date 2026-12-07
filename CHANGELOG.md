@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- No chat e no terminal do agente, as bolinhas das linhas de ferramenta e de resposta dão lugar ao `0` da marca `01`, com 6 × 8 px e as mesmas cores. Enquanto uma ferramenta espera pelo resultado, o `0` pulsa.
+
 - No Circuito de bits, o fim de um turno mostra o selo «concluído» da identidade em vez de um ponto de interrogação. Quando o turno acaba, o selo carimba a linha com faíscas pequenas e um reflexo, a linha acende em verde e o texto fica a negrito. Os turnos já concluídos aparecem com o selo em repouso.
 
 - Na ficha do agente, as perguntas do Claude mostram o prazo ao lado do título e a nota a toda a largura. O enunciado e as descrições usam a fonte de leitura, com os nomes das opções em Jersey 15 maior.

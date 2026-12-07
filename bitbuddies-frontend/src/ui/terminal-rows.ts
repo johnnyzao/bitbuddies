@@ -7,7 +7,10 @@ import type { PlainEntry, ResultEntry, TerminalItem, ToolEntry } from './termina
 import { diffLineKind, moreLabel, showToolInput, splitPreview, splitToolTitle } from './terminal-preview';
 import { copyTextOf } from './termtools';
 
-const DOT = '⏺︎';
+const DOT = '0';
+// The 0 of the 01 brand mark (6 × 8 px with a 2 × 4 px opening) marks tool calls and responses.
+const ZERO_MARK = '<svg class="ui-zero-glyph" viewBox="1 4 6 8" width="6" height="8" shape-rendering="crispEdges" aria-hidden="true">'
+  + '<path fill-rule="evenodd" d="M1 4h6v8H1V4Zm2 2v4h2V6H3Z" fill="currentColor"/></svg>';
 // The 01 paths are the Bits rest pose from the effort selector, independent of the selected effort.
 const THINKING_MARK = '<svg class="ui-think-glyph" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">'
   + '<path class="ui-think-corner" d="M0 2h3v1H1v2H0z" fill="currentColor"/><path class="ui-think-corner ui-think-corner--b" d="M13 13h2v-2h1v3h-3z" fill="currentColor"/>'
@@ -74,7 +77,10 @@ export class TranscriptRows {
   }
 
   private frame(kind: string, timestamp: number, now: number, glyph: string, content: Node, ...rest: Node[]): HTMLElement {
-    const marker = h('span', { class: glyph === DOT ? 'ui-term__mark ui-term__dot' : 'ui-term__mark', text: glyph, attrs: { 'aria-hidden': 'true' } });
+    const marker = glyph === DOT
+      ? h('span', { class: 'ui-term__mark ui-term__dot', attrs: { 'aria-hidden': 'true' } })
+      : h('span', { class: 'ui-term__mark', text: glyph, attrs: { 'aria-hidden': 'true' } });
+    if (glyph === DOT) marker.innerHTML = ZERO_MARK;
     return h('div', { class: `ui-term__row ui-term__row--${kind}`, title: entryTimeTitle(timestamp, now) }, marker, content, ...rest);
   }
 
