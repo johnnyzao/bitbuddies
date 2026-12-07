@@ -1,4 +1,6 @@
 @import "./chat-center-bounds.css";
+@import "./chat-center-colors.css";
+@import "./chat-center-composer-icons.css";
 
 /* The R2 chat center uses the existing transcript, controls and admission rules. */
 .ui-root .ui-chat-center {

@@ -1,0 +1,33 @@
+/* Keep the terminal and dock's shared role and receipt colors unchanged. */
+.ui-chat-center {
+  --chat-delivered-ink: #285b3a;
+  --chat-main-role-face: var(--bitbuddies-color-structure);
+  --chat-sub-role-ink: var(--bitbuddies-color-focus);
+  --chat-sub-role-face: color-mix(in srgb, var(--bitbuddies-color-focus) 11%, var(--bitbuddies-color-field));
+  --chat-sub-role-rim: color-mix(in srgb, var(--bitbuddies-color-focus) 30%, transparent);
+}
+
+:root[data-theme="noite"] .ui-chat-center {
+  --chat-delivered-ink: var(--bitbuddies-color-state-running);
+  --chat-main-role-face: color-mix(in srgb, var(--bitbuddies-color-structure) 72%, var(--bitbuddies-color-text));
+  --chat-sub-role-ink: var(--bitbuddies-color-action);
+  --chat-sub-role-face: color-mix(in srgb, var(--bitbuddies-color-action) 12%, var(--bitbuddies-color-surface));
+  --chat-sub-role-rim: color-mix(in srgb, var(--bitbuddies-color-action) 32%, transparent);
+}
+
+.ui-chat-center .ui-term__who .ui-role--main {
+  --role-ink: var(--bitbuddies-color-structure-text);
+  --role-face: var(--chat-main-role-face);
+  --role-inset: 6px;
+  --role-weight: 600;
+}
+
+.ui-chat-center .ui-term__who .ui-role--sub {
+  --role-ink: var(--chat-sub-role-ink);
+  --role-face: var(--chat-sub-role-face);
+  box-shadow: inset 0 0 0 1px var(--chat-sub-role-rim);
+}
+
+.ui-chat-center .ui-msg--terminal .ui-msg__status.is-ok {
+  color: var(--chat-delivered-ink);
+}

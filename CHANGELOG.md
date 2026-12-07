@@ -8,6 +8,10 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- No Centro de chats, o botão de anexar usa o clipe da identidade e o de enviar mostra uma seta em pixel art, legível mesmo sem uma mensagem para enviar.
+
+- No Centro de chats, «Entregue» ganha um verde com contraste em Dia e Noite. No topo, os rótulos do agente principal e do subagente ficam em azul-ardósia e azul-gelo, respetivamente.
+
 - Os objetos interativos do escritório ficam atrás dos menus e só podem ser ativados quando não estão tapados, mesmo parcialmente.
 
 - Quando uma sessão do Claude Code em segundo plano fica à espera de uma resposta, as perguntas e as opções aparecem num cartão destacado no fim da conversa no Centro de chats e na ficha do agente, em vez de só «À espera de resposta». O cartão indica que a resposta se dá no Claude Code. O motivo da espera passa a aparecer traduzido no rodapé e na ficha. No Docker, o botão «Responder no terminal» abre a sessão com `claude attach` num terminal da BitBuddies, através da ponte do computador, sem a parar. O contentor passa a ler a pasta `jobs` da conta Claude, só para leitura.
