@@ -1,4 +1,4 @@
-use super::ci_watch::RESULT_ID_PREFIX;
+use super::{ci_watch::RESULT_ID_PREFIX, target_room};
 use crate::{office::str_at, sources::clean};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -26,7 +26,7 @@ struct Receipt {
 }
 
 impl Receipt {
-    fn read(agent: &Value, activity: &Value, now: u64) -> Option<Self> {
+    fn read(agent: &str, room: &str, activity: &Value, now: u64) -> Option<Self> {
         let at = activity["at"].as_u64().unwrap_or_default();
         if at > now || now - at >= ALARM_MS {
             return None;
@@ -42,9 +42,9 @@ impl Receipt {
             _ => return None,
         };
         Some(Self {
-            agent: str_at(agent, "id").to_owned(),
+            agent: agent.to_owned(),
             activity: str_at(activity, "id").to_owned(),
-            room: str_at(agent, "roomId").to_owned(),
+            room: target_room(activity).unwrap_or(room).to_owned(),
             at,
             signal,
             subject: str_at(github, "subject").to_owned(),
@@ -88,9 +88,19 @@ pub(crate) struct RoomEffects {
 }
 
 impl RoomEffects {
+    #[cfg(test)]
     pub(crate) fn sample<'a>(
         &mut self,
         agents: impl Iterator<Item = &'a Value>,
+        now: u64,
+    ) -> HashMap<String, Value> {
+        self.sample_with_outcomes(agents, std::iter::empty(), now)
+    }
+
+    pub(crate) fn sample_with_outcomes<'a>(
+        &mut self,
+        agents: impl Iterator<Item = &'a Value>,
+        outcomes: impl Iterator<Item = (&'a str, &'a Value)>,
         now: u64,
     ) -> HashMap<String, Value> {
         if now >= ALARM_MS {
@@ -103,15 +113,23 @@ impl RoomEffects {
             .map(Receipt::identity)
             .collect();
         let mut demo = false;
-        for agent in agents {
-            demo |= str_at(agent, "id").starts_with("demo:");
-            for recent in agent["recent"].as_array().into_iter().flatten() {
-                if let Some(receipt) = Receipt::read(agent, recent, now)
-                    && known.insert(receipt.identity())
-                {
-                    self.ledger.entry(receipt.at).or_default().push(receipt);
-                }
+        let mut record = |receipt: Option<Receipt>| {
+            if let Some(receipt) = receipt
+                && known.insert(receipt.identity())
+            {
+                self.ledger.entry(receipt.at).or_default().push(receipt);
             }
+        };
+        for agent in agents {
+            let id = str_at(agent, "id");
+            let room = str_at(agent, "roomId");
+            demo |= id.starts_with("demo:");
+            for recent in agent["recent"].as_array().into_iter().flatten() {
+                record(Receipt::read(id, room, recent, now));
+            }
+        }
+        for (agent, outcome) in outcomes {
+            record(Receipt::read(agent, "", outcome, now));
         }
         if !demo {
             self.ledger.retain(|_, receipts| {

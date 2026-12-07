@@ -37,6 +37,22 @@ fn normalized(path: &str) -> Option<String> {
     (!path.split('/').any(|part| matches!(part, "." | ".."))).then(|| trimmed.to_owned())
 }
 
+/// Codex records host working directories as paths or file URLs, including Windows
+/// drive URLs when the reader runs inside a Linux container.
+pub(crate) fn command_path(raw: &str) -> Option<String> {
+    if !raw.starts_with("file:") {
+        return normalized(raw);
+    }
+    let url = reqwest::Url::parse(raw).ok()?;
+    let path = url.to_file_path().ok()?;
+    let path = path.to_str()?;
+    let path = path
+        .strip_prefix('/')
+        .filter(|tail| matches!(tail.as_bytes(), [drive, b':', b'/', ..] if drive.is_ascii_alphabetic()))
+        .unwrap_or(path);
+    normalized(path)
+}
+
 pub(crate) fn path_eq(a: &str, b: &str) -> bool {
     match (normalized(a), normalized(b)) {
         (Some(a), Some(b)) => key(&a) == key(&b),

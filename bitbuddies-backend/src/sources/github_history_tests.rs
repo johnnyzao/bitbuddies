@@ -166,6 +166,49 @@ fn recycled_process_ids_and_missing_launches_never_complete_an_old_call() {
 }
 
 #[test]
+fn a_projectless_codex_powershell_push_uses_the_command_project() {
+    let rows = [
+        json!({"type":"session_meta","payload":{"cwd":r"C:\Users\Example\Documents\Codex\chat","history_mode":"paginated"}}),
+        json!({"type":"event_msg","timestamp":"2026-04-04T00:00:10Z","payload":{"type":"item_completed","item":{
+            "id":"publish","type":"CommandExecution","source":"unified_exec_startup","exit_code":0,
+            "cwd":"file:///C:/Users/Example/Projects/Bit%20Buddies/client",
+            "command":[r"C:\Program Files\PowerShell\7\pwsh.exe","-NoProfile","-Command",
+                "$commit = git rev-parse HEAD\ngit push origin \"${commit}:refs/heads/main\"\ngit status --short"],
+            "aggregated_output":"To https://github.com/example/project.git\r\n   005bb7c..12896bf  abcdef0123 -> main\r\n",
+        }}}),
+    ];
+    let mut data = fixture(&rows, Provider::Codex);
+    data.assign_push_rooms(r"C:\Users\Example\Projects", &["Bit Buddies".into()]);
+    assert_eq!(data.cwd, r"C:\Users\Example\Documents\Codex\chat");
+    let push = &data.activities.iter().find(|item| item["tool"] == "GitHub").unwrap()["github"];
+    assert_eq!(push["kind"], "push");
+    assert_eq!(push["repo"], "example/project");
+    assert_eq!(push["commit"], "12896bf");
+    assert_eq!(push["branch"], "main");
+    assert_eq!(push["roomId"], r"C:\Users\Example\Projects\Bit Buddies");
+}
+
+#[test]
+fn a_polled_codex_push_keeps_the_launch_directory() {
+    let rows = [
+        codex_call(
+            "publish", "exec_command",
+            json!({"cmd":"git push origin main","workdir":"/work/projects/example/subdir"}), 0,
+        ),
+        codex_receipt("publish", "running with session ID 123", "", 1),
+        codex_call("poll", "write_stdin", json!({"session_id":123}), 2),
+        codex_receipt(
+            "poll", "exited with code 0",
+            "To https://github.com/demo/example.git\n   005bb7c..12896bf  HEAD -> main", 3,
+        ),
+    ];
+    let mut data = fixture(&rows, Provider::Codex);
+    data.assign_push_rooms("/work/projects", &["example".into()]);
+    let push = &data.activities.iter().find(|item| item["tool"] == "GitHub").unwrap()["github"];
+    assert_eq!(push["roomId"], "/work/projects/example");
+}
+
+#[test]
 fn claude_request_copies_do_not_replay_tool_calls_over_a_push() {
     let push = "To https://github.com/example/project.git\n   005bb7c..12896bf  main -> main";
     let mut rows = vec![

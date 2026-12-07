@@ -157,7 +157,7 @@ impl<'a> CodexItem<'a> {
                 let exit = item["exit_code"].as_i64();
                 let declined = item["status"] == "declined";
                 Self::Command {
-                    input: serde_json::json!({"cmd":super::codex_command(&item["command"])}),
+                    input: serde_json::json!({"cmd":super::codex_command(&item["command"]), "workdir":item["cwd"]}),
                     output: &item["aggregated_output"],
                     exit,
                     failed: declined

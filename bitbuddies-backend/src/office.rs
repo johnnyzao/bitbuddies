@@ -374,13 +374,31 @@ impl Office {
             }
             mapped.insert(id.clone(), agent.clone());
         }
+        let room_keys: HashMap<_, _> = paths.keys().map(|room| (path_key(room), room)).collect();
+        for agent in mapped.values_mut() {
+            for activity in agent["recent"].as_array_mut().into_iter().flatten() {
+                if let Some(room) = crate::github::target_room(activity)
+                    && let Some(id) = room_keys.get(&path_key(room))
+                {
+                    activity["github"]["roomId"] = json!(id);
+                }
+            }
+        }
         if crate::github::ci_watch_enabled(config) {
             self.ci_watch.observe(mapped.values(), at);
             self.ci_watch.decorate(&mut mapped);
         }
-        self.seats.reconcile(&paths, at);
-        let effects = self.github_effects.sample(mapped.values(), at);
+        let effects = self.github_effects.sample_with_outcomes(
+            mapped.values(), self.ci_watch.outcomes(), at,
+        );
         let running = self.ci_watch.running_rooms(at);
+        let completed_rooms = self.ci_watch.outcomes()
+            .filter_map(|(_, outcome)| crate::github::target_room(outcome))
+            .filter(|room| effects.contains_key(*room));
+        for room in running.keys().copied().chain(completed_rooms) {
+            paths.entry(room.to_owned()).or_insert_with(|| room.to_owned());
+        }
+        self.seats.reconcile(&paths, at);
         let display = labels(paths.keys().map(String::as_str));
         let mut rooms = Vec::new();
         for (id, path) in paths {
@@ -419,12 +437,9 @@ impl Office {
                 continue;
             }
             let agent_id = str_at(agent, "id");
-            let room_id = str_at(agent, "roomId");
-            let room_name = self
-                .room(room_id)
-                .map(|r| str_at(r, "name"))
-                .unwrap_or(room_id);
             for activity in agent["recent"].as_array().into_iter().flatten() {
+                let room_id = crate::github::target_room(activity).unwrap_or_else(|| str_at(agent, "roomId"));
+                let room_name = self.room(room_id).map(|r| str_at(r, "name")).unwrap_or(room_id);
                 let id = format!("{agent_id}:{}", str_at(activity, "id"));
                 let at = activity["at"].as_u64().unwrap_or_default();
                 latest.insert((at, id.clone()), json!({"id":id,"agentId":agent_id,"roomId":room_id,

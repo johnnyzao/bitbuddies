@@ -121,6 +121,8 @@ pub struct Transcript {
     pub entries: Vec<Value>,
     pub(crate) response_ends: HashMap<String, bool>,
     pub activities: Vec<Value>,
+    /// Local command directories are kept out of the published activity stream.
+    push_workdirs: HashMap<String, String>,
     pub(crate) usage: Option<QuotaObservation>,
     pub plan: Option<String>,
     pub(crate) shells: Vec<Shell>,
@@ -141,6 +143,28 @@ pub struct Transcript {
 impl Transcript {
     pub fn recent_activities(&self) -> &[Value] {
         &self.activities[self.activities.len().saturating_sub(RECENT_ACTIVITIES)..]
+    }
+
+    fn assign_push_rooms(&mut self, root: &str, projects: &[String]) {
+        use crate::project_association as association;
+        if self.push_workdirs.is_empty() {
+            return;
+        }
+        for activity in &mut self.activities {
+            let Some(workdir) = activity["id"]
+                .as_str()
+                .and_then(|id| self.push_workdirs.get(id))
+            else {
+                continue;
+            };
+            if let Some(project) = association::known_for(root, workdir, projects) {
+                activity["github"]["roomId"] = json!(association::absolute(root, project));
+            } else if let Some(room) = association::project_for(root, workdir)
+                && let Some(project) = room.rsplit('/').next()
+            {
+                activity["github"]["roomId"] = json!(association::absolute(root, project));
+            }
+        }
     }
 
     pub fn shell_jobs(&self, at: u64) -> Vec<Value> {
@@ -783,6 +807,9 @@ impl Scanner {
                 );
                 if data.internal {
                     continue;
+                }
+                if profile.provider == Provider::Codex && let Some(root) = root {
+                    data.assign_push_rooms(root, folders);
                 }
                 let session = Session {
                     account: profile.id.clone(),
@@ -1747,8 +1774,11 @@ impl Parser {
 
     fn push_activity(&mut self, value: Value) {
         self.activities.push_back(value);
-        if self.activities.len() > ACTIVITY_HISTORY {
-            self.activities.pop_front();
+        if self.activities.len() > ACTIVITY_HISTORY
+            && let Some(old) = self.activities.pop_front()
+            && let Some(id) = old["id"].as_str()
+        {
+            self.data.push_workdirs.remove(id);
         }
     }
 
@@ -2065,7 +2095,7 @@ impl Parser {
             &notification,
             self.data.branch.as_deref().unwrap_or_default(),
         ) {
-            self.push_github(activity, &id);
+            self.push_github(activity, &id, None);
         }
     }
 
@@ -2275,7 +2305,7 @@ impl Parser {
         else {
             return;
         };
-        self.push_github(github_activity(event, call_id, at), call_id);
+        self.push_github(github_activity(event, call_id, at), call_id, call.workdir());
     }
 
     fn codex_output(&mut self, payload: &Value, id: &str, at: u64) {
@@ -2292,7 +2322,7 @@ impl Parser {
                 &done.branch,
             )
         {
-            self.push_github(github_activity(event, &done.id, at), &done.id);
+            self.push_github(github_activity(event, &done.id, at), &done.id, done.call.workdir());
         }
         let launch = self
             .codex_github
@@ -2336,13 +2366,16 @@ impl Parser {
         }
     }
 
-    fn push_github(&mut self, activity: Value, call_id: &str) {
+    fn push_github(&mut self, activity: Value, call_id: &str, workdir: Option<&str>) {
         // The same completed call may appear in both Codex streams during a format transition.
-        let kind = activity["github"]["kind"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned();
-        if self.published_github.insert((call_id.to_owned(), kind)) {
+        let kind = activity["github"]["kind"].as_str().unwrap_or_default();
+        if self.published_github.insert((call_id.to_owned(), kind.to_owned())) {
+            if kind == "push"
+                && let Some(workdir) = workdir.and_then(crate::project_association::command_path)
+                && let Some(id) = activity["id"].as_str()
+            {
+                self.data.push_workdirs.insert(id.to_owned(), workdir);
+            }
             self.push_activity(activity);
         }
     }
@@ -2512,6 +2545,20 @@ fn codex_command(value: &Value) -> String {
         .flatten()
         .filter_map(Value::as_str)
         .collect();
+    if let [program, args @ ..] = words.as_slice()
+        && let Some(program) = program.rsplit(['/', '\\']).next()
+        && matches!(program.to_ascii_lowercase().as_str(), "pwsh" | "pwsh.exe" | "powershell" | "powershell.exe")
+    {
+        let mut args = args.iter().copied();
+        while let Some(flag) = args.next() {
+            match flag.to_ascii_lowercase().as_str() {
+                "-command" | "-c" => return args.collect::<Vec<_>>().join(" "),
+                "-nologo" | "-noprofile" | "-noninteractive" | "-login" => {}
+                "-executionpolicy" => { args.next(); }
+                _ => break,
+            }
+        }
+    }
     if let [program, flag, rest @ ..] = words.as_slice()
         && !rest.is_empty()
         && program.rsplit(['/', '\\']).next().is_some_and(|program| {

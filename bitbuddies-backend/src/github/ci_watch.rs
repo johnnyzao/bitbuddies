@@ -4,7 +4,7 @@
 //! workflow runs of the pushed branch, projects a running room signal, and reports
 //! the final verdict as an activity of the agent that pushed.
 
-use super::{PR_URL, ci};
+use super::{PR_URL, ci, target_room};
 use crate::{
     api::App,
     config::Config,
@@ -106,10 +106,10 @@ impl CiWatch {
         let agents: Vec<_> = agents
             .filter(|agent| !str_at(agent, "id").starts_with("demo:"))
             .collect();
+        let mut learned: HashMap<&str, (u64, String)> = HashMap::new();
         for agent in &agents {
-            let room = str_at(agent, "roomId");
-            let mut learned: Option<(u64, String)> = None;
             for activity in agent["recent"].as_array().into_iter().flatten() {
+                let room = target_room(activity).unwrap_or_else(|| str_at(agent, "roomId"));
                 let at = activity["at"].as_u64().unwrap_or_default();
                 let repo = activity["github"]["repo"]
                     .as_str()
@@ -121,26 +121,24 @@ impl CiWatch {
                         Some(format!("{owner}/{}", rest.split('/').next()?))
                     });
                 if let Some(repo) = repo.filter(|repo| REPO.is_match(repo))
-                    && learned.as_ref().is_none_or(|(when, _)| at >= *when)
+                    && !room.is_empty()
+                    && learned.get(room).is_none_or(|(when, _)| at >= *when)
                 {
-                    learned = Some((at, repo));
+                    learned.insert(room, (at, repo));
                 }
             }
-            if let Some((_, repo)) = learned
-                && !room.is_empty()
-            {
-                self.repos.insert(room.to_owned(), repo);
-            }
         }
+        self.repos
+            .extend(learned.into_iter().map(|(room, (_, repo))| (room.to_owned(), repo)));
         for agent in &agents {
             let id = str_at(agent, "id");
-            let room = str_at(agent, "roomId");
             for activity in agent["recent"].as_array().into_iter().flatten() {
                 let github = &activity["github"];
                 let at = activity["at"].as_u64().unwrap_or_default();
                 if str_at(github, "kind") != "push" || at > now || now - at > PUSH_WINDOW_MS {
                     continue;
                 }
+                let room = target_room(activity).unwrap_or_else(|| str_at(agent, "roomId"));
                 let receipt = format!("{id}:{}", str_at(activity, "id"));
                 if self.seen.insert(receipt.clone(), at).is_some() {
                     continue;
@@ -244,6 +242,12 @@ impl CiWatch {
         }
     }
 
+    pub(crate) fn outcomes(&self) -> impl Iterator<Item = (&str, &Value)> {
+        self.results.iter().flat_map(|(agent, results)| {
+            results.iter().map(|result| (agent.as_str(), result))
+        })
+    }
+
     fn due(&self, now: u64) -> Vec<Poll> {
         self.watches
             .iter()
@@ -314,8 +318,8 @@ impl CiWatch {
             }
             Verdict::Report(passed, run) => {
                 let agent = watch.agent.clone();
+                let activity = receipt(passed, &run, key, &watch.room, now);
                 self.watches.remove(key);
-                let activity = receipt(passed, &run, key, now);
                 let results = self.results.entry(agent).or_default();
                 results.push(activity);
                 let excess = results.len().saturating_sub(RESULTS_PER_AGENT);
@@ -368,7 +372,7 @@ fn judge(body: &Value, watch: &Watch, branch: &str) -> Verdict {
         .map_or(Verdict::Quiet, |run| Verdict::Report(true, (*run).clone()))
 }
 
-fn receipt(passed: bool, run: &Value, key: &Key, now: u64) -> Value {
+fn receipt(passed: bool, run: &Value, key: &Key, room: &str, now: u64) -> Value {
     let mut event = ci(passed, &key.branch);
     if let Some(workflow) = run["name"]
         .as_str()
@@ -379,7 +383,10 @@ fn receipt(passed: bool, run: &Value, key: &Key, now: u64) -> Value {
     let run_id = run["id"].as_u64().unwrap_or_default();
     let mut activity = json!({"id":format!("{RESULT_ID_PREFIX}{run_id}:{}", event.kind),"kind":"git",
         "icon":event.icon,"text":event.title,"at":now,"tool":"GitHub",
-        "github":{"kind":event.kind,"subject":event.subject,"repo":key.repo,"branch":clean(&key.branch, 200)}});
+        "github":{"kind":event.kind,"subject":event.subject,"repo":key.repo,"branch":clean(&key.branch, 200),"roomId":room}});
+    if let Some(commit) = run["head_sha"].as_str() {
+        activity["github"]["commit"] = json!(clean(commit, 40));
+    }
     if let Some(url) = run["html_url"]
         .as_str()
         .filter(|url| url.starts_with(&format!("https://github.com/{}/", key.repo)))
@@ -636,6 +643,28 @@ mod tests {
         let running = watch.running_rooms(later + 1);
         assert_eq!(running.len(), 1);
         assert_eq!(running["/work/second"]["agentId"], "claude:b");
+    }
+
+    #[test]
+    fn a_cross_project_push_runs_and_celebrates_in_the_target_room() {
+        let mut event = push("p1", PUSHED, Some("example/project"), Some("abc1234"));
+        event["github"]["roomId"] = json!("/work/project");
+        let sender = agent("codex:a", "/work/projectless-chat", json!([event]));
+        let mut watch = CiWatch::default();
+        watch.observe([&sender].into_iter(), PUSHED + 1_000);
+        let during = watch.running_rooms(PUSHED + 30_000);
+        assert_eq!(during.len(), 1);
+        assert_eq!(during["/work/project"]["kind"], "ci_running");
+
+        assert!(watch.apply(
+            &key(), runs(&[run(1, "abc1234aa", "completed", Some("success"))]), PUSHED + 60_000,
+        ));
+        let mut effects = super::super::RoomEffects::default();
+        let rooms = effects.sample_with_outcomes(std::iter::empty(), watch.outcomes(), PUSHED + 60_000);
+        assert_eq!(rooms.len(), 1);
+        assert_eq!(rooms["/work/project"]["kind"], "party");
+        assert_eq!(watch.outcomes().next().unwrap().1["github"]["commit"], "abc1234aa");
+        assert!(watch.running_rooms(PUSHED + 60_000).is_empty());
     }
 
     #[test]

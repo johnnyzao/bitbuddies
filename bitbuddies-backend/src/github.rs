@@ -30,7 +30,10 @@ enum Op {
 }
 
 #[derive(Clone, Debug)]
-pub struct Call(Channel);
+pub struct Call {
+    channel: Channel,
+    workdir: Option<String>,
+}
 
 #[derive(Clone, Debug)]
 enum Channel {
@@ -96,11 +99,13 @@ impl Call {
             tool,
             "Bash" | "PowerShell" | "exec_command" | "shell_command" | "shell"
         ) {
-            return Self::bash(
+            let mut call = Self::bash(
                 input["command"]
                     .as_str()
                     .or_else(|| input["cmd"].as_str())?,
-            );
+            )?;
+            call.workdir = input["workdir"].as_str().map(str::to_owned);
+            return Some(call);
         }
         let (server, method) = tool.strip_prefix("mcp__")?.split_once("__")?;
         if !server.to_ascii_lowercase().contains("github") {
@@ -135,16 +140,18 @@ impl Call {
             .zip(input["repo"].as_str())
             .map(|(owner, repo)| format!("{owner}/{repo}"));
         let branch = input["branch"].as_str().map(str::to_owned);
-        Some(Self(Channel::Mcp(RemoteCall {
-            operation,
-            number,
-            repo,
-            branch,
-        })))
+        Some(Self {
+            channel: Channel::Mcp(RemoteCall { operation, number, repo, branch }),
+            workdir: None,
+        })
+    }
+
+    pub(crate) fn workdir(&self) -> Option<&str> {
+        self.workdir.as_deref()
     }
 
     pub(crate) fn observes_checks(&self) -> bool {
-        matches!(&self.0, Channel::Shell(script) if script.check().is_some())
+        matches!(&self.channel, Channel::Shell(script) if script.check().is_some())
     }
 
     fn bash(command: &str) -> Option<Self> {
@@ -159,11 +166,15 @@ impl Call {
                 invocations.push(call);
             }
         }
-        (!invocations.is_empty()).then_some(Self(Channel::Shell(Script {
-            invocations,
-            exit_owner,
-        })))
+        (!invocations.is_empty()).then_some(Self {
+            channel: Channel::Shell(Script { invocations, exit_owner }),
+            workdir: None,
+        })
     }
+}
+
+pub(crate) fn target_room(activity: &Value) -> Option<&str> {
+    activity["github"]["roomId"].as_str().filter(|room| !room.is_empty())
 }
 
 fn invocation(words: &[String]) -> Option<Invocation> {
@@ -1029,7 +1040,7 @@ pub(crate) fn detect(
     exit: ExitSource,
     branch: &str,
 ) -> Option<Event> {
-    match &call.0 {
+    match &call.channel {
         Channel::Mcp(remote) => (!error)
             .then(|| mcp_receipt(remote, text, branch))
             .flatten(),
@@ -1044,7 +1055,7 @@ pub(crate) fn detect(
 }
 
 pub fn notification(call: &Call, status: &str, summary: &str, branch: &str) -> Option<Event> {
-    let Channel::Shell(script) = &call.0 else {
+    let Channel::Shell(script) = &call.channel else {
         return None;
     };
     let outcome = crate::sources::shell_outcome(false, status, summary)?;
