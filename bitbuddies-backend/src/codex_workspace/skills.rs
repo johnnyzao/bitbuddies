@@ -22,9 +22,17 @@ pub(crate) struct Skill {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct SessionCatalog {
+    pub(crate) cwd: String,
+    pub(crate) home: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct CatalogRequest {
     pub(crate) id: String,
     pub(crate) project: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) session: Option<SessionCatalog>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -42,6 +50,7 @@ impl Requests {
     fn enqueue(
         &mut self,
         project: String,
+        session: Option<SessionCatalog>,
     ) -> Result<oneshot::Receiver<Option<Vec<Skill>>>, ApiError> {
         self.0.retain(|_, (_, reply, _)| !reply.is_closed());
         if self.0.len() >= MAX_PENDING_REQUESTS {
@@ -51,6 +60,7 @@ impl Requests {
         let request = CatalogRequest {
             id: id.clone(),
             project,
+            session,
         };
         let (send, receive) = oneshot::channel();
         self.0.insert(id, (request, send, false));
@@ -101,7 +111,7 @@ pub(crate) async fn list(State(app): State<Arc<App>>, Json(body): Json<Project>)
             return Err(not_found());
         }
         if app.config.docker {
-            Some(workspace.skill_requests.enqueue(body.project.clone())?)
+            Some(workspace.skill_requests.enqueue(body.project.clone(), None)?)
         } else {
             None
         }
@@ -116,6 +126,25 @@ pub(crate) async fn list(State(app): State<Arc<App>>, Json(body): Json<Project>)
     }
     .ok_or_else(unavailable)?;
     Ok(Json(json!({"skills": skills})))
+}
+
+pub(crate) async fn list_for_session(app: &App, target: SessionCatalog) -> Result<Vec<Skill>, ApiError> {
+    let remote = if app.config.docker {
+        let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+        if !workspace.accepts_skills(app) { return Err(unavailable()); }
+        Some(workspace.skill_requests.enqueue(String::new(), Some(target.clone()))?)
+    } else {
+        None
+    };
+    let skills = match remote {
+        Some(reply) => tokio::time::timeout(TIMEOUT + Duration::from_secs(3), reply)
+            .await.ok().and_then(Result::ok).flatten(),
+        None => session_catalog(app.config.codex_bin.as_deref(), &target).await,
+    }.ok_or_else(unavailable)?;
+    // Text mentions in the Codex queue can select only an unambiguous skill name.
+    let mut counts = BTreeMap::new();
+    for skill in &skills { *counts.entry(skill.name.clone()).or_insert(0) += 1; }
+    Ok(skills.into_iter().filter(|skill| counts[&skill.name] == 1).collect())
 }
 
 pub(crate) async fn complete(
@@ -137,9 +166,24 @@ pub(crate) async fn catalog(bin: Option<&FsPath>, project: &str) -> Option<Vec<S
         project_association::local_root()
             .and_then(|root| project_association::project_folder(&root, project)),
     )?;
+    catalog_at(bin, &folder, None).await
+}
+
+pub(crate) async fn session_catalog(bin: Option<&FsPath>, target: &SessionCatalog) -> Option<Vec<Skill>> {
+    let path = FsPath::new(&target.cwd);
+    let home = FsPath::new(&target.home);
+    if !path.is_absolute() || !home.is_absolute() { return None; }
+    let folder = tokio::fs::canonicalize(path).await.ok()?;
+    if !folder.is_dir() { return None; }
+    catalog_at(bin?, &folder, Some(home)).await
+}
+
+async fn catalog_at(bin: &FsPath, folder: &FsPath, home: Option<&FsPath>) -> Option<Vec<Skill>> {
+    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+    let _slot = SLOTS.try_acquire().ok()?;
     tokio::time::timeout(TIMEOUT, async {
-        let mut engine = Engine::connect(bin, &folder).await?;
-        let skills = list_installed(&mut engine, &folder).await?;
+        let mut engine = Engine::connect_with_home(bin, folder, home).await?;
+        let skills = list_installed(&mut engine, folder).await?;
         Ok::<_, &'static str>(skills.into_iter().map(|(skill, _)| skill).collect())
     })
     .await

@@ -1,4 +1,4 @@
-import type { EngineInterface, HttpResponse, Register } from 'claude-code'
+import type { CommandInfo, EngineInterface, HttpResponse, Register } from 'claude-code'
 
 export const DEFAULT_PORT = 4747
 export const POLL_MS = 2_000
@@ -6,6 +6,7 @@ export const OFFLINE_POLL_MS = 30_000
 export const FETCH_TIMEOUT_MS = 2_000
 export const SUBMIT_WAIT_MS = 2_000
 export const MAX_REASON = 500
+const CATALOG_MS = 10_000
 
 // Paths are resolved inside the mod sandbox, which has no node:path.
 export function normalizePath(value: string): string {
@@ -32,7 +33,7 @@ function localPath(value: string | undefined, home: string | undefined, defaultP
 }
 
 export function configDirOf(config: string | undefined, home: string | undefined): string | undefined {
-  return localPath(config?.split(',', 1)[0].trim(), home, '.claude')
+  return localPath(config?.split(',', 1)[0]?.trim(), home, '.claude')
 }
 
 export function accountIdOf(config: string): string | undefined {
@@ -56,8 +57,10 @@ export interface AckResult {
   error?: string
 }
 
-export const inboxBody = (session: string, account: string | undefined, waiting: string[] = []): string =>
-  JSON.stringify({ session, account, ...(waiting.length ? { pending: waiting } : {}) })
+type SkillCommand = Pick<CommandInfo, 'name' | 'description' | 'plugin'>
+
+export const inboxBody = (session: string, account: string | undefined, waiting: string[] = [], skills?: SkillCommand[]): string =>
+  JSON.stringify({ session, account, ...(waiting.length ? { pending: waiting } : {}), skills })
 
 export const ackBody = (session: string, results: readonly AckResult[]): string =>
   JSON.stringify({ session, results })
@@ -83,7 +86,7 @@ export function reasonText(value: unknown, fallback: string): string {
   return lines.slice(0, MAX_REASON - 1) + '…'
 }
 
-type Address = { port: number; account?: string; desktop: boolean }
+type Address = { port: number; account?: string; unattended: boolean }
 let address: Promise<Address> | undefined
 
 function configure($: EngineInterface): Promise<Address> {
@@ -96,11 +99,13 @@ function configure($: EngineInterface): Promise<Address> {
 
 async function readAddress($: EngineInterface): Promise<Address> {
   const home = (await $.env.get('HOME'))?.trim() || (await $.env.get('USERPROFILE'))?.trim() || undefined
-  const [config, port, entry] = await Promise.all([
+  const [config, port, entry, kind] = await Promise.all([
     $.env.get('CLAUDE_CONFIG_DIR'), $.env.get('BITBUDDIES_PORT'), $.env.get('CLAUDE_CODE_ENTRYPOINT'),
+    $.env.get('CLAUDE_CODE_SESSION_KIND'),
   ])
   const profile = configDirOf(config, home)
-  return { port: portOf(port), desktop: entry?.trim() === 'claude-desktop', account: profile ? accountIdOf(profile) : undefined }
+  const unattended = entry?.trim() === 'claude-desktop' || kind?.trim() === 'bg'
+  return { port: portOf(port), unattended, account: profile ? accountIdOf(profile) : undefined }
 }
 
 async function bounded<T>($: EngineInterface, delay: number, operation: Promise<T>): Promise<T | undefined> {
@@ -122,10 +127,31 @@ async function post($: EngineInterface, port: number, endpoint: 'inbox' | 'inbox
   }
 }
 
-async function deliver($: EngineInterface, message: InboxMessage): Promise<AckResult> {
+const bundledSkills = new Set(['doctor', 'verify', 'run', 'simplify', 'claude-api'])
+
+export function skillCommands(commands: readonly CommandInfo[]): SkillCommand[] {
+  return commands
+    .filter(row => (row.source !== 'builtin' || bundledSkills.has(row.name)) && /^[\p{L}\p{N}_:.-]{1,120}$/u.test(row.name))
+    .slice(0, 256)
+    .map(({ name, description, plugin }) => ({ name, description: description.slice(0, 240), plugin: plugin?.slice(0, 120) }))
+}
+
+export function skillInput(text: string, skills: readonly SkillCommand[]): { command: string; args: string } | undefined {
+  const match = /^\/([\p{L}\p{N}_:.-]+)(?:\s+([\s\S]*))?$/u.exec(text.trim());
+  if (!match) return undefined
+  const [, command, args = ''] = match
+  return command && skills.some(skill => skill.name === command) ? { command, args } : undefined
+}
+
+async function deliver($: EngineInterface, message: InboxMessage, skills: readonly SkillCommand[]): Promise<AckResult> {
   const { id, text } = message
   if (!text.trim()) return { id, ok: false, error: 'empty message' }
   try {
+    const skill = skillInput(text, skills)
+    if (skill) {
+      await $.command.run(skill)
+      return { id, ok: true }
+    }
     const receipt = await $.prompt.submit({ text, asUser: true })
     const reason = receipt?.drop
     return typeof reason === 'string'
@@ -166,6 +192,7 @@ class Deliveries {
 const queue = new Deliveries()
 let interval: { delay: number; stop(): void } | undefined
 let current: Promise<void> | undefined
+let catalog: { session: string; until: number; skills: SkillCommand[] } | undefined
 
 function polling($: EngineInterface, delay: number): void {
   if (interval?.delay === delay) return
@@ -178,20 +205,31 @@ function polling($: EngineInterface, delay: number): void {
 }
 
 async function exchange($: EngineInterface): Promise<void> {
-  const { port, account, desktop } = await configure($)
-  const surfaces = await $.session.surfaces()
-  if (!desktop && surfaces.length === 0) return
+  const { port, account, unattended } = await configure($)
+  // An unattached background job is still a conversation. A one-shot print run is not.
+  if (!unattended && (await $.session.surfaces()).length === 0) return
   const session = await $.session.id()
-  const envelope = await post($, port, 'inbox', inboxBody(session, account, queue.outstanding()))
+  const at = await $.clock.now()
+  let published: SkillCommand[] | undefined
+  if (catalog?.session !== session || at >= catalog.until) {
+    const commands = await bounded($, FETCH_TIMEOUT_MS, Promise.resolve().then(() => $.command.list())).catch(() => undefined)
+    if (commands) {
+      published = skillCommands(commands)
+      catalog = { session, until: at + CATALOG_MS, skills: published }
+    }
+  }
+  const skills = catalog?.session === session ? catalog.skills : []
+  const envelope = await post($, port, 'inbox', inboxBody(session, account, queue.outstanding(), published))
   const messages = envelope?.ok ? parseInbox(envelope.text) : undefined
   if (messages === undefined) {
+    catalog = undefined
     polling($, OFFLINE_POLL_MS)
     return
   }
   polling($, POLL_MS)
   const submissions: Promise<void>[] = []
   for (const message of messages) {
-    if (queue.reserve(message.id)) submissions.push(deliver($, message).then(receipt => queue.record(receipt)))
+    if (queue.reserve(message.id)) submissions.push(deliver($, message, skills).then(receipt => queue.record(receipt)))
   }
   if (submissions.length) await bounded($, SUBMIT_WAIT_MS, Promise.all(submissions))
 

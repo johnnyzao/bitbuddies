@@ -1,6 +1,6 @@
 import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
-import { MAX_REASON, ackBody, inboxBody, parseInbox, portOf, reasonText } from '../hooks/register'
+import { MAX_REASON, ackBody, inboxBody, parseInbox, portOf, reasonText, skillCommands, skillInput } from '../hooks/register'
 
 const foreground = { cwd: '/repo/bluebird', surface: 'terminal', isInteractive: true } as const
 const headless = { cwd: foreground.cwd, surface: null, isInteractive: false } as const
@@ -159,4 +159,51 @@ test('rejects invalid envelopes, bounds diagnostic text and omits optional reque
   expect(reasonText('x'.repeat(MAX_REASON + 1), 'fallback')).toEqual('x'.repeat(MAX_REASON - 1) + '…')
   expect(JSON.parse(inboxBody('x', undefined, []))).toEqual({ session: 'x' })
   expect(JSON.parse(ackBody('x', [{ id: 'y', ok: false }]))).toEqual({ session: 'x', results: [{ id: 'y', ok: false }] })
+})
+
+test('only dispatches installed skill commands and preserves namespaced names and arguments', () => {
+  const skills = skillCommands([
+    { name: 'compact', source: 'builtin', description: 'Compact session' },
+    { name: 'my-plugin:review', source: 'plugin', description: 'Review changes', plugin: 'my-plugin' },
+  ])
+  expect(JSON.parse(inboxBody('one', '.claude', [], skills)).skills).toEqual([
+    { name: 'my-plugin:review', description: 'Review changes', plugin: 'my-plugin' },
+  ])
+  expect(skillInput('/my-plugin:review one\ntwo', skills)).toEqual({ command: 'my-plugin:review', args: 'one\ntwo' })
+  expect(skillInput('/compact', skills)).toBeUndefined()
+  expect(skillInput('Mention /my-plugin:review', skills)).toBeUndefined()
+  expect(skillInput('/my-plugin:review/subdir', skills)).toBeUndefined()
+})
+
+test('advertises the session catalog and delivers a skill through the native command API', async ($, on) => {
+  const office = simulator(on)
+  const runs: string[] = []
+  on('command.list', () => ({ value: [{ name: 'review', source: 'user', description: 'Review changes' }] }))
+  on('command.run', { command: 'review' }, (_$, event) => {
+    runs.push(event.args)
+    return { text: 'Skill invoked' }
+  })
+  office.mailbox.push(send({ id: 'skill-message', text: '/review current diff' }))
+  await $.session.start(foreground)
+  await office.clock.advance(2_000)
+  expect(office.inbox()[0]?.payload.skills).toEqual([{ name: 'review', description: 'Review changes' }])
+  expect(runs).toEqual(['current diff'])
+  expect(office.prompts).toEqual([])
+  expect(office.ack()[0]?.payload.results).toEqual([{ id: 'skill-message', ok: true }])
+})
+
+test('exposes and invokes skills in a background job without an attached surface', async ($, on) => {
+  const office = simulator(on, { visible: false, env: { CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_CODE_SESSION_KIND: 'bg' } })
+  const runs: string[] = []
+  on('command.list', () => ({ value: [{ name: 'review', source: 'user', description: 'Review changes' }] }))
+  on('command.run', { command: 'review' }, (_$, event) => {
+    runs.push(event.args)
+    return { text: 'Skill invoked' }
+  })
+  office.mailbox.push(send({ id: 'bg-skill', text: '/review current diff' }))
+  await $.session.start(headless)
+  await office.clock.advance(2_000)
+  expect(office.inbox()[0]?.payload.skills).toEqual([{ name: 'review', description: 'Review changes' }])
+  expect(runs).toEqual(['current diff'])
+  expect(office.ack()[0]?.payload.results).toEqual([{ id: 'bg-skill', ok: true }])
 })

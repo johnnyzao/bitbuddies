@@ -7,7 +7,7 @@ Os plugins carregados pelo Claude Code continuam separados.
 |---|---|---|
 | `bitbuddies@bitbuddies` | Comando `/bitbuddies`, avisos e acompanhamento de quota quando o fornecedor a disponibiliza | `1.0.1` |
 | `bitbuddies-permissions@bitbuddies` | Encaminha pedidos para decisão no escritório através do executável Rust do BitBuddies | `1.0.5` |
-| `bitbuddies-messages@bitbuddies` | Entrega à sessão as mensagens que o utilizador escreve no escritório | `1.0.1` |
+| `bitbuddies-messages@bitbuddies` | Entrega mensagens à sessão do Claude Code e permite escolher e executar as suas skills no Centro de Chats | `1.0.4` |
 
 ## Instalar ou migrar
 

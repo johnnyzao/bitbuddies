@@ -153,6 +153,15 @@
 .ui-chat-center .ui-msg--terminal .ui-term__prompt { background: var(--chat-field); border: 1px solid var(--chat-rule); border-radius: 4px; }
 .ui-chat-center .ui-msg--terminal .ui-term__prompt:focus-within { border-color: var(--chat-focus); }
 .ui-chat-center .ui-msg--terminal .ui-msg__send { background: var(--bitbuddies-color-action); color: var(--bitbuddies-color-action-text); }
+.ui-chat-center .cp-skill-picker {
+  --input: var(--chat-field);
+  --line: var(--chat-rule);
+  --muted: var(--chat-muted);
+  --selected: var(--chat-wash);
+  --focus: var(--chat-focus);
+  color: var(--chat-text);
+  border-radius: 4px;
+}
 .ui-chat__monitor {
   display: flex; flex-direction: column; flex: 0 0 258px; min-height: 0;
   background: var(--chat-wash); border-inline-start: 1px solid var(--chat-rule);

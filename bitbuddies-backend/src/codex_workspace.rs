@@ -1493,6 +1493,10 @@ fn turn_params(thread: &str, input: Vec<Value>, effort: Option<effort::Effort>) 
 
 impl Engine {
     async fn connect(bin: &FsPath, folder: &FsPath) -> EngineResult<Self> {
+        Self::connect_with_home(bin, folder, None).await
+    }
+
+    async fn connect_with_home(bin: &FsPath, folder: &FsPath, home: Option<&FsPath>) -> EngineResult<Self> {
         let mut cmd = Command::new(bin);
         cmd.args(["app-server", "--stdio"])
             .current_dir(folder)
@@ -1501,6 +1505,7 @@ impl Engine {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .kill_on_drop(true);
+        if let Some(home) = home { cmd.env("CODEX_HOME", home); }
         #[cfg(windows)]
         cmd.creation_flags(0x08000000);
         let mut child = cmd.spawn().map_err(|_| PIPE_ERROR)?;

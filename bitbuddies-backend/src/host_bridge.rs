@@ -204,14 +204,7 @@ impl Bridge {
         match queue {
             Queue::Codex => {
                 let bin = self.codex.as_deref().ok_or("Codex unavailable")?;
-                let profile = job["codexHome"]
-                    .as_str()
-                    .map(Path::new)
-                    .filter(|path| path.is_absolute())
-                    .and_then(|path| path.canonicalize().ok())
-                    .filter(|path| {
-                        self.codex_profiles.contains(path) && !path.join("projects").is_dir()
-                    })
+                let profile = job["codexHome"].as_str().and_then(|home| self.codex_profile(home))
                     .ok_or("Codex profile unavailable on the host")?;
                 let thread = job["thread"].as_str().ok_or("Invalid Codex session")?;
                 let text = job["text"].as_str().ok_or("invalid message")?;
@@ -319,6 +312,13 @@ impl Bridge {
         }
     }
 
+    fn codex_profile(&self, home: &str) -> Option<PathBuf> {
+        let path = Path::new(home);
+        path.is_absolute().then(|| path.canonicalize().ok()).flatten().filter(|path| {
+            self.codex_profiles.contains(path) && !path.join("projects").is_dir()
+        })
+    }
+
     async fn listen_workspace(&self) {
         use crate::codex_workspace::{BRIDGE_HEADER, effort, resets, skills};
         let Some(bin) = self.codex.as_ref() else {
@@ -370,8 +370,18 @@ impl Bridge {
                     let bin = bin.clone();
                     let bridge_id = bridge_id.clone();
                     let endpoint = format!("{prefix}/skills");
+                    let home = request.session.as_ref().and_then(|target| self.codex_profile(&target.home));
                     tokio::spawn(async move {
-                        let skills = skills::catalog(Some(&bin), &request.project).await;
+                        let skills = match request.session {
+                            Some(mut target) => match home {
+                                Some(home) => {
+                                    target.home = crate::office::display_path(&home);
+                                    skills::session_catalog(Some(&bin), &target).await
+                                }
+                                None => None,
+                            },
+                            None => skills::catalog(Some(&bin), &request.project).await,
+                        };
                         let _ = client
                             .post(endpoint)
                             .header(BRIDGE_HEADER, bridge_id)

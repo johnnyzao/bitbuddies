@@ -508,6 +508,7 @@ fn read_sessions_with_brain(dir: &Path, at: u64, brain: Option<&Path>) -> Vec<Se
                 data.acp = true;
                 if let Some(log) = acp_transcript(&transcript_path(dir, &key)) {
                     data.entries = log["entries"].as_array().cloned().unwrap_or_default();
+                    data.skills = log["skills"].as_array().cloned().unwrap_or_default();
                     data.truncated = log["truncated"] == true;
                     data.last_prompt = text(&log["prompt"], 200);
                     if log["activity"].is_object() {

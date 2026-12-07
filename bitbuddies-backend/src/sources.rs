@@ -135,6 +135,7 @@ pub struct Transcript {
     pub truncated: bool,
     /// An Antigravity session run by BitBuddies over ACP.
     pub(crate) acp: bool,
+    pub(crate) skills: Vec<Value>,
 }
 
 impl Transcript {

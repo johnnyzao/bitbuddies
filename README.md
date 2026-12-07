@@ -180,6 +180,8 @@ Usa <kbd>/</kbd> para procurar um agente ou projeto, <kbd>O</kbd> para voltar à
 
 Ao escolher **Codex**, o botão **Esforço** mostra os níveis que o modelo do projeto suporta. A escolha aplica-se apenas à conversa iniciada pela Central. Sem escolha explícita, mantém-se a predefinição do Codex.
 
+Numa conversa do **Centro de Chats** que aceite mensagens, escreve `$` no **Codex** ou `/` no início da mensagem no **Claude Code** e no **Antigravity**. O seletor mostra as skills que essa conversa pode usar. Percorre a lista com as setas, escolhe com Enter ou Tab, acrescenta os argumentos e envia. No Claude Code, usa o plugin `bitbuddies-messages` 1.0.4 ou mais recente para incluir sessões em segundo plano sem terminal aberto. No Antigravity, a sessão precisa de ter sido iniciada pelo BitBuddies.
+
 ## Regras do escritório
 
 ### Projetos, salas e sessões

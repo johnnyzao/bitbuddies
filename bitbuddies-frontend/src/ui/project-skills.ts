@@ -21,14 +21,16 @@ interface Mention {
   query: string;
 }
 
+export type SkillTrigger = '$' | '/';
 const nameChar = /[\p{L}\p{N}_:-]/u;
 
-export function skillMention(text: string, caret: number): Mention | undefined {
-  const left = /(?:^|[\s([{])\$([\p{L}\p{N}_:-]*)$/u.exec(text.slice(0, caret));
+export function skillMention(text: string, caret: number, trigger: SkillTrigger = '$'): Mention | undefined {
+  const pattern = trigger === '$' ? /(?:^|[\s([{])\$([\p{L}\p{N}_:-]*)$/u : /^\s*\/([\p{L}\p{N}_:.-]*)$/u;
+  const left = pattern.exec(text.slice(0, caret));
   if (!left) return;
   const query = left[1];
   const start = caret - query.length - 1;
-  const tail = /^[\p{L}\p{N}_:-]*/u.exec(text.slice(caret))![0];
+  const tail = (trigger === '$' ? /^[\p{L}\p{N}_:-]*/u : /^[\p{L}\p{N}_:.-]*/u).exec(text.slice(caret))![0];
   return { start, end: caret + tail.length, query };
 }
 
@@ -87,6 +89,7 @@ export class ProjectSkillPicker {
   private status = h('p', { role: 'status', hidden: true });
   readonly el = h('div', { class: 'cp-skill-picker', hidden: true }, this.status, this.list);
   private project?: string;
+  private trigger: SkillTrigger = '$';
   private installed?: ProjectSkill[];
   private loading?: Promise<ProjectSkill[]>;
   private loadedAt = 0;
@@ -106,9 +109,11 @@ export class ProjectSkillPicker {
     this.list.addEventListener('mousedown', event => event.preventDefault());
   }
 
-  setProject(project: string | undefined): void {
-    if (this.project === project) return;
+  setProject(project: string | undefined, trigger: SkillTrigger = '$'): void {
+    if (this.project === project && this.trigger === trigger) return;
     this.project = project;
+    this.trigger = trigger;
+    this.list.setAttribute('aria-label', trigger === '$' ? tr('Codex skills') : tr('Skills'));
     this.installed = undefined;
     this.loading = undefined;
     this.dismissed = -1;
@@ -126,7 +131,7 @@ export class ProjectSkillPicker {
     const project = this.project;
     const input = this.input;
     const next = project && !input.disabled && document.activeElement === input
-      && input.selectionStart === input.selectionEnd ? skillMention(input.value, input.selectionStart) : undefined;
+      && input.selectionStart === input.selectionEnd ? skillMention(input.value, input.selectionStart, this.trigger) : undefined;
     if (!project || !next) {
       this.dismissed = -1;
       this.hide();
@@ -140,7 +145,7 @@ export class ProjectSkillPicker {
     this.active = 0;
     if (!previous && Date.now() - this.loadedAt > 30_000) this.installed = undefined;
     if (this.installed) return this.render();
-    this.showStatus(tr("Loading Codex skills…"));
+    this.showStatus(this.trigger === '$' ? tr('Loading Codex skills…') : tr('Loading skills…'));
     if (this.loading) return;
     const pending = this.load(project);
     this.loading = pending;
@@ -153,7 +158,7 @@ export class ProjectSkillPicker {
     }, () => {
       if (this.loading !== pending) return;
       this.loading = undefined;
-      if (this.mention) this.showStatus(tr("Could not load Codex skills."));
+      if (this.mention) this.showStatus(this.trigger === '$' ? tr('Could not load Codex skills.') : tr('Could not load skills.'));
     });
   }
 
@@ -215,7 +220,7 @@ export class ProjectSkillPicker {
       on: { click: () => this.choose(skill) },
     },
     h('div', { class: 'cp-skill-title' },
-      h('strong', { text: `$${skill.name}` }),
+      h('strong', { text: `${this.trigger}${skill.name}` }),
       h('span', { text: source(skill) }),
     ),
     skill.description ? h('div', { class: 'cp-skill-description', text: skill.description }) : null,

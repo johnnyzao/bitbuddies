@@ -17,6 +17,14 @@ describe('Skills in the Central message', () => {
     ]);
   });
 
+  it('recognizes Claude and Antigravity commands at the start without treating paths as skills', () => {
+    expect(skillMention('/plugin:prepare.release notes', 9, '/')).toEqual({ start: 0, end: 23, query: 'plugin:p' });
+    expect(skillMention('  /', 3, '/')).toEqual({ start: 2, end: 3, query: '' });
+    expect(skillMention('Look at /docs', 13, '/')).toBeUndefined();
+    expect(skillMention('/docs/notes', 11, '/')).toBeUndefined();
+    expect(skillMention('$verify', 7, '/')).toBeUndefined();
+  });
+
   it('discards deleted or edited selection even when there is another one with the same name', () => {
     const personal = { id: 'personal', name: 'verify', start: 0 };
     const project = { id: 'repo', name: 'verify', start: 8 };

@@ -11,6 +11,7 @@ const OUTPUT_LIMIT: usize = 4_000;
 #[derive(Default)]
 pub(super) struct Log {
     entries: VecDeque<Value>,
+    skills: Vec<Value>,
     truncated: bool,
     prompt: Option<String>,
     activity: Option<Value>,
@@ -32,7 +33,7 @@ impl Log {
     }
 
     pub fn snapshot(&self) -> Value {
-        json!({"entries":self.entries,"truncated":self.truncated,"prompt":self.prompt,"activity":self.activity})
+        json!({"entries":self.entries,"truncated":self.truncated,"prompt":self.prompt,"activity":self.activity,"skills":self.skills})
     }
 
     fn id(&mut self, prefix: &str) -> String {
@@ -81,6 +82,17 @@ impl Log {
 
     pub fn update(&mut self, update: &Value, at: u64) {
         match update["sessionUpdate"].as_str() {
+            Some("available_commands_update") => {
+                let mut skills = crate::messages::skill_commands(&update["availableCommands"]);
+                // ACP currently gives these built-in controls no separate type from skills.
+                skills.retain(|skill| !matches!(skill["name"].as_str(), Some(
+                    "goal" | "compact" | "schedule" | "browser" | "plan" | "grill-me" | "teamwork" | "learn" | "boost"
+                )));
+                if self.skills != skills {
+                    self.skills = skills;
+                    self.revision += 1;
+                }
+            }
             Some("agent_message_chunk") => {
                 if let Some(text) = chunk_text(update) {
                     self.text(text, at);
@@ -250,6 +262,24 @@ fn tool_output(update: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn publishes_the_latest_session_skill_catalog_without_recording_transcript_entries() {
+        let mut log = Log::default();
+        let commands = |commands| json!({"sessionUpdate":"available_commands_update","availableCommands":commands});
+        log.update(&commands(json!([
+            {"name":"compact","description":"Compact"},
+            {"name":"workspace-skill","description":"Skill from this workspace","path":"/private/SKILL.md"},
+            {"name":"bad/path","description":"Invalid"}
+        ])), 0);
+        assert!(log.dirty());
+        assert_eq!(log.snapshot()["entries"], json!([]));
+        assert_eq!(log.snapshot()["skills"], json!([
+            {"id":"workspace-skill","name":"workspace-skill","description":"Skill from this workspace","scope":"","pluginId":null}
+        ]));
+        log.update(&commands(json!([])), 1);
+        assert_eq!(log.snapshot()["skills"], json!([]));
+    }
 
     #[test]
     fn joins_message_chunks_and_pairs_tool_results() {

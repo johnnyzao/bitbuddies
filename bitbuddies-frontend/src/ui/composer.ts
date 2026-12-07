@@ -12,6 +12,7 @@ import type { UiContext } from './context';
 import { DictationButton, DictationNotice, dictationAvailable, insertDictation, writeDictation } from './dictation';
 import { composerControls, composerDictationStatus, mountComposerSurface, type ComposerVariant } from './composer-surface';
 import { access } from '../net/access';
+import { ProjectSkillPicker, type ProjectSkill, type SkillTrigger } from './project-skills';
 
 export type { ComposerVariant } from './composer-surface';
 
@@ -34,6 +35,8 @@ export class MessageComposer {
   private get box(): HTMLTextAreaElement { return this.surface.field; }
   private readonly dictate: DictationButton;
   private canDictate = false;
+  private readonly skills?: ProjectSkillPicker;
+  private skillTrigger: SkillTrigger = '$';
 
   constructor(
     private ctx: UiContext,
@@ -62,12 +65,24 @@ export class MessageComposer {
     this.el = this.surface.element;
 
     const field = this.surface.field;
+    if (variant === 'terminal') {
+      field.id = 'chat-center-message';
+      this.skills = new ProjectSkillPicker(field, id => this.loadSkills(id), (skill, mention) => {
+        const end = mention.end + Number(field.value[mention.end] === ' ');
+        const replacement = `${this.skillTrigger}${skill.name} `;
+        if (field.value.length - (end - mention.start) + replacement.length > field.maxLength) return;
+        field.setRangeText(replacement, mention.start, end, 'end');
+        field.dispatchEvent(new Event('input'));
+      });
+      this.el.append(this.skills.el);
+    }
     field.addEventListener('keydown', event => this.onKey(event));
     field.addEventListener('focus', () => this.resize());
     field.addEventListener('input', () => {
       this.delivery.edit(this.agentId, field.value);
       this.resize();
       this.syncButton();
+      this.skills?.update();
     });
   }
 
@@ -85,6 +100,8 @@ export class MessageComposer {
     this.checkDictation();
     this.surface.show(composerControls(this.variant, this.mode, recipient?.name, this.provider),
       this.canDictate && (available || this.dictate.busy));
+    this.skillTrigger = this.provider === 'codex' ? '$' : '/';
+    this.skills?.setProject(available && !store.mock ? recipient?.id : undefined, this.skillTrigger);
     this.syncButton();
     const receipt = this.delivery.receipt(draft);
     this.surface.showReceipt(receipt.status, Date.now(), receipt.provider ?? this.provider);
@@ -116,12 +133,24 @@ export class MessageComposer {
   // ---------------------------------------------------------------- internos
 
   private onKey(e: KeyboardEvent): void {
+    if (this.skills?.keydown(e) || (e.key === 'Escape' && this.skills?.dismiss())) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const key=composerKey(e);
     if(key.isolate)e.stopPropagation();
     if(key.action==='input')return;
     e.preventDefault();
     if(key.action==='submit')void this.send();
     else (this.opts.onEscape ?? (()=>this.box.blur()))();
+  }
+
+  private async loadSkills(agent: string): Promise<ProjectSkill[]> {
+    const url = `/api/messages/${encodeURIComponent(agent)}/skills`;
+    const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(12_000) });
+    if (!response.ok) throw new Error('Skills unavailable');
+    return (await response.json()).skills;
   }
 
   /**
@@ -160,6 +189,7 @@ export class MessageComposer {
     await this.delivery.submit(agent, raw, this.provider, () => {
       if (this.agentId !== agent || this.box.value !== raw) return;
       this.box.value = '';
+      this.skills?.update();
       this.resize();
     });
   }

@@ -48,7 +48,7 @@ impl Requests {
         }
         let id = unique_id();
         let (send, receive) = oneshot::channel();
-        self.0.insert(id.clone(), (CatalogRequest { id, project }, send, false));
+        self.0.insert(id.clone(), (CatalogRequest { id, project, session: None }, send, false));
         Ok(receive)
     }
 

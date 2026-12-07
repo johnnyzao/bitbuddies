@@ -166,7 +166,7 @@ impl Engine {
                 return Err("too many Antigravity sessions are open");
             }
         }
-        let (connection, opened) = tokio::time::timeout(
+        let (mut connection, opened) = tokio::time::timeout(
             OPEN_TIMEOUT,
             Connection::open(&self.bin, &folder, None),
         )
@@ -176,13 +176,15 @@ impl Engine {
         let record = AcpRecord::open(&id, &display_path(&folder), opened.model)
             .ok_or("could not record the Antigravity session")?;
         let (sender, receiver) = mpsc::channel(MAX_QUEUE);
+        let mut log = Log::default();
+        connection.restore_skills(&id, &mut log);
         let live = Live {
             id: id.clone(),
             bin: self.bin.clone(),
             folder,
             asker: self.asker.clone(),
             record,
-            log: Log::default(),
+            log,
             connection: Some(connection),
             queue: VecDeque::new(),
             turn: None,
@@ -346,12 +348,13 @@ impl Live {
             return Err("the Antigravity session queue is full");
         }
         if self.connection.is_none() {
-            let (connection, _) = tokio::time::timeout(
+            let (mut connection, _) = tokio::time::timeout(
                 OPEN_TIMEOUT,
                 Connection::open(&self.bin, &self.folder, Some(&self.id)),
             )
             .await
             .map_err(|_| "Antigravity did not reopen the session in time")??;
+            connection.restore_skills(&self.id, &mut self.log);
             self.connection = Some(connection);
         }
         self.active = Instant::now();
@@ -453,6 +456,7 @@ struct Connection {
     input: ChildStdin,
     output: Lines<BufReader<ChildStdout>>,
     next: u64,
+    opening_skills: Option<Value>,
 }
 
 impl Connection {
@@ -475,6 +479,7 @@ impl Connection {
             input,
             output,
             next: 0,
+            opening_skills: None,
         };
         connection
             .call(
@@ -528,6 +533,12 @@ impl Connection {
         self.next
     }
 
+    fn restore_skills(&mut self, session: &str, log: &mut Log) {
+        if let Some(update) = self.opening_skills.take().filter(|row| row["sessionId"] == session) {
+            log.update(&update["update"], now());
+        }
+    }
+
     async fn write(&mut self, message: &Value) -> Reply<()> {
         self.input
             .write_all(format!("{message}\n").as_bytes())
@@ -565,6 +576,10 @@ impl Connection {
                 let reply = json!({"jsonrpc":"2.0","id":other,
                     "error":{"code":-32601,"message":"Not available in BitBuddies"}});
                 self.write(&reply).await?;
+            } else if message["method"] == "session/update"
+                && message["params"]["update"]["sessionUpdate"] == "available_commands_update"
+            {
+                self.opening_skills = Some(message["params"].take());
             }
         }
     }

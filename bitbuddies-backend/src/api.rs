@@ -333,6 +333,7 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/codex/events", post(hook))
         .route("/api/messages", post(messages::send))
         .route("/api/messages/{id}", get(messages::status))
+        .route("/api/messages/{id}/skills", get(messages::skills))
         .route("/api/mod/inbox", post(messages::inbox))
         .route("/api/mod/inbox/ack", post(messages::inbox_ack))
         .route("/api/codex/bridge/poll", post(messages::codex_poll))

@@ -33,6 +33,7 @@ static UUID: LazyLock<Regex> =
 pub struct Messages {
     queue: VecDeque<Delivery>,
     seen: HashMap<String, (String, u64)>,
+    claude_skills: HashMap<String, (String, Vec<Value>)>,
     bridge_at: Option<u64>,
     workers: HashSet<String>,
 }
@@ -48,6 +49,9 @@ impl Messages {
     ) -> HashSet<String> {
         self.seen
             .retain(|_, (_, last)| at.saturating_sub(*last) < PRESENCE_TTL);
+        self.claude_skills.retain(|agent, (sid, _)| {
+            self.seen.get(agent).is_some_and(|(current, _)| current == sid)
+        });
         self.queue.retain(|delivery| delivery.retained(at));
         let current: HashMap<_, _> = sessions
             .iter()
@@ -104,6 +108,56 @@ fn enabled(state: &App) -> Result<(), ApiError> {
     } else {
         Err(error(StatusCode::FORBIDDEN, "messaging is disabled"))
     }
+}
+
+/// Keep catalog entries small and expose metadata only, never provider paths or instructions.
+pub(crate) fn skill_commands(commands: &Value) -> Vec<Value> {
+    let mut names = HashSet::new();
+    commands.as_array().into_iter().flatten().take(256).filter_map(|row| {
+        let name = row["name"].as_str().filter(|name| !name.is_empty() && name.len() <= 160
+            && name.chars().all(|c| c.is_alphanumeric() || "_:-.".contains(c)))?;
+        if !names.insert(name) { return None; }
+        let description = row["description"].as_str().unwrap_or_default();
+        let plugin = row["plugin"].as_str().filter(|name| name.len() <= 120);
+        Some(json!({"id":name,"name":name,"description":crate::sources::clean(description, 240),
+            "scope":"","pluginId":plugin}))
+    }).collect()
+}
+
+pub(crate) async fn skills(State(state): State<Arc<App>>, Path(id): Path<String>) -> ApiResult {
+    enabled(&state)?;
+    let target = {
+        let office = state.office.lock().expect("office lock");
+        let agent = office.agent(&id).ok_or_else(not_found)?;
+        if agent["kind"] != "main" || agent["canMessage"] != true
+            || matches!(str_at(agent, "status"), "offline" | "done") {
+            return Err(not_found());
+        }
+        let session = office.sessions.iter().find(|session| {
+            session.agent.as_deref() == Some(id.as_str()) && agent["sessionId"] == session.id
+        }).ok_or_else(not_found)?;
+        match session.provider {
+            Provider::Claude => {
+                let messages = state.messages.lock().expect("message lock");
+                let skills = messages.claude_skills.get(&id)
+                    .filter(|(sid, _)| sid == &session.id)
+                    .map(|(_, skills)| skills.as_slice()).unwrap_or_default();
+                return Ok(Json(json!({"skills":skills})));
+            }
+            Provider::Antigravity => return Ok(Json(json!({"skills":session.data.skills}))),
+            Provider::Codex => {
+                let profile = state.config.profiles.iter()
+                    .find(|profile| profile.provider == Provider::Codex && profile.id == session.account)
+                    .ok_or_else(not_found)?;
+                crate::codex_workspace::skills::SessionCatalog {
+                    cwd: session.data.cwd.clone(),
+                    home: profile.host_path(),
+                }
+            }
+        }
+    };
+    let skills = crate::codex_workspace::skills::list_for_session(&state, target).await?;
+    Ok(Json(json!({"skills":skills})))
 }
 
 pub async fn send(
@@ -333,6 +387,9 @@ pub async fn inbox(State(state): State<Arc<App>>, Json(body): Json<Value>) -> Ap
     let output = {
         let mut messages = state.messages.lock().expect("message lock");
         messages.seen.insert(agent.clone(), (sid.to_owned(), at));
+        if body["skills"].is_array() {
+            messages.claude_skills.insert(agent.clone(), (sid.to_owned(), skill_commands(&body["skills"])));
+        }
         claude_claims(
             &mut messages.queue,
             &agent,
@@ -408,7 +465,33 @@ fn ack(state: &App, body: &Value, session: Option<&str>) -> ApiResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::Fixture;
+    use crate::tests::{Fixture, json_body, request};
+    use axum::http::Method;
+
+    #[tokio::test]
+    async fn chat_skills_match_the_messaging_session_and_do_not_leak_paths() {
+        let fixture = Fixture::new();
+        let (app, router) = fixture.app();
+        let (sid, agent, account) = {
+            let mut office = app.office.lock().unwrap();
+            let session = office.sessions.first_mut().unwrap();
+            session.provider = Provider::Claude;
+            (session.id.clone(), session.agent.clone().unwrap(), session.account.clone())
+        };
+        let path = format!("/api/messages/{}/skills", agent.replace(':', "%3A"));
+        assert_eq!(request(&router, Method::GET, &path, None).await.status(), StatusCode::NOT_FOUND);
+        let _ = inbox(State(app.clone()), Json(json!({"session":sid,"account":account,"skills":[
+            {"name":"review","description":"Review this change","path":"/private/SKILL.md"},
+            {"name":"invalid/name","description":"Must not appear"}
+        ]}))).await.unwrap();
+        let response = request(&router, Method::GET, &path, None).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(json_body(response).await["skills"], json!([
+            {"id":"review","name":"review","description":"Review this change","scope":"","pluginId":null}
+        ]));
+        app.messages.lock().unwrap().claude_skills.get_mut(&agent).unwrap().0 = "another-session".into();
+        assert_eq!(json_body(request(&router, Method::GET, &path, None).await).await["skills"], json!([]));
+    }
 
     #[tokio::test]
     async fn pending_claude_message_survives_heartbeats_and_accepts_a_late_result() {
