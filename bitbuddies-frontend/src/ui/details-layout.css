@@ -25,6 +25,17 @@
   .ui-drawer { z-index: 41; }
 }
 
+/* Docked on wide screens, the sheet rises from its bottom edge and shows the hero down to
+   the message box; the rest of the profile scrolls. Short windows keep the full span. */
+@media (width > 600px) {
+  .ui-drawer:not(.is-floating) {
+    align-self: end;
+    height: var(--drawer-docked-h, 560px);
+    max-height: -webkit-fill-available;
+    max-height: stretch;
+  }
+}
+
 @media (width <= 600px) {
   .ui-drawer {
     inset: auto var(--gap) calc(var(--gap) + env(safe-area-inset-bottom, 0px));

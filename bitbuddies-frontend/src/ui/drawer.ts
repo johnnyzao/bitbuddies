@@ -506,7 +506,7 @@ export class Drawer implements UiComponent {
       bodyScroll.el,
     );
     // Drag through the loose bar to the drawer: floating, it no longer covers the side of the office.
-    this.movable = new Movable(this.el, bar, { key: 'bitbuddies.move.drawer', signal: ctx.signal, enabled: () => !ctx.isNarrow(), onChange: () => this.onLayoutChange?.() });
+    this.movable = new Movable(this.el, bar, { key: 'bitbuddies.move.drawer.r2', signal: ctx.signal, enabled: () => !ctx.isNarrow(), onChange: () => this.onLayoutChange?.() });
     this.el.inert = true;
   }
 

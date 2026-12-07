@@ -10,6 +10,8 @@ do meio (0.**3**.0).
 
 - No Circuito de bits, os emoji da linha de atividade dão lugar a ícones em pixel art da identidade, de 16 × 16 px e animados: balão, lápis, livro, lupa, engrenagem, cadeados, foguetão, pirilampo e os restantes. As atividades já gravadas também os mostram. O ponto de presença passa a uma lâmpada de 12 px com forma ou cor própria para cada estado: a shell é uma mini ampulheta, o concluído tem um visto e o «a sair» fica pequeno e esbatido. O selo do turno concluído foi redesenhado.
 
+- Em ecrãs largos, a ficha do agente surge do fundo com uma altura reduzida e mostra o perfil até «Enviar mensagem». A vida social e o resto da ficha ficam acessíveis com scroll. As posições guardadas da ficha flutuante são repostas uma vez para aplicar a nova altura.
+
 - O seletor `/` do Claude Code também recebe as skills das sessões em segundo plano sem terminal aberto, com o plugin `bitbuddies-messages` 1.0.4.
 
 - No Centro de Chats, `$` no Codex e `/` no Claude Code e no Antigravity abrem o seletor de skills da conversa. As setas percorrem a lista, Enter ou Tab insere a skill e Enviar invoca-a no motor ativo.
