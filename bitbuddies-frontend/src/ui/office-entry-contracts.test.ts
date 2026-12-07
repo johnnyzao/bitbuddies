@@ -20,7 +20,7 @@ it('explains why a channel is unavailable and distinguishes acceptance from deli
   expect(composerMode(lead, env).kind).toBe('ready');
   expect(composerMode(lead, { ...env, enabled: false })).toMatchObject({ kind: 'off', text: expect.stringMatching(/Codex/) });
   expect(composerMode({ ...lead, canMessage: false }, env)).toMatchObject({ kind: 'hint', text: expect.stringMatching(/codex:bridge/) });
-  expect(composerMode({ ...lead, provider: 'claude', canMessage: false }, env)).toMatchObject({ kind: 'hint', text: expect.stringMatching(/mod:install/) });
+  expect(composerMode({ ...lead, provider: 'claude', canMessage: false }, env)).toMatchObject({ kind: 'hint', text: expect.stringMatching(/Reload.*bitbuddies-messages@bitbuddies/) });
   expect(composerTip('codex')).toMatch(/session queue/i);
   expect(timeoutError('codex')).toMatch(/check Codex/i);
   const sending = sendStatusText({ phase: 'sending', at: 700 }, 710);
@@ -33,6 +33,13 @@ it('explains why a channel is unavailable and distinguishes acceptance from deli
   expect(sendStatusText({ phase: 'rejected', error: 'Studio closed', at: 700 }, 710)).toContain('Studio closed');
   expect(sendStatusText({ phase: 'delivered', at: 700 }, 12_699, 'codex')).toMatch(/session queue/i);
   expect(sendStatusText({ phase: 'delivered', at: 700 }, 12_700, 'codex')).toBe('');
+});
+
+it('explains how to reconnect an existing Claude background session without assuming the plugin is missing', () => {
+  const session = { id: 'scribe', kind: 'main', status: 'idle', provider: 'claude', claudeJobId: '0123abcd' } as AgentInfo;
+  const env = { local: true, enabled: true, replaying: false };
+  expect(composerMode(session, env)).toMatchObject({ kind: 'hint', text: expect.stringMatching(/hasn't connected.*restart the background session/) });
+  expect(composerMode({ ...session, canMessage: true }, env)).toEqual({ kind: 'ready' });
 });
 
 it('preserves selected folders when discovery removes them and does not show duplicate options', () => {

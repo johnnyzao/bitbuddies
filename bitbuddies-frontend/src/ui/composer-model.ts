@@ -4,7 +4,9 @@ import type { AgentInfo, OutboxStatus, Provider } from '../../../shared/types';
 
 export { enterSends } from './composer-field';
 
-export const PLUGIN_HINT = tr("From the BitBuddies folder, run npm run mod:install to enable Claude delivery.");
+const claudeConnectionHint = (recipient: AgentInfo | undefined) => recipient?.claudeJobId
+  ? tr("This Claude session hasn't connected to BitBuddies. If the messages plugin is installed, restart the background session after its current turn.")
+  : tr("This Claude session hasn't connected to BitBuddies. Reload the messages plugin or reopen the session. If the plugin is missing, install bitbuddies-messages@bitbuddies in Claude Code.");
 export const ANTIGRAVITY_HINT = tr("Only Antigravity sessions started from the Project Center receive messages from BitBuddies.");
 export const CODEX_BRIDGE_HINT = tr("For Codex delivery from Docker, connect the host bridge. Run npm run codex:bridge in the BitBuddies folder if it is not already connected.");
 
@@ -16,20 +18,20 @@ function composerChannel(provider?: Provider): Channel {
 const guidance = {
   claude: {
     elsewhere: () => tr("Continue this conversation in Claude Code."),
-    setup: PLUGIN_HINT,
+    setup: claudeConnectionHint,
     usage: () => tr("Send this text to the open Claude session. Press Enter to send or Shift+Enter for another line."),
   },
   codex: {
     elsewhere: () => tr("Continue this conversation in Codex."),
-    setup: CODEX_BRIDGE_HINT,
+    setup: () => CODEX_BRIDGE_HINT,
     usage: () => tr("Codex takes the next prompt from its session queue when ready. Press Enter to send or Shift+Enter for another line."),
   },
   antigravity: {
     elsewhere: () => tr("Continue this conversation in Antigravity."),
-    setup: ANTIGRAVITY_HINT,
+    setup: () => ANTIGRAVITY_HINT,
     usage: () => tr("Antigravity takes the next message when the current turn ends. Press Enter to send or Shift+Enter for another line."),
   },
-} satisfies Record<Channel, { elsewhere: () => string; setup: string; usage: () => string }>;
+} satisfies Record<Channel, { elsewhere: () => string; setup: (recipient: AgentInfo | undefined) => string; usage: () => string }>;
 
 export type ComposerMode =
   | { kind: 'ready' }
@@ -65,7 +67,7 @@ export function composerMode(recipient: AgentInfo | undefined, environment: Comp
   const applicant = { recipient, environment };
   const restriction = restrictions.find(([, applies]) => applies(applicant));
   if (restriction) return { kind: 'off', text: explanations[restriction[0]](channel) };
-  return recipient?.canMessage ? { kind: 'ready' } : { kind: 'hint', text: guidance[channel].setup };
+  return recipient?.canMessage ? { kind: 'ready' } : { kind: 'hint', text: guidance[channel].setup(recipient) };
 }
 
 export function composerTip(provider?: Provider): string {

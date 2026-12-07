@@ -8,6 +8,10 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- No Centro de chats, o negrito e os títulos das mensagens usam a cor de texto do tema e permanecem legíveis em Dia e Noite.
+
+- O Centro de chats distingue uma sessão do Claude que ainda não se ligou ao BitBuddies de uma instalação em falta e indica como reconectar sessões em segundo plano.
+
 - No Centro de chats, o botão de anexar usa o clipe da identidade e o de enviar mostra uma seta em pixel art, legível mesmo sem uma mensagem para enviar.
 
 - No Centro de chats, «Entregue» ganha um verde com contraste em Dia e Noite. No topo, os rótulos do agente principal e do subagente ficam em azul-ardósia e azul-gelo, respetivamente.

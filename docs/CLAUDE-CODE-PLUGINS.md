@@ -38,6 +38,18 @@ incluindo quando é atualizado. Para o ligar de novo, use `claude plugin enable 
 correspondente. `--no-permissions` e `--no-messages` saltam o respetivo plugin nessa execução e não o
 desinstalam. A instalação por pasta continua disponível com `npm run mod:install`.
 
+Para instalar apenas o plugin de mensagens a partir deste checkout, sem Rust nem Cargo, execute na raiz do
+BitBuddies. O primeiro comando só é necessário se o marketplace ainda não estiver registado.
+
+```text
+claude plugin marketplace add .
+claude plugin install bitbuddies-messages@bitbuddies --scope user
+```
+
+O âmbito `user` aplica-se aos projetos que usam o mesmo perfil. Se `claude plugin list --json` mostrar também
+uma versão antiga no âmbito `local` ou `project`, atualize-a na pasta desse projeto com
+`claude plugin update bitbuddies-messages@bitbuddies --scope local` (ou `--scope project`).
+
 ## Atualizar
 
 Por agora, o canal usa atualização manual. Um perfil que já aponta para o Git pode atualizar sem o checkout
@@ -50,6 +62,10 @@ bitbuddies-backend mod install --account PERFIL
 Abra uma sessão nova ou execute `/reload-plugins` para carregar as versões atualizadas. No `CLAUDE_CONFIG_DIR`
 do perfil, `claude plugin list --json` confirma as versões instaladas e `claude plugin marketplace list --json`
 mostra a fonte do catálogo.
+
+Nas sessões em segundo plano (`claude --bg`) que já estavam abertas, se o compositor ainda estiver indisponível,
+execute `claude respawn ID` depois do turno atual. `claude agents --json` mostra os IDs. O reinício conserva a
+conversa. Se a sessão estiver a pedir uma resposta no terminal, use `claude attach ID` para responder antes de a reiniciar.
 
 Suba a versão no `plugin.json` de cada pacote que mudou antes de atualizar o ref servido pelo catálogo.
 A versão do catálogo não substitui a versão de cada plugin. Guarde um ref Git para cada entrega publicada

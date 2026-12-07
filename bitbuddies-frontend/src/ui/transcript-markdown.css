@@ -4,6 +4,12 @@
   --transcript-emphasis: #f3f6fc;
 }
 
+/* The chat center uses a light transcript surface in Day and its own ink in both themes. */
+.ui-chat-center .ui-md {
+  --transcript-emphasis: var(--chat-text);
+  --transcript-heading-ink: var(--chat-text);
+}
+
 .ui-md > :nth-child(n + 2 of :where(*)):where(:not(.ui-md__quote, .ui-md__rule)) {
   margin-block-start: var(--transcript-block-gap);
 }
@@ -18,7 +24,7 @@
 }
 
 .ui-md__h1 { text-decoration: underline; text-underline-offset: 4px; }
-.ui-md__h2 { color: #cfe9ff; }
+.ui-md__h2 { color: var(--transcript-heading-ink, #cfe9ff); }
 .ui-md em { font-style: italic; }
 
 .ui-md__link {
