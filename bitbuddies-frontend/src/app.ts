@@ -5,10 +5,11 @@ import { connectOffice } from './net/office-connection';
 import { OfficeStore } from './net/store';
 import { createWorld } from './world';
 import { mountUi } from './ui';
-import { createDaylightPalette } from './ui/daylight-palette';
+import { createDaylightPalette, followOfficeDaylight } from './ui/daylight-palette';
 import { mountMeetingBoard } from './ui/meeting-board';
 import { circuitFallback } from './ui/circuit-entry';
 import { mountCircuitHost } from './ui/circuit-host';
+import { CHAT_WINDOW_NAME, OFFICE_WINDOW_NAME } from './ui/chat-window-link';
 import { loadPrefs, safeLocalStorage } from './ui/prefs';
 import { getLocale, tr } from '../../shared/i18n';
 
@@ -21,6 +22,10 @@ export function start(entryUrl?: string): void {
   );
 
   const params = new URLSearchParams(location.search);
+  const chatView = params.get('view') === 'chat';
+  // Named tabs let the office and the chat window bring each other forward without reloading.
+  if (!window.name) window.name = chatView ? CHAT_WINDOW_NAME : OFFICE_WINDOW_NAME;
+  if (chatView) document.documentElement.classList.add('is-chat-window');
   const store = new OfficeStore({ mock: params.has('mock'), entryUrl });
   const worldCanvas = document.getElementById('world') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui') as HTMLElement;
@@ -28,7 +33,7 @@ export function start(entryUrl?: string): void {
   const world = createWorld(worldCanvas, store, { onDaylight });
   const fromCircuit = !store.mock && isLoopbackHostname(location.hostname) && params.get('from') === 'circuit';
   const loadCircuitView = () => import('./ui/circuit-view');
-  const circuit = !store.mock && isLoopbackHostname(location.hostname)
+  const circuit = !chatView && !store.mock && isLoopbackHostname(location.hostname)
     ? mountCircuitHost(world, worldCanvas, uiRoot, loadCircuitView, () => circuitFallback(
       import.meta.env.VITE_CIRCUIT_ENTRY_URL, location.origin,
       () => fetch('/api/circuit/account', {
@@ -38,11 +43,15 @@ export function start(entryUrl?: string): void {
       () => fetch('/api/circuit/config', { signal: AbortSignal.timeout(4000), cache: 'no-store' }),
     ), () => loadPrefs(safeLocalStorage()).daylight, onDaylight)
     : undefined;
-  mountUi(uiRoot, world, { kind: 'owner', store, fromCircuit, circuit });
+  mountUi(uiRoot, world, { kind: 'owner', store, fromCircuit, circuit, ...(chatView && { chatWindow: { agent: params.get('agent') } }) });
+  if (chatView) {
+    world.setSuspended?.(true);
+    followOfficeDaylight(onDaylight);
+  }
   if (fromCircuit) restoreStandaloneCircuitPlayer(world);
   if (params.get('view') === 'circuit') void circuit?.show();
   else if (circuit) scheduleCircuitPrewarm(loadCircuitView);
-  mountMeetingBoard(uiRoot, world.meetingBoard, store.mock);
+  if (!chatView) mountMeetingBoard(uiRoot, world.meetingBoard, store.mock);
   void connectOffice(store, loadAccess);
 
   // Facilitates debugging by the browser console.

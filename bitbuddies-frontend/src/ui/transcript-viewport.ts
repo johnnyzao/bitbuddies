@@ -3,14 +3,24 @@ import { tr } from '../../../shared/i18n';
 import { attachSegmentedMotion } from './component-motion';
 import { copyText, h, setHidden, setText, setTitle } from './dom';
 import { ICONS } from './icons';
-import { entryKey, TerminalLog } from './terminal-model';
-import { TranscriptRows, type TranscriptCopy } from './terminal-rows';
+import { entryKey, isTechnicalRow, TerminalLog, type TerminalItem } from './terminal-model';
+import { createThinkingMark, entryTimeTitle, TranscriptRows, type TranscriptCopy, type TranscriptSpeaker } from './terminal-rows';
 import { finalAnswerKeys, itemVisible, TERMINAL_FILTERS, type TerminalFilter } from './termtools';
 import { TranscriptSearch } from './transcript-search';
 
 export const TERMINAL_DOM_LIMIT = 1500;
 const followingThreshold = 32;
 const withoutFinals: ReadonlySet<string> = new Set();
+
+function technicalGroup(node: Element | null | undefined): HTMLDetailsElement | undefined {
+  return node instanceof HTMLDetailsElement && node.classList.contains('ui-term__work') ? node : undefined;
+}
+
+function groupIcon(glyph: string): HTMLElement {
+  const icon = h('span', { attrs: { 'aria-hidden': 'true' } });
+  icon.innerHTML = glyph;
+  return icon;
+}
 
 export class TranscriptViewport {
   readonly el: HTMLElement;
@@ -37,6 +47,9 @@ export class TranscriptViewport {
   private failed = false;
   private allowThinking = false;
   private thinkingRow?: HTMLElement;
+  private readonly thinkingLabel = h('span');
+  private readonly liveThinking = h('div', { class: 'ui-term__row ui-chat__live-thinking', role: 'status', hidden: true },
+    createThinkingMark(), this.thinkingLabel);
   private question?: { form: HTMLElement; toolId?: string };
   private questionRow?: HTMLElement;
   latest = 0;
@@ -46,11 +59,12 @@ export class TranscriptViewport {
     private readonly time: () => number,
     private readonly onRead: () => void,
     announce: (message: string) => void,
+    private readonly speaker?: TranscriptSpeaker,
   ) {
     this.scroll = h('div', {
       class: 'ui-term__scroll', tabIndex: 0, attrs: { 'aria-label': tr("Session conversation") },
-    }, this.note, this.list, this.empty);
-    this.renderer = new TranscriptRows(createCopier(announce));
+    }, this.note, this.list, this.empty, speaker ? this.liveThinking : null);
+    this.renderer = new TranscriptRows(createCopier(announce), speaker);
     this.search = new TranscriptSearch(() => this.rows.values(),
       () => this.scroll.getBoundingClientRect().top,
       (mark, row, scroll) => this.reveal(mark, row, scroll), () => this.focus());
@@ -84,6 +98,7 @@ export class TranscriptViewport {
     this.presentQuestion();
     this.archived = archived;
     this.allowThinking = false;
+    this.syncThinking();
     this.failed = this.loaded = this.truncated = false;
     this.latest = this.unread = 0;
     this.following = true;
@@ -102,7 +117,7 @@ export class TranscriptViewport {
     this.mountQuestion();
     this.search.replaceRows();
     const row = anchor && this.rows.get(anchor.key);
-    if (row && anchor) this.scroll.scrollTop = row.offsetTop - anchor.offset;
+    if (row && anchor) this.scroll.scrollTop += this.rowTop(this.readingRow(row)) - anchor.offset;
     else this.toBottom();
     this.paint();
   }
@@ -122,10 +137,12 @@ export class TranscriptViewport {
     this.paint();
   }
 
-  setLiveThinking(working: boolean): void {
+  setLiveThinking(working: boolean, agent?: string): void {
+    if (this.speaker && agent) setText(this.thinkingLabel, tr('{0} is thinking…', [agent]));
     if (working === this.allowThinking) return;
     this.allowThinking = working;
     this.syncThinking();
+    if (this.speaker) this.paint();
   }
 
   presentQuestion(form?: HTMLElement, toolId?: string): void {
@@ -133,6 +150,8 @@ export class TranscriptViewport {
     if (this.question && this.question.form !== form) this.question.form.remove();
     this.question = form ? { form, toolId } : undefined;
     this.search.changed([], this.mountQuestion());
+    this.syncThinking();
+    if (this.speaker) this.paint();
     if (this.following) this.toBottom();
   }
 
@@ -157,20 +176,35 @@ export class TranscriptViewport {
       // The form can arrive before the transcript call, but never covers a recorded result.
       if (row && !slot) request.form.remove();
       else if (request.form.parentElement !== (slot ? slot.parentElement : this.scroll)) {
-        if (slot) slot.before(request.form);
-        else this.scroll.append(request.form);
+        if (slot) {
+          const group = technicalGroup(row?.parentElement);
+          if (group) group.open = true;
+          slot.before(request.form);
+        } else this.scroll.append(request.form);
       }
     }
     return changed;
   }
 
   private syncThinking(): void {
+    if (this.speaker) {
+      const active = this.allowThinking && !this.archived && !this.question;
+      const changed = this.liveThinking.hidden === active;
+      setHidden(this.liveThinking, !active);
+      this.liveThinking.toggleAttribute('data-thinking-live', active);
+      if (changed && this.following) this.toBottom();
+      return;
+    }
     const key = this.allowThinking && !this.archived && !this.failed ? this.log.thinkingTail() : undefined;
     const row = key ? this.rows.get(key) : undefined;
     if (row === this.thinkingRow) return;
+    const previousGroup = technicalGroup(this.thinkingRow?.parentElement);
+    const group = technicalGroup(row?.parentElement);
     if (this.thinkingRow) this.renderer.showThinking(this.thinkingRow, false);
     this.thinkingRow = row;
     if (row) this.renderer.showThinking(row, true);
+    if (previousGroup && previousGroup !== group) this.paintTechnicalGroup(previousGroup);
+    if (group) this.paintTechnicalGroup(group);
   }
 
   focus(): void {
@@ -194,13 +228,17 @@ export class TranscriptViewport {
     const batch = this.log.push(entries);
     const trimmed = new Set(this.log.trim(TERMINAL_DOM_LIMIT));
     const removed: HTMLElement[] = [];
+    const groups = new Set<HTMLDetailsElement>();
     const top = !this.following && trimmed.size > 0 ? this.scroll.scrollHeight : undefined;
     for (const key of trimmed) {
       const row = this.rows.get(key);
       if (!row) continue;
       if (!row.classList.contains('is-filtered')) this.visibleCount--;
       removed.push(row);
+      const group = technicalGroup(row.parentElement);
       row.remove();
+      if (group && group.childElementCount === 1) group.remove();
+      else if (group) groups.add(group);
       this.rows.delete(key);
     }
     if (top !== undefined) this.scroll.scrollTop += this.scroll.scrollHeight - top;
@@ -225,22 +263,58 @@ export class TranscriptViewport {
         if (show) this.visibleCount++;
       }
       this.rows.set(item.key, row);
-      fragment.append(row);
+      const group = this.appendRow(fragment, row, item);
+      if (group) groups.add(group);
       touched.add(row);
       added++;
     }
     this.list.append(fragment);
+    for (const group of groups) this.paintTechnicalGroup(group);
     if (this.filter === 'prompts' && (added || trimmed.size)) this.applyFilter();
     this.syncThinking();
     return { removed, touched, added, attached: batch.attached.length };
   }
 
+  private appendRow(fragment: DocumentFragment, row: HTMLElement, item: TerminalItem): HTMLDetailsElement | undefined {
+    if (!this.speaker || !isTechnicalRow(item)) {
+      fragment.append(row);
+      return;
+    }
+    let group = technicalGroup(fragment.lastElementChild ?? this.list.lastElementChild);
+    if (!group) {
+      const at = item.type === 'tool' ? item.tool.at : item.type === 'orphan' ? item.result.at : item.entry.at;
+      group = h('details', { class: 'ui-term__work' },
+        h('summary', { class: 'ui-term__work-summary' }, groupIcon(ICONS.terminal),
+          h('span', { class: 'ui-term__work-label' }),
+          h('span', { text: entryTimeTitle(at, this.time(), false) }), groupIcon(ICONS.chevronDown)));
+      fragment.append(group);
+    }
+    group.append(row);
+    return group;
+  }
+
+  private paintTechnicalGroup(group: HTMLDetailsElement): void {
+    const tools = group.querySelectorAll(':scope > .ui-term__row--tool').length;
+    const thinking = group.querySelector(':scope > [data-thinking-live]');
+    const label = tools === 1 ? tr('1 tool used') : tools > 1 ? tr('{0} tools used', [tools]) : tr('Technical activity');
+    setText(group.querySelector('.ui-term__work-label')!, thinking ? tr('Thinking…') : label);
+  }
+
+  private readingRow(row: HTMLElement): Element {
+    const group = technicalGroup(row.parentElement);
+    return group && !group.open ? group.firstElementChild! : row;
+  }
+
+  private rowTop(row: Element): number {
+    return row.getBoundingClientRect().top - this.scroll.getBoundingClientRect().top;
+  }
+
   private anchor() {
-    const scrollTop = this.scroll.scrollTop;
     for (const [key, row] of this.rows) {
-      if (!row.classList.contains('is-filtered') && row.offsetTop + row.offsetHeight > scrollTop) {
-        return { key, offset: row.offsetTop - scrollTop };
-      }
+      if (row.classList.contains('is-filtered')) continue;
+      const reading = this.readingRow(row);
+      const offset = this.rowTop(reading);
+      if (offset + reading.getBoundingClientRect().height > 0) return { key, offset };
     }
   }
 
@@ -285,6 +359,8 @@ export class TranscriptViewport {
   }
 
   private reveal(mark: HTMLElement, row: HTMLElement, scroll: boolean): void {
+    const group = technicalGroup(row.parentElement);
+    if (group) group.open = true;
     this.renderer.reveal(mark, row);
     if (!scroll) return;
     const frame = this.scroll.getBoundingClientRect();
@@ -317,7 +393,7 @@ export class TranscriptViewport {
 
   private paint(): void {
     setHidden(this.note, !this.loaded || !this.truncated);
-    setHidden(this.empty, this.failed || this.visibleCount > 0);
+    setHidden(this.empty, this.failed || this.visibleCount > 0 || !this.liveThinking.hidden || !!this.question);
     if (!this.visibleCount) {
       const message = this.rows.size ? tr("Nothing to show with this filter.")
         : !this.loaded ? tr("Opening the terminal…")

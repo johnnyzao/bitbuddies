@@ -9,6 +9,7 @@ import {
 import { ComposerFieldBinding, composerKey, fitComposer } from './composer-field';
 import { ComposerOutbox } from './composer-outbox';
 import { ChatImages } from './chat-images';
+import { ChatModelControls } from './chat-model-controls';
 import type { UiContext } from './context';
 import { DictationButton, DictationNotice, dictationAvailable, insertDictation, writeDictation } from './dictation';
 import { composerControls, composerDictationStatus, mountComposerSurface, type ComposerVariant } from './composer-surface';
@@ -20,6 +21,8 @@ export type { ComposerVariant } from './composer-surface';
 export interface ComposerOptions {
   /** Esc inside the box: where the focus goes (default: only comes out of the box). */
   onEscape?: () => void;
+  chooseModel?: boolean;
+  pauseWhenOfficeDisconnects?: boolean;
 }
 
 export class MessageComposer {
@@ -32,6 +35,7 @@ export class MessageComposer {
   private provider: Provider = 'claude';
   private readonly fieldBinding = new ComposerFieldBinding();
   private readonly images?: ChatImages;
+  private readonly modelControls?: ChatModelControls;
   private readonly imageLimits = new Map<string, { bytes: number; checked: number }>();
 
   private readonly surface: ReturnType<typeof mountComposerSurface>;
@@ -49,7 +53,7 @@ export class MessageComposer {
     this.delivery = new ComposerOutbox({
       clock: () => Date.now(),
       later: (delay, run) => { setTimeout(run, delay); },
-      send: (agent, text, images) => ctx.store.sendMessage(agent, text, images),
+      send: (agent, text, images, settings) => ctx.store.sendMessage(agent, text, images, settings),
       state: id => ctx.store.messageStatus(id),
     }, agent => {
       if (agent === this.agentId) this.syncButton();
@@ -66,6 +70,10 @@ export class MessageComposer {
     this.dictate.el.hidden = true;
     this.surface = mountComposerSurface(variant, this.dictate.el, dictationStatus, () => { void this.send(); });
     this.el = this.surface.element;
+    if (opts.chooseModel) {
+      this.modelControls = new ChatModelControls();
+      this.surface.submit.before(this.modelControls.el);
+    }
 
     const field = this.surface.field;
     if (variant === 'terminal') {
@@ -102,6 +110,7 @@ export class MessageComposer {
     });
     this.provider = recipient?.provider === 'codex' || recipient?.provider === 'antigravity' ? recipient.provider : 'claude';
     const available = this.mode.kind === 'ready';
+    this.modelControls?.sync(recipient, available && !store.mock && this.provider !== 'antigravity');
 
     this.showDraft(draft, available);
     this.checkDictation();
@@ -187,7 +196,12 @@ export class MessageComposer {
     this.images?.render(this.agentId, ready, ready && !sending, maxBytes);
     const hasImages = this.images?.has(this.agentId);
     const imageOnly = !this.box.value.trim() && hasImages;
-    this.surface.submit.disabled = !ready || sending || !!(hasImages && !maxBytes) || !(canSend(this.box.value) || imageOnly);
+    this.surface.submit.disabled = !ready || this.officeOffline || sending || !!(hasImages && !maxBytes) || !(canSend(this.box.value) || imageOnly);
+  }
+
+  private get officeOffline(): boolean {
+    const { store } = this.ctx;
+    return !!this.opts.pauseWhenOfficeDisconnects && !store.mock && store.connection !== 'open';
   }
 
   private checkImageInput(agent: string): void {
@@ -207,7 +221,7 @@ export class MessageComposer {
 
   private async send(): Promise<void> {
     const store = this.ctx.store;
-    if (this.mode.kind !== 'ready' || (!store.mock && (!access().messages || store.replaying))) return;
+    if (this.mode.kind !== 'ready' || this.officeOffline || (!store.mock && (!access().messages || store.replaying))) return;
     const agent = this.agentId;
     if (this.images?.has(agent) && !this.imageLimits.get(agent)?.bytes) return;
     const raw = this.box.value;
@@ -216,6 +230,6 @@ export class MessageComposer {
       this.box.value = '';
       this.skills?.update();
       this.resize();
-    }, this.images?.submission(agent));
+    }, this.images?.submission(agent), this.modelControls?.selection(agent));
   }
 }

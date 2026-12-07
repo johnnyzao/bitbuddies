@@ -241,7 +241,7 @@ pub(crate) fn routes(app: Arc<crate::api::App>) -> Router<Arc<crate::api::App>> 
         .layer(DefaultBodyLimit::max(320 * 1024))
         .route("/api/bitbuddies/codex/skills", post(sessions::skills::list))
         .route("/api/bitbuddies/codex/effort", post(sessions::effort::list).layer(DefaultBodyLimit::max(4096)))
-        .route("/api/host/bitbuddies-codex/effort", post(sessions::effort::complete).layer(DefaultBodyLimit::max(4096)))
+        .route("/api/host/bitbuddies-codex/effort", post(sessions::effort::complete).layer(DefaultBodyLimit::max(32768)))
         .route(
             "/api/host/bitbuddies-codex/skills",
             post(sessions::skills::complete).layer(DefaultBodyLimit::max(2 * 1024 * 1024)),

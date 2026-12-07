@@ -11,6 +11,11 @@ export interface MessageImage {
   data: string;
 }
 
+export interface MessageSettings {
+  model?: string;
+  effort?: string;
+}
+
 export function messageError(reason: string): string {
   switch (reason) {
     case 'Wait for an empty Claude Code prompt before sending images.': return tr("Wait for an empty Claude Code prompt before sending images.");

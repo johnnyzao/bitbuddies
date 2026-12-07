@@ -1,12 +1,19 @@
 import type { Provider } from '../../../shared/types';
 import antigravityMark from './assets/antigravity-mark-pixel.png?url';
 
+import { h } from './dom';
 import { usagePortraitArt } from './usage-portrait-art';
 
 const spriteSize = 24;
 const spriteTiming = [680, 130, 120, 160, 140, 180];
 
 const portraits = new WeakMap<HTMLElement, { update: (provider: Provider) => void }>();
+
+export function createChatEngineMark(provider: Provider): HTMLElement {
+  const mark = h('span', { class: 'ui-chat__engine', attrs: { 'aria-hidden': 'true' } });
+  updateUsagePortrait(mark, mark, provider);
+  return mark;
+}
 
 export function updateUsagePortrait(card: HTMLElement, tile: HTMLElement, provider: Provider): void {
   if (provider === 'antigravity') {

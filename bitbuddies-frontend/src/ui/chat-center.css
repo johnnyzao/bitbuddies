@@ -87,7 +87,7 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ui-chat-center.is-compact .ui-chat__session-title { display: none; }
-.ui-chat-center:not(.is-compact):has(.ui-ttabs:not([hidden])) :is(.ui-term__name,.ui-chat__session-title) { display: none; }
+.ui-chat-center:not(.is-compact, .is-window):has(.ui-ttabs:not([hidden])) :is(.ui-term__name,.ui-chat__session-title) { display: none; }
 .ui-chat__tools .ui-term__tools { padding: 2px 0; flex: 1 1 auto; min-width: 0; min-height: 0; border: 0; background: none; }
 .ui-chat__tools-actions { display: flex; flex-shrink: 0; gap: 3px; margin-inline-start: auto; }
 .ui-chat__scroll { grid-row: 2; --bb-scroll-padding-end: 23px; }
@@ -120,7 +120,7 @@
 }
 .ui-term__row[data-thinking-live]:not(.is-filtered) .ui-think-packet--tail { --packet-ink: .46; animation-delay: -900ms; }
 @media (prefers-reduced-motion: reduce) {
-  .ui-term__row[data-thinking-live]:not(.is-filtered) :is(.ui-think-corner,.ui-think-packet) { animation: none; }
+  .ui-term__row[data-thinking-live]:not(.is-filtered, .ui-chat__live-thinking) :is(.ui-think-corner,.ui-think-packet) { animation: none; }
 }
 @keyframes ui-think-carry {
   0%, 55%, 100% { opacity: .45; }

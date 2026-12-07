@@ -1,4 +1,5 @@
-import { mixRgb, rgbCss, WHITE, type Rgb } from '../world/render/daylight';
+import { DaylightCycle, mixRgb, parseHourParam, rgbCss, WHITE, type Rgb } from '../world/render/daylight';
+import { loadPrefs, PREFS_KEY, safeLocalStorage } from './prefs';
 
 const ROLES = [
   'background', 'surface', 'field', 'text', 'text-muted', 'structure', 'action', 'track',
@@ -74,4 +75,24 @@ export function createDaylightPalette(): (level: number) => void {
     for (const role of ROLES) page.style.setProperty(property(role), rgbCss(colors[role]));
     themeColor?.setAttribute('content', rgbCss(colors.background));
   };
+}
+
+/** Reuse the office clock and palette in the tab where the world renderer is suspended. */
+export function followOfficeDaylight(paint: (level: number) => void): void {
+  const cycle = new DaylightCycle();
+  const storage = safeLocalStorage();
+  const hour = parseHourParam(location.search);
+  let mode = loadPrefs(storage).daylight;
+  const update = () => paint(cycle.update(performance.now(), mode, hour, new Date()).night);
+  const refresh = () => {
+    mode = loadPrefs(storage).daylight;
+    update();
+  };
+  addEventListener('storage', event => {
+    if (event.storageArea === storage && (event.key === PREFS_KEY || event.key === null)) refresh();
+  });
+  addEventListener('pageshow', refresh);
+  document.addEventListener('visibilitychange', refresh);
+  setInterval(() => { if (!document.hidden) update(); }, 100);
+  update();
 }

@@ -2,7 +2,7 @@ import type { AppearanceParts } from '../../../shared/appearance';
 import type { DemoPermissionKind } from '../../../shared/demo/permission';
 import { DemoSimulator } from '../../../shared/demo/simulator';
 import { tr } from '../../../shared/i18n';
-import type { MessageImage } from '../../../shared/messages';
+import type { MessageImage, MessageSettings } from '../../../shared/messages';
 import type {
   Activity, AgentDetail, AgentInfo, BankedResetConsumeResult, BankedResetCredit,
   BankedResetsSnapshot, FeedItem, OfficeSnapshot, OutboxMessage,
@@ -234,14 +234,15 @@ export class OfficeStore {
     return errorText(await optionalJson(response)) ?? tr("Couldn't save the character (error {0}).", [response.status]);
   }
 
-  async sendMessage(agentId: string, text: string, images?: MessageImage[]): Promise<ServerMessage> {
+  async sendMessage(agentId: string, text: string, images?: MessageImage[], settings?: MessageSettings): Promise<ServerMessage> {
     if (this.mock) return this.stageDemoMessage(agentId, text || tr('Image attachment'));
-    const response = await request('/api/messages', 'POST', { agentId, text, ...(images?.length && { images }) });
+    const response = await request('/api/messages', 'POST', { agentId, text, ...(images?.length && { images }), ...(settings && { settings }) });
     const body = await optionalJson(response);
     if (response.status === 201 && body && typeof body === 'object') return { message: body as OutboxMessage };
     const detail = errorText(body);
     return { error: detail === 'Invalid chat images.' ? tr('Invalid chat images.')
       : detail === 'Attach images in the session terminal.' ? tr('Attach images in the session terminal.')
+      : detail === 'Model selection is unavailable for this session.' ? tr('Model selection is unavailable for this session.')
       : response.status === 413 && images?.length ? tr('These images are too large to send through BitBuddies.')
       : detail ?? tr('error {0}', [response.status]) };
   }

@@ -10,6 +10,7 @@ const linkTones = {
 } satisfies Record<ConnectionState, string>;
 
 export class OfficeLinkIndicator {
+  constructor(private readonly chat = false) {}
   private readonly text = h('span', { class: 'ui-pill__text' });
   readonly el = h('span', { class: 'ui-pill', role: 'status', attrs: { 'aria-live': 'polite' } },
     h('span', { class: 'ui-pill__dot' }), this.text);
@@ -21,10 +22,10 @@ export class OfficeLinkIndicator {
 
   update(state: ConnectionState, seeded: boolean, visitName?: string): void {
     const reading = {
-      open: () => [tr('Connected'), tr("The office event stream is connected.")],
+      open: () => [this.chat ? tr('Connected to the office') : tr('Connected'), tr("The office event stream is connected.")],
       mock: () => [tr('Simulation'), tr('Simulated data in the browser (?mock=1)')],
-      connecting: () => [this.receivedLive ? tr('Reconnecting…') : tr('Connecting…'), tr('No connection to the BitBuddies server')],
-      closed: () => [tr('Disconnected'), tr('No connection to the BitBuddies server')],
+      connecting: () => [this.receivedLive ? (this.chat ? tr('Disconnected from the office') : tr('Reconnecting…')) : tr('Connecting…'), tr('No connection to the BitBuddies server')],
+      closed: () => [this.chat ? tr('Disconnected from the office') : tr('Disconnected'), tr('No connection to the BitBuddies server')],
     };
     const [label, description] = reading[state]();
     this.receivedLive ||= state === 'open';

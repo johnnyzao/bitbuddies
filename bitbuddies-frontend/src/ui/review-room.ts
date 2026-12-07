@@ -57,7 +57,7 @@ function preview(attachment: DeliveryAttachment, url = fileUrl(attachment)): HTM
   return screen;
 }
 
-export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, store: OfficeStore, showDelivery: (delivery: DeliveryInfo) => void): void {
+export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, store: OfficeStore, showDelivery: (delivery: DeliveryInfo) => void): (source: HTMLElement) => void {
   const storage = store.mock ? null : safeLocalStorage();
   const reviewed = new Set<string>();
   try {
@@ -275,16 +275,17 @@ export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, sto
   dialog.addEventListener('click', event => { if (event.target === dialog) leave(); });
   dialog.addEventListener('cancel', event => { event.preventDefault(); leave(); });
   dialog.addEventListener('keydown', event => event.stopPropagation());
-  launch.addEventListener('click', () => {
-    if (!position || dialog.open) return;
-    origin = position;
+  const open = (from: Rect) => {
+    if (dialog.open) return;
+    origin = from;
     picture.inert = true;
     dialog.showModal();
     launch.hidden = true;
     render(world.activeDelivery());
     crt.play(origin, false, finishOpening);
     void refresh();
-  });
+  };
+  launch.addEventListener('click', () => { if (position) open(position); });
   world.onPosition(next => {
     if (position && next && position.x === next.x && position.y === next.y && position.w === next.w && position.h === next.h) return;
     if (!position && !next) return;
@@ -303,4 +304,9 @@ export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, sto
     onAccessChange(syncAccess);
     setInterval(() => { if (!document.hidden) void refresh(); }, REFRESH_MS);
   }
+  return source => {
+    if (!store.mock && !available()) return;
+    const { x, y, width: w, height: h } = source.getBoundingClientRect();
+    open({ x, y, w, h });
+  };
 }

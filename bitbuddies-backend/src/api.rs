@@ -339,6 +339,7 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/messages", post(messages::send).layer(DefaultBodyLimit::max(messages::BODY_LIMIT)))
         .route("/api/messages/{id}", get(messages::status))
         .route("/api/messages/{id}/image-input", get(messages::image_input))
+        .route("/api/messages/{id}/turn-options", get(messages::turn_options))
         .route("/api/messages/{id}/skills", get(messages::skills))
         .route("/api/mod/inbox", post(messages::inbox))
         .route("/api/mod/inbox/ack", post(messages::inbox_ack))

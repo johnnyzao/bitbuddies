@@ -15,11 +15,29 @@ pub(super) enum Effort {
     Ultra,
 }
 
+impl Effort {
+    pub(super) fn arg(self) -> &'static str {
+        match self {
+            Self::Low => "low", Self::Medium => "medium", Self::High => "high",
+            Self::XHigh => "xhigh", Self::Max => "max", Self::Ultra => "ultra",
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Model {
+    pub(super) id: String,
+    pub(super) label: String,
+    pub(super) levels: Vec<Effort>,
+}
+
 #[derive(Deserialize, Serialize)]
 pub(crate) struct Catalog {
     model: String,
     levels: Vec<Effort>,
     default: Option<Effort>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    models: Vec<Model>,
 }
 
 #[derive(Deserialize)]
@@ -66,22 +84,26 @@ fn unavailable() -> ApiError {
 }
 
 pub(crate) async fn list(State(app): State<Arc<App>>, Json(body): Json<Project>) -> ApiResult {
+    Ok(Json(json!(list_for_project(&app, &body.project).await?)))
+}
+
+pub(super) async fn list_for_project(app: &Arc<App>, project: &str) -> Result<Catalog, ApiError> {
     let remote = {
         let mut workspace = app.codex_workspace.lock().expect("codex workspace");
         if !workspace.accepts_effort(&app) {
             return Err(unavailable());
         }
-        if !known_project(&app, &workspace, &body.project) {
+        if !known_project(app, &workspace, project) {
             return Err(not_found());
         }
-        if app.config.docker { Some(workspace.effort_requests.enqueue(body.project.clone())?) } else { None }
+        if app.config.docker { Some(workspace.effort_requests.enqueue(project.to_owned())?) } else { None }
     };
     let levels = match remote {
         Some(reply) => tokio::time::timeout(TIMEOUT + Duration::from_secs(3), reply)
             .await.ok().and_then(Result::ok).flatten(),
-        None => catalog(app.config.codex_bin.as_deref(), &body.project).await,
+        None => catalog(app.config.codex_bin.as_deref(), project).await,
     }.ok_or_else(unavailable)?;
-    Ok(Json(json!(levels)))
+    Ok(levels)
 }
 
 pub(crate) async fn complete(State(app): State<Arc<App>>, headers: HeaderMap, Json(body): Json<CatalogReply>) -> ApiResult {
@@ -109,8 +131,7 @@ fn parse_level(value: &Value) -> Option<Effort> {
     serde_json::from_value(value.clone()).ok()
 }
 
-fn parse_model(config: &Value, entry: &Value) -> Option<Catalog> {
-    let model = entry["displayName"].as_str().or_else(|| entry["model"].as_str())?;
+fn model_levels(entry: &Value) -> Option<Vec<Effort>> {
     let mut levels = Vec::new();
     for level in entry["supportedReasoningEfforts"].as_array()? {
         if let Some(level) = parse_level(&level["reasoningEffort"])
@@ -119,10 +140,24 @@ fn parse_model(config: &Value, entry: &Value) -> Option<Catalog> {
             levels.push(level);
         }
     }
+    Some(levels)
+}
+
+fn parse_model(config: &Value, entry: &Value) -> Option<Catalog> {
+    let model = entry["displayName"].as_str().or_else(|| entry["model"].as_str())?;
+    let levels = model_levels(entry)?;
     let recommended = parse_level(&config["model_reasoning_effort"])
         .or_else(|| parse_level(&entry["defaultReasoningEffort"]))
         .filter(|level| levels.contains(level));
-    Some(Catalog { model: bounded(model.to_owned(), 96), levels, default: recommended })
+    Some(Catalog { model: bounded(model.to_owned(), 96), levels, default: recommended, models: Vec::new() })
+}
+
+fn public_model(entry: &Value) -> Option<Model> {
+    let id = entry["model"].as_str().filter(|id| super::valid_model(id))?;
+    let label = entry["displayName"].as_str().filter(|label| !label.is_empty()).unwrap_or(id);
+    (entry["hidden"] != true).then_some(Model {
+        id: id.into(), label: bounded(label.into(), 96), levels: model_levels(entry)?,
+    })
 }
 
 async fn read(engine: &mut Engine, folder: &FsPath) -> EngineResult<Catalog> {
@@ -136,23 +171,42 @@ async fn read(engine: &mut Engine, folder: &FsPath) -> EngineResult<Catalog> {
     if let Some(provider) = config["model_provider"].as_str() {
         params["modelProvider"] = json!(provider);
     }
+    let mut current = None;
+    let mut models: Vec<Model> = Vec::new();
     for _ in 0..5 {
         let catalog = engine.call("model/list", params.clone()).await?;
-        if let Some(entry) = catalog["data"].as_array().and_then(|entries| entries.iter().find(|entry| {
-            model.map_or(entry["isDefault"] == true, |model| {
+        for entry in catalog["data"].as_array().into_iter().flatten() {
+            if current.is_none() && model.map_or(entry["isDefault"] == true, |model| {
                 entry["model"].as_str() == Some(model) || entry["id"].as_str() == Some(model)
-            })
-        })) {
-            return parse_model(config, entry).ok_or(UNAVAILABLE);
+            }) {
+                current = parse_model(config, entry);
+            }
+            if models.len() < 60 && let Some(option) = public_model(entry)
+                && !models.iter().any(|existing| existing.id == option.id)
+            {
+                models.push(option);
+            }
         }
-        let cursor = catalog["nextCursor"].as_str().filter(|cursor| !cursor.is_empty()).ok_or(UNAVAILABLE)?;
+        let Some(cursor) = catalog["nextCursor"].as_str().filter(|cursor| !cursor.is_empty()) else { break };
         params["cursor"] = json!(cursor);
     }
-    Err(UNAVAILABLE)
+    let mut catalog = current.ok_or(UNAVAILABLE)?;
+    catalog.models = models;
+    Ok(catalog)
 }
 
 pub(super) async fn check(engine: &mut Engine, folder: &FsPath, effort: Effort) -> EngineResult<()> {
     if read(engine, folder).await?.levels.contains(&effort) { Ok(()) } else { Err(UNSUPPORTED) }
+}
+
+pub(super) async fn check_selection(engine: &mut Engine, folder: &FsPath, settings: &ModelSelection) -> EngineResult<()> {
+    let catalog = read(engine, folder).await?;
+    let levels = match &settings.model {
+        Some(id) => &catalog.models.iter().find(|model| &model.id == id)
+            .ok_or("This model is no longer available for the Codex session.")?.levels,
+        None => &catalog.levels,
+    };
+    if settings.effort.is_none_or(|effort| levels.contains(&effort)) { Ok(()) } else { Err(UNSUPPORTED) }
 }
 
 #[cfg(test)]

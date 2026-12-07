@@ -8,9 +8,15 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- No **Centro de chats**, **Novo chat** abre um compositor no próprio separador, com escolha do projeto, do motor e das opções de modelo e esforço disponíveis. Uma permissão pendente pode ser respondida na conversa. O indicador **A pensar** usa os Bits animados na transcrição. Se a ligação ao escritório cair, o chat conserva a conversa e o rascunho e disponibiliza **Tentar agora**.
+
+- A janela do **Centro de chats** segue a preview aprovada. A conversa e o compositor ocupam a largura disponível e o painel **Sessão** abre por defeito em ecrãs largos. O painel reúne o ambiente da sessão, as quotas, a equipa, as alterações registadas e um atalho para a TV da Sala de Revisão. O chat acompanha a definição de luz do escritório em Automático, Dia e Noite. O compositor reúne **Modelo e esforço** num controlo nas conversas Codex geridas pelo BitBuddies e no piloto local Claude Code.
+
 - A **Central de Inteligência** desdobra-se a partir da mesa e volta a recolher para ela. Em ecrãs largos ocupa 1440 × 810 px, tal como a TV da Sala de Revisão. O novo ícone de cérebro, os controlos partilhados e a tipografia seguem a identidade BitBuddies. Na coluna de aprovações, o tempo de resposta tem uma linha própria. A Central, o quadro de Planeamento e a TV passam a abrir em 1,36 s e a fechar em 1,10 s.
 
 - Depois de um push acompanhado pelo GitHub Actions, a sala mostra sirenes azul-gelo com um feixe no chão e uma fita «CI a correr» com um foguetão junto ao texto. Se o CI passar, a sala faz uma festa curta. Se falhar, acende o alarme vermelho. Os pushes feitos pelo Codex em PowerShell aparecem na sala do projeto onde o comando correu, incluindo quando o chat foi aberto sem projeto.
+
+- No Centro de chats, **Abrir numa janela** leva a conversa atual para um separador próprio ligado ao escritório. O botão **Centro de chats**, na barra do escritório e no menu do perfil, abre o separador diretamente. A barra lateral agrupa as conversas por projeto e dá acesso a **Novo chat**, **Pesquisar** e **Histórico**. Os pedidos aparecem à direita e as respostas à esquerda, com autor e hora. Os comandos, resultados e pensamentos ficam em blocos recolhidos que podes abrir com um clique ou através da pesquisa. **Mostrar no escritório** volta ao agente na sala.
 
 - Uma falha do GitHub Actions depois de um push deixa a sala do projeto vermelha e fica registada no Diário de bordo, com a ligação para a execução. O BitBuddies acompanha sozinho as execuções do commit enviado, sem o agente ter de consultar os checks. Um sucesso posterior repõe as luzes. Execuções canceladas ou substituídas por um push mais recente não disparam o alarme. Os comandos corridos no PowerShell pelo Claude Code também contam para os alertas de push, PR e CI. As cópias dos pedidos que as versões recentes do Claude Code guardam no histórico deixam de esconder as atividades reais do agente, incluindo os pushes.
 

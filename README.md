@@ -166,7 +166,7 @@ Clica nas zonas do corpo ao espelho para mudar rosto, cabelo, roupa e acessório
 | **Boletim** | Os pedidos que precisam da tua atenção, com acesso direto ao agente no mapa. |
 | **Mini-Boletim** | A fila de pedidos num canto do mapa, com **Próximo pedido**. |
 | **Painel do agente** | A tarefa, a ação atual, **O que falta**, os comandos em curso e a conversa da sessão selecionada. |
-| **Centro de chats** | As conversas das sessões em separadores, em vista ampla ou compacta, com o monitor de atividade, equipa e utilização. |
+| **Centro de chats** | Abre pela barra ou pelo menu do perfil e acompanha as conversas num separador próprio ligado ao escritório. Podes começar um chat, consultar o histórico, responder a pedidos de permissão e ver os detalhes da sessão e das subscrições. |
 | **Passagem de Turno** | O resumo do que aconteceu desde a última consulta. |
 | **Diário de bordo** | O histórico registado pelo servidor e o replay das sessões disponíveis. |
 | **O meu dia** | Tempos de espera, atividade e consumo, quando há dados. |

@@ -49,7 +49,7 @@ import { OfficeTerminalRoute } from './office-terminal-route';
 import type { OfficeViewContext, OfficeVisitUi, UiComponent, UiContext } from './context';
 import { DayLauncher } from './daystats-launcher';
 import { RoomRenamer } from './roomrename';
-import { h } from './dom';
+import { h, iconButton } from './dom';
 import { installControlFeedback } from './icons';
 import { Drawer } from './drawer';
 import { FeedPanel } from './feed';
@@ -57,6 +57,7 @@ import { HelpDialog } from './help';
 import { HistoryDialog } from './history';
 import { Deliveries } from './deliveries';
 import { mountReviewRoom } from './review-room';
+import { ICONS } from './icons';
 import { Notifier } from './notify';
 import { PERMISSION_FOCUS_EVENT } from './permission';
 import { focusNextRequest } from './request-queue';
@@ -73,6 +74,9 @@ import { PtyPanel } from './pty';
 import { TimelapsePlayer } from './timelapse';
 import { TopBar } from './topbar';
 import { FreeArea } from './viewport';
+import { ChatWindow } from './chat-window';
+import { CHAT_WINDOW_NAME, chatWindowUrl, connectChatWindowLink, OFFICE_WINDOW_NAME, openNamedTab } from './chat-window-link';
+import { initialChatAgent } from './chat-window-model';
 import { tr } from '../../../shared/i18n';
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -82,7 +86,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 type OfficeWorld = ReturnType<typeof import('../world').createWorld>;
 type CircuitEntry = { readonly active: boolean; readonly arrivedFromStreet: boolean; show(): Promise<void> };
 type UiSource =
-  | { kind: 'owner'; store: OfficeStore; fromCircuit: boolean; circuit?: CircuitEntry }
+  | { kind: 'owner'; store: OfficeStore; fromCircuit: boolean; circuit?: CircuitEntry; chatWindow?: { agent: string | null } }
   | { kind: 'visit'; store: OfficeViewStore; visit: OfficeVisitUi };
 
 /** Mount the office chrome against one scene. Only the owner source can mount private tools. */
@@ -90,6 +94,7 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
   const { store } = source;
   const visit = source.kind === 'visit' ? source.visit : undefined;
   const circuit = source.kind === 'owner' ? source.circuit : undefined;
+  const chatWindow = source.kind === 'owner' ? source.chatWindow : undefined;
   const lifetime = new AbortController();
   const { signal } = lifetime;
   installControlFeedback(root);
@@ -190,9 +195,12 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
   topbar = new TopBar(ctx, owner && source.kind === 'owner' ? {
     ctx: owner, fromCircuit: source.fromCircuit, circuit, planningBook: world.planningBook,
     intelligenceTable: world.intelligenceTable, focusVisitor: world.focusVisitor,
+    openChats: chatWindow ? undefined : () => {
+      openNamedTab(CHAT_WINDOW_NAME, chatWindowUrl(undefined, owner.store.mock));
+    },
   } : undefined);
   sidebar = new Sidebar(ctx);
-  if (owner && source.kind === 'owner') tools = mountOfficeTools(owner, world, topbar, source.fromCircuit, circuit);
+  if (owner && source.kind === 'owner') tools = mountOfficeTools(owner, world, topbar, source.fromCircuit, circuit, !!chatWindow);
   drawer = new Drawer(ctx, tools?.drawer);
   const feed = new FeedPanel(ctx);
   settings = new SettingsDialog(ctx, tools?.settings);
@@ -210,6 +218,7 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
   root.addEventListener('office-arrival', () => { loadProjectIcons(); applyLayout(); invalidate(); }, { signal });
 
   const components: UiComponent[] = [topbar, sidebar, drawer, feed, settings, ...(tools?.components ?? [])];
+  if (chatWindow && tools && owner) mountChatWindow(owner, topbar, tools, chatWindow.agent, components);
 
   // ---------------------------------------------------------------- pooled rendering by frame
   const rendering = new OfficeRenderQueue({
@@ -254,7 +263,7 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
     applyLayout();
     invalidate();
   }, { signal });
-  const sceneHasFocus = () => !root.hidden && !circuit?.active;
+  const sceneHasFocus = () => !root.hidden && !circuit?.active && !chatWindow;
   const offShortcuts = attachOfficeShortcuts(globalThis, {
     followsText: target => !sceneHasFocus() || isTypingTarget(target), mock: store.mock,
     editing: () => !!document.querySelector('dialog.bb-popup:modal'),
@@ -302,12 +311,60 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
   return () => lifetime.abort();
 }
 
-function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fromCircuit: boolean, circuit?: CircuitEntry) {
+type OfficeTools = ReturnType<typeof mountOfficeTools>;
+
+/** ?view=chat: the chat center fills the tab, with the sessions sidebar beside it. */
+function mountChatWindow(ctx: UiContext, topbar: TopBar, tools: OfficeTools, requested: string | null, components: UiComponent[]): void {
+  const { root, store } = ctx;
+  root.classList.add('is-chat-window');
+  document.title = tr('Chats') + ' · BitBuddies';
+  const openOffice = () => { openNamedTab(OFFICE_WINDOW_NAME, '/', () => {}); };
+  const openSessions = () => chats.toggleSidebar(true);
+  const projects = topbar.mountChatComposer(openOffice, openSessions);
+  let newChatRequested = false;
+  const chats = new ChatWindow(ctx, {
+    newChat: () => {
+      newChatRequested = true;
+      const current = tools.terminal.agentId;
+      const agent = current ? store.agent(current) : undefined;
+      const room = agent && store.room(agent.roomId);
+      tools.terminal.close();
+      projects?.showChat(true, room?.path, true);
+    },
+    syncNewChat: () => projects?.showChat(!tools.terminal.isOpen),
+    history: () => tools.history.toggle(),
+    openOffice,
+    current: () => tools.terminal.agentId,
+    open: id => tools.router.open(id),
+  });
+  tools.terminal.addBarControl(iconButton(ICONS.sidebar, tr('Sessions'), openSessions, 'ui-chat-launch__sessions'));
+  root.append(chats.el);
+  components.push(chats);
+  const first = () => {
+    const id = newChatRequested ? undefined : initialChatAgent(store.snapshot?.agents ?? [], requested);
+    if (id && !tools.terminal.isOpen) tools.router.open(id);
+  };
+  if (store.snapshot) first();
+  else {
+    const off = store.on('snapshot', () => { off(); first(); });
+    ctx.signal?.addEventListener('abort', off, { once: true });
+  }
+}
+
+function linkButton(label: string, click: (button: HTMLButtonElement) => void, icon?: string): HTMLButtonElement {
+  const mark = icon ? h('span', { class: 'ui-chat__link-icon', attrs: { 'aria-hidden': 'true' } }) : null;
+  if (mark && icon) mark.innerHTML = icon;
+  const button = h('button', { type: 'button', title: label, class: 'ui-btn ui-btn--sm ui-chat__window-link bb-press',
+    attrs: { 'aria-label': label }, on: { click: () => click(button) } }, mark, h('span', { text: label }));
+  return button;
+}
+
+function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fromCircuit: boolean, circuit?: CircuitEntry, windowed = false) {
   const { store, root } = ctx;
   const sound = new SoundControl(ctx);
   const notifier = new Notifier(ctx, sound.board);
   const pty = new PtyPanel(ctx, () => terminal.close());
-  const terminal = new TerminalPanel(ctx, pty);
+  const terminal = new TerminalPanel(ctx, pty, { windowed });
   const history = new HistoryDialog(ctx, terminal);
   terminal.connectHistory(() => history.toggle());
   topbar.addPanelButton(history.button, tr("Session history"), true);
@@ -324,16 +381,36 @@ function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fr
     },
   }, pty, terminal);
   ctx.terminals = router;
-
+  // The office and the chat window talk over a BroadcastChannel: each tab shows what the other asks for.
+  const lifetime = ctx.signal ?? new AbortController().signal;
+  const tell = connectChatWindowLink(message => {
+    if (message.kind === 'open-chat' && windowed && message.agent) router.open(message.agent);
+    else if (message.kind === 'show-agent' && !windowed && ctx.agent(message.agent)) ctx.select({ type: 'agent', id: message.agent }, { focus: true });
+  }, lifetime);
   const deliveries = new Deliveries(ctx, terminal);
-  mountReviewRoom(root, world.reviewScreen, store, delivery => deliveries.openDelivery(delivery));
+  const openReview = mountReviewRoom(root, world.reviewScreen, store, delivery => deliveries.openDelivery(delivery));
+  if (windowed) {
+    const showInOffice = () => {
+      const agent = terminal.agentId;
+      if (agent) openNamedTab(OFFICE_WINDOW_NAME, `/?agent=${encodeURIComponent(agent)}`, () => tell({ kind: 'show-agent', agent }));
+    };
+    terminal.addBarControl(linkButton(tr('Show in the office'), showInOffice, ICONS.office));
+    terminal.connectSessionLinks(linkButton(tr('Show in the office'), showInOffice, ICONS.office),
+      linkButton(tr('Review room TV'), openReview, ICONS.terminal));
+  } else if (typeof window !== 'undefined') {
+    terminal.addBarControl(linkButton(tr('Open in a window'), () => {
+      const agent = terminal.agentId ?? undefined;
+      if (openNamedTab(CHAT_WINDOW_NAME, chatWindowUrl(agent, store.mock), () => tell({ kind: 'open-chat', agent }))) terminal.close();
+    }));
+  }
+
   topbar.addPanelButton(deliveries.button, tr("Deliveries"));
   const goals = new ProjectGoals(ctx, id => deliveries.openById(id));
   const handoff = new ShiftHandoff(ctx, world.receptionDesk, delivery => deliveries.openDelivery(delivery), goals);
   topbar.addPanelButton(handoff.button, tr('Shift handoff'), true);
   const miniBulletin = new MiniBulletin(ctx);
   topbar.addPanelButton(miniBulletin.button, tr('Mini bulletin'), true);
-  const link = typeof location === 'undefined' ? undefined : officeLink(new URL(location.href));
+  const link = typeof location === 'undefined' || windowed ? undefined : officeLink(new URL(location.href));
   if (link) {
     openOfficeLink(link.intent, {
       ready: () => !!store.snapshot,

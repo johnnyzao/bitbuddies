@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TerminalEntry } from '../../../shared/types';
-import { entryKey, parseAppend, parseInit, TerminalLog, type ResultEntry, type ToolEntry } from './terminal-model';
+import { entryKey, isTechnicalRow, parseAppend, parseInit, TerminalLog, type ResultEntry, type ToolEntry } from './terminal-model';
 import { itemVisible } from './termtools';
 
 const prompt = (id: string): TerminalEntry => ({ kind: 'user', id, at: 1, text: 'Run the tests' });
@@ -8,6 +8,22 @@ const call = (id: string): ToolEntry => ({ kind: 'tool', id, at: 2, tool: 'Bash'
 const output = (id: string, toolUseId: string): ResultEntry => ({ kind: 'result', id, at: 3, toolUseId, text: 'Passed' });
 
 describe('terminal transcript window', () => {
+  it('keeps questions, notices, and messages out of the technical disclosure', () => {
+    const log = new TerminalLog();
+    const { added } = log.push([
+      prompt('prompt'),
+      { kind: 'thinking', id: 'thought', at: 1 },
+      call('call'),
+      output('orphan', 'unknown'),
+      { ...call('question'), tool: 'AskUserQuestion' },
+      { kind: 'system', id: 'notice', at: 4, text: 'Context compacted' },
+      { kind: 'assistant', id: 'reply', at: 5, text: 'Done' },
+    ]);
+    expect(added.filter(isTechnicalRow).map(row => row.key)).toEqual([
+      'thinking:thought', 'tool:call', 'result:orphan',
+    ]);
+  });
+
   it('only exposes the latest thinking row until a new event or a reset', () => {
     const log = new TerminalLog();
     const first = { kind: 'thinking', id: 'first', at: 2 } as const;

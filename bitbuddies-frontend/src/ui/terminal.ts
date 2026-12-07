@@ -1,8 +1,10 @@
 import type { AgentInfo, Provider, RecentSession } from '../../../shared/types';
 import { describeWaitingFor } from '../../../shared/activity';
 import { intlLocale, tr } from '../../../shared/i18n';
+import { access } from '../net/access';
 import { TranscriptStream, type TranscriptConnection } from '../net/transcript-stream';
 import { ChatEngineBadge, ChatMonitor, ChatNavigation } from './chat-center';
+import { ChatOfficeConnection } from './chat-office-connection';
 import { ChatQuestion, TerminalQuestion, terminalChatQuestion } from './chat-question';
 import './chat-center.css';
 import { attachScrollbar } from './component-motion';
@@ -13,6 +15,7 @@ import { calendarDayDiff, formatClock, formatDateTime, formatDuration, formatEla
 import { ICONS } from './icons';
 import { roleLabel, shellWaitIn } from './model';
 import { Movable } from './movable';
+import { PermissionCard } from './permission';
 import { providerOf } from './provider';
 import type { PtyControl } from './pty';
 import { completedReply, markVisibleReply } from './session-reply';
@@ -178,6 +181,10 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private readonly stream: TranscriptStream;
   private readonly viewport: TranscriptViewport;
   private readonly question: ChatQuestion;
+  private readonly permission?: PermissionCard;
+  private readonly officeConnection?: ChatOfficeConnection;
+  private readonly offlineDraft = h('p', { class: 'ui-chat__offline-draft', hidden: true,
+    text: tr('Your draft stays here. You can send it when the office reconnects.') });
   private readonly terminalQuestion: TerminalQuestion;
   private readonly actions?: TermActions;
   private readonly tabs: TermTabs;
@@ -196,8 +203,15 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private previousFocus?: HTMLElement | null;
   private latestAgent?: AgentInfo;
   private connection: TranscriptConnection = 'connecting';
+  private readonly windowed: boolean;
+  private readonly headingTitle = h('h2', { text: tr('Chat center') });
+  private readonly composerProject = h('span', { class: 'ui-chat__composer-project' });
+  private readonly composerLocation = h('span', { class: 'ui-chat__composer-location', text: tr('This computer') });
+  private readonly windowActions = h('div', { class: 'ui-chat__window-actions' });
 
-  constructor(private readonly ctx: UiContext, pty?: PtyControl) {
+  /** `windowed`: the chat center fills its own browser tab (?view=chat) instead of floating over the office. */
+  constructor(private readonly ctx: UiContext, pty?: PtyControl, options: { windowed?: boolean } = {}) {
+    this.windowed = !!options.windowed;
     this.stream = new TranscriptStream({
       state: connection => this.setConnection(connection),
       snapshot: data => {
@@ -211,39 +225,62 @@ export class TerminalPanel implements UiComponent, TerminalControl {
       },
     });
     this.alert = h('div', { class: 'ui-term__alert', role: 'alert', hidden: true }, this.alertText, this.retry);
-    this.viewport = new TranscriptViewport(this.alert, () => ctx.now(), () => this.readReply(), message => ctx.announce(message));
+    this.viewport = new TranscriptViewport(this.alert, () => ctx.now(), () => this.readReply(), message => ctx.announce(message),
+      this.windowed ? () => {
+        const agent = this.latestAgent;
+        const source = agent ?? (this.target?.type === 'archive' ? this.target.session : undefined);
+        return { name: agent?.name ?? tr('Agent'), provider: source && providerOf(source) };
+      } : undefined);
     this.question = new ChatQuestion(ctx);
+    if (this.windowed) {
+      this.permission = new PermissionCard(ctx, true);
+      this.officeConnection = new ChatOfficeConnection(ctx);
+    }
     this.terminalQuestion = new TerminalQuestion(ctx);
     this.actions = pty && new TermActions(ctx, pty, true);
     this.tabs = new TermTabs(ctx, true);
     const open = (id: string) => ctx.terminals?.open(id);
     this.navigation = new ChatNavigation(open);
-    this.monitor = new ChatMonitor(ctx, open);
+    this.monitor = new ChatMonitor(ctx, open, this.windowed);
     this.footer = new TranscriptFooter(() => this.updateFooter());
-    this.composer = new MessageComposer(ctx, 'terminal', { onEscape: () => this.viewport.focus() });
+    this.composer = new MessageComposer(ctx, 'terminal', {
+      onEscape: () => this.viewport.focus(), chooseModel: this.windowed, pauseWhenOfficeDisconnects: this.windowed,
+    });
     this.composer.el.querySelector('.ui-term__prompt')?.classList.add('bb-field');
 
     const symbol = h('span', { class: 'ui-term__icon', attrs: { 'aria-hidden': 'true' } });
     symbol.innerHTML = ICONS.terminal;
-    const identity = h('div', { class: 'ui-term__who' }, this.account, this.title, this.provider.el, this.role, this.room);
+    const identity = this.windowed
+      ? h('div', { class: 'ui-term__who' }, this.account, this.role, this.provider.el, this.room)
+      : h('div', { class: 'ui-term__who' }, this.account, this.title, this.provider.el, this.role, this.room);
     const close = iconButton(ICONS.close, tr("Close terminal (Esc)"), () => this.close(), 'ui-icon-btn--sm ui-term__close');
     this.maximize = iconButton(ICONS.maximize, tr('Expand to full screen'), () => this.changeSize(), 'ui-icon-btn--sm ui-term__max');
     this.historyButton = iconButton(ICONS.clock, tr('Session history'), () => this.showHistory?.(), 'ui-icon-btn--sm ui-chat__history');
-    const heading = h('div', { class: 'ui-chat__heading' }, h('h2', { text: tr('Chat center') }), identity);
-    const bar = h('div', { class: 'ui-term__bar' }, symbol, heading, this.reconnecting, this.actions?.el, this.maximize, close);
+    const heading = h('div', { class: 'ui-chat__heading' }, this.headingTitle, identity);
+    const viewTools = h('div', { class: 'ui-chat__tools-actions' }, this.viewport.search.button, this.monitor.button);
+    const bar = h('div', { class: 'ui-term__bar' }, this.windowed ? null : symbol, heading, this.reconnecting, this.actions?.el,
+      this.windowed ? this.windowActions : null, this.windowed ? viewTools : null, this.maximize, this.windowed ? null : close);
     const sessions = h('div', { class: 'ui-chat__sessions' }, this.tabs.el, this.navigation.compact, this.historyButton);
-    const tools = h('div', { class: 'ui-chat__tools' }, this.caption, this.viewport.tools,
-      h('div', { class: 'ui-chat__tools-actions' }, this.viewport.search.button, this.monitor.button));
-    const foot = h('div', { class: 'ui-term__foot' }, this.footer.el, this.composer.el);
+    const tools = this.windowed
+      ? h('div', { class: 'ui-chat__tools' }, this.viewport.search.el)
+      : h('div', { class: 'ui-chat__tools' }, this.caption, this.viewport.tools, viewTools);
+    const foot = h('div', { class: 'ui-term__foot' }, ...(this.windowed ? [
+      h('div', { class: 'ui-chat__composer' },
+        h('div', { class: 'ui-chat__composer-strip' }, this.composerProject, this.composerLocation,
+          this.footer.el), this.composer.el), this.offlineDraft,
+    ] : [this.footer.el, this.composer.el]));
     const scroll = this.viewport.scroll;
     const next = scroll.nextSibling;
     const frame = attachScrollbar(scroll, tr('Session conversation'));
     frame.el.classList.add('ui-chat__scroll');
     this.viewport.el.insertBefore(frame.el, next);
+    const conversation = h('div', { class: 'ui-chat__conversation' }, tools, this.viewport.el, foot);
+    const workspace = h('div', { class: 'ui-chat__workspace' }, conversation, this.monitor.el);
+    if (this.windowed) conversation.prepend(bar, sessions, this.officeConnection!.el);
     this.el = h('section', { class: 'ui-term ui-chat-center', role: 'dialog', hidden: true, tabIndex: -1, attrs: { 'aria-label': tr('Chat center') } },
-      bar, sessions, h('div', { class: 'ui-chat__workspace' },
-        h('div', { class: 'ui-chat__conversation' }, tools, this.viewport.el, foot), this.monitor.el));
-    this.movable = new Movable(this.el, bar, { key: 'bitbuddies.move.chat-center.r2', enabled: () => !ctx.isNarrow(), onMove: () => this.layout() });
+      this.windowed ? null : bar, this.windowed ? null : sessions, workspace);
+    this.el.classList.toggle('is-window', this.windowed);
+    this.movable = new Movable(this.el, bar, { key: 'bitbuddies.move.chat-center.r2', enabled: () => !this.windowed && !ctx.isNarrow(), onMove: () => this.layout() });
     this.layout();
     const lifetime = 'signal' in ctx && ctx.signal instanceof AbortSignal ? ctx.signal : undefined;
     addEventListener('resize', () => { this.stopMotion(); this.layout(); }, { signal: lifetime });
@@ -255,10 +292,18 @@ export class TerminalPanel implements UiComponent, TerminalControl {
 
   connectHistory(open: () => void): void { this.showHistory = open; }
 
+  /** Adds a control to the title bar, before the size button. */
+  addBarControl(control: HTMLElement): void {
+    if (this.windowed) this.windowActions.append(control);
+    else this.maximize.before(control);
+  }
+
+  connectSessionLinks(office: HTMLButtonElement, review: HTMLButtonElement): void { this.monitor.setLinks(office, review); }
+
   private layout(): void {
-    const wide = this.el.classList.contains('is-max') && innerWidth > 700;
+    const wide = (this.windowed || this.el.classList.contains('is-max')) && innerWidth > 700;
     this.el.classList.toggle('is-compact', !wide);
-    this.monitor.layout(!wide || innerWidth <= 900);
+    this.monitor.layout(!wide || innerWidth <= (this.windowed ? 1000 : 900));
     const title = wide ? tr('Restore size') : tr('Expand to full screen');
     if (this.maximize.title !== title) {
       this.maximize.title = title;
@@ -266,7 +311,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
       this.maximize.innerHTML = wide ? ICONS.restore : ICONS.maximize;
     }
     this.maximize.ariaPressed = String(wide);
-    setHidden(this.maximize, innerWidth <= 700);
+    setHidden(this.maximize, this.windowed || innerWidth <= 700);
   }
 
   private stopMotion(): void {
@@ -357,6 +402,8 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   }
 
   render(): void {
+    const disconnected = this.officeConnection?.render(this.isOpen) ?? false;
+    setHidden(this.offlineDraft, !disconnected);
     const target = this.target;
     if (!target) return;
     const live = target.type === 'live' ? this.ctx.agent(target.id) : undefined;
@@ -366,18 +413,24 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.navigation.render(this.tabs.sessions, live ?? (target.type === 'live' ? this.latestAgent : undefined));
     this.actions?.render(live ?? null);
     this.composer.render(live, target.id);
-    const question = this.question.render(live);
-    const terminalQuestion = question ? undefined : this.terminalQuestion.render(live);
-    this.viewport.presentQuestion(question ? this.question.el : terminalQuestion, question?.questionUseId);
-    this.viewport.setLiveThinking(this.connection === 'open' && live?.status === 'working' && !this.ctx.store.replaying);
+    this.permission?.render(live);
+    const permission = this.permission?.visible ? this.permission.el : undefined;
+    const question = permission ? undefined : this.question.render(live);
+    const terminalQuestion = permission || question ? undefined : this.terminalQuestion.render(live);
+    this.viewport.presentQuestion(permission ?? (question ? this.question.el : terminalQuestion), question?.questionUseId);
+    const working = live?.status === 'working' && !live.permission && !this.ctx.store.replaying;
+    const starting = target.type === 'starting-codex' && !target.launch.error;
+    this.viewport.setLiveThinking((working && (this.connection === 'open' || (this.windowed && disconnected))) || (this.windowed && starting),
+      live?.name ?? tr('The agent'));
     this.updateFooter(live);
     const title = target.type === 'archive' ? target.session.title?.trim() || tr('Untitled session')
       : target.type === 'starting-codex' ? target.launch.project : this.latestAgent?.title?.trim() || this.latestAgent?.name || '';
-    setText(this.caption, title);
-    setTitle(this.caption, title);
+    const titleElement = this.windowed ? this.headingTitle : this.caption;
+    setText(titleElement, title || tr('Chat center'));
+    setTitle(titleElement, title);
     const status = target.type === 'starting-codex' ? target.launch.error || tr("Starting the {0} session…", [target.launch.engine ?? 'Codex'])
       : this.connection === 'open' ? tr('Connected') : this.connection === 'failed' ? tr('Connection unavailable') : tr('reconnecting…');
-    this.monitor.render(live, title, status);
+    this.monitor.render(live, title, status, target.type === 'archive' ? target.session : undefined);
     if (target.type === 'starting-codex') {
       setHidden(this.alert, !target.launch.error);
       if (target.launch.error) setText(this.alertText, target.launch.error);
@@ -404,9 +457,9 @@ export class TerminalPanel implements UiComponent, TerminalControl {
         this.viewport.snapshot({ agentId: id, entries: [{ kind: 'user', id, at, text }], truncated: false });
       }
       this.el.classList.toggle('is-session', target.type === 'archive');
-      if (this.el.hidden) this.movable.restore();
+      if (this.el.hidden && !this.windowed) this.movable.restore();
       this.el.hidden = false;
-      if (!this.opened) {
+      if (!this.opened && !this.windowed) {
         this.opened = true;
         if (innerWidth > 700 && !this.movable.floating) this.movable.toggleMaximize(true);
       }
@@ -452,6 +505,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     if (archive) updateAccountChip(this.account, this.ctx.account(archive.account), archive.account, archive.provider);
     setText(this.title, name);
     setTitle(this.title, archive ? name : '');
+    setHidden(this.title, this.windowed && (name === agent?.title?.trim() || !agent?.title?.trim()));
     this.provider.render(starting ? (starting.engine ? 'claude' : 'codex') : archive || agent ? providerOf(archive ?? agent) : undefined);
     setHidden(this.role, !agent);
     if (agent) {
@@ -459,10 +513,14 @@ export class TerminalPanel implements UiComponent, TerminalControl {
       setText(this.role, roleLabel(agent));
     }
     const roomLabel = archive ? [sessionProjectName(archive), formatDateTime(archive.firstAt ?? archive.lastAt)].join(' · ')
+      : this.windowed ? [agent?.name, officeRoom?.name, agent?.gitBranch].filter(Boolean).join(' · ')
       : officeRoom ? tr("room {0}", [officeRoom.name]) : '';
     setText(this.room, roomLabel);
     setTitle(this.room, archive ? archive.project ?? archive.projectDir : officeRoom?.path ?? '');
-    setHidden(this.room, !archive && !officeRoom);
+    setHidden(this.room, !roomLabel);
+    if (this.windowed) setText(this.composerProject,
+      [officeRoom?.name ?? (archive ? sessionProjectName(archive) : starting?.project), agent?.gitBranch].filter(Boolean).join(' · '));
+    setHidden(this.composerLocation, !this.ctx.store.mock && !access().local);
     setAttr(this.el, 'aria-label', archive ? tr("Session {0} terminal", [name]) : tr("{0}'s terminal", [name]));
     this.el.classList.toggle('is-gone', !starting && !archive && !live);
   }

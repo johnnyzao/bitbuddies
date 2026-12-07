@@ -68,6 +68,20 @@ A Central de Projetos reúne numa lista os projetos encontrados na pasta `Projec
 
 Os menus da Central usam a cor de campo e realçam a opção selecionada em amarelo de lanterna. Os seletores nativos mostram uma seta pixelizada sobre a cor de estrutura, e o contorno de foco acompanha o tema. Escape fecha o menu e devolve o foco ao seletor, mantendo a Central aberta. [Paleta Farol atlântico](../../paleta/README.md)
 
+### Centro de chats em janela própria
+
+Aprovado a 7 de dezembro de 2026 para usar num segundo monitor. **Abrir numa janela** destaca a conversa atual do Centro de chats para um separador que acompanha as mesmas sessões e os mesmos estados do escritório. **Abrir o escritório** volta ao mapa e **Mostrar no escritório** foca a sala do agente. A revisão de entregas mantém o seu lugar no escritório. O IDE externo fica em pausa até haver experiência com a janela.
+
+O separador segue a [preview aprovada](../../../.runtime/previews/centro-de-chats-janela/index.html). A conversa e o compositor usam a largura disponível entre as barras laterais. O painel **Sessão** abre por defeito em ecrãs largos e reúne o ambiente, o motor, as quotas, a equipa, as alterações registadas e o atalho para a TV da Sala de Revisão. Em ecrãs estreitos, o painel abre a pedido para dar espaço à conversa. A paleta acompanha a preferência do escritório em Automático, Dia e Noite.
+
+O botão **Centro de chats** está na barra do escritório e no menu do perfil e abre o separador mesmo sem um agente selecionado. O cabeçalho mostra a conversa atual. Os comandos e resultados aparecem em blocos recolhidos e os pedidos de intervenção continuam visíveis no fluxo da conversa. O seletor junto à escrita reúne o modelo e o esforço quando o motor aceita essas opções por mensagem.
+
+**Novo chat** abre no próprio separador, com o projeto e o motor à escolha e as quotas no painel **Subscrições**. As permissões aparecem num cartão âmbar na conversa, com as opções autorizadas pelo motor. Os Bits animados indicam que o agente está a pensar. Durante uma quebra de ligação, o aviso mantém a conversa legível, disponibiliza **Tentar agora** e pausa o envio até a ligação voltar.
+
+Os pedidos aparecem à direita e as respostas começam à esquerda, com autor e hora. O compositor ocupa a mesma largura da conversa e reúne a caixa de escrita, os controlos e o estado atual.
+
+A barra lateral agrupa as conversas por projeto, destaca pedidos de atenção e reúne **Novo chat**, **Pesquisar**, **Abrir o escritório** e **Histórico**. O histórico abre numa janela própria com pesquisa e acesso às sessões anteriores. As sessões terminadas abrem em modo de leitura. As subscrições mostram o motor e a utilização da conta. A vista conserva a conversa e o compositor partilhados com o escritório, assim como os campos, botões, barras de deslocamento e molduras da identidade. [Implementação da janela](../../../bitbuddies-frontend/src/ui/chat-window.ts)
+
 ### Salas de Revisão e Planeamento
 
 A Sala de Revisão fica a nascente da copa, com ecrã de projeção centrado, dois bancos virados para o ecrã e luminárias de chão. O painel deixa comparar as capturas incluídas nas entregas dos agentes, abrir prévias e consultar a entrega completa. A luz âmbar junto à entrada indica entregas visuais por rever. O estado da revisão fica guardado no navegador. [Estúdio do SAMS](https://samsai.co/)

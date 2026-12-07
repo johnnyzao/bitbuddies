@@ -1,5 +1,6 @@
 import { intlLocale, tr } from '../../../shared/i18n';
-import type { AgentInfo, Provider } from '../../../shared/types';
+import type { AgentInfo, Provider, RecentSession } from '../../../shared/types';
+import { createAvatar } from './avatar';
 import { attachScrollbar, ChoiceMenu, type ChoiceOption } from './component-motion';
 import type { UiContext } from './context';
 import { h, iconButton, setAttr, setHidden, setText } from './dom';
@@ -9,16 +10,11 @@ import { statusLabel } from './model';
 import { PROVIDER_NAME, providerOf } from './provider';
 import { readUsageCard } from './usage-card-model';
 import { UsageCircuit } from './usage-circuit';
-import { updateUsagePortrait } from './usage-portrait';
+import { createChatEngineMark as providerMark } from './usage-portrait';
+import { createStatusDot, updateStatusDot } from './widgets';
 
 type SessionOption = ChoiceOption & { provider: Provider };
 const count = new Intl.NumberFormat(intlLocale());
-
-function providerMark(provider: Provider): HTMLElement {
-  const mark = h('span', { class: 'ui-chat__engine', attrs: { 'aria-hidden': 'true' } });
-  updateUsagePortrait(mark, mark, provider);
-  return mark;
-}
 
 export class ChatEngineBadge {
   private readonly label = h('span');
@@ -109,14 +105,17 @@ export class ChatMonitor {
   private readonly body = h('div', { class: 'ui-chat__monitor-body' });
   private readonly close: HTMLButtonElement;
   private readonly quota = new UsageCircuit();
-  private readonly modes = { wide: true, compact: false };
+  private readonly modes: { wide: boolean; compact: boolean };
   private compact = false;
   private signature = '';
   private leaving?: HTMLElement;
   private transition?: Animation;
+  private officeLink?: HTMLButtonElement;
+  private reviewLink?: HTMLButtonElement;
 
-  constructor(private readonly ctx: UiContext, private readonly open: (id: string) => void) {
-    const title = tr('Activity & team');
+  constructor(private readonly ctx: UiContext, private readonly open: (id: string) => void, private readonly windowed = false) {
+    this.modes = { wide: true, compact: false };
+    const title = windowed ? tr('Session') : tr('Activity & team');
     this.button = iconButton(ICONS.sidebar, title, () => this.setOpen(!this.isOpen, true), 'ui-icon-btn--sm');
     this.close = iconButton(ICONS.close, tr('Close'), () => this.setOpen(false, true), 'ui-icon-btn--sm');
     this.el = h('aside', { class: 'ui-chat__monitor', attrs: { id: 'chat-monitor', 'aria-label': title } },
@@ -125,6 +124,11 @@ export class ChatMonitor {
   }
 
   get isOpen(): boolean { return this.modes[this.compact ? 'compact' : 'wide']; }
+
+  setLinks(office: HTMLButtonElement, review: HTMLButtonElement): void {
+    this.officeLink = office;
+    this.reviewLink = review;
+  }
 
   layout(compact: boolean): void {
     this.cancelMotion();
@@ -190,7 +194,7 @@ export class ChatMonitor {
   }
 
   escape(): boolean {
-    if (!this.compact || !this.isOpen) return false;
+    if (!this.isOpen || !(this.compact || this.windowed)) return false;
     this.setOpen(false, true);
     return true;
   }
@@ -201,14 +205,19 @@ export class ChatMonitor {
     this.button.classList.toggle('is-on', this.isOpen);
   }
 
-  render(agent: AgentInfo | undefined, title: string, connection: string): void {
+  render(agent: AgentInfo | undefined, title: string, connection: string, archive?: RecentSession): void {
     if (!this.isOpen) return;
     const snapshot = this.ctx.store.snapshot;
-    const account = agent && this.ctx.account(agent.account);
+    const accountId = agent?.account ?? archive?.account;
+    const account = accountId && this.ctx.account(accountId) || undefined;
     const reading = account && readUsageCard(account, this.ctx.now());
     const team = agent ? (snapshot?.agents ?? []).filter(member => member.parentId === agent.id && member.roomId === agent.roomId) : [];
     const parent = agent?.parentId ? this.ctx.agent(agent.parentId) : undefined;
     const activity = agent?.recent.slice(0, 5) ?? [];
+    if (this.windowed) {
+      this.renderSession(agent, archive, title, connection, account, reading, parent ? [parent, ...team] : team);
+      return;
+    }
     const signature = JSON.stringify([agent?.id, agent?.status, agent?.stats, title, connection, account?.name, reading?.state,
       reading?.five, reading?.week, reading?.groups, reading?.note, parent?.id, team.map(member => [member.id, member.name, member.status]), activity]);
     if (this.signature === signature) return;
@@ -231,5 +240,65 @@ export class ChatMonitor {
         section(tr('Activity'), ...(activity.length ? activity.map(event => line(formatClock(event.at, false), event.text)) : [empty()])),
       ] : []),
     );
+  }
+
+  private renderSession(agent: AgentInfo | undefined, archive: RecentSession | undefined, title: string, connection: string,
+    account: ReturnType<UiContext['account']>, reading: ReturnType<typeof readUsageCard> | undefined, team: AgentInfo[]): void {
+    const room = agent && this.ctx.store.room(agent.roomId);
+    const folder = room?.path ?? archive?.projectDir;
+    const project = room?.name ?? archive?.project?.split(/[\\/]/).filter(Boolean).at(-1);
+    const provider = agent || archive ? providerOf(agent ?? archive) : undefined;
+    const engine = [provider && PROVIDER_NAME[provider], agent?.model].filter(Boolean).join(' · ');
+    const canReview = this.ctx.store.mock || !!this.ctx.store.snapshot?.meta.terminal;
+    const edits = agent?.recent.filter(event => !event.error && (event.kind === 'edit' || event.kind === 'write')).slice(0, 4) ?? [];
+    const added = agent?.stats.linesAdded;
+    const removed = agent?.stats.linesRemoved;
+    const signature = JSON.stringify([agent?.id, agent?.name, agent?.seed, agent?.parts, agent?.status, archive?.sessionId,
+      folder, project, agent?.gitBranch, engine, title, agent ? null : connection, account?.name, reading, canReview,
+      team.map(person => [person.id, person.name, person.title, person.status]), edits, added, removed]);
+    if (this.signature === signature) return;
+    this.signature = signature;
+    const section = (heading: string, ...content: HTMLElement[]) => h('section', { class: 'ui-chat__monitor-section' },
+      h('h3', { text: heading }), ...content);
+    const line = (label: string, value: string) => h('p', { class: 'ui-chat__monitor-line' },
+      h('span', { text: label }), h('strong', { text: value, title: value }));
+    const identity = (person: AgentInfo) => {
+      const dot = createStatusDot();
+      updateStatusDot(dot, person.status);
+      return h('span', { class: 'ui-chat__session-person' }, createAvatar(person, 'md'),
+        h('span', {}, h('strong', { text: person.title?.trim() || person.name }),
+          h('small', {}, dot, providerMark(providerOf(person)), statusLabel(person.status))));
+    };
+    const parts: HTMLElement[] = [];
+    if (agent) {
+      const dot = createStatusDot();
+      updateStatusDot(dot, agent.status);
+      parts.push(h('section', { class: 'ui-chat__monitor-section' },
+        h('div', { class: 'ui-chat__session-person' }, createAvatar(agent, 'md'),
+          h('div', {}, h('strong', { text: agent.name }), h('small', {}, dot, statusLabel(agent.status)))),
+        this.officeLink));
+    } else {
+      parts.push(h('section', { class: 'ui-chat__monitor-section' }, h('strong', { text: title }), h('p', { text: connection })));
+    }
+    if (engine || folder || project) parts.push(section(tr('Environment'),
+      ...(project ? [line(tr('Project'), project)] : []),
+      ...(folder ? [line(tr('Folder'), folder)] : []),
+      ...(agent?.gitBranch ? [line(tr('Branch'), agent.gitBranch)] : []),
+      ...(engine ? [line(tr('Engine'), engine)] : [])));
+    if (reading && account) {
+      this.quota.update(reading.five.view, reading.week.view, reading.five.resetLabel, reading.week.resetLabel, reading.primaryGroupLabel, reading.groups);
+      parts.push(section([account.name, reading.name].filter(Boolean).join(' · '), this.quota.el,
+        ...(reading.note ? [h('p', { text: reading.note })] : [])));
+    }
+    if (team.length) parts.push(section(tr('Team'), ...team.map(person => h('button', {
+      type: 'button', class: 'ui-chat__member bb-press', on: { click: () => this.open(person.id) },
+    }, identity(person)))));
+    if (added || removed || edits.length) {
+      const diff = [added ? '+' + count.format(added) : '', removed ? '−' + count.format(removed) : ''].filter(Boolean).join(' ');
+      parts.push(section([tr('Changes'), diff].filter(Boolean).join(' · '), ...edits.map(event =>
+        h('p', { class: 'ui-chat__session-edit', text: event.text, title: event.text }))));
+    }
+    if (canReview && this.reviewLink) parts.push(section(tr('Shortcuts'), this.reviewLink));
+    this.body.replaceChildren(...parts);
   }
 }

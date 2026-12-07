@@ -17,6 +17,16 @@ cargo run --locked
 No Windows com a toolchain `x86_64-pc-windows-gnu`, usa o `dlltool.exe` e o `as.exe` da mesma distribuição GNU Binutils, com as DLLs dessa distribuição no `PATH`. Confirma a configuração com `dlltool --version`, `as --version` e `cargo test --locked --workspace`. Se já compilaste dependências com outra ferramenta de ligação, testa num `CARGO_TARGET_DIR` novo para regenerar as bibliotecas de importação.
 
 
+Se a instalação portátil de Rust e GNU Binutils estiver em `.runtime/rust-toolchain`, ativa-a na consola PowerShell a partir da raiz do projeto antes de executar os comandos Docker.
+
+```powershell
+$bitBuddiesRust = Join-Path (Get-Location) '.runtime/rust-toolchain'
+$env:CARGO_HOME = Join-Path $bitBuddiesRust 'cargo'
+$env:RUSTUP_HOME = Join-Path $bitBuddiesRust 'rustup'
+$env:Path = "$(Join-Path $env:CARGO_HOME 'bin');$(Join-Path $bitBuddiesRust 'mingw64/bin');$env:Path"
+cargo --version
+```
+
 Abra `http://127.0.0.1:4747/`. O executável Rust usa o cliente compilado em `bitbuddies-frontend/dist`. `BITBUDDIES_CLIENT_DIR` aceita um caminho alternativo. A aplicação guarda o estado em `~/.bitbuddies-backend`. `BITBUDDIES_DATA_DIR` permite selecionar, por exemplo, uma cópia dos dados da versão 1.0.3.
 
 Para desenvolver, execute `cargo run --locked` numa consola e `npm run dev` noutra. O Vite encaminha `/api` para o Rust. Use o mesmo `BITBUDDIES_PORT` nas duas consolas para escolher outra porta do backend.

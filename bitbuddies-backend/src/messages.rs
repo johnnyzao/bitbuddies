@@ -171,6 +171,7 @@ pub async fn send(
         .as_str()
         .filter(|id| !id.is_empty() && id.len() <= 300)
         .ok_or_else(bad_input)?;
+    let settings = crate::codex_workspace::ModelSelection::parse(body.get("settings"))?;
     let mut attachments = images::parse(body.get("images"))?;
     let text = body["text"]
         .as_str()
@@ -207,7 +208,18 @@ pub async fn send(
             let session = session.to_owned();
             drop(office);
             let receipt = crate::codex_workspace::send_managed_message(
-                state.clone(), agent_id.to_owned(), &session, text, attachments, true,
+                state.clone(), agent_id.to_owned(), &session, text, attachments, true, settings,
+            )?;
+            return Ok((StatusCode::CREATED, receipt));
+        }
+        if settings.is_some() {
+            if provider != Provider::Codex || demo {
+                return Err(crate::codex_workspace::model_selection_unavailable());
+            }
+            let session = session.to_owned();
+            drop(office);
+            let receipt = crate::codex_workspace::send_managed_message(
+                state.clone(), agent_id.to_owned(), &session, text, attachments, false, settings,
             )?;
             return Ok((StatusCode::CREATED, receipt));
         }
@@ -301,6 +313,23 @@ pub(crate) fn images_unavailable() -> ApiError {
 
 fn antigravity_images_ready(state: &App, at: u64) -> bool {
     state.acp.is_some() || (state.config.docker && state.jobs.lock().expect("jobs lock").antigravity_images_ready(at))
+}
+
+pub async fn turn_options(State(state): State<Arc<App>>, Path(id): Path<String>) -> ApiResult {
+    enabled(&state)?;
+    let (thread, pilot) = {
+        let office = state.office.lock().expect("office lock");
+        let agent = office.agent(&id).ok_or_else(not_found)?;
+        if agent["kind"] != "main" || agent["canMessage"] != true
+            || matches!(str_at(agent, "status"), "offline" | "done")
+            || id.starts_with("demo:")
+            || !matches!(str_at(agent, "provider"), "codex" | "claude")
+        {
+            return Err(not_found());
+        }
+        (str_at(agent, "sessionId").to_owned(), agent["provider"] == "claude")
+    };
+    crate::codex_workspace::turn_options(&state, &thread, pilot).await
 }
 
 pub async fn image_input(State(state): State<Arc<App>>, Path(id): Path<String>) -> ApiResult {

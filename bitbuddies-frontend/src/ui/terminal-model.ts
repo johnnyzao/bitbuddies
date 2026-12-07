@@ -11,6 +11,12 @@ export type TerminalItem =
 
 type ToolItem = Extract<TerminalItem, { type: 'tool' }>;
 
+/** Questions and notices stay in the conversation even when technical rows are grouped. */
+export function isTechnicalRow(item: TerminalItem): boolean {
+  if (item.type === 'entry') return item.entry.kind === 'thinking';
+  return item.type === 'orphan' || item.tool.tool !== 'AskUserQuestion';
+}
+
 interface TerminalBatch {
   added: TerminalItem[];
   attached: { toolKey: string; result: ResultEntry }[];

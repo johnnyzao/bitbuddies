@@ -6,6 +6,7 @@ import type { AttachmentLabel } from './project-composer';
 import { projectPathKey } from './project-icons';
 import type { ProjectSkill } from './project-skills';
 import type { EffortCatalog } from './project-effort';
+import type { ChatModelCatalog } from './chat-model-controls';
 
 interface Question {
   id: string;
@@ -41,7 +42,7 @@ interface CodexTabSummary extends Omit<CodexTab, 'messages'> {
 }
 
 interface Conversation { revision: number; messages: CodexMessage[] }
-interface Workspace { root: string | null; projects: string[]; ready: boolean; attachments: boolean; effort?: boolean; claudeImages?: boolean; tabs: CodexTabSummary[] }
+interface Workspace { root: string | null; projects: string[]; ready: boolean; attachments: boolean; effort?: boolean; claudeImages?: boolean; claudeModels?: ChatModelCatalog['models'] | null; tabs: CodexTabSummary[] }
 /** Project id the server reads as the projects root itself, for work that starts before a project folder exists. */
 export const ROOT_PROJECT = '.';
 
@@ -72,8 +73,8 @@ export function tabAction(id: string, action: 'turn' | 'close' | 'decision'): st
   return `/${encodeURIComponent(id)}/${action}`;
 }
 
-async function request<T>(path = '', data?: object): Promise<T> {
-  const response = await fetch(endpoint + path, data === undefined ? { cache: 'no-store', signal: AbortSignal.timeout(5000) } : {
+async function request<T>(path = '', data?: object, base = endpoint): Promise<T> {
+  const response = await fetch(base + path, data === undefined ? { cache: 'no-store', signal: AbortSignal.timeout(5000) } : {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
   });
   const result = await response.json().catch(() => null);
@@ -159,11 +160,19 @@ export class CodexWorkspace {
     return this.act('', data, false);
   }
 
-  async act<T>(path: string, data: object, waitForRefresh = true): Promise<T> {
+  startClaudeWithSettings(data: object): Promise<{ id: string }> {
+    return this.run(() => request('', data, '/api/bitbuddies/claude-image-pilot'), false);
+  }
+
+  act<T>(path: string, data: object, waitForRefresh = true): Promise<T> {
+    return this.run(() => request<T>(path, data), waitForRefresh);
+  }
+
+  private async run<T>(send: () => Promise<T>, waitForRefresh: boolean): Promise<T> {
     this.busy = true;
     this.ctx.invalidate();
     try {
-      const result = await request<T>(path, data);
+      const result = await send();
       const refresh = (this.refresh ?? Promise.resolve()).then(() => this.load());
       if (waitForRefresh) await refresh;
       return result;

@@ -1,11 +1,11 @@
 import type { OutboxMessage, Provider } from '../../../shared/types';
-import type { MessageImage } from '../../../shared/messages';
+import type { MessageImage, MessageSettings } from '../../../shared/messages';
 import { canSend, isSettled, LOST_ERROR, messageText, OFFLINE_ERROR, POLL_LIMIT_MS, pollDelay, timeoutError, type SendState } from './composer-model';
 
 type Channel = {
   clock: () => number;
   later: (delay: number, step: () => void) => void;
-  send: (agent: string, text: string, images?: MessageImage[]) => Promise<{ message: OutboxMessage } | { error: string }>;
+  send: (agent: string, text: string, images?: MessageImage[], settings?: MessageSettings) => Promise<{ message: OutboxMessage } | { error: string }>;
   state: (id: string) => Promise<OutboxMessage | null | undefined>;
 };
 type AgentOutbox = {
@@ -34,7 +34,7 @@ export class ComposerOutbox {
   }
 
   async submit(agent: string, raw: string, provider: Provider, clearView: () => void,
-    images?: { encode: () => Promise<MessageImage[]>; clear: () => void; error: string }): Promise<void> {
+    images?: { encode: () => Promise<MessageImage[]>; clear: () => void; error: string }, settings?: MessageSettings): Promise<void> {
     if (!canSend(raw) && !(images && !raw.trim())) return;
     const saved = this.slot(agent);
     if (this.busy(agent)) return;
@@ -48,7 +48,11 @@ export class ComposerOutbox {
       return;
     }
     let response: Awaited<ReturnType<Channel['send']>>;
-    try { response = attachments ? await this.io.send(agent, messageText(raw), attachments) : await this.io.send(agent, messageText(raw)); }
+    try {
+      const text = messageText(raw);
+      response = settings ? await this.io.send(agent, text, attachments, settings)
+        : attachments ? await this.io.send(agent, text, attachments) : await this.io.send(agent, text);
+    }
     catch { response = { error: OFFLINE_ERROR }; }
     if (saved.dispatch !== dispatch) return;
     if ('error' in response) {

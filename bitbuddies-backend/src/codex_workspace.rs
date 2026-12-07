@@ -87,8 +87,8 @@ mod tests {
             text: "Sample conversation".into(), attachments: Vec::new(), skills: Vec::new(),
         }), false).unwrap();
         assert_eq!(json!(work)["effort"], "ultra");
-        assert_eq!(turn_params("thread", Vec::new(), work.effort)["effort"], "ultra");
-        assert!(turn_params("thread", Vec::new(), None).get("effort").is_none());
+        assert_eq!(turn_params("thread", Vec::new(), work.effort, None)["effort"], "ultra");
+        assert!(turn_params("thread", Vec::new(), None, None).get("effort").is_none());
         app.codex_workspace.lock().unwrap().tabs.insert(tab.id.clone(), tab);
         let base = "/api/bitbuddies/codex";
         let list = json_body(request(&router, Method::GET, &format!("{base}/overview"), None).await).await;
@@ -167,12 +167,67 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn selected_model_and_effort_travel_with_the_managed_turn() {
+        let mut fixture = Fixture::new();
+        fixture.config.docker = true;
+        let (app, _) = fixture.app();
+        let thread = "b159489a-9c2c-4c4a-af67-371dc8fe3dff";
+        let tab = Tab {
+            id: "settings".into(), project: "Project".into(), thread: Some(thread.into()),
+            effort: Some(effort::Effort::Low), claude_pilot: false, messages: Vec::new(), messages_revision: 0,
+            status: "idle", error: None, intervention: None, decision: None, queued: VecDeque::new(),
+            running: None, origin: None,
+        };
+        {
+            let mut workspace = app.codex_workspace.lock().unwrap();
+            workspace.host_seen = now();
+            workspace.host_effort = true;
+            workspace.tabs.insert(tab.id.clone(), tab);
+        }
+        let settings = ModelSelection::parse(Some(&json!({"model":"example-model","effort":"high"}))).unwrap();
+        let reply = send_managed_message(app.clone(), "synthetic-agent".into(), thread, "A test message", vec![], false, settings).unwrap().0;
+        assert_eq!(reply["status"], "queued");
+        let mut workspace = app.codex_workspace.lock().unwrap();
+        let work = Workspace::take(workspace.tabs.get_mut("settings").unwrap()).unwrap();
+        let from_host: Work = serde_json::from_value(json!(work)).unwrap();
+        assert_eq!(from_host.thread.as_deref(), Some(thread));
+        assert_eq!(from_host.prompt.as_deref(), Some("A test message"));
+        let params = turn_params(thread, Vec::new(), from_host.effort, from_host.settings.as_ref());
+        assert_eq!(params["model"], "example-model");
+        assert_eq!(params["effort"], "high");
+        assert!(ModelSelection::parse(Some(&json!({"model":"--flag"}))).is_err());
+        assert!(ModelSelection::parse(Some(&json!({"effort":"high"}))).is_err());
+    }
+
+    #[tokio::test]
+    async fn new_project_prompt_queues_the_selected_model_and_effort() {
+        let mut fixture = Fixture::new();
+        fixture.config.docker = true;
+        let (app, _) = fixture.app();
+        {
+            let mut workspace = app.codex_workspace.lock().unwrap();
+            workspace.host_seen = now();
+            workspace.host_projects = vec!["Project".into()];
+            workspace.host_effort = true;
+        }
+        let body = serde_json::from_value(json!({
+            "project":"Project", "text":"First message", "settings":{"model":"example-model","effort":"high"}
+        })).unwrap();
+        let id = open_tab(app.clone(), body, None).unwrap();
+        let mut workspace = app.codex_workspace.lock().unwrap();
+        let work = Workspace::take(workspace.tabs.get_mut(&id).unwrap()).unwrap();
+        assert!(work.thread.is_none());
+        assert_eq!(json!(work)["settings"], json!({"model":"example-model","effort":"high"}));
+    }
+
+    #[tokio::test]
     async fn claude_image_pilot_owns_only_the_conversation_it_starts() {
         let mut fixture = Fixture::new();
         fixture.config.docker = true;
         let (app, _) = fixture.app();
         let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=";
-        let request = json!({"project":"Project","text":"","images":[{"mime":"image/png","data":png}]});
+        let request = json!({"project":"Project","text":"","images":[{"mime":"image/png","data":png}],
+            "settings":{"model":"sonnet","effort":"high"}});
         assert!(start_claude_pilot(State(app.clone()), Json(request.clone())).await.is_err());
         {
             let mut workspace = app.codex_workspace.lock().unwrap();
@@ -182,6 +237,11 @@ mod tests {
         }
         let launched = start_claude_pilot(State(app.clone()), Json(request)).await.unwrap().0;
         let tab = launched["id"].as_str().unwrap();
+        {
+            let workspace = app.codex_workspace.lock().unwrap();
+            let queued = &workspace.tabs.get(tab).unwrap().queued;
+            assert_eq!(json!(queued.front().unwrap())["settings"], json!({"model":"sonnet","effort":"high"}));
+        }
         let thread = "b159489a-9c2c-4c4a-af67-371dc8fe3dff";
         let mut workspace = app.codex_workspace.lock().unwrap();
         let work = Workspace::take(workspace.tabs.get_mut(tab).unwrap()).unwrap();
@@ -208,6 +268,8 @@ pub(crate) struct Work {
     thread: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     effort: Option<effort::Effort>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    settings: Option<ModelSelection>,
     queued_at: u64,
     #[serde(default)]
     claude_pilot: bool,
@@ -626,6 +688,8 @@ pub(crate) struct Start {
     #[serde(default)]
     effort: Option<effort::Effort>,
     #[serde(default)]
+    settings: Option<Value>,
+    #[serde(default)]
     attachments: Vec<Attachment>,
     #[serde(default)]
     skills: Vec<skills::SkillId>,
@@ -638,6 +702,49 @@ pub(crate) struct Prompt {
     attachments: Vec<Attachment>,
     #[serde(default)]
     skills: Vec<skills::SkillId>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ModelSelection {
+    model: Option<String>,
+    effort: Option<effort::Effort>,
+}
+
+fn valid_model(model: &str) -> bool {
+    !model.is_empty() && model.len() <= 128 && model.as_bytes()[0].is_ascii_alphanumeric()
+        && model.bytes().all(|ch| ch.is_ascii_alphanumeric() || b"-_.:/".contains(&ch))
+}
+
+impl ModelSelection {
+    pub(crate) fn parse(value: Option<&Value>) -> Result<Option<Self>, ApiError> {
+        let Some(value) = value else { return Ok(None) };
+        let selection: Self = serde_json::from_value(value.clone()).map_err(|_| bad_input())?;
+        if selection.model.as_deref().is_some_and(|model| !valid_model(model))
+            || (selection.effort.is_some() && selection.model.is_none()) {
+            return Err(bad_input());
+        }
+        Ok((selection.effort.is_some() || selection.model.is_some()).then_some(selection))
+    }
+}
+
+pub(crate) fn model_selection_unavailable() -> ApiError {
+    error(StatusCode::CONFLICT, "Model selection is unavailable for this session.")
+}
+
+pub(crate) async fn turn_options(app: &Arc<App>, thread: &str, pilot: bool) -> ApiResult {
+    let project = {
+        let workspace = app.codex_workspace.lock().expect("project sessions");
+        let tab = workspace.chat_tab(thread, pilot).ok_or_else(not_found)?;
+        if pilot && workspace.accepts_claude_pilot(app) {
+            return Ok(Json(json!({"models":claude_pilot::models(),"levels":[]})));
+        }
+        if pilot || !workspace.accepts_effort(app) {
+            return Err(model_selection_unavailable());
+        }
+        tab.project.clone()
+    };
+    Ok(Json(json!(effort::list_for_project(app, &project).await?)))
 }
 
 fn known_project(app: &App, workspace: &Workspace, project: &str) -> bool {
@@ -688,6 +795,7 @@ pub(crate) async fn overview(State(app): State<Arc<App>>) -> ApiResult {
     Ok(Json(json!({"root": root, "projects": projects, "ready": workspace.ready(&app),
         "attachments": workspace.accepts_attachments(&app), "effort": workspace.accepts_effort(&app),
         "claudeImagePilot": workspace.accepts_claude_pilot(&app),
+        "claudeModels": workspace.accepts_claude_pilot(&app).then(claude_pilot::models),
         "claudeImages": app.jobs.lock().expect("jobs lock").claude_images_ready(&app.config, now()), "tabs": tabs})))
 }
 
@@ -706,6 +814,10 @@ pub(crate) async fn start(State(app): State<Arc<App>>, Json(body): Json<Start>) 
 pub(crate) async fn start_claude_pilot(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
     let project = body["project"].as_str().ok_or_else(bad_input)?.to_owned();
     let images = crate::messages::images::parse(body.get("images"))?;
+    let settings = ModelSelection::parse(body.get("settings"))?;
+    if settings.as_ref().is_some_and(|settings| !claude_pilot::valid_selection(settings)) {
+        return Err(bad_input());
+    }
     let text = body["text"].as_str().map(str::trim).unwrap_or_default();
     if images.is_empty() && text.is_empty() || text.encode_utf16().count() > 20_000 || text.contains('\0') {
         return Err(bad_input());
@@ -724,7 +836,7 @@ pub(crate) async fn start_claude_pilot(State(app): State<Arc<App>>, Json(body): 
             intervention: None, decision: None, queued: VecDeque::new(), running: None, origin: None,
         };
         let turn = Prompt { text: text.to_owned(), attachments: claude_pilot::attachments(images), skills: Vec::new() };
-        let work = queue(&mut tab, id.clone(), Some(turn), app.config.docker);
+        let work = queue_with_selection(&mut tab, id.clone(), Some(turn), app.config.docker, settings);
         workspace.tabs.insert(id.clone(), tab);
         (id, work)
     };
@@ -738,6 +850,7 @@ pub(crate) fn start_for(app: Arc<App>, project: &str, text: &str, origin: Origin
         project: project.to_owned(),
         text: Some(text.to_owned()),
         effort: None,
+        settings: None,
         attachments: Vec::new(),
         skills: Vec::new(),
     };
@@ -773,6 +886,7 @@ pub(crate) fn tab_state(app: &App, id: &str) -> Option<TabState> {
 }
 
 fn open_tab(app: Arc<App>, body: Start, origin: Option<Origin>) -> Result<String, ApiError> {
+    let settings = ModelSelection::parse(body.settings.as_ref())?;
     let prompt = if body.text.is_some() || !body.attachments.is_empty() || !body.skills.is_empty() {
         Some(valid_prompt(
             body.text.as_deref().unwrap_or_default(),
@@ -782,12 +896,15 @@ fn open_tab(app: Arc<App>, body: Start, origin: Option<Origin>) -> Result<String
     } else {
         None
     };
+    if settings.is_some() && (prompt.is_none() || body.effort.is_some()) {
+        return Err(bad_input());
+    }
     let mut workspace = app.codex_workspace.lock().expect("codex workspace");
     workspace.expire();
     if !workspace.ready(&app) {
         return Err(unavailable());
     }
-    if body.effort.is_some() && !workspace.accepts_effort(&app) {
+    if (body.effort.is_some() || settings.is_some()) && !workspace.accepts_effort(&app) {
         return Err(error(StatusCode::SERVICE_UNAVAILABLE, "The Codex helper does not support reasoning levels yet."));
     }
     if prompt
@@ -824,8 +941,9 @@ fn open_tab(app: Arc<App>, body: Start, origin: Option<Origin>) -> Result<String
         decision: None,
         origin,
     };
-    let work =
-        prompt.and_then(|prompt| queue(&mut tab, id.clone(), Some(prompt), app.config.docker));
+    let work = prompt.and_then(|prompt| {
+        queue_with_selection(&mut tab, id.clone(), Some(prompt), app.config.docker, settings)
+    });
     workspace.tabs.insert(id.clone(), tab);
     drop(workspace);
     run_local(app, work);
@@ -851,7 +969,7 @@ pub(crate) fn send_chat_images(
     text: &str,
     images: Vec<crate::messages::images::Image>,
 ) -> ApiResult {
-    send_managed_message(app, agent, thread, text, images, false)
+    send_managed_message(app, agent, thread, text, images, false, None)
 }
 
 pub(crate) fn send_managed_message(
@@ -861,17 +979,25 @@ pub(crate) fn send_managed_message(
     text: &str,
     images: Vec<crate::messages::images::Image>,
     pilot: bool,
+    settings: Option<ModelSelection>,
 ) -> ApiResult {
     let (receipt, local) = {
         let mut workspace = app.codex_workspace.lock().expect("codex workspace");
         workspace.expire();
-        let limit = if pilot { workspace.pilot_image_limit(&app, thread) }
+        if settings.is_some() && (if pilot { !workspace.accepts_claude_pilot(&app) } else { !workspace.accepts_effort(&app) }) {
+            return Err(model_selection_unavailable());
+        }
+        if let Some(settings) = &settings && pilot && !claude_pilot::valid_selection(settings) {
+            return Err(model_selection_unavailable());
+        }
+        let limit = if images.is_empty() && settings.is_some() { Some(0) }
+            else if pilot { workspace.pilot_image_limit(&app, thread) }
             else { workspace.chat_image_limit(&app, thread) }.ok_or_else(crate::messages::images_unavailable)?;
         // The input has already been decoded and checked. Compare the encoded size without re-decoding.
         if images.iter().map(|image| image.data.len() / 4 * 3 - image.data.bytes().rev().take_while(|byte| *byte == b'=').count()).sum::<usize>() > limit {
             return Err(crate::messages::images::too_large());
         }
-        let id = workspace.chat_tab(thread, pilot).expect("matched managed thread").id.clone();
+        let id = workspace.chat_tab(thread, pilot).ok_or_else(model_selection_unavailable)?.id.clone();
         let tab = workspace.tabs.get_mut(&id).expect("matched managed tab");
         if tab.queued.len() >= MAX_WAITING {
             return Err(error(StatusCode::TOO_MANY_REQUESTS, "The queue for this session is full."));
@@ -880,7 +1006,8 @@ pub(crate) fn send_managed_message(
             label: AttachmentLabel { id: unique_id(), name: format!("image-{}.{}", index + 1, image.extension) },
             data: image.data,
         }).collect();
-        let local = queue(tab, id, Some(Prompt { text: text.trim().to_owned(), attachments, skills: Vec::new() }), app.config.docker);
+        let prompt = Prompt { text: text.trim().to_owned(), attachments, skills: Vec::new() };
+        let local = queue_with_selection(tab, id, Some(prompt), app.config.docker, settings);
         let message = tab.messages.last_mut().expect("queued chat image turn");
         let key = if pilot { format!("native-claude-{}", message.id) } else { format!("native-codex-{}", message.id) };
         message.chat_receipt = Some((agent, now()));
@@ -1056,6 +1183,10 @@ fn dispatch(app: Arc<App>, id: String, prompt: Option<Prompt>) -> ApiResult {
 }
 
 fn queue(tab: &mut Tab, id: String, prompt: Option<Prompt>, docker: bool) -> Option<Work> {
+    queue_with_selection(tab, id, prompt, docker, None)
+}
+
+fn queue_with_selection(tab: &mut Tab, id: String, prompt: Option<Prompt>, docker: bool, settings: Option<ModelSelection>) -> Option<Work> {
     if tab.status == "idle" {
         tab.status = if prompt.is_some() {
             "queued"
@@ -1091,7 +1222,8 @@ fn queue(tab: &mut Tab, id: String, prompt: Option<Prompt>, docker: bool) -> Opt
         id: work_id,
         tab: id,
         project: tab.project.clone(),
-        effort: if prompt.is_some() { tab.effort } else { None },
+        effort: if prompt.is_some() && settings.is_none() { tab.effort } else { None },
+        settings,
         prompt,
         attachments,
         skills,
@@ -1640,6 +1772,16 @@ impl Processes {
         };
         let opened = session.engine.as_mut().expect("codex process");
         let thread = Some(opened.thread.clone());
+        if let Some(settings) = &work.settings {
+            match tokio::time::timeout(Duration::from_secs(8), effort::check_selection(opened, &folder, settings)).await {
+                Ok(Ok(())) => {}
+                Ok(Err(reason)) => return failure(thread, reason),
+                Err(_) => {
+                    session.engine = None;
+                    return failure(thread, effort::UNAVAILABLE);
+                }
+            }
+        }
         if work.thread.as_deref() != Some(&opened.thread) {
             reporter.started(work, &opened.thread).await;
         }
@@ -1720,10 +1862,14 @@ struct Engine {
 type EngineResult<T> = Result<T, &'static str>;
 const PIPE_ERROR: &str = "The connection to Codex ended.";
 
-fn turn_params(thread: &str, input: Vec<Value>, effort: Option<effort::Effort>) -> Value {
+fn turn_params(thread: &str, input: Vec<Value>, effort: Option<effort::Effort>, settings: Option<&ModelSelection>) -> Value {
     let mut params = json!({"threadId": thread, "input": input});
+    let effort = settings.and_then(|settings| settings.effort).or(effort);
     if let Some(effort) = effort {
         params["effort"] = json!(effort);
+    }
+    if let Some(model) = settings.and_then(|settings| settings.model.as_ref()) {
+        params["model"] = json!(model);
     }
     params
 }
@@ -1940,9 +2086,8 @@ impl Engine {
         work: &Work,
         reporter: &Reporter,
     ) -> EngineResult<String> {
-        let started = self
-            .call("turn/start", turn_params(&self.thread, input, work.effort))
-            .await?;
+        let params = turn_params(&self.thread, input, work.effort, work.settings.as_ref());
+        let started = self.call("turn/start", params).await?;
         let turn = started["turn"]["id"].as_str().ok_or(PIPE_ERROR)?;
         let mut reply = String::new();
         loop {

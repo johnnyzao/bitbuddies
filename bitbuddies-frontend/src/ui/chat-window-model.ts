@@ -1,0 +1,81 @@
+// Reading for the chat window sidebar: who needs an answer, the live sessions per project
+// and one line per subscription. Kept free of DOM so the grouping can be tested.
+import type { AccountInfo, AgentInfo, OfficeSnapshot, Provider } from '../../../shared/types';
+import { groupRooms, type AgentNode } from './model';
+import { PROVIDER_NAME, providerOf } from './provider';
+
+export interface ChatWindowProject {
+  id: string;
+  name: string;
+  nodes: AgentNode[];
+}
+
+export interface ChatWindowSubscription {
+  id: string;
+  provider: Provider;
+  label: string;
+  /** Five-hour window when known, otherwise the weekly one. Percent 0–100. */
+  used?: number;
+  window?: 'fiveHour' | 'sevenDay';
+}
+
+export interface ChatWindowReading {
+  attention: AgentInfo[];
+  projects: ChatWindowProject[];
+  subscriptions: ChatWindowSubscription[];
+}
+
+const needsAnswer = (agent: AgentInfo) => agent.status === 'waiting' || !!agent.permission;
+
+export function readChatWindow(office: Pick<OfficeSnapshot, 'rooms' | 'agents' | 'accounts'> | null, query = ''): ChatWindowReading {
+  if (!office) return { attention: [], projects: [], subscriptions: [] };
+  const groups = groupRooms(office, { query, hiddenAccounts: new Set() });
+  const projects = groups.filter(group => group.nodes.length).map(group => ({ id: group.room.id, name: group.room.name, nodes: group.nodes }));
+  const listed = new Set(projects.flatMap(project => project.nodes.flatMap(node => [node.agent.id, ...node.subs.map(sub => sub.id)])));
+  const attention = office.agents.filter(agent => listed.has(agent.id) && needsAnswer(agent))
+    .sort((first, second) => first.statusSince - second.statusSince);
+  return { attention, projects, subscriptions: readSubscriptions(office.accounts) };
+}
+
+/** Engine and plan, as the office's quota cards name them; the account name only separates two accounts of one engine. */
+export function readSubscriptions(accounts: readonly AccountInfo[]): ChatWindowSubscription[] {
+  const perProvider = new Map<Provider, number>();
+  for (const account of accounts) perProvider.set(providerOf(account), (perProvider.get(providerOf(account)) ?? 0) + 1);
+  return accounts.map(account => {
+    const provider = providerOf(account);
+    const parts = [PROVIDER_NAME[provider]];
+    if ((perProvider.get(provider) ?? 0) > 1) parts.push(account.name);
+    if (account.plan) parts.push(account.plan);
+    const five = account.usage?.fiveHour?.utilization;
+    const week = account.usage?.sevenDay?.utilization;
+    const used = five ?? week;
+    return {
+      id: account.id,
+      provider,
+      label: parts.join(' · '),
+      ...(used !== undefined && { used: Math.round(Math.min(100, Math.max(0, used))), window: five !== undefined ? 'fiveHour' as const : 'sevenDay' as const }),
+    };
+  });
+}
+
+/** The session the window opens first: the one waiting longest for you, else the latest main session. */
+export function initialChatAgent(agents: readonly AgentInfo[], requested?: string | null): string | undefined {
+  if (requested && agents.some(agent => agent.id === requested)) return requested;
+  const waiting = agents.filter(needsAnswer).sort((first, second) => first.statusSince - second.statusSince)[0];
+  if (waiting) return waiting.id;
+  return agents.filter(agent => agent.kind === 'main' && agent.status !== 'offline')
+    .sort((first, second) => second.lastEventAt - first.lastEventAt)[0]?.id;
+}
+
+/** Agents that started needing an answer, or appeared, since the previous reading (for the sidebar motion). */
+export function chatWindowChanges(before: ReadonlyMap<string, AgentInfo['status']>, agents: readonly AgentInfo[]): { alerted: string[]; arrived: string[] } {
+  const alerted: string[] = [];
+  const arrived: string[] = [];
+  if (!before.size) return { alerted, arrived };
+  for (const agent of agents) {
+    const previous = before.get(agent.id);
+    if (previous === undefined) arrived.push(agent.id);
+    else if (agent.status === 'waiting' && previous !== 'waiting') alerted.push(agent.id);
+  }
+  return { alerted, arrived };
+}

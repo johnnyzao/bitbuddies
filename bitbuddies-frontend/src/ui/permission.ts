@@ -84,7 +84,7 @@ export class PermissionCard {
   private readonly questions: PermissionQuestions;
   private answerBtn: HTMLButtonElement;
 
-  constructor(private ctx: UiContext) {
+  constructor(private ctx: UiContext, private chat = false) {
     this.interaction = new PermissionInteraction({
       details: (agent, request) => ctx.store.permissionDetail(agent, request),
       send: (request, decision) => ctx.store.decidePermission(request, decision),
@@ -113,7 +113,7 @@ export class PermissionCard {
     this.status = h('p', { class: 'ui-perm__status', role: 'status', attrs: { 'aria-live': 'polite' } });
     this.el = h(
       'section',
-      { class: 'ui-perm', hidden: true, tabIndex: -1 },
+      { class: chat ? 'ui-perm ui-perm--chat' : 'ui-perm', hidden: true, tabIndex: -1 },
       this.heading.element,
       this.toolPanel.tool,
       this.toolPanel.preview,
@@ -148,7 +148,7 @@ export class PermissionCard {
     }
     this.interaction.readDetails(() => this.ctx.invalidate());
     const ui = permissionCardView(p, agent, this.ctx.now(), this.interaction.drafting);
-    this.heading.update(this.el, ui);
+    this.heading.update(this.el, this.chat && !ui.question ? { ...ui, title: tr('Permission pending'), label: tr('Permission pending') } : ui);
 
     const mayRespond = this.isLocal();
     const details = mayRespond ? this.interaction.detail ?? (p.input !== undefined ? p : null) : null;
@@ -159,6 +159,9 @@ export class PermissionCard {
       setHidden(field, !content);
       setText(field, content);
     }
+    if (this.chat) setText(this.remote, this.ctx.store.connection === 'open'
+      ? tr("To answer from here, open BitBuddies at http://localhost (or 127.0.0.1). For now, answer in the terminal.")
+      : tr('Reconnect to the office to answer here.'));
     setHidden(this.remote, mayRespond);
     const busy = this.isBusy();
     setHidden(this.approveBtn, ui.question);
@@ -218,7 +221,7 @@ export class PermissionCard {
 
   /** This page can answer (local port, or remote with permissions released; or mock mode). */
   private isLocal(): boolean {
-    return this.ctx.store.mock || access().permissions;
+    return this.ctx.store.mock || (access().permissions && (!this.chat || this.ctx.store.connection === 'open'));
   }
 
   /** No reply now: sending, already answered or open page from outside the computer. */

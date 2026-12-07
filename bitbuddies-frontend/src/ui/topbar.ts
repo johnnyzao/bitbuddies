@@ -80,6 +80,7 @@ export class TopBar implements UiComponent {
     planningBook: OfficeSurfaceWorld;
     intelligenceTable: OfficeSurfaceWorld;
     focusVisitor(): void;
+    openChats?: () => void;
   }) {
     const { visit, signal } = ctx;
     const { fromCircuit, circuit, planningBook, intelligenceTable } = owner ?? {};
@@ -221,6 +222,10 @@ export class TopBar implements UiComponent {
       window.addEventListener('pageshow', event => { if (event.persisted) circuitProfile?.refresh(); });
     }
     const menu = h('div', { class: 'on-call-menu' }, this.toolsButton, this.tools);
+    const openChats = owner?.openChats;
+    const chats = openChats && iconButton(ICONS.terminal, tr('Chat center'), openChats, 'on-call-chat-window');
+    chats?.append(h('span', { text: tr('Chat center'), attrs: { 'aria-hidden': 'true' } }));
+    if (openChats) this.addPanelButton(iconButton(ICONS.terminal, tr('Chat center'), openChats), tr('Chat center'));
     const clickedTool = (event: Event) => event.target instanceof Element ? event.target.closest('button') : null;
     this.tools.addEventListener('click', event => {
       const tool = clickedTool(event);
@@ -269,7 +274,7 @@ export class TopBar implements UiComponent {
         this.summaryButton,
         this.summary,
       ),
-      h('div', { class: 'ui-topbar__right' }, demoActions, viewGroup, this.usage?.el, menu, entryButton),
+      h('div', { class: 'ui-topbar__right' }, demoActions, viewGroup, this.usage?.el, chats, menu, entryButton),
     );
     if (typeof ResizeObserver === 'function') {
       const observer = new ResizeObserver(() => {
@@ -321,6 +326,11 @@ export class TopBar implements UiComponent {
     if (inline === this.summary.dataset.inline) return;
     this.summary.dataset.inline = inline;
     this.ctx.root.dispatchEvent(new Event('office-summary-layout'));
+  }
+
+  mountChatComposer(openOffice: () => void, openSessions: () => void): ProjectCenter | undefined {
+    if (this.projects) this.ctx.root.append(this.projects.mountChat(openOffice, openSessions));
+    return this.projects;
   }
 
   dismissTools(): boolean {

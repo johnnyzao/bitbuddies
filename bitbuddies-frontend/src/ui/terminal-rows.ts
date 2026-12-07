@@ -1,4 +1,5 @@
 import { tr } from '../../../shared/i18n';
+import type { Provider } from '../../../shared/types';
 import { h, setText } from './dom';
 import { calendarDayDiff, formatClock, formatDateTime } from './format';
 import { renderMarkdown } from './markdown';
@@ -6,6 +7,7 @@ import { questionOverview } from './permission-questions';
 import type { PlainEntry, ResultEntry, TerminalItem, ToolEntry } from './terminal-model';
 import { diffLineKind, moreLabel, showToolInput, splitPreview, splitToolTitle } from './terminal-preview';
 import { copyTextOf } from './termtools';
+import { createChatEngineMark } from './usage-portrait';
 
 const DOT = '0';
 // The 0 of the 01 brand mark (6 × 8 px with a 2 × 4 px opening) marks tool calls and responses.
@@ -18,11 +20,18 @@ const THINKING_MARK = '<svg class="ui-think-glyph" viewBox="0 0 16 16" shape-ren
   + '<rect class="ui-think-packet" width="2" height="2" fill="currentColor"/><rect class="ui-think-packet ui-think-packet--tail" width="1" height="1" fill="currentColor"/></svg>';
 const PREVIEW_LINES = { prompt: 24, input: 10, result: 6 };
 
-export type TranscriptCopy = (text: string, label: string) => HTMLElement;
+export function createThinkingMark(): HTMLElement {
+  const mark = h('span', { class: 'ui-term__mark', attrs: { 'aria-hidden': 'true' } });
+  mark.innerHTML = THINKING_MARK;
+  return mark;
+}
 
-export function entryTimeTitle(at: number, now: number): string {
+export type TranscriptCopy = (text: string, label: string) => HTMLElement;
+export type TranscriptSpeaker = () => { name: string; provider?: Provider };
+
+export function entryTimeTitle(at: number, now: number, seconds = true): string {
   if (!(at > 0) || !Number.isFinite(at)) return '';
-  return calendarDayDiff(at, now) === 0 ? formatClock(at) : formatDateTime(at);
+  return calendarDayDiff(at, now) === 0 ? formatClock(at, seconds) : formatDateTime(at);
 }
 
 function setContent(node: HTMLElement, value: string, diff: boolean): void {
@@ -42,7 +51,7 @@ export class TranscriptRows {
   private readonly outputs = new WeakMap<HTMLElement, HTMLElement>();
   private readonly disclosures = new WeakMap<Element, () => void>();
 
-  constructor(private readonly copy: TranscriptCopy) {}
+  constructor(private readonly copy: TranscriptCopy, private readonly speaker?: TranscriptSpeaker) {}
 
   showThinking(row: HTMLElement, active: boolean): void {
     row.toggleAttribute('data-thinking-live', active);
@@ -181,13 +190,23 @@ export class TranscriptRows {
   private message(entry: PlainEntry, now: number): HTMLElement {
     const column = this.column();
     const frame = (glyph: string, ...rest: Node[]) => this.frame(entry.kind, entry.at, now, glyph, column, ...rest);
+    if (this.speaker && (entry.kind === 'user' || entry.kind === 'assistant')) {
+      const speaker = entry.kind === 'assistant' ? this.speaker() : undefined;
+      column.append(h('div', { class: 'ui-term__speaker', attrs: { 'data-chrome': '' } },
+        h('strong', { text: speaker?.name ?? tr('You') }), speaker?.provider ? createChatEngineMark(speaker.provider) : null,
+        h('span', { text: entryTimeTitle(entry.at, now, false) })));
+    }
     if (entry.kind === 'user') {
       column.append(this.clip(entry.text, PREVIEW_LINES.prompt, 'ui-term__user-text'));
       return frame('>', this.copy(copyTextOf(entry), tr("prompt")));
     }
     if (entry.kind === 'assistant') {
-      column.classList.add('ui-md');
-      column.append(renderMarkdown(entry.text));
+      const body = renderMarkdown(entry.text);
+      if (this.speaker) column.append(h('div', { class: 'ui-md' }, body));
+      else {
+        column.classList.add('ui-md');
+        column.append(body);
+      }
       return frame(DOT, this.copy(copyTextOf(entry), tr("response")));
     }
     if (entry.kind === 'thinking') {

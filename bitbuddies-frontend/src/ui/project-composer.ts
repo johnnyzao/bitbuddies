@@ -17,6 +17,7 @@ interface Mode {
   skillProject?: string;
   pending: boolean;
   name: string;
+  keepDraftEditable?: boolean;
 }
 
 const maxBytes = 4 * 1024 * 1024;
@@ -50,6 +51,7 @@ export class ProjectComposer {
   private drafts = new Map<string, Draft>();
   private dictationEnabled = false;
   private sending = false;
+  private inline = false;
 
   constructor(
     inputId: string,
@@ -147,6 +149,20 @@ export class ProjectComposer {
     });
   }
 
+  mountChatOptions(model: HTMLElement): void {
+    this.inline = true;
+    this.el.classList.add('cp-compose--chat');
+    this.label.classList.add('ui-sr');
+    const bar = this.el.querySelector('.cp-compose-bar')!;
+    const tools = bar.querySelector('.cp-compose-tools')!;
+    tools.append(model);
+    this.send.ariaLabel = tr('Send');
+    this.send.replaceChildren(h('span', { class: 'ui-chat-launch__send-icon', attrs: { 'aria-hidden': 'true' } }));
+    this.attach.ariaLabel = tr('Attach files or paste an image');
+    this.attach.replaceChildren(h('span', { text: '+', attrs: { 'aria-hidden': 'true' } }));
+    bar.replaceChildren(tools, this.dictation.el, this.send);
+  }
+
   render(mode: Mode | undefined): void {
     const changed = mode?.key !== this.mode?.key;
     this.mode = mode;
@@ -161,8 +177,9 @@ export class ProjectComposer {
     }
     if (!mode) return;
     setText(this.label, tr("Request for {0}", [mode.name]));
-    this.input.placeholder = mode.first ? tr("Write your first request…") : tr("Write a message to {0}…", [mode.name]);
-    this.input.disabled = !mode.enabled || this.sending;
+    this.input.placeholder = this.inline ? tr('Describe what you want to do…')
+      : mode.first ? tr("Write your first request…") : tr("Write a message to {0}…", [mode.name]);
+    this.input.disabled = (!mode.enabled && !mode.keepDraftEditable) || this.sending;
     if (changed || this.input.disabled) this.skillPicker.update();
     this.attach.disabled = !mode.attachments || this.input.disabled;
     this.fileInput.accept = mode.nativeImageLimit ? MESSAGE_IMAGE_TYPES.join(',') : '';
@@ -240,6 +257,7 @@ export class ProjectComposer {
   private updateSend(): void {
     const draft = this.draft();
     this.send.disabled = !draft || this.input.disabled || !this.mode?.enabled
+      || (this.inline && !this.mode.attachments && !!draft.files.length)
       || (!draft.text.trim() && !draft.files.length) || new TextEncoder().encode(draft.text.trim()).length > 8000;
     this.send.setAttribute('aria-busy', String(this.sending || this.mode?.pending === true));
   }

@@ -5,6 +5,8 @@ import type { Rect } from '../art/api';
 import { access } from '../net/access';
 import type { OfficeSurfaceWorld } from '../world';
 import { brandMark } from './brand';
+import { ChatLaunchView } from './chat-launch';
+import { ChatModelControls } from './chat-model-controls';
 import { PROJECT_CENTER_ICON } from './office-menu-art';
 import { projectFolder, ROOT_PROJECT, tabAction, type CodexWorkspace } from './codex-workspace';
 import { attachScrollbar, ChoiceMenu, componentMotion } from './component-motion';
@@ -100,6 +102,9 @@ export class ProjectCenter {
   private launches = new Map<string, CodexLaunch>();
   private rowsKey = '';
   private projectsLoading = false;
+  private chat?: ChatLaunchView;
+  private chatModel?: ChatModelControls;
+  private preferredChatRoom = '';
 
   constructor(
     private ctx: UiContext,
@@ -239,15 +244,44 @@ export class ProjectCenter {
     this.engineMenu.dismiss(false, true);
     this.effort.dismiss();
     this.composer.close();
-    this.shell.close(!animate);
+    if (this.chat) setHidden(this.chat.el, true);
+    else this.shell.close(!animate);
   }
+
+  mountChat(openOffice: () => void, openSessions: () => void): HTMLElement {
+    this.chatModel = new ChatModelControls('new-chat', key => key.startsWith('claude:')
+      ? Promise.resolve({ models: this.workspace.data?.claudeModels ?? [] })
+      : this.workspace.effort(key.slice('codex:'.length)));
+    this.composer.mountChatOptions(this.chatModel.el);
+    this.chat = new ChatLaunchView(this.ctx, this.composer.el, this.feedback, this.cleanup,
+      project => this.selectProject(project), engine => this.chooseEngine(engine), openOffice, openSessions);
+    return this.chat.el;
+  }
+
+  showChat(visible: boolean, room = '', focus = false): void {
+    if (!this.chat) return;
+    if (!visible) {
+      if (!this.chat.el.hidden) this.recess(false);
+      return;
+    }
+    if (room) this.preferredChatRoom = room;
+    if (this.chat.el.hidden || focus) {
+      setHidden(this.chat.el, false);
+      this.render();
+      this.composer.checkDictation();
+      if (focus) this.composer.focus();
+    }
+  }
+
+  private get active(): boolean { return this.chat ? !this.chat.el.hidden : this.el.open; }
+  private get connected(): boolean { return this.ctx.store.mock || this.ctx.store.connection === 'open'; }
 
   render(): void {
     const selection = this.ctx.selection();
-    this.workspace.track(this.el.open || this.launches.size > 0, selection?.type === 'agent' ? this.ctx.agent(selection.id) : undefined);
+    this.workspace.track(this.active || this.launches.size > 0, selection?.type === 'agent' ? this.ctx.agent(selection.id) : undefined);
     if (this.workspace.available() && this.revealCodex()) return;
-    if (!this.el.open) return;
-    if (!this.workspace.available()) {
+    if (!this.active) return;
+    if (!this.workspace.available() && !this.chat) {
       this.recess(false);
       return;
     }
@@ -257,13 +291,21 @@ export class ProjectCenter {
     const projects = mock ? (this.ctx.store.snapshot?.rooms.map(room => room.name) ?? []) : (data?.projects ?? []);
     if (this.revealClaude()) return;
 
-    this.renderProjects(projects);
+    if (!this.chat) this.renderProjects(projects);
+    else if (projects.length || this.rootAvailable()) {
+      const desired = this.preferredChatRoom && projects.find(project => projectPathKey(this.projectPath(project)) === projectPathKey(this.preferredChatRoom));
+      this.preferredChatRoom = '';
+      if (desired) this.project = desired;
+      if (!projects.includes(this.project) && !(this.project === ROOT_PROJECT && this.rootAvailable())) {
+        this.project = this.recent.find(recent => projects.includes(recent)) ?? projects[0] ?? ROOT_PROJECT;
+      }
+    }
     const project = projects.includes(this.project) || (this.project === ROOT_PROJECT && this.rootAvailable()) ? this.project : '';
     const engine = this.renderEngines(project);
     const launch = this.launches.get(project);
     const starting = launch && data?.tabs.find(tab => tab.id === launch.chat.id);
     const codexPending = !!launch && starting?.status !== 'idle';
-    const claudePending = this.claudeStarting || this.claudeLaunch?.project === project;
+    const claudePending = this.claudeStarting || this.claudeLaunch?.project === project || (!!launch?.chat.engine && codexPending);
     const codex = engine === 'codex';
     const pending = codex ? codexPending : claudePending;
     const failed = codex
@@ -272,7 +314,8 @@ export class ProjectCenter {
     const codexError = failed?.error === 'This reasoning level is no longer available for the Codex model.'
       ? tr("This reasoning level is no longer available for the Codex model.")
       : failed?.error === 'Could not load Codex reasoning levels.' ? tr("Could not load Codex reasoning levels.") : failed?.error;
-    const reason = this.problem || this.workspace.refreshError || codexError ||
+    const reason = (this.chat && !this.workspace.available() ? tr('New chats can only be started on this computer.') : '') ||
+      this.problem || (this.connected ? this.workspace.refreshError : '') || codexError ||
       (pending ? tr("Starting the {0} session…", [ENGINE_NAME[engine]]) :
         project && data && !this.engineAvailable(engine) ? tr("{0} is not available on this computer yet.", [ENGINE_NAME[engine]]) : '');
     setText(this.title, this.projectLabel(project));
@@ -291,10 +334,17 @@ export class ProjectCenter {
     this.cleanup.disabled = !this.workspace.ready || this.workspace.busy;
     const busy = codex ? this.workspace.busy : this.claudeStarting;
     this.engineMenu.setDisabled(busy || pending);
-    this.effort.sync(codex && !mock && data?.effort === true && this.workspace.ready ? project : '', busy || pending || !!failed);
+    const modelsAvailable = codex && !mock && data?.effort === true && this.workspace.ready;
+    if (this.chat) {
+      this.chatModel?.syncKey(engine, project && (modelsAvailable || (engine === 'claude' && !!data?.claudeModels?.length))
+        ? `${engine}:${project}` : undefined);
+      const options = (this.rootAvailable() ? [ROOT_PROJECT, ...projects] : projects).map(value => ({ value, label: this.projectLabel(value) }));
+      this.chat.render(options, project, engine, option => this.engineAvailable(option), busy || pending);
+    } else this.effort.sync(modelsAvailable ? project : '', busy || pending || !!failed);
     this.composer.render(project && !mock ? {
       key: project, first: true, name: ENGINE_NAME[engine], pending: busy || pending,
-      enabled: this.engineAvailable(engine) && !busy && !pending && !failed,
+      enabled: (!this.chat || this.connected) && this.engineAvailable(engine) && !busy && !pending && !failed,
+      keepDraftEditable: !!this.chat && !this.connected && !busy && !pending,
       attachments: codex ? data?.attachments === true : engine === 'claude' && data?.claudeImages === true,
       nativeImageLimit: engine === 'claude' && data?.claudeImages ? 64 * 1024 * 1024 : undefined,
       skillProject: codex ? project : undefined,
@@ -302,6 +352,7 @@ export class ProjectCenter {
   }
 
   private engineAvailable(engine: Engine): boolean {
+    if (this.chat && !this.workspace.available()) return false;
     if (engine === 'codex') return this.workspace.ready;
     const live = !this.ctx.store.mock && !this.ctx.store.replaying;
     if (engine === 'claude') return access().spawn && live;
@@ -312,7 +363,8 @@ export class ProjectCenter {
   private renderEngines(project: string): Engine {
     const available = ENGINES.filter(engine => this.engineAvailable(engine));
     const remembered = this.engines[project];
-    const engine = remembered && available.includes(remembered) ? remembered : (available[0] ?? 'codex');
+    const engine = remembered && (available.includes(remembered) || (this.chat && !this.connected))
+      ? remembered : (available[0] ?? 'codex');
     const key = JSON.stringify([available, engine]);
     if (key !== this.engineOptionsKey) {
       this.engineOptionsKey = key;
@@ -348,7 +400,7 @@ export class ProjectCenter {
         if (launch.opened) {
           if (!this.ctx.terminals?.finishStartingCodex(chat.id, agent.id)) continue;
         } else {
-          if (!launch.reveal || !this.el.open || project !== this.project) continue;
+          if (!launch.reveal || !this.active || project !== this.project) continue;
           this.recess(false);
           this.ctx.terminals?.open(agent.id);
         }
@@ -377,7 +429,7 @@ export class ProjectCenter {
     const agent = this.claudeAgent(launch);
     if (!agent) return false;
     this.claudeLaunch = undefined;
-    if (!launch.reveal || launch.project !== this.project) return false;
+    if (!launch.reveal || !this.active || launch.project !== this.project) return false;
     this.recess(false);
     this.ctx.select({ type: 'agent', id: agent.id }, { focus: true });
     this.ctx.terminals?.open(agent.id);
@@ -500,28 +552,34 @@ export class ProjectCenter {
     }
     this.el.dataset.view = 'start';
     this.render();
-    if (this.mobile.matches || this.composer.el.hidden || !this.composer.el.querySelector('textarea:enabled')) {
-      this.title.focus();
-    } else {
-      this.composer.focus();
-    }
+    if (this.chat) this.composer.focus();
+    else if (this.mobile.matches || this.composer.el.hidden || !this.composer.el.querySelector('textarea:enabled')) this.title.focus();
+    else this.composer.focus();
   }
 
   private async start(project: string, text: string, attachments: Attachment[], skills: string[]): Promise<boolean> {
+    if (this.chat && !this.connected) return false;
     const engine = this.renderEngines(project);
-    if (engine === 'claude') return this.startClaude(project, text, attachments);
+    const settings = this.chatModel?.selection(`${engine}:${project}`);
+    const claudeSettings = engine === 'claude' && settings;
+    if (engine === 'claude' && !claudeSettings) return this.startClaude(project, text, attachments);
     if (engine === 'antigravity') return this.startAntigravity(project, text);
-    if (engine !== 'codex') return false;
-    if (!this.el.open || !this.workspace.available() || !this.workspace.ready || this.workspace.busy) return false;
+    if (engine !== 'codex' && !claudeSettings) return false;
+    if (!this.active || !this.workspace.available() || !this.workspace.ready || this.workspace.busy) return false;
     const launch = this.launches.get(project);
     const tab = launch && this.workspace.data?.tabs.find(tab => tab.id === launch.chat.id);
     if (launch && tab?.status !== 'idle') return false;
     this.problem = '';
     try {
-      const { id } = await this.workspace.start({ project, text, attachments, skills, effort: this.effort.value(project) });
+      const { id } = claudeSettings
+        ? await this.workspace.startClaudeWithSettings({ project, text, settings: claudeSettings,
+          images: attachments.map(file => ({ mime: file.mime, data: file.data })) })
+        : await this.workspace.start({ project, text, attachments, skills,
+          ...(this.chat ? { settings } : { effort: this.effort.value(project) }) });
       this.effort.sync('', false);
-      const chat: StartingCodexChat = { id, project: this.projectLabel(project), text, at: this.ctx.now() };
-      const reveal = this.el.open && !this.el.dataset.closing && this.project === project && this.workspace.available();
+      const chat: StartingCodexChat = { id, project: this.projectLabel(project), text, at: this.ctx.now(),
+        ...(claudeSettings && { engine: 'Claude Code' }) };
+      const reveal = this.active && !this.el.dataset.closing && this.project === project && this.workspace.available();
       const opened = reveal && !!this.ctx.terminals?.openStartingCodex(chat, () => this.recess(false), this.button);
       this.launches.set(project, { chat, reveal: reveal && !opened, opened, seen: false });
       this.ctx.invalidate();
@@ -536,7 +594,7 @@ export class ProjectCenter {
   /** Starts Claude Code in the background in the project folder. The conversation continues in the office terminal. */
   private async startClaude(project: string, text: string, attachments: Attachment[]): Promise<boolean> {
     const path = this.projectPath(project);
-    if (!this.el.open || !path || this.claudeStarting || !this.engineAvailable('claude')) return false;
+    if (!this.active || !path || this.claudeStarting || !this.engineAvailable('claude')) return false;
     this.claudeStarting = true;
     this.problem = '';
     const since = Date.now() - 5_000;
@@ -566,7 +624,7 @@ export class ProjectCenter {
         this.problem = reply.note || tr("The session opened in the Claude app.");
         return true;
       }
-      this.claudeLaunch = { project, path, since, reveal: this.el.open && this.project === project, jobId: reply.jobId };
+      this.claudeLaunch = { project, path, since, reveal: this.active && this.project === project, jobId: reply.jobId };
       return true;
     } catch (error) {
       this.problem = error instanceof Error ? messageError(error.message) : tr("Could not send the request.");
@@ -580,7 +638,7 @@ export class ProjectCenter {
   /** Starts Antigravity over ACP in the project folder. The conversation continues in the office terminal. */
   private async startAntigravity(project: string, text: string): Promise<boolean> {
     const path = this.projectPath(project);
-    if (!this.el.open || !path || this.claudeStarting || !this.engineAvailable('antigravity')) return false;
+    if (!this.active || !path || this.claudeStarting || !this.engineAvailable('antigravity')) return false;
     this.claudeStarting = true;
     this.problem = '';
     const since = Date.now() - 5_000;
@@ -593,7 +651,7 @@ export class ProjectCenter {
         reply = await antigravityRequest<AntigravityReply>('/' + encodeURIComponent(reply.id));
       }
       if (reply.status !== 'opened' || !reply.agentId) throw new Error(reply.error || tr("Antigravity did not start the session."));
-      this.claudeLaunch = { project, path, since, reveal: this.el.open && this.project === project, agentId: reply.agentId };
+      this.claudeLaunch = { project, path, since, reveal: this.active && this.project === project, agentId: reply.agentId };
       return true;
     } catch (error) {
       this.problem = error instanceof Error ? error.message : tr("Could not send the request.");

@@ -1,5 +1,5 @@
 //! A local, opt-in vision pilot. Claude Code owns login, transcripts and model execution.
-use super::{Attachment, Reporter, ResultData, Work, bounded, failure, valid_thread};
+use super::{Attachment, ModelSelection, Reporter, ResultData, Work, bounded, effort::{Effort, Model}, failure, valid_thread};
 use crate::{messages::images, office::display_path};
 use serde_json::{Value, json};
 use std::{path::Path, process::Stdio, time::Duration};
@@ -7,6 +7,11 @@ use tokio::{io::{AsyncBufReadExt, AsyncWriteExt, BufReader}, process::Command};
 
 const TURN: Duration = Duration::from_secs(90);
 const MAX_REPLY: usize = 48_000;
+const CLAUDE_MODELS: &[(&str, &str, &[Effort])] = &[
+    ("opus", "Opus", &[Effort::Low, Effort::Medium, Effort::High, Effort::XHigh, Effort::Max]),
+    ("sonnet", "Sonnet", &[Effort::Low, Effort::Medium, Effort::High, Effort::XHigh, Effort::Max]),
+    ("haiku", "Haiku", &[Effort::Low, Effort::Medium, Effort::High]),
+];
 const BILLING_OVERRIDES: &[&str] = &[
     "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL",
     "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
@@ -14,6 +19,24 @@ const BILLING_OVERRIDES: &[&str] = &[
 
 pub(crate) fn available(bin: Option<&Path>) -> bool {
     bin.is_some() && BILLING_OVERRIDES.iter().all(|key| std::env::var_os(key).is_none_or(|value| value.is_empty()))
+}
+
+pub(super) fn models() -> Vec<Model> {
+    CLAUDE_MODELS.iter().map(|(id, label, levels)| Model {
+        id: (*id).into(), label: (*label).into(), levels: levels.to_vec(),
+    }).collect()
+}
+
+pub(super) fn valid_selection(settings: &ModelSelection) -> bool {
+    CLAUDE_MODELS.iter().any(|(id, _, levels)| settings.model.as_deref() == Some(id)
+        && settings.effort.is_none_or(|effort| levels.contains(&effort)))
+}
+
+fn selection_args(settings: &ModelSelection) -> Option<Vec<&str>> {
+    if !valid_selection(settings) { return None; }
+    let mut args = vec!["--model", settings.model.as_deref()?];
+    if let Some(effort) = settings.effort { args.extend(["--effort", effort.arg()]); }
+    Some(args)
 }
 
 fn command(bin: &Path, folder: &Path) -> Command {
@@ -80,6 +103,12 @@ pub(super) async fn execute(bin: Option<&Path>, folder: &Path, work: &Work, repo
         "--replay-user-messages", "--max-turns", "1", "--tools", "", "--strict-mcp-config",
         "--disable-slash-commands", "--setting-sources", "", "--settings", r#"{"disableAllHooks":true}"#,
     ]);
+    if let Some(settings) = &work.settings {
+        let Some(args) = selection_args(settings) else {
+            return failure(work.thread.clone(), "Model selection is unavailable for this session.");
+        };
+        cli.args(args);
+    }
     // Every follow-up names the exact session this pilot created in the same project.
     if let Some(thread) = thread.filter(|id| valid_thread(id)) {
         cli.args(["--resume", thread]);
@@ -132,6 +161,15 @@ pub(super) async fn execute(bin: Option<&Path>, folder: &Path, work: &Work, repo
         Ok(Err(error)) => failure(active, error),
         Err(_) => failure(active, "Claude Code did not respond in time."),
     }
+}
+
+#[cfg(test)]
+#[test]
+fn selected_model_and_effort_are_passed_as_claude_options() {
+    let settings = ModelSelection { model: Some("opus".into()), effort: Some(Effort::High) };
+    assert_eq!(selection_args(&settings), Some(vec!["--model", "opus", "--effort", "high"]));
+    let unsupported = ModelSelection { model: Some("opus".into()), effort: Some(Effort::Ultra) };
+    assert_eq!(selection_args(&unsupported), None);
 }
 
 #[cfg(test)]
