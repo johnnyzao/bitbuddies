@@ -316,7 +316,14 @@ pub(crate) fn valid_project(project: &str) -> bool {
         })
 }
 
+/// Project id for the projects root itself, used to start work before a project folder exists.
+/// It can never name a real project, because `valid_project` rejects names that start with a dot.
+pub(crate) const ROOT_PROJECT: &str = ".";
+
 pub(crate) fn project_folder(root: &Path, project: &str) -> Option<PathBuf> {
+    if project == ROOT_PROJECT {
+        return root.canonicalize().ok().filter(|folder| folder.is_dir());
+    }
     if !valid_project(project) {
         return None;
     }
@@ -525,6 +532,8 @@ mod tests {
         let root = dir.canonicalize().unwrap();
         assert_eq!(discover(&root), ["Team", "Team/API", "Vazio"]);
         assert!(project_folder(&root, "Team/API").is_some());
+        assert_eq!(project_folder(&root, ROOT_PROJECT), Some(root.clone()));
+        assert!(!valid_project(ROOT_PROJECT));
         for path in [
             "",
             "Team/../Void",

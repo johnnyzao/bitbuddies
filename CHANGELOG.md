@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- Na Central de Projetos, a entrada **Projects · raiz** fica fixada no topo da lista e abre uma sessão na própria pasta Projects, com Codex, Claude Code ou Antigravity. Serve para começar um projeto que ainda não tem pasta.
+
 - A ligação da galeria de identidade para o catálogo de crescimento do Circuit abre a simulação de 11 a 100 moradas, mesmo quando a galeria é aberta a partir de ficheiros locais.
 
 - O **Claude Code** aceita imagens com miniatura na Central de Projetos e nas conversas em segundo plano do Centro de Chats. O Claude Code oficial recebe cada imagem como anexo na própria conversa, sem separar o histórico, as ferramentas ou as permissões do projeto.

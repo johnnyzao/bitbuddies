@@ -6,7 +6,7 @@ import { access } from '../net/access';
 import type { OfficeSurfaceWorld } from '../world';
 import { brandMark } from './brand';
 import { PROJECT_CENTER_ICON } from './office-menu-art';
-import { tabAction, type CodexWorkspace } from './codex-workspace';
+import { projectFolder, ROOT_PROJECT, tabAction, type CodexWorkspace } from './codex-workspace';
 import { attachScrollbar, ChoiceMenu, componentMotion } from './component-motion';
 import type { StartingCodexChat, UiContext } from './context';
 import { h, iconButton, setHidden, setText } from './dom';
@@ -69,6 +69,9 @@ export class ProjectCenter {
     { value: 'recent', label: tr("Recent") }, { value: 'all', label: tr("All") },
   ], value => { this.showAll = value === 'all'; this.render(); });
   private rows = h('div', { class: 'cp-project-list', role: 'region', attrs: { 'aria-label': tr("Projects"), 'aria-busy': 'false' } });
+  private rootRow = button('', () => this.selectProject(ROOT_PROJECT), 'cp-project-row cp-root-row bb-press');
+  private rootName = h('strong');
+  private rootIcon = createProjectIcon();
   private listStatus = h('p', { class: 'cp-no-results cp-loading-status', role: 'status', hidden: true });
   private count = h('span', { class: 'cp-project-count', hidden: true });
   private title = h('h2', { attrs: { id: 'cp-start-title', tabindex: -1 } });
@@ -157,8 +160,13 @@ export class ProjectCenter {
       h('div', { class: 'cp-library-head' },
         h('h2', { text: tr("Projects") }), this.count, this.filterMenu.el),
       h('div', { class: 'cp-search bb-field' }, h('span', { class: 'cp-search-icon', attrs: { 'aria-hidden': 'true' } }), this.search, this.searchClear),
-      this.listStatus, rowsScroll.el,
+      this.rootRow, this.listStatus, rowsScroll.el,
     );
+    this.rootRow.dataset.project = ROOT_PROJECT;
+    this.rootRow.hidden = true;
+    this.rootRow.append(this.rootIcon,
+      h('span', {}, this.rootName, h('small', { text: tr("Start new projects here") })),
+      h('span', { class: 'cp-row-arrow', text: '›', attrs: { 'aria-hidden': 'true' } }));
     const folder = h('span', { class: 'cp-empty-folder', attrs: { 'aria-hidden': 'true' } });
     folder.innerHTML = PROJECT_CENTER_ICON;
     this.emptyPane.append(folder, this.emptyTitle);
@@ -250,7 +258,7 @@ export class ProjectCenter {
     if (this.revealClaude()) return;
 
     this.renderProjects(projects);
-    const project = projects.includes(this.project) ? this.project : '';
+    const project = projects.includes(this.project) || (this.project === ROOT_PROJECT && this.rootAvailable()) ? this.project : '';
     const engine = this.renderEngines(project);
     const launch = this.launches.get(project);
     const starting = launch && data?.tabs.find(tab => tab.id === launch.chat.id);
@@ -267,7 +275,7 @@ export class ProjectCenter {
     const reason = this.problem || this.workspace.refreshError || codexError ||
       (pending ? tr("Starting the {0} session…", [ENGINE_NAME[engine]]) :
         project && data && !this.engineAvailable(engine) ? tr("{0} is not available on this computer yet.", [ENGINE_NAME[engine]]) : '');
-    setText(this.title, project);
+    setText(this.title, this.projectLabel(project));
     setText(this.path, this.projectPath(project));
     setHidden(this.path, !this.path.textContent || mock);
     paintProjectIcon(this.projectMark, this.ctx.projectIcons.get(this.projectPath(project)));
@@ -406,6 +414,7 @@ export class ProjectCenter {
     const error = this.workspace.refreshError;
     setText(this.count, String(visible.length));
     setHidden(this.count, loading || !!error);
+    this.renderRoot();
     const key = JSON.stringify([this.project, visible, !!needle, this.showAll, loading, error, this.workspace.data?.root, this.ctx.projectIcons.revision]);
     if (key === this.rowsKey) return;
     this.rowsKey = key;
@@ -449,11 +458,33 @@ export class ProjectCenter {
     }
   }
 
+  /** The pinned row for the projects root, where a project that has no folder yet can start. */
+  private renderRoot(): void {
+    const available = this.rootAvailable();
+    setHidden(this.rootRow, !available);
+    if (!available) return;
+    const label = this.projectLabel(ROOT_PROJECT);
+    setText(this.rootName, label);
+    this.rootRow.title = this.projectPath(ROOT_PROJECT);
+    this.rootRow.setAttribute('aria-current', String(this.project === ROOT_PROJECT));
+    paintProjectIcon(this.rootIcon, this.ctx.projectIcons.get(this.projectPath(ROOT_PROJECT)));
+  }
+
+  private rootAvailable(): boolean {
+    return !this.ctx.store.mock && !!this.workspace.data?.root;
+  }
+
+  /** The name shown for a project: the root reads as its folder name, marked as the root. */
+  private projectLabel(project: string): string {
+    if (project !== ROOT_PROJECT) return project;
+    const root = this.workspace.data?.root?.replace(/[\\/]+$/, '') ?? '';
+    return tr("{0} · root", [root.split(/[\\/]/).pop() || tr("Projects")]);
+  }
+
   private projectPath(project: string): string {
     const root = this.workspace.data?.root;
     if (!root || !project) return '';
-    const separator = root.includes('\\') ? '\\' : '/';
-    return root.replace(/[\\/]+$/, '') + separator + project;
+    return projectFolder(root, project);
   }
 
   private selectProject(project: string): void {
@@ -463,8 +494,10 @@ export class ProjectCenter {
     if (this.claudeLaunch && this.claudeLaunch.project !== project) this.claudeLaunch.reveal = false;
     this.project = project;
     this.problem = '';
-    this.recent = [project, ...this.recent.filter(id => id !== project)].slice(0, 12);
-    try { localStorage.setItem(storageKey, JSON.stringify(this.recent)); } catch { /* storage can be disabled */ }
+    if (project !== ROOT_PROJECT) {
+      this.recent = [project, ...this.recent.filter(id => id !== project)].slice(0, 12);
+      try { localStorage.setItem(storageKey, JSON.stringify(this.recent)); } catch { /* storage can be disabled */ }
+    }
     this.el.dataset.view = 'start';
     this.render();
     if (this.mobile.matches || this.composer.el.hidden || !this.composer.el.querySelector('textarea:enabled')) {
@@ -487,7 +520,7 @@ export class ProjectCenter {
     try {
       const { id } = await this.workspace.start({ project, text, attachments, skills, effort: this.effort.value(project) });
       this.effort.sync('', false);
-      const chat: StartingCodexChat = { id, project, text, at: this.ctx.now() };
+      const chat: StartingCodexChat = { id, project: this.projectLabel(project), text, at: this.ctx.now() };
       const reveal = this.el.open && !this.el.dataset.closing && this.project === project && this.workspace.available();
       const opened = reveal && !!this.ctx.terminals?.openStartingCodex(chat, () => this.recess(false), this.button);
       this.launches.set(project, { chat, reveal: reveal && !opened, opened, seen: false });

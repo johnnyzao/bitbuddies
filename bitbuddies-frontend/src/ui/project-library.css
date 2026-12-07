@@ -60,6 +60,13 @@
 .cp-workspace .cp-project-row .ui-project-icon canvas { image-rendering: pixelated; }
 .cp-workspace .cp-project-row:focus-visible { outline-offset: -2px; }
 .cp-workspace .cp-no-results { margin: 12px 0; }
+.cp-workspace .cp-root-row {
+  flex: none;
+  margin-bottom: 10px;
+  border-block-end-color: var(--cp-rule);
+}
+.cp-workspace .cp-root-row small { margin-top: 1px; font: 400 12px/1.2 var(--font-ui); color: var(--muted); }
+.cp-workspace .cp-root-row[aria-current="true"] small { color: inherit; opacity: .8; }
 
 .cp-start {
   display: flex;

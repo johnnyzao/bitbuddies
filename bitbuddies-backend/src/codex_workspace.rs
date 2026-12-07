@@ -641,6 +641,9 @@ pub(crate) struct Prompt {
 }
 
 fn known_project(app: &App, workspace: &Workspace, project: &str) -> bool {
+    if project == project_association::ROOT_PROJECT {
+        return workspace.catalog(&app.config).0.is_some();
+    }
     if !project_association::valid_project(project) {
         return false;
     }

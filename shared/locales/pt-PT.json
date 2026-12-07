@@ -762,6 +762,8 @@
   "Delivered ✓ Antigravity takes it when the current turn ends.": "Entregue ✓ O Antigravity lê-a quando terminar o turno atual.",
   "no confirmation arrived. Check the Antigravity session in the office terminal": "não chegou confirmação. Consulta a sessão Antigravity no terminal do escritório",
   "Antigravity did not start the session.": "O Antigravity não iniciou a sessão.",
+  "{0} · root": "{0} · raiz",
+  "Start new projects here": "Para começar projetos novos",
   "{0} · unavailable": "{0} · indisponível",
   "Claude Code did not start the session.": "O Claude Code não iniciou a sessão.",
   "The session opened in the Claude app.": "A sessão abriu na app do Claude.",

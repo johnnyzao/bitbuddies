@@ -42,6 +42,16 @@ interface CodexTabSummary extends Omit<CodexTab, 'messages'> {
 
 interface Conversation { revision: number; messages: CodexMessage[] }
 interface Workspace { root: string | null; projects: string[]; ready: boolean; attachments: boolean; effort?: boolean; claudeImages?: boolean; tabs: CodexTabSummary[] }
+/** Project id the server reads as the projects root itself, for work that starts before a project folder exists. */
+export const ROOT_PROJECT = '.';
+
+/** Absolute folder of a project inside the projects root, or the root itself. */
+export function projectFolder(root: string, project: string): string {
+  const base = root.replace(/[\\/]+$/, '');
+  if (project === ROOT_PROJECT) return base;
+  return base + (root.includes('\\') ? '\\' : '/') + project;
+}
+
 const emptyMessages: CodexMessage[] = [];
 
 const endpoint = '/api/bitbuddies/codex';
@@ -118,7 +128,7 @@ export class CodexWorkspace {
   agentFor(tab: Pick<CodexTab, 'project' | 'thread' | 'claudeImagePilot'>, agents = this.ctx.store.snapshot?.agents ?? []): AgentInfo | undefined {
     const root = this.data?.root;
     if (!tab.thread || !root) return undefined;
-    const path = projectPathKey(`${root}/${tab.project}`);
+    const path = projectPathKey(projectFolder(root, tab.project));
     const rooms = this.ctx.store.snapshot?.rooms ?? [];
     const matches = agents.filter(agent => agent.kind === 'main' && (agent.provider ?? 'claude') === (tab.claudeImagePilot ? 'claude' : 'codex')
       && agent.sessionId === tab.thread && agent.status !== 'offline');
