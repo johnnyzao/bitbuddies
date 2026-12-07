@@ -1,13 +1,13 @@
 //! Follows the GitHub Actions runs that a pushed commit starts.
 //!
 //! Agents rarely ask GitHub for the outcome of their own push, so the office polls the
-//! workflow runs of the pushed branch and reports the verdict as an activity of the agent
-//! that pushed. The room effects and the activity feed then treat it like any other CI
-//! receipt: a failure turns the room red and a later success clears it.
+//! workflow runs of the pushed branch, projects a running room signal, and reports
+//! the final verdict as an activity of the agent that pushed.
 
 use super::{PR_URL, ci};
 use crate::{
     api::App,
+    config::Config,
     office::str_at,
     sources::{clean, now},
 };
@@ -38,6 +38,7 @@ const RESULT_TTL_MS: u64 = 30 * 60_000;
 const RESULTS_PER_AGENT: usize = 8;
 const TICK: Duration = Duration::from_secs(5);
 const BODY_LIMIT: usize = 4 * 1024 * 1024;
+pub(super) const RESULT_ID_PREFIX: &str = "ci-watch:";
 
 static REPO: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$").unwrap());
@@ -50,11 +51,27 @@ pub(crate) struct Key {
 
 struct Watch {
     agent: String,
+    room: String,
+    push_id: String,
     commit: Option<String>,
     pushed_at: u64,
+    started: bool,
     due: u64,
     etag: Option<String>,
     body: Option<Value>,
+}
+
+impl Watch {
+    fn deadline(&self) -> u64 {
+        self.pushed_at
+            .saturating_add(if self.started { GIVE_UP_MS } else { NO_RUN_MS })
+    }
+}
+
+struct Poll {
+    key: Key,
+    push_id: String,
+    etag: Option<String>,
 }
 
 pub(crate) enum Reply {
@@ -125,7 +142,7 @@ impl CiWatch {
                     continue;
                 }
                 let receipt = format!("{id}:{}", str_at(activity, "id"));
-                if self.seen.insert(receipt, at).is_some() {
+                if self.seen.insert(receipt.clone(), at).is_some() {
                     continue;
                 }
                 let branch = str_at(github, "branch");
@@ -159,8 +176,11 @@ impl CiWatch {
                     key,
                     Watch {
                         agent: id.to_owned(),
+                        room: room.to_owned(),
+                        push_id: receipt,
                         commit,
                         pushed_at: at,
+                        started: false,
                         due: now.max(at.saturating_add(FIRST_LOOK_MS)),
                         etag: None,
                         body: None,
@@ -176,6 +196,28 @@ impl CiWatch {
             });
             !results.is_empty()
         });
+    }
+
+    pub(crate) fn running_rooms(&self, now: u64) -> HashMap<&str, Value> {
+        let mut latest: HashMap<&str, (&Key, &Watch)> = HashMap::new();
+        for (key, watch) in &self.watches {
+            if watch.room.is_empty() || watch.deadline() <= now {
+                continue;
+            }
+            let selected = latest.entry(watch.room.as_str()).or_insert((key, watch));
+            if watch.pushed_at > selected.1.pushed_at {
+                *selected = (key, watch);
+            }
+        }
+        latest
+            .into_iter()
+            .map(|(room, (key, watch))| {
+                let branch = clean(&key.branch, 200);
+                let effect = json!({"kind":"ci_running","text":format!("CI running · {branch}"),
+                    "branch":branch,"at":watch.pushed_at,"until":watch.deadline(),"agentId":watch.agent});
+                (room, effect)
+            })
+            .collect()
     }
 
     /// Show each verdict among the recent activities of the agent that pushed.
@@ -202,26 +244,42 @@ impl CiWatch {
         }
     }
 
-    pub(crate) fn due(&self, now: u64) -> Vec<(Key, Option<String>)> {
+    fn due(&self, now: u64) -> Vec<Poll> {
         self.watches
             .iter()
             .filter(|(_, watch)| watch.due <= now)
-            .map(|(key, watch)| (key.clone(), watch.etag.clone()))
+            .map(|(key, watch)| Poll {
+                key: key.clone(),
+                push_id: watch.push_id.clone(),
+                etag: watch.etag.clone(),
+            })
             .collect()
     }
 
-    /// Returns whether a new verdict was recorded.
-    pub(crate) fn apply(&mut self, key: &Key, reply: Reply, now: u64) -> bool {
+    fn apply_poll(&mut self, poll: &Poll, reply: Reply, now: u64) -> bool {
+        if self.watches.get(&poll.key).is_some_and(|watch| watch.push_id == poll.push_id) {
+            return self.apply(&poll.key, reply, now);
+        }
+        false
+    }
+
+    /// Returns whether the office needs an updated snapshot.
+    fn apply(&mut self, key: &Key, reply: Reply, now: u64) -> bool {
         let Some(watch) = self.watches.get_mut(key) else {
             return false;
         };
         match reply {
             Reply::Gone => {
                 self.watches.remove(key);
-                return false;
+                return true;
             }
             Reply::Retry(delay) => {
-                watch.due = now.saturating_add(delay);
+                let deadline = watch.deadline();
+                if now >= deadline {
+                    self.watches.remove(key);
+                    return true;
+                }
+                watch.due = now.saturating_add(delay).min(deadline);
                 return false;
             }
             Reply::NotModified => {}
@@ -239,21 +297,20 @@ impl CiWatch {
         let age = now.saturating_sub(watch.pushed_at);
         match verdict {
             Verdict::Wait { started } => {
-                if age > GIVE_UP_MS || (!started && age > NO_RUN_MS) {
+                let deadline_before = watch.deadline();
+                watch.started |= started;
+                let deadline = watch.deadline();
+                if now >= deadline {
                     self.watches.remove(key);
-                } else {
-                    let pause = if age > SLOW_AFTER_MS {
-                        SLOW_POLL_MS
-                    } else {
-                        POLL_MS
-                    };
-                    watch.due = now.saturating_add(pause);
+                    return true;
                 }
-                false
+                let pause = if age > SLOW_AFTER_MS { SLOW_POLL_MS } else { POLL_MS };
+                watch.due = now.saturating_add(pause).min(deadline);
+                deadline_before != deadline
             }
             Verdict::Quiet => {
                 self.watches.remove(key);
-                false
+                true
             }
             Verdict::Report(passed, run) => {
                 let agent = watch.agent.clone();
@@ -320,7 +377,7 @@ fn receipt(passed: bool, run: &Value, key: &Key, now: u64) -> Value {
         event.title = ci(passed, workflow).title;
     }
     let run_id = run["id"].as_u64().unwrap_or_default();
-    let mut activity = json!({"id":format!("ci-watch:{run_id}:{}", event.kind),"kind":"git",
+    let mut activity = json!({"id":format!("{RESULT_ID_PREFIX}{run_id}:{}", event.kind),"kind":"git",
         "icon":event.icon,"text":event.title,"at":now,"tool":"GitHub",
         "github":{"kind":event.kind,"subject":event.subject,"repo":key.repo,"branch":clean(&key.branch, 200)}});
     if let Some(url) = run["html_url"]
@@ -335,8 +392,8 @@ fn receipt(passed: bool, run: &Value, key: &Key, now: u64) -> Value {
     activity
 }
 
-fn enabled(app: &App) -> bool {
-    !app.config.demo
+pub(crate) fn enabled(config: &Config) -> bool {
+    !config.demo
         && crate::config::setting("BITBUDDIES_CI_WATCH")
             .ok()
             .is_none_or(|flag| {
@@ -414,7 +471,7 @@ async fn fetch(client: &Client, key: &Key, etag: Option<String>) -> Reply {
 }
 
 pub async fn run(app: Arc<App>) {
-    if !enabled(&app) {
+    if !enabled(&app.config) {
         return;
     }
     let Ok(client) = Client::builder()
@@ -429,14 +486,14 @@ pub async fn run(app: Arc<App>) {
         tokio::time::sleep(TICK).await;
         let due = app.office.lock().expect("office lock").ci_watch.due(now());
         let mut changed = false;
-        for (key, etag) in due {
-            let reply = fetch(&client, &key, etag).await;
+        for mut poll in due {
+            let reply = fetch(&client, &poll.key, poll.etag.take()).await;
             changed |= app
                 .office
                 .lock()
                 .expect("office lock")
                 .ci_watch
-                .apply(&key, reply, now());
+                .apply_poll(&poll, reply, now());
         }
         if changed {
             app.publish_snapshot();
@@ -494,14 +551,16 @@ mod tests {
             Some("example/project"),
             Some("def1234")
         )]));
-        assert_eq!(watch.due(PUSHED + 1_000), []);
+        assert!(watch.due(PUSHED + 1_000).is_empty());
         assert_eq!(watch.due(PUSHED + FIRST_LOOK_MS).len(), 1);
         let pending = runs(&[run(7, "def1234aa", "in_progress", None)]);
-        assert!(!watch.apply(&key(), pending, PUSHED + 30_000));
+        assert!(watch.apply(&key(), pending, PUSHED + 30_000));
+        assert_eq!(watch.running_rooms(PUSHED + 30_000)["/work/project"]["until"], PUSHED + GIVE_UP_MS);
         let older = run(6, "abc0000", "completed", Some("failure"));
         let failed = runs(&[run(7, "def1234aa", "completed", Some("failure")), older]);
         assert!(watch.apply(&key(), failed, PUSHED + 90_000));
         assert!(watch.due(u64::MAX).is_empty());
+        assert!(watch.running_rooms(PUSHED + 90_000).is_empty());
 
         let mut agents = BTreeMap::from([(
             "claude:a".to_owned(),
@@ -532,8 +591,10 @@ mod tests {
             Some("aaa1111")
         )]));
         let cancelled = runs(&[run(1, "aaa1111", "completed", Some("cancelled"))]);
-        assert!(!watch.apply(&key(), cancelled, PUSHED + 60_000));
+        assert_eq!(watch.running_rooms(PUSHED + 1_000)["/work/project"]["agentId"], "claude:a");
+        assert!(watch.apply(&key(), cancelled, PUSHED + 60_000));
         assert!(watch.due(u64::MAX).is_empty());
+        assert!(watch.running_rooms(PUSHED + 60_000).is_empty());
 
         let mut watch = watching(json!([
             push("p1", PUSHED, Some("example/project"), Some("aaa1111")),
@@ -543,10 +604,38 @@ mod tests {
             run(1, "aaa1111", "completed", Some("failure")),
             run(2, "bbb2222", "in_progress", None),
         ]);
-        assert!(!watch.apply(&key(), mixed, PUSHED + 60_000));
+        assert!(watch.apply(&key(), mixed, PUSHED + 60_000));
         let green = runs(&[run(2, "bbb2222", "completed", Some("success"))]);
         assert!(watch.apply(&key(), green, PUSHED + 120_000));
         assert_eq!(watch.results["claude:a"][0]["github"]["kind"], "ci_passed");
+        assert!(watch.running_rooms(PUSHED + 120_000).is_empty());
+        let mut agents = BTreeMap::from([(
+            "claude:a".to_owned(),
+            agent("claude:a", "/work/project", json!([])),
+        )]);
+        watch.decorate(&mut agents);
+        let mut effects = super::super::RoomEffects::default();
+        let rooms = effects.sample(agents.values(), PUSHED + 120_000);
+        assert_eq!(rooms["/work/project"]["kind"], "party");
+        assert_eq!(rooms["/work/project"]["text"], "CI passed");
+        assert!(effects.sample(agents.values(), PUSHED + 132_000).is_empty());
+    }
+
+    #[test]
+    fn a_response_for_a_replaced_push_cannot_end_the_current_signal() {
+        let mut watch = watching(json!([push("p1", PUSHED, Some("example/project"), None)]));
+        let poll = watch.due(PUSHED + FIRST_LOOK_MS).pop().unwrap();
+        let later = PUSHED + FIRST_LOOK_MS + 1_000;
+        let agents = [agent(
+            "claude:b",
+            "/work/second",
+            json!([push("p2", later, Some("example/project"), None)]),
+        )];
+        watch.observe(agents.iter(), later);
+        assert!(!watch.apply_poll(&poll, Reply::Gone, later + 1));
+        let running = watch.running_rooms(later + 1);
+        assert_eq!(running.len(), 1);
+        assert_eq!(running["/work/second"]["agentId"], "claude:b");
     }
 
     #[test]
@@ -556,7 +645,7 @@ mod tests {
                 "github":{"kind":"pr_opened"}},
             push("p1", PUSHED, None, None),
         ]));
-        assert_eq!(watch.due(u64::MAX)[0].0, key());
+        assert_eq!(watch.due(u64::MAX)[0].key, key());
 
         let unknown = watching(json!([push("p1", PUSHED, None, None)]));
         assert!(unknown.due(u64::MAX).is_empty());
@@ -576,7 +665,7 @@ mod tests {
         let mut watch = watching(json!([push("p1", PUSHED, Some("example/project"), None)]));
         assert!(!watch.apply(&key(), runs(&[]), PUSHED + 30_000));
         assert_eq!(watch.due(u64::MAX).len(), 1);
-        assert!(!watch.apply(&key(), Reply::NotModified, PUSHED + NO_RUN_MS + 1));
+        assert!(watch.apply(&key(), Reply::NotModified, PUSHED + NO_RUN_MS));
         assert!(watch.due(u64::MAX).is_empty());
     }
 }

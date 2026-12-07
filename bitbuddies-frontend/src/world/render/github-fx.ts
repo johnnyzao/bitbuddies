@@ -18,7 +18,7 @@ interface View {
 }
 
 export class RoomFxRenderer {
-  private frame: RoomEffectFrame = { alarms: [], parties: [] };
+  private frame: RoomEffectFrame = { alarms: [], parties: [], running: [] };
   private remainder = new Map<string, number>();
   private now = 0;
 
@@ -60,6 +60,11 @@ export class RoomFxRenderer {
   }
 
   drawLights(ctx: CanvasRenderingContext2D, heads: ReadonlyMap<string, HeadInfo>): void {
+    for (const { effect, age, rects } of this.frame.running) {
+      const fade = fxFade(effect, this.now);
+      if (fade <= 0) continue;
+      if (rects) paintCiRoom(ctx, rects, age, fade, 'running');
+    }
     for (const { effect, age, rects } of this.frame.alarms) {
       const fade = fxFade(effect, this.now);
       if (rects) paintCiRoom(ctx, rects, age, fade);

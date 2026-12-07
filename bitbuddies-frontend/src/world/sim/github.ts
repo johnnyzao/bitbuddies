@@ -11,10 +11,10 @@ export { celebrate, cheerDelay, PARTY_CHEER_MS } from './office-room-celebration
 /** Active effect in a room, on the navigator clock. */
 export interface RoomFx {
   roomId: string;
-  kind: 'party' | 'alarm';
+  kind: RoomEffect['kind'];
   text: string;
-  /** Responsible agent (whom abriu/mergeou ; who saw CI fail). */
   agentId?: string;
+  branch?: string;
   /** Server `at`: identifies the effect (other value = new effect, animation starts again). */
   key: number;
   /** Start and end on the browser clock. */
@@ -50,7 +50,7 @@ export class RoomFxState {
 
   private receive(roomId: string, effect: RoomEffect, sourceAt: number, arrivedAt: number): void {
     const remaining = effect.until - sourceAt;
-    const content = { text: effect.text, agentId: effect.agentId, end: arrivedAt + remaining };
+    const content = { text: effect.text, agentId: effect.agentId, branch: effect.branch, end: arrivedAt + remaining };
     const current = this.active.get(roomId);
     if (current?.key === effect.at && current.kind === effect.kind) {
       Object.assign(current, content);

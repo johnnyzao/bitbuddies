@@ -6,7 +6,7 @@ type View = { x0: number; y0: number; x1: number; y1: number };
 type Rectangle = { x: number; y: number; w: number; h: number };
 export type RoomEffectBounds = { room: Rectangle; floor: Rectangle };
 type Part = { effect: RoomFx; age: number; rects?: RoomEffectBounds };
-export type RoomEffectFrame = { alarms: Part[]; parties: Part[] };
+export type RoomEffectFrame = { alarms: Part[]; parties: Part[]; running: Part[] };
 type Location = Pick<RoomState, 'layout' | 'present' | 'phase'>;
 
 function visibleBounds(location: Location | undefined, view: View): RoomEffectBounds | undefined {
@@ -24,11 +24,11 @@ function visibleBounds(location: Location | undefined, view: View): RoomEffectBo
 export function roomEffectFrame(
   effects: Iterable<RoomFx>, locations: ReadonlyMap<string, Location>, time: number, view: View,
 ): RoomEffectFrame {
-  const frame: RoomEffectFrame = { alarms: [], parties: [] };
+  const frame: RoomEffectFrame = { alarms: [], parties: [], running: [] };
+  const lanes = { alarm: frame.alarms, party: frame.parties, ci_running: frame.running };
   for (const effect of effects) {
     if (time >= effect.end) continue;
-    const lane = effect.kind === 'alarm' ? frame.alarms : frame.parties;
-    lane.push({ effect, age: time - effect.start, rects: visibleBounds(locations.get(effect.roomId), view) });
+    lanes[effect.kind].push({ effect, age: time - effect.start, rects: visibleBounds(locations.get(effect.roomId), view) });
   }
   return frame;
 }

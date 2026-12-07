@@ -26,4 +26,16 @@ describe('office room signals', () => {
     expect(officeRibbon(alarm, 70, 50, 120, 600, shape, width)).toMatchObject({ text:'🚨 CI failed', expanded:true });
     expect(officeRibbon(alarm, 70, 50, 160, 12_000, shape, width)).toBeNull();
   });
+
+  it('uses the ice ribbon and shows the branch while CI is running', () => {
+    const running: RoomFx = { ...alarm, kind: 'ci_running', branch: 'main' };
+    const expanded = officeRibbon(running, 70, 50, 180, 600, shape, width);
+    expect(expanded).toMatchObject({
+      text: 'CI running · main', body: '#a9e9e9', running: true, celebrating: false,
+    });
+    expect(expanded?.rocketX).toBe(18 + expanded!.reserve.x);
+    expect(expanded!.rocketX! + 16).toBeLessThan(expanded!.textX - width('', expanded!.text) / 2);
+    expect(officeRibbon(running, 70, 50, 45, 600, shape, width)).toMatchObject({ text: '', rocketX: 62, expanded: false });
+    expect(officeRibbon(running, 70, 50, 45, 600, shape, width, false)).toMatchObject({ text: 'CI', rocketX: undefined, expanded: false });
+  });
 });

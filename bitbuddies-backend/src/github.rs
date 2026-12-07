@@ -8,7 +8,7 @@ mod ci_watch;
 mod command_windows;
 mod room_effects;
 
-pub(crate) use ci_watch::{CiWatch, run as watch_ci};
+pub(crate) use ci_watch::{CiWatch, enabled as ci_watch_enabled, run as watch_ci};
 use command_windows::segments;
 pub(crate) use room_effects::RoomEffects;
 

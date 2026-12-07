@@ -1,3 +1,4 @@
+use super::ci_watch::RESULT_ID_PREFIX;
 use crate::{office::str_at, sources::clean};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -12,6 +13,7 @@ enum Signal {
     Release,
     Failure,
     Green,
+    WatchedGreen,
 }
 
 struct Receipt {
@@ -35,6 +37,7 @@ impl Receipt {
             "pr_merged" => Signal::Merge,
             "release" => Signal::Release,
             "ci_failed" => Signal::Failure,
+            "ci_passed" if str_at(activity, "id").starts_with(RESULT_ID_PREFIX) => Signal::WatchedGreen,
             "ci_passed" => Signal::Green,
             _ => return None,
         };
@@ -64,6 +67,7 @@ impl Receipt {
                 },
             ),
             Signal::Green => ("party", PARTY_MS, "CI recovered. Lights back on.".into()),
+            Signal::WatchedGreen => ("party", PARTY_MS, "CI passed".into()),
             Signal::Open => ("party", PARTY_MS, format!("{} opened!", self.subject)),
             Signal::Merge => ("party", PARTY_MS, format!("{} merged!", self.subject)),
             Signal::Release => (
@@ -133,10 +137,12 @@ impl RoomEffects {
 fn visible<'a>(receipts: &[&'a Receipt], now: u64) -> Option<&'a Receipt> {
     let failure = receipts.iter().rposition(|r| r.signal == Signal::Failure);
     let later = &receipts[failure.map_or(0, |index| index + 1)..];
-    let recovery = failure.and_then(|_| later.iter().position(|r| r.signal == Signal::Green));
+    let recovery = failure.and_then(|_| {
+        later.iter().position(|r| matches!(r.signal, Signal::Green | Signal::WatchedGreen))
+    });
     let party = later
         .iter()
-        .rposition(|r| matches!(r.signal, Signal::Open | Signal::Merge | Signal::Release));
+        .rposition(|r| matches!(r.signal, Signal::Open | Signal::Merge | Signal::Release | Signal::WatchedGreen));
     if let Some(index) = party.into_iter().chain(recovery).max()
         && later[index].at.saturating_add(PARTY_MS) > now
     {

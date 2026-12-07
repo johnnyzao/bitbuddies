@@ -374,10 +374,13 @@ impl Office {
             }
             mapped.insert(id.clone(), agent.clone());
         }
-        self.ci_watch.observe(mapped.values(), at);
-        self.ci_watch.decorate(&mut mapped);
+        if crate::github::ci_watch_enabled(config) {
+            self.ci_watch.observe(mapped.values(), at);
+            self.ci_watch.decorate(&mut mapped);
+        }
         self.seats.reconcile(&paths, at);
         let effects = self.github_effects.sample(mapped.values(), at);
+        let running = self.ci_watch.running_rooms(at);
         let display = labels(paths.keys().map(String::as_str));
         let mut rooms = Vec::new();
         for (id, path) in paths {
@@ -389,7 +392,7 @@ impl Office {
                 .map(String::as_str)
                 .unwrap_or(&path);
             let mut room = json!({"id":id,"name":name,"path":path,"createdAt":since,"slot":slot,"seed":hash(&id)});
-            if let Some(effect) = effects.get(id.as_str()) {
+            if let Some(effect) = effects.get(id.as_str()).or_else(|| running.get(id.as_str())) {
                 room["effect"] = effect.clone();
             }
             rooms.push(room);

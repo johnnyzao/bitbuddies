@@ -206,7 +206,7 @@ export interface RoomInfo {
 
 /** A time-bounded room effect produced by a confirmed live event. */
 export interface RoomEffect {
-  kind: 'party' | 'alarm';
+  kind: 'party' | 'alarm' | 'ci_running';
 
   text: string;
 
@@ -215,6 +215,8 @@ export interface RoomEffect {
   until: number;
 
   agentId?: string;
+
+  branch?: string;
 }
 
 /** The latest release-check state. A failed refresh can coexist with a previously known release. */

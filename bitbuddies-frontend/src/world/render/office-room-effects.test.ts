@@ -15,16 +15,18 @@ describe('office room effect projection', () => {
   it('clips floor effects to the viewport but keeps a warning for a visible agent elsewhere', () => {
     const alarm = { ...effect('far', 'alarm'), agentId: 'runner' };
     const party = effect('near', 'party');
-    const rooms = new Map([['near', locate(1)], ['far', locate(50)]]);
-    const frame = roomEffectFrame([alarm, party], rooms, 60, view);
+    const running = effect('adjacent', 'ci_running');
+    const rooms = new Map([['near', locate(1)], ['far', locate(50)], ['adjacent', locate(2)]]);
+    const frame = roomEffectFrame([alarm, party, running], rooms, 60, view);
     expect(frame.alarms).toEqual([{ effect: alarm, age: 50, rects: undefined }]);
     expect(frame.parties[0].rects?.floor).toEqual({ x: 24, y: 48, w: 144, h: 80 });
+    expect(frame.running[0].effect).toBe(running);
   });
 
   it('omits expired cues and does not light a room being dismantled', () => {
     const alarm = effect('near', 'alarm');
     const rooms = new Map([['near', locate(1, 'dismantling')]]);
     expect(roomEffectFrame([alarm], rooms, 99, view).alarms[0].rects).toBeUndefined();
-    expect(roomEffectFrame([alarm], rooms, 100, view)).toEqual({ alarms: [], parties: [] });
+    expect(roomEffectFrame([alarm], rooms, 100, view)).toEqual({ alarms: [], parties: [], running: [] });
   });
 });

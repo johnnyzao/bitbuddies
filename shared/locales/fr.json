@@ -717,6 +717,8 @@
   "CI failed: {0}": "CI en échec : {0}",
   "CI passed": "CI au vert",
   "CI passed: {0}": "CI au vert : {0}",
+  "CI running": "CI en cours",
+  "CI running · {0}": "CI en cours · {0}",
   "Claude Code /usage cache": "cache du /usage de Claude Code",
   "Claude Code exited": "Claude Code terminé",
   "Claude Code exited (code {0})": "Claude Code terminé (code {0})",

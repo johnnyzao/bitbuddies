@@ -10,6 +10,8 @@ do meio (0.**3**.0).
 
 - A **Central de Inteligência** desdobra-se a partir da mesa e volta a recolher para ela. Em ecrãs largos ocupa 1440 × 810 px, tal como a TV da Sala de Revisão. O novo ícone de cérebro, os controlos partilhados e a tipografia seguem a identidade BitBuddies. Na coluna de aprovações, o tempo de resposta tem uma linha própria. A Central, o quadro de Planeamento e a TV passam a abrir em 1,36 s e a fechar em 1,10 s.
 
+- Depois de um push acompanhado pelo GitHub Actions, a sala mostra sirenes azul-gelo com um feixe no chão e uma fita «CI a correr» com um foguetão junto ao texto. Se o CI passar, a sala faz uma festa curta. Se falhar, acende o alarme vermelho.
+
 - Uma falha do GitHub Actions depois de um push deixa a sala do projeto vermelha e fica registada no Diário de bordo, com a ligação para a execução. O BitBuddies acompanha sozinho as execuções do commit enviado, sem o agente ter de consultar os checks. Um sucesso posterior repõe as luzes. Execuções canceladas ou substituídas por um push mais recente não disparam o alarme. Os comandos corridos no PowerShell pelo Claude Code também contam para os alertas de push, PR e CI. As cópias dos pedidos que as versões recentes do Claude Code guardam no histórico deixam de esconder as atividades reais do agente, incluindo os pushes.
 
 - Na Central de Projetos, a entrada **Projects · raiz** fica fixada no topo da lista e abre uma sessão na própria pasta Projects, com Codex, Claude Code ou Antigravity. Serve para começar um projeto que ainda não tem pasta.
