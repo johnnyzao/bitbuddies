@@ -5,7 +5,7 @@ import type { UiComponent, UiContext } from './context';
 import { h, iconButton } from './dom';
 import { ICONS } from './icons';
 import { maximizeButton, Movable } from './movable';
-import { closePty, createAntigravityPty, createPty, stopAgent, takeoverAgent } from './ptyapi';
+import { attachClaudeJob, closePty, createAntigravityPty, createPty, hostTerminal, stopAgent, takeoverAgent } from './ptyapi';
 import type { PtyPane } from './ptypane';
 import { LazyPtyScreen, PtyWindowState } from './pty-window-state';
 import { TermActions } from './termactions';
@@ -92,7 +92,7 @@ export class PtyPanel implements UiComponent, PtyControl {
 
   ptyOf(agentId: string): PtyInfo | undefined {
     return this.ctx.store.snapshot?.ptys?.find((p) => p.agentId === agentId && p.exitedAt === undefined
-      && (p.provider !== 'antigravity' || this.antigravityAvailable));
+      && (!hostTerminal(p) || this.antigravityAvailable));
   }
 
   openAgent(agentId: string): void {
@@ -132,6 +132,14 @@ export class PtyPanel implements UiComponent, PtyControl {
     if (this.window.stillWanted(intent) && !this.ctx.store.replaying) this.show(pty, true);
   }
 
+  /** Answers a Claude Code background session in a host terminal; the session keeps running. */
+  async attachJob(agentId: string): Promise<void> {
+    if (!this.antigravityAvailable) throw new Error(tr("Antigravity terminal is not connected to the host"));
+    const intent = this.window.newIntent();
+    const pty = await attachClaudeJob(agentId);
+    if (this.window.stillWanted(intent) && !this.ctx.store.replaying) this.show(pty, true);
+  }
+
   showAntigravity(id: string): void {
     if (!this.antigravityAvailable) return;
     const pty = this.ctx.store.snapshot?.ptys?.find(p => p.id === id && p.provider === 'antigravity' && p.exitedAt === undefined);
@@ -166,7 +174,7 @@ export class PtyPanel implements UiComponent, PtyControl {
     if (agent && this.window.claimSelection(current.agentId)) this.ctx.select({ type: 'agent', id: agent.id });
     this.present(ptySessionView({
       kind: 'interactive', pty: current, agent,
-      antigravityAvailable: current.provider !== 'antigravity' || this.antigravityAvailable,
+      antigravityAvailable: !hostTerminal(current) || this.antigravityAvailable,
     }));
   }
 

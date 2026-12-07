@@ -51,7 +51,7 @@ fn mount_profiles(
         let dirs: &[&str] = if is_codex {
             &["sessions", "archived_sessions", "thread-writer-locks"]
         } else {
-            &["projects", "sessions"]
+            &["projects", "sessions", "jobs"]
         };
         let mut count = 0;
         for subdir in dirs {

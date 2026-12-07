@@ -8,7 +8,7 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
-- Quando uma sessão do Claude Code em segundo plano fica à espera de uma resposta, as perguntas e as opções aparecem num cartão destacado no fim da conversa no Centro de chats e na ficha do agente, em vez de só «À espera de resposta». O cartão indica que a resposta se dá no Claude Code. O motivo da espera passa a aparecer traduzido no rodapé e na ficha.
+- Quando uma sessão do Claude Code em segundo plano fica à espera de uma resposta, as perguntas e as opções aparecem num cartão destacado no fim da conversa no Centro de chats e na ficha do agente, em vez de só «À espera de resposta». O cartão indica que a resposta se dá no Claude Code. O motivo da espera passa a aparecer traduzido no rodapé e na ficha. No Docker, o botão «Responder no terminal» abre a sessão com `claude attach` num terminal da BitBuddies, através da ponte do computador, sem a parar. O contentor passa a ler a pasta `jobs` da conta Claude, só para leitura.
 
 - No chat e no terminal do agente, as bolinhas das linhas de ferramenta e de resposta dão lugar ao `0` da marca `01`, com 6 × 8 px e as mesmas cores. Enquanto uma ferramenta espera pelo resultado, o `0` pulsa.
 

@@ -178,7 +178,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private readonly stream: TranscriptStream;
   private readonly viewport: TranscriptViewport;
   private readonly question: ChatQuestion;
-  private readonly terminalQuestion = new TerminalQuestion();
+  private readonly terminalQuestion: TerminalQuestion;
   private readonly actions?: TermActions;
   private readonly tabs: TermTabs;
   private readonly movable: Movable;
@@ -213,6 +213,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.alert = h('div', { class: 'ui-term__alert', role: 'alert', hidden: true }, this.alertText, this.retry);
     this.viewport = new TranscriptViewport(this.alert, () => ctx.now(), () => this.readReply(), message => ctx.announce(message));
     this.question = new ChatQuestion(ctx);
+    this.terminalQuestion = new TerminalQuestion(ctx);
     this.actions = pty && new TermActions(ctx, pty, true);
     this.tabs = new TermTabs(ctx, true);
     const open = (id: string) => ctx.terminals?.open(id);

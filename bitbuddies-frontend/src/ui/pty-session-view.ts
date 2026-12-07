@@ -24,9 +24,10 @@ export function ptySessionView(feed: Feed) {
   }
   const { pty, antigravityAvailable } = feed;
   const hostTerminal = pty.provider === 'antigravity';
-  const unavailable = pty.exitedAt !== undefined || (hostTerminal && !antigravityAvailable);
+  const unavailable = pty.exitedAt !== undefined || ((hostTerminal || pty.provider === 'claude') && !antigravityAvailable);
   let phase = '';
   if (unavailable) phase = tr('ended');
+  else if (pty.provider === 'claude') phase = tr('attached');
   else if (!agent && !hostTerminal) phase = pty.resumed ? tr('resuming…') : tr('starting…');
   return {
     label: agent?.name ?? (hostTerminal ? 'Antigravity' : 'Claude Code'),

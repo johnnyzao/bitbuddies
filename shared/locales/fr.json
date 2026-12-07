@@ -2143,5 +2143,10 @@
   "Dismissed": "Congédié",
   "Requested by your Dot · {0}": "Demandé par ton Dot · {0}",
   "This session asks in Claude Code. Answer there to continue.": "Cette session pose ses questions dans Claude Code. Réponds-y pour continuer.",
-  "{0} · the questions are above; answer in Claude Code": "{0} · les questions sont au-dessus ; réponds dans Claude Code"
+  "{0} · the questions are above; answer in Claude Code": "{0} · les questions sont au-dessus ; réponds dans Claude Code",
+  "Answer in the terminal": "Répondre dans le terminal",
+  "Opening Claude Code…": "Ouverture de Claude Code…",
+  "Open the session in a terminal here to answer. The session keeps running.": "Ouvre la session dans un terminal ici pour répondre. La session continue de tourner.",
+  "attached": "connecté",
+  "Could not open Claude Code on the host": "Impossible d’ouvrir Claude Code sur l’ordinateur"
 }

@@ -42,6 +42,8 @@ const ROUTE: &str = "/api/host/antigravity-pty";
 const FRAME_BYTES: usize = 2 * 1024 * 1024;
 const RESPONSE_TIME: Duration = Duration::from_secs(8);
 const PING_TIME: Duration = Duration::from_secs(5);
+/// Sent by host helpers that can attach to Claude Code background sessions.
+const CLAUDE_ATTACH_HEADER: &str = "x-bitbuddies-claude-attach";
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 struct Size {
@@ -70,6 +72,8 @@ impl Size {
 #[derive(Deserialize, Serialize)]
 enum Operation {
     Open { project: String, size: Size },
+    /// Runs `claude attach` for a background job without stopping it.
+    Attach { job: String, agent: String, size: Size },
     Input { id: String, data: String },
     Resize { id: String, size: Size },
     Close { id: String },
@@ -102,6 +106,7 @@ enum Failure {
     Terminal,
     Busy,
     Launch,
+    Claude,
 }
 impl Failure {
     fn api(self) -> ApiError {
@@ -116,6 +121,10 @@ impl Failure {
                 StatusCode::SERVICE_UNAVAILABLE,
                 "Could not open the Antigravity terminal",
             ),
+            Self::Claude => error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Could not open Claude Code on the host",
+            ),
         }
     }
 }
@@ -129,6 +138,7 @@ pub(crate) struct Server(Mutex<Option<Arc<Link>>>);
 
 struct Link {
     jobs: mpsc::Sender<Job>,
+    claude_attach: bool,
     sessions: Mutex<BTreeMap<String, Arc<Mirror>>>,
     viewers: Arc<tokio::sync::Semaphore>,
 }
@@ -180,7 +190,7 @@ impl Server {
             .iter()
             .map(|(id, term)| {
                 let mut info = term.info.lock().expect("terminal info");
-                if !finished(&info) {
+                if !finished(&info) && info["provider"] != "claude" {
                     info["agentId"] = json!(
                         antigravity::managed_agent(config, id, at)
                             .unwrap_or_else(|| format!("{}:{id}", antigravity::ACCOUNT))
@@ -336,10 +346,14 @@ pub(crate) async fn upgrade(
             "Access is restricted to the host helper.",
         ));
     }
+    let claude_attach = request
+        .headers()
+        .get(CLAUDE_ATTACH_HEADER)
+        .is_some_and(|value| value == "1");
     let upgrade = hyper::upgrade::on(&mut request);
     tokio::spawn(async move {
         if let Ok(Ok(socket)) = timeout(RESPONSE_TIME, upgrade).await {
-            let _ = server(state, TokioIo::new(socket)).await;
+            let _ = server(state, TokioIo::new(socket), claude_attach).await;
         }
     });
     Ok((
@@ -352,10 +366,12 @@ pub(crate) async fn upgrade(
 async fn server(
     state: Arc<App>,
     socket: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    claude_attach: bool,
 ) -> io::Result<()> {
     let (jobs, mut queue) = mpsc::channel::<Job>(24);
     let link = Arc::new(Link {
         jobs,
+        claude_attach,
         sessions: Mutex::default(),
         viewers: Arc::new(tokio::sync::Semaphore::new(8)),
     });
@@ -391,7 +407,7 @@ async fn server(
                     match incoming.recv().await.ok_or_else(disconnected)? {
                         Frame::Reply(result) => {
                             let reply = match result {
-                                Ok(Some(opened)) if matches!(op, Operation::Open { .. }) => {
+                                Ok(Some(opened)) if matches!(op, Operation::Open { .. } | Operation::Attach { .. }) => {
                                     let result = link.attach(opened);
                                     state.publish_snapshot();
                                     result
@@ -516,10 +532,11 @@ fn host_terminal(registry: &HostTerminals, id: &str) -> Result<Arc<Terminal>, Fa
 
 fn perform(
     registry: &HostTerminals,
-    bin: &std::path::Path,
+    bins: &HostBins,
     root: &std::path::Path,
     op: Operation,
 ) -> Result<(Option<Opened>, Option<Arc<Terminal>>), Failure> {
+    let bin = bins.antigravity.as_path();
     match op {
         Operation::Open { project, size } => {
             let cwd =
@@ -536,6 +553,7 @@ fn perform(
                 cwd,
                 account: antigravity::ACCOUNT.into(),
                 antigravity: true,
+                bridged: true,
                 resume: None,
                 size: size.checked(),
             };
@@ -545,6 +563,45 @@ fn perform(
                 .map_err(|_| Failure::Launch)?;
             info["project"] = json!(project);
             let term = host_terminal(registry, info["id"].as_str().unwrap_or_default())?;
+            Ok((Some(Opened { info, size }), Some(term)))
+        }
+        Operation::Attach { job, agent, size } => {
+            let claude = bins.claude.as_deref().ok_or(Failure::Claude)?;
+            if !crate::jobs::valid_job_id(&job) || agent.len() > 200 {
+                return Err(Failure::Claude);
+            }
+            {
+                let mut terminals = registry.0.lock().expect("host terminals");
+                terminals
+                    .sessions
+                    .retain(|_, term| !finished(&term.info.lock().expect("terminal info")));
+            }
+            terminal_capacity(&registry.0).map_err(|_| Failure::Busy)?;
+            let mut command = terminal_command(claude, root);
+            command.args(["attach", job.as_str()]);
+            for key in super::INHERITED_SESSION_VARS {
+                command.env_remove(key);
+            }
+            let plan = TerminalPlan {
+                command,
+                cwd: root.to_path_buf(),
+                account: agent.split(':').next().unwrap_or_default().to_owned(),
+                antigravity: false,
+                bridged: true,
+                resume: None,
+                size: size.checked(),
+            };
+            let mut info = plan
+                .prepare()
+                .and_then(|plan| plan.open(&registry.0))
+                .map_err(|_| Failure::Claude)?;
+            info["provider"] = json!("claude");
+            info["agentId"] = json!(agent);
+            info["fromAgent"] = json!(agent);
+            info["attachedJob"] = json!(job);
+            let id = info["id"].as_str().unwrap_or_default().to_owned();
+            let term = host_terminal(registry, &id)?;
+            *term.info.lock().expect("terminal info") = info.clone();
             Ok((Some(Opened { info, size }), Some(term)))
         }
         Operation::Input { id, data } => {
@@ -630,9 +687,14 @@ async fn relay(id: String, term: Arc<Terminal>, tx: mpsc::Sender<Frame>) {
     }
 }
 
+struct HostBins {
+    antigravity: PathBuf,
+    claude: Option<PathBuf>,
+}
+
 async fn host(
     socket: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
-    bin: PathBuf,
+    bins: Arc<HostBins>,
     root: PathBuf,
 ) -> io::Result<()> {
     let registry = Arc::new(HostTerminals::default());
@@ -644,8 +706,8 @@ async fn host(
         tokio::select! {
             op = incoming.recv() => {
                 let op = op.ok_or_else(disconnected)?;
-                let (registry, bin, root) = (registry.clone(), bin.clone(), root.clone());
-                let result = tokio::task::spawn_blocking(move || perform(&registry, &bin, &root, op))
+                let (registry, bins, root) = (registry.clone(), bins.clone(), root.clone());
+                let result = tokio::task::spawn_blocking(move || perform(&registry, &bins, &root, op))
                     .await.map_err(io::Error::other)?;
                 match result {
                     Ok((opened, terminal)) => {
@@ -667,9 +729,12 @@ async fn host(
 }
 
 pub(crate) async fn connect(client: &reqwest::Client, base: &str) {
-    let Some(bin) = crate::config::executable("BITBUDDIES_ANTIGRAVITY_BIN", "agy") else {
+    let Some(antigravity) = crate::config::executable("BITBUDDIES_ANTIGRAVITY_BIN", "agy") else {
         return;
     };
+    let claude = crate::config::executable("BITBUDDIES_CLAUDE_BIN", "claude");
+    let attach = if claude.is_some() { "1" } else { "0" };
+    let bins = Arc::new(HostBins { antigravity, claude });
     let Some(root) = project_association::local_root() else {
         return;
     };
@@ -679,6 +744,7 @@ pub(crate) async fn connect(client: &reqwest::Client, base: &str) {
             .header(BRIDGE_HEADER, PROTOCOL)
             .header(header::CONNECTION, "upgrade")
             .header(header::UPGRADE, PROTOCOL)
+            .header(CLAUDE_ATTACH_HEADER, attach)
             .timeout(RESPONSE_TIME)
             .send()
             .await;
@@ -690,7 +756,7 @@ pub(crate) async fn connect(client: &reqwest::Client, base: &str) {
                 .is_some_and(|value| value == PROTOCOL)
             && let Ok(Ok(socket)) = timeout(RESPONSE_TIME, response.upgrade()).await
         {
-            let _ = host(socket, bin.clone(), root.clone()).await;
+            let _ = host(socket, bins.clone(), root.clone()).await;
         }
         sleep(Duration::from_secs(2)).await;
     }
@@ -712,6 +778,55 @@ pub(crate) async fn create(
         .link()?
         .call(Operation::Open {
             project,
+            size: Size::new(&body),
+        })
+        .await?;
+    Ok((StatusCode::CREATED, Json(receipt.ok_or_else(unavailable)?)))
+}
+
+/// Opens a host terminal attached to a Claude Code background session, reusing one already open.
+pub(crate) async fn attach_agent(
+    State(state): State<Arc<App>>,
+    axum::extract::Path(agent): axum::extract::Path<String>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    require_local(&headers, &state)?;
+    let job = {
+        let office = state.office.lock().expect("office lock");
+        let record = office
+            .agent(&agent)
+            .filter(|record| record["status"] != "offline" && record["provider"] == "claude")
+            .ok_or_else(not_found)?;
+        record["claudeJobId"]
+            .as_str()
+            .filter(|job| crate::jobs::valid_job_id(job))
+            .ok_or_else(bad_input)?
+            .to_owned()
+    };
+    let link = state.antigravity_pty.link()?;
+    if !link.claude_attach {
+        return Err(error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "The host bridge cannot open Claude Code sessions. Restart it with npm run docker:start",
+        ));
+    }
+    let open = link
+        .sessions
+        .lock()
+        .expect("Antigravity terminals")
+        .values()
+        .find_map(|term| {
+            let info = term.info.lock().expect("terminal info");
+            (!finished(&info) && info["fromAgent"] == agent.as_str()).then(|| info.clone())
+        });
+    if let Some(info) = open {
+        return Ok((StatusCode::OK, Json(info)));
+    }
+    let receipt = link
+        .call(Operation::Attach {
+            job,
+            agent,
             size: Size::new(&body),
         })
         .await?;
@@ -816,6 +931,29 @@ mod tests {
         }
     }
 
+    #[test]
+    fn attaches_a_host_terminal_to_a_claude_background_job_only() {
+        let root = std::env::temp_dir();
+        let registry = HostTerminals::default();
+        let size = Size { cols: 80, rows: 24 };
+        let attach = |job: &str| Operation::Attach { job: job.into(), agent: ".claude:42".into(), size };
+        let without = HostBins { antigravity: command(), claude: None };
+        assert!(matches!(perform(&registry, &without, &root, attach("fixture1")), Err(Failure::Claude)));
+        let bins = HostBins { antigravity: command(), claude: Some(command()) };
+        assert!(matches!(perform(&registry, &bins, &root, attach("../escape")), Err(Failure::Claude)));
+        let Ok((opened, term)) = perform(&registry, &bins, &root, attach("fixture1")) else {
+            panic!("the host terminal opens");
+        };
+        let info = opened.unwrap().info;
+        assert!(valid_id(info["id"].as_str().unwrap()));
+        assert_eq!(info["provider"], "claude");
+        assert_eq!(info["agentId"], ".claude:42");
+        assert_eq!(info["fromAgent"], ".claude:42");
+        assert_eq!(info["attachedJob"], "fixture1");
+        assert_eq!(info["account"], ".claude");
+        let _ = terminate(&term.unwrap());
+    }
+
     #[tokio::test]
     async fn serves_a_host_pty_and_rejects_browser_handshakes_and_outside_folders() {
         let mut fixture = crate::tests::Fixture::new();
@@ -848,7 +986,8 @@ mod tests {
         let socket = response.upgrade().await.unwrap();
         let root = fixture.root.canonicalize().unwrap();
         let helper = ReaderTask(tokio::spawn(async move {
-            let _ = host(socket, command(), root).await;
+            let bins = Arc::new(HostBins { antigravity: command(), claude: None });
+            let _ = host(socket, bins, root).await;
         }));
         timeout(RESPONSE_TIME, async {
             while state.antigravity_pty.link().is_err() {

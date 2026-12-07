@@ -14,6 +14,7 @@ type Interactive = {
   newSession(cwd: string, account?: string): Promise<void>;
   newAntigravity(project: string): Promise<void>;
   showAntigravity(terminal: string): void;
+  attachJob(agentId: string): Promise<void>;
 };
 type Transcript = {
   readonly isOpen: boolean; readonly agentId: string | null;
@@ -45,6 +46,7 @@ export class OfficeTerminalRoute implements TerminalRouter {
   newSession(cwd: string, account?: string): Promise<void> { return this.interactiveWindow.newSession(cwd, account); }
   newAntigravity(project: string): Promise<void> { return this.interactiveWindow.newAntigravity(project); }
   showAntigravity(terminal: string): void { this.interactiveWindow.showAntigravity(terminal); }
+  attachJob(agentId: string): Promise<void> { return this.interactiveWindow.attachJob(agentId); }
 
   private readOnlyOffered(): boolean { return this.office.advertised() && !this.office.replaying(); }
 

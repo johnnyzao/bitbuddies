@@ -40,6 +40,8 @@ export interface TerminalRouter {
   readonly antigravityAvailable: boolean;
   newAntigravity(project: string): Promise<void>;
   showAntigravity(terminal: string): void;
+  /** Opens a host terminal attached to this Claude Code background session. */
+  attachJob(agentId: string): Promise<void>;
   /** Claude Code's new session in the folder, opened in the interactive terminal. */
   newSession(cwd: string, account?: string): Promise<void>;
 }

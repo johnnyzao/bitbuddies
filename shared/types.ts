@@ -659,8 +659,11 @@ export interface PtyStatus {
 export interface PtyInfo {
   id: string;
   pid: number;
-  provider?: 'antigravity';
+  /** `claude` marks a host terminal attached to a Claude Code background session. */
+  provider?: 'antigravity' | 'claude';
   project?: string;
+  /** The background job a `claude` host terminal is attached to. */
+  attachedJob?: string;
   cwd: string;
   account: string;
   agentId: string;

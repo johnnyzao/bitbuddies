@@ -7,7 +7,7 @@ function fixture() {
   const agent: Pick<AgentInfo, 'kind' | 'provider' | 'acp'> = { kind: 'main', provider: 'codex' };
   const announce = vi.fn();
   const pty = { isOpen: false, agentId: null as string | null, enabled: true,
-    antigravityAvailable: false, newAntigravity: vi.fn(async () => {}), showAntigravity: vi.fn(),
+    antigravityAvailable: false, newAntigravity: vi.fn(async () => {}), showAntigravity: vi.fn(), attachJob: vi.fn(async () => {}),
     ptyOf: vi.fn((): unknown => undefined), openAgent: vi.fn(), close: vi.fn(), newSession: vi.fn(async () => {}) };
   const transcript = { isOpen: false, agentId: null as string | null, open: vi.fn(), close: vi.fn(),
     openStartingCodex: vi.fn(), finishStartingCodex: vi.fn(() => true) };

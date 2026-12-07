@@ -350,6 +350,7 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/agents/{id}/stop", post(pty::stop))
         .route("/api/agents/{id}/dismiss", post(dismiss_agent))
         .route("/api/agents/{id}/takeover", post(pty::takeover))
+        .route("/api/agents/{id}/attach", post(pty::bridge::attach_agent))
         .route("/api/spawn", get(jobs::spawn_status).post(jobs::spawn))
         .route("/api/spawn/folders", get(jobs::folders))
         .route(

@@ -19,7 +19,11 @@ describe('terminal session presentation', () => {
   it('does not expose terminal actions after exit or after losing host access', () => {
     const host = { ...pty, provider: 'antigravity' } as const;
     expect(ptySessionView({ kind: 'interactive', pty: host, antigravityAvailable: true }).actions.antigravity).toBe(host.id);
-    for (const info of [{ ...pty, exitedAt: 0 }, host]) {
+    const attached = { ...pty, provider: 'claude', attachedJob: 'job1' } as const;
+    expect(ptySessionView({ kind: 'interactive', agent, pty: attached, antigravityAvailable: true })).toMatchObject({
+      phase: 'attached', label: 'Ada', actions: { agent, antigravity: null },
+    });
+    for (const info of [{ ...pty, exitedAt: 0 }, host, attached]) {
       expect(ptySessionView({ kind: 'interactive', agent, pty: info, antigravityAvailable: false })).toMatchObject({
         phase: 'ended', actions: { agent: null, antigravity: null },
       });

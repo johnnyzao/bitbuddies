@@ -177,6 +177,8 @@ struct TerminalPlan {
     cwd: PathBuf,
     account: String,
     antigravity: bool,
+    /// Runs on the host behind the Docker bridge, so its ID uses the bridge prefix.
+    bridged: bool,
     size: PtySize,
     resume: Option<Resume>,
 }
@@ -241,6 +243,7 @@ impl TerminalPlan {
             cwd,
             account: profile.id.clone(),
             antigravity: false,
+            bridged: false,
             size,
             resume: None,
         })
@@ -295,10 +298,11 @@ impl PreparedTerminal {
             cwd,
             account,
             antigravity,
+            bridged,
             size: initial,
             resume,
         } = plan;
-        let id = format!("{}-{}", if antigravity { "ag" } else { "p" }, unique_id());
+        let id = format!("{}-{}", if antigravity || bridged { "ag" } else { "p" }, unique_id());
         let presence = antigravity.then(|| {
             command.env("BITBUDDIES_ANTIGRAVITY_LAUNCH", &id);
             crate::antigravity::ManagedPresence::start(id.clone())

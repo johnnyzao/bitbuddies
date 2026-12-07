@@ -25,16 +25,52 @@ export function terminalChatQuestion(agent: AgentInfo | undefined): AskQuestion[
 export class TerminalQuestion {
   readonly el: HTMLElement;
   private readonly body = h('div', { class: 'ui-ask' });
+  private readonly hint = h('p', { class: 'ui-ask__answer-hint' });
+  private readonly status = h('p', { class: 'ui-perm__status', role: 'status' });
+  private readonly open: HTMLButtonElement;
+  private agentId = '';
   private last = '';
 
-  constructor() {
+  constructor(private readonly ctx: UiContext) {
+    this.open = h('button', { type: 'button', class: 'ui-btn ui-perm__btn ui-perm__btn--allow',
+      text: tr("Answer in the terminal"), on: { click: () => { void this.attach(); } } });
     this.el = h('section', { class: 'ui-perm ui-chat-question', role: 'region', attrs: { 'data-kind': 'ask', 'aria-label': tr("Agent's questions") } },
       h('strong', { class: 'ui-perm__title', text: tr("Agent's questions") }),
-      this.body,
-      h('p', { class: 'ui-ask__answer-hint', text: tr("This session asks in Claude Code. Answer there to continue.") }));
+      this.body, this.hint, h('div', { class: 'ui-perm__actions' }, this.open), this.status);
+  }
+
+  private get attachable(): boolean {
+    return !!this.ctx.terminals?.antigravityAvailable && !this.ctx.store.replaying && !this.ctx.store.mock;
+  }
+
+  private async attach(): Promise<void> {
+    const id = this.agentId;
+    if (!id || !this.attachable || this.open.disabled) return;
+    this.open.disabled = true;
+    setText(this.status, tr("Opening Claude Code…"));
+    this.status.classList.remove('is-error');
+    try {
+      await this.ctx.terminals?.attachJob(id);
+      if (this.agentId === id) setText(this.status, '');
+    } catch (error) {
+      if (this.agentId !== id) return;
+      setText(this.status, tr("Didn't work: {0}", [error instanceof Error ? error.message : String(error)]));
+      this.status.classList.add('is-error');
+    } finally {
+      this.open.disabled = false;
+    }
   }
 
   render(agent: AgentInfo | undefined): HTMLElement | undefined {
+    if ((agent?.id ?? '') !== this.agentId) {
+      this.agentId = agent?.id ?? '';
+      setText(this.status, '');
+    }
+    const attachable = this.attachable && !!agent?.claudeJobId;
+    setHidden(this.open, !attachable);
+    setText(this.hint, attachable
+      ? tr("Open the session in a terminal here to answer. The session keeps running.")
+      : tr("This session asks in Claude Code. Answer there to continue."));
     const questions = terminalChatQuestion(agent);
     const revision = questions ? JSON.stringify(questions) : '';
     if (revision !== this.last) {

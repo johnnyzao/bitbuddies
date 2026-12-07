@@ -57,6 +57,16 @@ export async function createAntigravityPty(project: string): Promise<PtyInfo> {
   return pty;
 }
 
+/** Opens, or reuses, a host terminal attached to a Claude Code background session without stopping it. */
+export async function attachClaudeJob(agentId: string): Promise<PtyInfo> {
+  const pty = await openTerminal(`/api/agents/${encodeURIComponent(agentId)}/attach`, SIZE);
+  if (pty?.provider !== 'claude' || pty.agentId !== agentId) throw new Error(tr("Could not open Claude Code on the host"));
+  return pty;
+}
+
+/** Host terminals run behind the Docker bridge. */
+export const hostTerminal = (pty: Pick<PtyInfo, 'provider'>): boolean => pty.provider === 'antigravity' || pty.provider === 'claude';
+
 /** Close the session at another terminal and continue the same conversation here. */
 export function takeoverAgent(agentId: string): Promise<PtyInfo | undefined> {
   return openTerminal(`/api/agents/${encodeURIComponent(agentId)}/takeover`, SIZE);

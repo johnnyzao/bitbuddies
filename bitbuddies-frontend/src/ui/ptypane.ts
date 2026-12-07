@@ -6,6 +6,7 @@ import { h } from './dom';
 import { postPty } from './ptyapi';
 import { PtyChannel, type PtyTransport } from './pty-channel';
 import { tr } from '../../../shared/i18n';
+import type { PtyInfo } from '../../../shared/types';
 
 const transport: PtyTransport = {
   input: (id, data) => postPty(`/api/pty/${encodeURIComponent(id)}/input`, { data }),
@@ -48,7 +49,7 @@ export class PtyPane {
   }
 
   /** Connects the screen to a server pty (other pty = new screen). */
-  attach(id: string, provider?: 'antigravity'): void {
+  attach(id: string, provider?: PtyInfo['provider']): void {
     if (this.ptyId === id) return;
     this.detach();
     this.openViewport();
