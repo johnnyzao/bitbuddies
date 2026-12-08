@@ -128,7 +128,7 @@ impl Office {
             seen: HashSet::new(),
             github_notices: HashMap::new(),
             github_effects: crate::github::RoomEffects::default(),
-            ci_watch: crate::github::CiWatch::default(),
+            ci_watch: crate::github::CiWatch::load(config.data.join("ci-watch.json")),
             started_at: now,
             dot_origins: HashMap::new(),
             dot_revision: 0,

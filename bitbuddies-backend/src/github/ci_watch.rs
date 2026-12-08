@@ -99,9 +99,31 @@ pub(crate) struct CiWatch {
     /// The repository each room last pushed to, for pushes whose output omitted it.
     repos: HashMap<String, String>,
     results: HashMap<String, Vec<Value>>,
+    /// Verdicts are kept on disk so a server restart does not clear a red room.
+    store: Option<PathBuf>,
 }
 
 impl CiWatch {
+    pub(crate) fn load(store: PathBuf) -> Self {
+        let results = std::fs::read(&store)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .and_then(|mut saved| serde_json::from_value(saved["results"].take()).ok())
+            .unwrap_or_default();
+        Self {
+            results,
+            store: Some(store),
+            ..Self::default()
+        }
+    }
+
+    fn save(&self) {
+        if let Some(store) = &self.store {
+            // Losing the file only costs the alarm after a restart.
+            let _ = crate::office::atomic_json(store, &json!({"results":self.results}));
+        }
+    }
+
     pub(crate) fn observe<'a>(&mut self, agents: impl Iterator<Item = &'a Value>, now: u64) {
         let agents: Vec<_> = agents
             .filter(|agent| !str_at(agent, "id").starts_with("demo:"))
@@ -321,9 +343,14 @@ impl CiWatch {
                 let activity = receipt(passed, &run, key, &watch.room, now);
                 self.watches.remove(key);
                 let results = self.results.entry(agent).or_default();
+                // A restart forgets which pushes were followed, so a restored verdict can be found again.
+                if results.iter().any(|result| result["id"] == activity["id"]) {
+                    return true;
+                }
                 results.push(activity);
                 let excess = results.len().saturating_sub(RESULTS_PER_AGENT);
                 results.drain(..excess);
+                self.save();
                 true
             }
         }
@@ -696,5 +723,40 @@ mod tests {
         assert_eq!(watch.due(u64::MAX).len(), 1);
         assert!(watch.apply(&key(), Reply::NotModified, PUSHED + NO_RUN_MS));
         assert!(watch.due(u64::MAX).is_empty());
+    }
+
+    struct Scratch(PathBuf);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_red_room_survives_a_restart_without_reporting_twice() {
+        let dir = Scratch(std::env::temp_dir().join(format!(
+            "bitbuddies-ci-watch-{}",
+            crate::office::unique_id()
+        )));
+        let store = dir.0.join("ci-watch.json");
+        let recent = json!([push("p1", PUSHED, Some("example/project"), Some("def1234"))]);
+        let agents = [agent("claude:a", "/work/project", recent)];
+        let failed = || runs(&[run(7, "def1234", "completed", Some("failure"))]);
+
+        let mut before = CiWatch::load(store.clone());
+        before.observe(agents.iter(), PUSHED + 1_000);
+        assert!(before.apply(&key(), failed(), PUSHED + 60_000));
+
+        let mut after = CiWatch::load(store.clone());
+        after.observe(agents.iter(), PUSHED + 120_000);
+        let mut effects = super::super::RoomEffects::default();
+        let rooms = effects.sample_with_outcomes(std::iter::empty(), after.outcomes(), PUSHED + 120_000);
+        assert_eq!(rooms["/work/project"]["kind"], "alarm");
+        assert_eq!(rooms["/work/project"]["at"], PUSHED + 60_000);
+
+        // The restored push is followed again, but its verdict is already known.
+        assert!(after.apply(&key(), failed(), PUSHED + 125_000));
+        assert_eq!(after.outcomes().count(), 1);
     }
 }
