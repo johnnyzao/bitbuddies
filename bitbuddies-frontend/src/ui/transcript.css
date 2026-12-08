@@ -55,13 +55,12 @@
 .ui-term__dot { display: flex; align-items: center; justify-content: center; block-size: 1lh; }
 .ui-zero-glyph { display: block; inline-size: 6px; block-size: 8px; flex: none; }
 .ui-term__row--assistant .ui-term__dot { color: var(--transcript-main); }
-.ui-term__row--tool .ui-term__dot, .ui-term__dollar { color: var(--st-working); }
-.ui-term__row--tool.is-pending .ui-term__dot { animation: ui-zero-pulse 1500ms ease-in-out infinite; }
-@keyframes ui-zero-pulse {
-  0%, 100% { opacity: .28; }
-  50% { opacity: 1; }
-}
-.ui-term__row--tool.is-error .ui-term__dot { color: var(--lv-crit); }
+.ui-term__dollar { color: var(--st-working); }
+/* Tool rows: the family's 16 × 16 px activity icon on the first line. It plays only while the call
+   is pending; a finished call rests on frame 0 and an error shows the blocked tone (terminal-rows.ts). */
+.ui-term__row--tool { --transcript-rail: 16px; }
+.ui-term__tool-icon.ui-px-sprite { margin-block-start: max(0px, calc((1lh - 16px) / 2)); }
+.ui-term__row--tool:not(.is-pending) > .ui-term__tool-icon { animation: none; background-position: 0 0; }
 
 .ui-term__col, .ui-term__out { min-inline-size: 0; overflow-wrap: anywhere; }
 .ui-term__pre, .ui-term__sys-detail, .ui-term__sys-text, .ui-term__think-text { white-space: pre-wrap; overflow-wrap: anywhere; }

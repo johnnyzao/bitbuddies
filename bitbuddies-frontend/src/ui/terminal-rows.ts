@@ -7,10 +7,13 @@ import { questionOverview } from './permission-questions';
 import type { PlainEntry, ResultEntry, TerminalItem, ToolEntry } from './terminal-model';
 import { diffLineKind, moreLabel, showToolInput, splitPreview, splitToolTitle } from './terminal-preview';
 import { copyTextOf } from './termtools';
+import { applyIcon, type IconRef } from './circuit-icons';
+import { toolIconRef } from './tool-icons';
 import { createChatEngineMark } from './usage-portrait';
 
 const DOT = '0';
-// The 0 of the 01 brand mark (6 × 8 px with a 2 × 4 px opening) marks tool calls and responses.
+// The 0 of the 01 brand mark (6 × 8 px with a 2 × 4 px opening) marks responses. Tool calls show the
+// approved 16 × 16 px activity icon of their family: animated while pending, blocked tone on error.
 const ZERO_MARK = '<svg class="ui-zero-glyph" viewBox="1 4 6 8" width="6" height="8" shape-rendering="crispEdges" aria-hidden="true">'
   + '<path fill-rule="evenodd" d="M1 4h6v8H1V4Zm2 2v4h2V6H3Z" fill="currentColor"/></svg>';
 // The 01 paths are the Bits rest pose from the effort selector, independent of the selected effort.
@@ -61,6 +64,7 @@ function setContent(node: HTMLElement, value: string, diff: boolean): void {
 /** Owns transcript rows and their DOM-only state. It does not own scroll, search, or the stream. */
 export class TranscriptRows {
   private readonly outputs = new WeakMap<HTMLElement, HTMLElement>();
+  private readonly icons = new WeakMap<HTMLElement, IconRef>();
   private readonly disclosures = new WeakMap<Element, () => void>();
 
   constructor(private readonly copy: TranscriptCopy, private readonly speaker?: TranscriptSpeaker) {}
@@ -88,6 +92,8 @@ export class TranscriptRows {
     row.classList.remove('is-pending');
     row.classList.toggle('is-error', !!result.error);
     row.classList.toggle('is-ok', !result.error);
+    const icon = this.icons.get(row);
+    if (icon) applyIcon(row.firstElementChild as HTMLElement, icon, !!result.error);
     output.replaceChildren(this.output(result));
   }
 
@@ -193,7 +199,12 @@ export class TranscriptRows {
     const label = entry.inputKind === 'command' || entry.tool === 'Bash' ? tr("command") : hasInput ? tr("tool input") : tr("tool");
     if (!questions?.length) call.append(this.copy(copyTextOf(entry), label));
     const slot = h('div', { class: 'ui-term__slot' });
-    const row = this.frame('tool', entry.at, now, DOT, this.column(call, slot));
+    const row = this.frame('tool', entry.at, now, '', this.column(call, slot));
+    const icon = toolIconRef(entry.tool, entry.inputKind);
+    const mark = row.firstElementChild as HTMLElement;
+    mark.classList.add('ui-term__tool-icon');
+    applyIcon(mark, icon);
+    this.icons.set(row, icon);
     this.outputs.set(row, slot);
     if (result) this.updateOutput(row, result);
     else row.classList.add('is-pending');

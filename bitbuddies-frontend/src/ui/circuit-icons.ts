@@ -25,10 +25,19 @@ export const iconFrames = (set: IconSet, id: string): number => SETS[set].defs[i
 
 interface Sprite { url: string; frames: number; size: number; alpha: number }
 const sprites = new Map<string, Sprite>();
+const OUTLINE = '#151c1f';
 
-/** Horizontal strip with every frame, rendered once per icon. */
-function sprite(set: IconSet, id: string): Sprite {
-  const key = set + ':' + id;
+/** Error tone: each pixel keeps its value step but moves to the blocked ramp; the outline stays. */
+export function blockedTone(color: string | null): string | null {
+  if (!color || color === OUTLINE || !/^#[0-9a-f]{6}$/i.test(color)) return color;
+  const n = parseInt(color.slice(1), 16);
+  const light = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+  return light > 0.8 ? '#f9c9c9' : light > 0.52 ? '#f19595' : '#c6595b';
+}
+
+/** Horizontal strip with every frame, rendered once per icon and tone. */
+function sprite(set: IconSet, id: string, blocked = false): Sprite {
+  const key = set + ':' + id + (blocked ? ':blocked' : '');
   const cached = sprites.get(key);
   if (cached) return cached;
   const { defs, size } = SETS[set];
@@ -41,7 +50,8 @@ function sprite(set: IconSet, id: string): Sprite {
     canvas.width = size * frames;
     canvas.height = size;
     for (let f = 0; f < frames; f++) {
-      iconPixels(set, id, f).forEach((color, k) => {
+      iconPixels(set, id, f).forEach((raw, k) => {
+        const color = blocked ? blockedTone(raw) : raw;
         if (!color) return;
         ctx.fillStyle = color;
         ctx.fillRect(f * size + k % size, Math.floor(k / size), 1, 1);
@@ -55,10 +65,12 @@ function sprite(set: IconSet, id: string): Sprite {
 }
 
 /** Turns `el` into the animated pixel icon; `.ui-px-sprite` plays the strip in steps of 380 ms. */
-export function applyIcon(el: HTMLElement, [set, id]: IconRef): void {
-  const s = sprite(set, id);
+export function applyIcon(el: HTMLElement, [set, id]: IconRef, blocked = false): void {
+  const s = sprite(set, id, blocked);
   el.classList.add('ui-px-sprite');
   el.dataset.icon = set + ':' + id;
+  if (blocked) el.dataset.iconTone = 'blocked';
+  else delete el.dataset.iconTone;
   setStyleVar(el, '--icon-sprite', s.url ? `url("${s.url}")` : 'none');
   setStyleVar(el, '--icon-frames', String(s.frames));
   setStyleVar(el, '--icon-size', s.size + 'px');
@@ -69,6 +81,7 @@ export function clearIcon(el: HTMLElement): void {
   if (!el.classList.contains('ui-px-sprite')) return;
   el.classList.remove('ui-px-sprite');
   delete el.dataset.icon;
+  delete el.dataset.iconTone;
   for (const name of ['--icon-sprite', '--icon-frames', '--icon-size', '--icon-alpha']) el.style.removeProperty(name);
 }
 

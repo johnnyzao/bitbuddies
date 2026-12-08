@@ -289,6 +289,73 @@ export const activity: Record<string, IconDef> = {
     if (f > 0) p.dots(lit ? '#f19595' : ray, [left, top, right][f - 1]);
     if (lit) p.dots('#f19595', f === 1 ? right : left);
   } },
+  // Chat tool families approved on 2026-12-08 (preview chat-tool-icons), drawn with the same Painter.
+  // Globe: the two meridians travel east one pixel per phase, so five phases make a seamless turn.
+  web: { frames: 5, draw(p: Painter, f: number) {
+    const g = p.part(R.ice); p.disc(g, 7.5, 7.5, 6.3);
+    const inside = (x: number, y: number) => p.at(x, y) === g;
+    for (let x = 0; x < 16; x++) {
+      if (inside(x, 7)) p.flat(DEEP, x, 7);
+      if (inside(x, 4) && inside(x, 3)) p.flat('#5d97a6', x, 4);
+      if (inside(x, 10) && inside(x, 11)) p.flat('#5d97a6', x, 10);
+    }
+    for (const k of [0, 1]) {
+      const x = 3 + ((k * 5 + f) % 10);
+      for (let y = 0; y < 16; y++) if (inside(x, y) && inside(x, y - 1) && inside(x, y + 1)) p.flat(DEEP, x, y);
+    }
+    p.dots(LIGHT, [[4, 3], [3, 4]]);
+  } },
+  // Browser window: title bar with three lights; the page lines load in again on each cycle.
+  browser: { frames: 4, draw(p: Painter, f: number) {
+    const win = p.part(R.paper); p.rrect(win, 1, 2, 14, 12);
+    const bar = p.part(R.steel); p.rect(bar, 1, 2, 14, 3); p.set(-1, 1, 2); p.set(-1, 14, 2);
+    p.dots('#f19595', [[3, 3]]); p.dots('#efb769', [[5, 3]]); p.dots('#8dd1a1', [[7, 3]]);
+    const lines: [number, number, number][] = [[3, 7, 12], [3, 9, 10], [3, 11, 11]];
+    lines.slice(0, [3, 1, 2, 3][f]).forEach(([x0, y, x1], i) => p.flatLine(i ? SLATE : DEEP, x0, y, x1, y));
+  } },
+  // Clipboard checklist: the ticks are filled in one by one and the last item stays open.
+  plan: { frames: 4, draw(p: Painter, f: number) {
+    const board = p.part(R.amber); p.rrect(board, 2, 2, 12, 13);
+    const sheet = p.part(R.paper); p.rect(sheet, 4, 4, 8, 10);
+    const clip = p.part(R.steel); p.rrect(clip, 5, 1, 6, 3);
+    const done = [2, 0, 1, 2][f];
+    [6, 9, 12].forEach((y, i) => {
+      if (i < done) p.dots('#4d9465', [[5, y], [6, y - 1]]);
+      else p.dots('#a8b8ce', [[5, y], [6, y]]);
+      p.flatLine(SLATE, 8, y, 10, y);
+    });
+  } },
+  // Connector plug for MCP tools: the status light blinks and a spark jumps between the prongs.
+  mcp: { frames: 4, draw(p: Painter, f: number) {
+    const cable = p.part(R.amber); p.rect(cable, 7, 11, 2, 4);
+    const left = p.part(R.steel); p.rect(left, 5, 1, 2, 4);
+    const right = p.part(R.steel); p.rect(right, 9, 1, 2, 4);
+    const body = p.part(R.slate); p.rrect(body, 3, 5, 10, 7);
+    p.dots(['#4d9465', '#c6ecd1', '#8dd1a1', '#4d9465'][f], [[7, 8], [8, 8]]);
+    if (f === 1) p.dots('#efb769', [[7, 2], [8, 3]]);
+    if (f === 2) p.dots('#efb769', [[8, 2], [7, 3]]);
+  } },
+  // Skill scroll: rolled ends, a short recipe and a spark that swells and fades.
+  skill: { frames: 4, draw(p: Painter, f: number) {
+    const sheet = p.part(R.paper); p.rect(sheet, 3, 3, 10, 9);
+    const top = p.part(R.amber); p.rrect(top, 2, 1, 12, 3);
+    const bottom = p.part(R.amber); p.rrect(bottom, 2, 11, 12, 3);
+    p.flatLine(SLATE, 5, 6, 8, 6); p.flatLine(SLATE, 5, 8, 7, 8);
+    const size = [1, 0, 2, 1][f];
+    const arm: Point[] = [];
+    for (let d = 1; d <= size; d++) arm.push([10 + d, 7], [10 - d, 7], [10, 7 + d], [10, 7 - d]);
+    p.dots('#efb769', arm);
+    p.dots(size > 0 ? LIGHT : '#efb769', [[10, 7]]);
+  } },
+  // Envelope between agents: it hops and leaves two speed lines behind.
+  message: { frames: 4, draw(p: Painter, f: number) {
+    const dy = [0, -1, 0, 0][f];
+    const env = p.part(R.paper); p.rect(env, 3, 4 + dy, 12, 9);
+    p.flatLine(SLATE, 4, 5 + dy, 8, 9 + dy); p.flatLine(SLATE, 13, 5 + dy, 9, 9 + dy);
+    p.flatLine('#cfdee5', 4, 11 + dy, 6, 9 + dy); p.flatLine('#cfdee5', 13, 11 + dy, 11, 9 + dy);
+    if (f === 1) p.dots(DEEP, [[0, 6], [1, 6]]);
+    if (f === 2) p.dots(DEEP, [[0, 9], [1, 9], [1, 6]]);
+  } },
   // The approved ellipsis stays still so it does not suggest ongoing work.
   blank: { frames: 1, draw(p: Painter) {
     const dots = p.part(R.slate);

@@ -35,6 +35,21 @@ Os ícones de atividade e os estados usam uma grelha de 16 × 16 px, e a presen�
 
 A prancha inclui a revisão de GPT‑6.2 Astra para «A aguardar instruções», aprovada pelo utilizador. As reticências estáticas substituem o quadrado de 2 × 2 px no cliente e não simulam trabalho em curso. [Desenho da prancha](circuito/icons.js)
 
+## Ferramentas no chat
+
+Em 8 de dezembro de 2026, o utilizador aprovou a [preview `chat-tool-icons`](../../.runtime/previews/chat-tool-icons/index.html). Nas linhas de ferramenta da transcrição, o 0 da marca dá lugar ao ícone de atividade de 16 × 16 px da família da ferramenta. O 0 continua a marcar as respostas. O chat reutiliza sete ícones de atividade do Circuito: ler, editar, procurar, comando, delegar, pergunta e outra. O Claude Opus 5.5 desenhou seis ícones novos com o mesmo `Painter`, as mesmas rampas e o mesmo contorno grafite:
+
+| Família | Motivo | Ciclo | Ferramentas |
+|---|---|---|---|
+| Web | globo | os meridianos rodam (5 fases) | WebFetch, WebSearch, web_search, google_web_search |
+| Navegador | janela com três luzes | as linhas da página carregam | MCP de navegador (Claude Browser, claude-in-chrome, chrome-devtools) |
+| Plano e tarefas | prancheta com lista | os vistos enchem-se | TodoWrite, TaskCreate/Update, update_plan, modo de plano |
+| Ferramenta MCP | ficha | o LED pisca e salta uma faísca | qualquer outro `mcp__…` |
+| Skill | pergaminho | uma faísca cresce e apaga-se | Skill |
+| Mensagem entre agentes | envelope | salta e deixa linhas de velocidade | SendMessage |
+
+O estado lê-se no próprio ícone. Enquanto a ferramenta corre, o ciclo anima. Quando termina, o ícone fica no fotograma 0. Em caso de erro, cada píxel mantém o degrau de luz e passa para a rampa «bloqueado» (`#f9c9c9`, `#f19595`, `#c6595b`), e o contorno não muda. [Desenhos](../../bitbuddies-frontend/src/ui/circuit-icon-art.ts) · [Correspondência das ferramentas](../../bitbuddies-frontend/src/ui/tool-icons.ts) · [Linhas da transcrição](../../bitbuddies-frontend/src/ui/terminal-rows.ts)
+
 ## Reações
 
 O [catálogo de reações](reacoes.json) inclui a etiqueta de Dúvida e as luvas de lona de Pedra, Papel e Tesoura escolhidas na primeira galeria. A Dúvida distingue uma pergunta de um pedido de autorização, e as luvas aparecem na revelação dos gestos.
