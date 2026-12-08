@@ -31,10 +31,14 @@ it('shows provider-appropriate controls and hands the request back at its deadli
   expect(claude.timer).toBe('Less than a minute to reply here');
   expect(codex.options).toMatchObject({ always: false, interrupt: false, reasonRequired: true, note: expect.stringMatching(/Codex.*terminal/) });
   expect(codex.timer).toBe('Office reply window: 1 s left');
+  const antigravity = permissionCardView({ ...permission, provider: 'antigravity',
+    suggestions: [{ index: 0, destination: 'antigravity', rules: ['Run rm'] }] }, host, 100_000, false);
+  expect(antigravity.options).toMatchObject({ always: true, interrupt: false, terminal: false });
+  expect(antigravity.suggestions).toEqual([{ index: 0, destination: 'antigravity', rules: ['Run rm'] }]);
   expect(expiryText(approval.expiresAt, approval.expiresAt)).toMatch(/^Returning control to the terminal/);
   expect(expiryText(approval.expiresAt, 0)).toMatch(/1 min left$/);
-  expect(['session', 'localSettings', 'userSettings', 'futureDesk'].map(destinationLabel)).toEqual([
-    'this session only', 'Private to your project settings', 'in all projects', 'futureDesk',
+  expect(['session', 'localSettings', 'userSettings', 'antigravity', 'futureDesk'].map(destinationLabel)).toEqual([
+    'this session only', 'Private to your project settings', 'in all projects', 'saved by Antigravity', 'futureDesk',
   ]);
 });
 

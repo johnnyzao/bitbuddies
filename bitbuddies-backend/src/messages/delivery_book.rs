@@ -49,6 +49,9 @@ pub(super) struct Delivery {
     pub text: String,
     pub created: u64,
     pub changed: u64,
+    /// Waits in the queue for as long as the session lasts: an Antigravity terminal session
+    /// only collects messages while it runs a turn.
+    pub patient: bool,
     phase: Phase,
 }
 
@@ -60,6 +63,7 @@ impl Delivery {
             text,
             created: at,
             changed: at,
+            patient: false,
             phase: Phase::Waiting,
         }
     }
@@ -117,7 +121,7 @@ impl Delivery {
         if self.waiting() {
             if !target_present(&self.target) {
                 self.reject(now, CONVERSATION_LEFT);
-            } else if now.saturating_sub(self.created) >= QUEUE_LIMIT {
+            } else if !self.patient && now.saturating_sub(self.created) >= QUEUE_LIMIT {
                 self.reject(now, "the session did not retrieve the message");
             }
         } else if self.reserved() && now.saturating_sub(self.changed) >= CONFIRMATION_LIMIT {

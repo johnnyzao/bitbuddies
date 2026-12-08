@@ -5,7 +5,7 @@
 //! folder, which the office already reads, and asks for permissions through the Bulletin API.
 mod transcript;
 
-use crate::{antigravity::AcpRecord, office::display_path, sources::now};
+use crate::{antigravity::{AcpRecord, questions}, office::display_path, sources::now};
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, VecDeque},
@@ -31,11 +31,57 @@ const IDLE: Duration = Duration::from_secs(30 * 60);
 /// Forget a closed session after this long.
 const DORMANT: Duration = Duration::from_secs(12 * 60 * 60);
 const PERMISSION_TIMEOUT: Duration = Duration::from_secs(90);
+/// ACP sessions have no terminal: their questions can only be answered in the office.
+const QUESTION_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
+/// Mode for the sessions BitBuddies opens: edits and safe commands run, irreversible actions ask.
+const MODE: &str = "auto";
 const TICK: Duration = Duration::from_millis(500);
 const LINE_BYTES: usize = 8 * 1024 * 1024;
 
 type Reply<T> = Result<T, &'static str>;
 const ENDED: &str = "The connection to Antigravity ended.";
+
+/// The office's answer to a `session/request_permission`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Decision {
+    Allow { always: bool },
+    Denied,
+    /// Nobody answered in time, or the request could not reach the office.
+    Expired,
+}
+
+impl Decision {
+    /// Chat line explaining why Antigravity may end the turn without a reply.
+    fn notice(self, tool: &str) -> Option<String> {
+        let seconds = PERMISSION_TIMEOUT.as_secs();
+        match self {
+            Self::Allow { .. } => None,
+            Self::Denied => Some(format!(
+                "Permission denied for {tool}. Antigravity may end this turn without a reply; send a new message to continue."
+            )),
+            Self::Expired => Some(format!(
+                "No reply within {seconds} s to the permission for {tool}, so it was denied. Antigravity may end this turn without a reply; send a new message to continue."
+            )),
+        }
+    }
+}
+
+fn tool_title(params: &Value) -> String {
+    params["toolCall"]["title"]
+        .as_str()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .unwrap_or("Antigravity tool")
+        .chars()
+        .take(120)
+        .collect()
+}
+
+fn offers(params: &Value, kind: &str) -> bool {
+    params["options"]
+        .as_array()
+        .is_some_and(|options| options.iter().any(|option| option["kind"] == kind))
+}
 
 /// Asks the Bulletin of the BitBuddies server for a decision.
 #[derive(Clone)]
@@ -49,27 +95,53 @@ impl Asker {
         Self { client, base }
     }
 
-    /// Returns true to allow. No decision within the time limit refuses the request.
-    async fn ask(&self, session: &str, params: &Value) -> bool {
+    /// No decision within the time limit refuses the request.
+    async fn ask(&self, session: &str, params: &Value) -> Decision {
         let deadline = Instant::now() + PERMISSION_TIMEOUT;
         let tool = &params["toolCall"];
-        let title = tool["title"]
-            .as_str()
-            .filter(|title| !title.trim().is_empty())
-            .unwrap_or("Antigravity tool");
+        let title = tool_title(params);
         let input = if tool["rawInput"].is_object() {
             tool["rawInput"].clone()
         } else {
             json!({"locations":tool["locations"]})
         };
-        let body = json!({"session_id":session,"tool_name":title.chars().take(120).collect::<String>(),
+        let mut body = json!({"session_id":session,"tool_name":title,
             "tool_input":input,"provider":"antigravity","timeout_ms":PERMISSION_TIMEOUT.as_millis() as u64});
+        if offers(params, "allow_always") {
+            body["permission_suggestions"] = json!([{"type":"addRules","behavior":"allow",
+                "destination":"antigravity","rules":[{"toolName":title}]}]);
+        }
+        self.consult(&body, deadline).await.map_or(Decision::Expired, |outcome| decision(&outcome))
+    }
+
+    /// Asks the office the questions of an `elicitation/create` form and returns the reply to it.
+    async fn answer(&self, session: &str, params: &Value) -> (Value, Option<String>) {
+        let Some((questions, fields)) = questions::from_form(params) else {
+            return (json!({"action":"decline"}), None);
+        };
+        let body = json!({"session_id":session,"tool_name":questions::TOOL,"tool_input":{"questions":questions},
+            "provider":"antigravity","timeout_ms":QUESTION_TIMEOUT.as_millis() as u64});
+        let outcome = self.consult(&body, Instant::now() + QUESTION_TIMEOUT).await;
+        match outcome.as_ref().map(|outcome| (outcome["status"].as_str(), outcome["behavior"].as_str())) {
+            Some((Some("decided"), Some("answer"))) => {
+                if let Some(content) = outcome.as_ref().and_then(|outcome| questions::form_content(&fields, &outcome["answers"])) {
+                    return (json!({"action":"accept","content":content}), None);
+                }
+                (json!({"action":"cancel"}), Some("The answers did not match the agent's questions. Send a new message to continue.".into()))
+            }
+            Some((Some("decided"), _)) => (json!({"action":"decline"}), Some("You declined to answer the agent's questions.".into())),
+            _ => (json!({"action":"cancel"}), Some("Nobody answered the agent's questions in time. Send a new message to continue.".into())),
+        }
+    }
+
+    /// Registers a request in the Bulletin and waits for its outcome until the deadline.
+    async fn consult(&self, body: &Value, deadline: Instant) -> Option<Value> {
         // Without anyone watching the office the request is skipped: keep trying until the limit.
         let id = loop {
             let reply: Option<Value> = async {
                 self.client
                     .post(format!("{}/api/permissions", self.base))
-                    .json(&body)
+                    .json(body)
                     .timeout(Duration::from_secs(5))
                     .send()
                     .await
@@ -85,7 +157,7 @@ impl Asker {
                 break id.to_owned();
             }
             if Instant::now() + Duration::from_secs(3) >= deadline {
-                return false;
+                return None;
             }
             tokio::time::sleep(Duration::from_secs(3)).await;
         };
@@ -106,24 +178,36 @@ impl Asker {
             .await;
             match outcome {
                 Some(outcome) if outcome["status"] == "pending" => {}
-                Some(outcome) => {
-                    return outcome["status"] == "decided" && outcome["behavior"] == "allow";
-                }
+                Some(outcome) => return Some(outcome),
                 None => tokio::time::sleep(Duration::from_secs(2)).await,
             }
         }
-        false
+        None
     }
 }
 
-/// Picks the reply to `session/request_permission`: allow or refuse once, never always.
-fn permission_result(params: &Value, allow: bool) -> Value {
-    let wanted = if allow { "allow_once" } else { "reject_once" };
-    params["options"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|option| option["kind"] == wanted)
+fn decision(outcome: &Value) -> Decision {
+    match (outcome["status"].as_str(), outcome["behavior"].as_str()) {
+        (Some("decided"), Some("allow")) => Decision::Allow {
+            always: !outcome["suggestion"].is_null(),
+        },
+        (Some("decided"), _) => Decision::Denied,
+        _ => Decision::Expired,
+    }
+}
+
+/// Picks the reply to `session/request_permission`. "Always" is used only when the office chose it
+/// and Antigravity offered it; otherwise the choice applies once.
+fn permission_result(params: &Value, decision: Decision) -> Value {
+    let wanted: &[&str] = match decision {
+        Decision::Allow { always: true } => &["allow_always", "allow_once"],
+        Decision::Allow { always: false } => &["allow_once"],
+        Decision::Denied | Decision::Expired => &["reject_once"],
+    };
+    let options = params["options"].as_array().map(Vec::as_slice).unwrap_or_default();
+    wanted
+        .iter()
+        .find_map(|kind| options.iter().find(|option| option["kind"] == *kind))
         .and_then(|option| option["optionId"].as_str())
         .map_or_else(
             || json!({"outcome":{"outcome":"cancelled"}}),
@@ -306,6 +390,9 @@ fn valid_prompt(text: &str) -> Reply<&str> {
         .ok_or("invalid request")
 }
 
+/// JSON-RPC id, result and an optional chat line for a permission reply.
+type Answer = (Value, Value, Option<String>);
+
 struct Live {
     id: String,
     bin: PathBuf,
@@ -323,7 +410,7 @@ struct Live {
 
 impl Live {
     async fn run(mut self, mut commands: mpsc::Receiver<Order>) {
-        let (answers, mut answered) = mpsc::channel::<(Value, Value)>(8);
+        let (answers, mut answered) = mpsc::channel::<Answer>(8);
         let mut tick = tokio::time::interval(TICK);
         loop {
             tokio::select! {
@@ -343,7 +430,10 @@ impl Live {
                     Some(message) => self.receive(message, &answers).await,
                     None => self.lost(),
                 },
-                Some((id, result)) = answered.recv() => {
+                Some((id, result, notice)) = answered.recv() => {
+                    if let Some(notice) = notice {
+                        self.log.system(&notice, now());
+                    }
                     self.asking = self.asking.saturating_sub(1);
                     if self.asking == 0 && self.turn.is_some() {
                         self.record.state("working");
@@ -421,7 +511,7 @@ impl Live {
         self.record.state("working");
     }
 
-    async fn receive(&mut self, message: Value, answers: &mpsc::Sender<(Value, Value)>) {
+    async fn receive(&mut self, message: Value, answers: &mpsc::Sender<Answer>) {
         self.active = Instant::now();
         let at = now();
         match (message.get("id"), message["method"].as_str()) {
@@ -450,8 +540,24 @@ impl Live {
                     answers.clone(),
                 );
                 tokio::spawn(async move {
-                    let allow = asker.ask(&session, &params).await;
-                    let _ = answers.send((id, permission_result(&params, allow))).await;
+                    let decision = asker.ask(&session, &params).await;
+                    let notice = decision.notice(&tool_title(&params));
+                    let _ = answers.send((id, permission_result(&params, decision), notice)).await;
+                });
+            }
+            (Some(id), Some("elicitation/create")) if message["params"]["sessionId"] == self.id.as_str() => {
+                self.asking += 1;
+                self.record.state("waiting");
+                let (id, params, asker, session, answers) = (
+                    id.clone(),
+                    message["params"].clone(),
+                    self.asker.clone(),
+                    self.id.clone(),
+                    answers.clone(),
+                );
+                tokio::spawn(async move {
+                    let (result, notice) = asker.answer(&session, &params).await;
+                    let _ = answers.send((id, result, notice)).await;
                 });
             }
             (Some(id), Some(_)) => {
@@ -522,25 +628,26 @@ impl Connection {
             .call(
                 "initialize",
                 json!({"protocolVersion":1,
-                    "clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false},
+                    "clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false,"elicitation":{"form":{}}},
                     "clientInfo":{"name":"bitbuddies","title":"BitBuddies","version":env!("CARGO_PKG_VERSION")}}),
             )
             .await?;
         connection.prompt_images = hello["agentCapabilities"]["promptCapabilities"]["image"] == true;
         let cwd = display_path(folder);
-        let opened = match resume {
+        let (opened, modes) = match resume {
             Some(session) => {
                 // Loading replays the history as updates; `call` skips them.
-                connection
+                let mut reply = connection
                     .call(
                         "session/load",
                         json!({"sessionId":session,"cwd":cwd,"mcpServers":[]}),
                     )
                     .await?;
-                Opened {
+                let opened = Opened {
                     session: session.to_owned(),
                     model: None,
-                }
+                };
+                (opened, reply["modes"].take())
             }
             None => {
                 let reply = connection
@@ -560,10 +667,24 @@ impl Connection {
                     .and_then(|model| model["name"].as_str())
                     .or(current)
                     .map(str::to_owned);
-                Opened { session, model }
+                let modes = reply["modes"].clone();
+                (Opened { session, model }, modes)
             }
         };
+        connection.choose_mode(&opened.session, &modes).await;
         Ok((connection, opened))
+    }
+
+    /// Switches the session to [`MODE`] when Antigravity offers it. A refusal keeps its own mode.
+    async fn choose_mode(&mut self, session: &str, modes: &Value) {
+        let offered = modes["availableModes"]
+            .as_array()
+            .is_some_and(|modes| modes.iter().any(|mode| mode["id"] == MODE));
+        if offered && modes["currentModeId"] != MODE {
+            let _ = self
+                .call("session/set_mode", json!({"sessionId":session,"modeId":MODE}))
+                .await;
+        }
     }
 
     fn id(&mut self) -> u64 {
@@ -637,23 +758,49 @@ impl Connection {
 mod tests {
     use super::*;
 
+    fn selected(id: &str) -> Value {
+        json!({"outcome":{"outcome":"selected","optionId":id}})
+    }
+
     #[test]
-    fn permission_replies_choose_once_options_or_cancel() {
+    fn permission_replies_follow_the_office_choice() {
         let params = json!({"options":[
             {"optionId":"a","kind":"allow_always"},{"optionId":"b","kind":"allow_once"},
             {"optionId":"c","kind":"reject_once"}]});
+        let once = Decision::Allow { always: false };
+        let always = Decision::Allow { always: true };
+        assert_eq!(permission_result(&params, once), selected("b"));
+        assert_eq!(permission_result(&params, always), selected("a"));
+        assert_eq!(permission_result(&params, Decision::Denied), selected("c"));
+        assert_eq!(permission_result(&params, Decision::Expired), selected("c"));
+        let only_once = json!({"options":[{"optionId":"b","kind":"allow_once"}]});
+        assert_eq!(permission_result(&only_once, always), selected("b"));
+        let only_always = json!({"options":[{"optionId":"a","kind":"allow_always"}]});
         assert_eq!(
-            permission_result(&params, true),
-            json!({"outcome":{"outcome":"selected","optionId":"b"}})
-        );
-        assert_eq!(
-            permission_result(&params, false),
-            json!({"outcome":{"outcome":"selected","optionId":"c"}})
-        );
-        let always = json!({"options":[{"optionId":"a","kind":"allow_always"}]});
-        assert_eq!(
-            permission_result(&always, true),
+            permission_result(&only_always, once),
             json!({"outcome":{"outcome":"cancelled"}})
         );
+    }
+
+    #[test]
+    fn office_outcomes_map_to_decisions() {
+        let allow = json!({"status":"decided","behavior":"allow"});
+        let always = json!({"status":"decided","behavior":"allow","suggestion":0});
+        let deny = json!({"status":"decided","behavior":"deny"});
+        let expired = json!({"status":"released","reason":"expired"});
+        assert_eq!(decision(&allow), Decision::Allow { always: false });
+        assert_eq!(decision(&always), Decision::Allow { always: true });
+        assert_eq!(decision(&deny), Decision::Denied);
+        assert_eq!(decision(&expired), Decision::Expired);
+    }
+
+    #[test]
+    fn refused_and_expired_requests_explain_the_silent_turn() {
+        assert_eq!(Decision::Allow { always: true }.notice("Run rm"), None);
+        let denied = Decision::Denied.notice("Run rm").unwrap();
+        assert!(denied.starts_with("Permission denied for Run rm."));
+        let expired = Decision::Expired.notice("Run rm").unwrap();
+        assert!(expired.starts_with("No reply within 90 s to the permission for Run rm"));
+        assert!(expired.contains("send a new message to continue"));
     }
 }

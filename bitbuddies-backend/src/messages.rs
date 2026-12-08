@@ -38,6 +38,8 @@ pub struct Messages {
     claude_skills: HashMap<String, (String, Vec<Value>)>,
     bridge_at: Option<u64>,
     workers: HashSet<String>,
+    /// Antigravity terminal sessions whose BitBuddies hook has called in: agent → session.
+    antigravity_hooks: HashMap<String, String>,
 }
 
 impl Messages {
@@ -80,12 +82,19 @@ impl Messages {
                     .is_some_and(|session| session.id == target.session)
             });
         }
+        self.antigravity_hooks.retain(|agent, sid| {
+            current.get(agent.as_str()).is_some_and(|session| session.id == *sid)
+        });
         current
             .into_iter()
             .filter(|(id, session)| {
                 session.data.parent.is_none()
                     && match session.provider {
-                        Provider::Antigravity => antigravity && session.data.acp,
+                        Provider::Antigravity if session.data.acp => antigravity,
+                        Provider::Antigravity => self
+                            .antigravity_hooks
+                            .get(*id)
+                            .is_some_and(|sid| *sid == session.id),
                         Provider::Claude => self
                             .seen
                             .get(*id)
@@ -200,6 +209,9 @@ pub async fn send(
             _ => Provider::Claude,
         };
         let demo = agent_id.starts_with("demo:");
+        // Terminal sessions collect their messages through the BitBuddies hook; ACP sessions take them now.
+        let hooked = provider == Provider::Antigravity && !demo && office.sessions.iter()
+            .any(|s| s.provider == Provider::Antigravity && s.id == session && !s.data.acp);
         let claude_job = (provider == Provider::Claude && !demo && !attachments.is_empty())
             .then(|| agent["claudeJobId"].as_str().filter(|id| crate::jobs::native_job_id(id))).flatten();
         if provider == Provider::Claude && !demo
@@ -278,7 +290,8 @@ pub async fn send(
             entry.reserve(at);
             local
         } else { None };
-        let handoff = (provider == Provider::Antigravity && !agent_id.starts_with("demo:")).then(|| {
+        entry.patient = hooked;
+        let handoff = (provider == Provider::Antigravity && !hooked && !agent_id.starts_with("demo:")).then(|| {
             entry.reserve(at);
             (entry.id.clone(), session.to_owned(), text.to_owned(), attachments.into_iter().map(images::Image::acp).collect())
         });
@@ -518,6 +531,45 @@ pub async fn inbox(State(state): State<Arc<App>>, Json(body): Json<Value>) -> Ap
     };
     state.publish(&mut office, at);
     Ok(Json(json!({"messages":output})))
+}
+
+/// Called by the hook of an Antigravity terminal session. `peek` only counts what is waiting, so
+/// that a `Stop` hook can keep the agent going and the next `PreInvocation` collects the text.
+pub async fn antigravity_inbox(State(state): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+    enabled(&state)?;
+    let sid = body["session"]
+        .as_str()
+        .filter(|id| !id.is_empty() && id.len() <= 128)
+        .ok_or_else(bad_input)?;
+    let peek = body["peek"] == true;
+    let at = now();
+    let mut office = state.office.lock().expect("office lock");
+    let Some(agent) = office
+        .sessions
+        .iter()
+        .find(|s| s.provider == Provider::Antigravity && s.id == sid && s.data.parent.is_none() && !s.data.acp)
+        .and_then(|s| s.agent.clone())
+    else {
+        return Ok(Json(json!({"messages":[],"pending":0})));
+    };
+    let (output, pending, joined) = {
+        let mut messages = state.messages.lock().expect("message lock");
+        let joined = messages.antigravity_hooks.insert(agent.clone(), sid.to_owned()).as_deref() != Some(sid);
+        let mut output = Vec::new();
+        let mut pending = 0;
+        for m in messages.queue.iter_mut().filter(|m| m.waiting() && m.target.agent == agent && m.target.session == sid) {
+            pending += 1;
+            if !peek {
+                m.confirm(at);
+                output.push(json!(m.text));
+            }
+        }
+        (output, pending, joined)
+    };
+    if joined {
+        state.publish(&mut office, at);
+    }
+    Ok(Json(json!({"messages":output,"pending":pending})))
 }
 
 pub async fn inbox_ack(State(state): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {

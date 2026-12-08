@@ -18,6 +18,13 @@ test('only an open Claude question ticket enables the chat form', () => {
   expect(liveChatQuestion({ ...agent, permission: { ...ticket, provider: 'codex' } }, 19)).toBeUndefined();
 });
 
+test('Antigravity ask_question tickets are answerable in the chat, other providers keep their own tool', () => {
+  const antigravity = { ...ticket, tool: 'ask_question', provider: 'antigravity' as const };
+  expect(liveChatQuestion({ ...agent, permission: antigravity }, 19)).toBe(antigravity);
+  expect(liveChatQuestion({ ...agent, permission: { ...antigravity, provider: undefined } }, 19)).toBeUndefined();
+  expect(liveChatQuestion({ ...agent, permission: { ...antigravity, provider: 'codex' } }, 19)).toBeUndefined();
+});
+
 test('a background job question is shown in the chat without an office ticket', () => {
   const questions = ticket.questions!;
   const asking = { id: 'claude-job-1', status: 'waiting',

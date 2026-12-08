@@ -1888,7 +1888,7 @@ impl Parser {
             "Edit" | "Write" | "apply_patch" => ("edit", "📝", "Editing a file"),
             "Grep" | "Glob" | "search" => ("search", "🔎", "Searching"),
             "Agent" | "spawn_agent" => ("delegate", "👥", "Delegating a task"),
-            "AskUserQuestion" | "request_user_input" => ("ask", "❓", "Asking for an answer"),
+            "AskUserQuestion" | "request_user_input" | "ask_question" => ("ask", "❓", "Asking for an answer"),
             _ if is_command => ("run", "⚙️", "Running a command"),
             _ => ("other", "🔧", "Using a tool"),
         };

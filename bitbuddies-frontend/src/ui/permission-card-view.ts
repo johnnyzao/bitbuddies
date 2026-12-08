@@ -1,4 +1,4 @@
-import { ASK_TOOL } from '../../../shared/answers';
+import { isAnswerableQuestionTool } from '../../../shared/answers';
 import { tr } from '../../../shared/i18n';
 import type { AgentInfo, PermissionRequestInfo } from '../../../shared/types';
 import { formatClock, formatDuration } from './format';
@@ -11,6 +11,7 @@ const destinationCopy = new Map([
   ['localSettings', () => tr("Private to your project settings")],
   ['projectSettings', () => tr("Shared through the project's versioned settings")],
   ['userSettings', () => tr("in all projects")],
+  ['antigravity', () => tr("saved by Antigravity")],
 ]);
 
 export function destinationLabel(destination: string): string {
@@ -42,11 +43,12 @@ export interface PermissionOptions {
 }
 
 /** Describe the provider's controls without granting authority to read or submit. */
-export function permissionOptions(request: Pick<Request, 'provider' | 'suggestions'>, requester: Requester): PermissionOptions {
+export function permissionOptions(request: Pick<Request, 'provider' | 'suggestions'> & Partial<Pick<Request, 'tool' | 'questions'>>, requester: Requester): PermissionOptions {
   const codex = request.provider === 'codex';
   const antigravity = request.provider === 'antigravity';
   let note = '';
   if (codex) note = codexNote();
+  else if (antigravity && isQuestionRequest(request)) note = tr("Antigravity waits for your answer here before it continues.");
   else if (antigravity) note = tr("Antigravity waits for this decision in the background. With no reply in time, the request is denied.");
   else if (requester.kind === 'sub' && requester.background) {
     note = tr("This request is from a background subagent. Reply in this card or choose Answer in terminal to send it there.");
@@ -61,8 +63,8 @@ export function permissionOptions(request: Pick<Request, 'provider' | 'suggestio
   };
 }
 
-export function isQuestionRequest(ticket: Pick<Request, 'tool' | 'questions' | 'provider'> | undefined): boolean {
-  return ticket?.tool === ASK_TOOL && ticket.provider !== 'codex' && (ticket.questions?.length ?? 0) > 0;
+export function isQuestionRequest(ticket: Partial<Pick<Request, 'tool' | 'questions' | 'provider'>> | undefined): boolean {
+  return isAnswerableQuestionTool(ticket?.tool, ticket?.provider) && (ticket?.questions?.length ?? 0) > 0;
 }
 
 export function permissionCardView(ticket: Request, requester: Requester, now: number, drafting: boolean) {

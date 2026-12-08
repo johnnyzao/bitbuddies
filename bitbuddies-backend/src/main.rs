@@ -59,6 +59,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("bitbuddies-claude-permission-hook") => {
             return host_hooks::main(config::Provider::Claude, args);
         }
+        Some("bitbuddies-antigravity-hook") => {
+            return host_hooks::main(config::Provider::Antigravity, args);
+        }
         Some("bitbuddies-statusline") => std::process::exit(statusline::run(args)),
         Some("bitbuddies-host-bridge") => return host_bridge::run(args),
         Some("bitbuddies-remote-mdns") => return Ok(host_mdns::run(args)?),

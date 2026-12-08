@@ -8,6 +8,10 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- O **Antigravity CLI** passa a conversar com o BitBuddies também nas sessões abertas no terminal. As mensagens enviadas no Centro de chats entram no turno em curso ou no seguinte, e as perguntas `ask_question` aparecem como cartão respondível no chat e no escritório, também nas sessões da Central de Projetos. Reinicia o Antigravity CLI depois de atualizar para carregar o hook do BitBuddies.
+
+- As sessões **Antigravity** abertas pela Central de Projetos arrancam no modo `auto`: edições e comandos seguros avançam sem pedir aprovação e só as ações irreversíveis chegam ao Boletim. Quando o Antigravity o oferece, o Boletim mostra **Aprovar e não voltar a perguntar**, guardado pelo próprio Antigravity. Se recusares um pedido ou o prazo de 90 segundos expirar, o chat explica porque é que o turno pode terminar sem resposta. O [guia do servidor Rust](docs/RUST-PORT.md#antigravity-cli) recomenda `agentMode` para as sessões abertas fora do BitBuddies.
+
 - No **Centro de chats**, na janela própria e no terminal do agente, o rodapé deixa de usar o asterisco do Claude e o braille do Codex e do Antigravity enquanto o agente trabalha. Passa a mostrar os Bits do **A pensar**, iguais em todos os motores e em fase com a linha da transcrição. Os Bits continuam animados com movimento reduzido.
 
 - No **Centro de chats**, as mensagens da pessoa e do agente passam a usar Pixelify Sans, a fonte principal da identidade BitBuddies, a 15 px. Os blocos de código mantêm a letra monoespaçada.

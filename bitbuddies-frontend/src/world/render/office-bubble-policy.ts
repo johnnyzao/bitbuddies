@@ -52,7 +52,7 @@ const requestTime = (actor: Character, now: number) => {
 
 export function isOfficeQuestion(actor: Character) {
   const permission = actor.info.permission;
-  return permission ? ['AskUserQuestion', 'request_user_input'].includes(permission.tool) || Boolean(permission.questions?.length)
+  return permission ? ['AskUserQuestion', 'request_user_input', 'ask_question'].includes(permission.tool) || Boolean(permission.questions?.length)
     : actor.info.activity?.kind === 'ask';
 }
 

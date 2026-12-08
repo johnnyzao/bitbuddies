@@ -7,7 +7,7 @@ export { enterSends } from './composer-field';
 const claudeConnectionHint = (recipient: AgentInfo | undefined) => recipient?.claudeJobId
   ? tr("This Claude session hasn't connected to BitBuddies. If the messages plugin is installed, restart the background session after its current turn.")
   : tr("This Claude session hasn't connected to BitBuddies. Reload the messages plugin or reopen the session. If the plugin is missing, install bitbuddies-messages@bitbuddies in Claude Code.");
-export const ANTIGRAVITY_HINT = tr("Only Antigravity sessions started from the Project Center receive messages from BitBuddies.");
+export const ANTIGRAVITY_HINT = tr("This Antigravity session hasn't connected to BitBuddies yet. Restart Antigravity CLI so it loads the BitBuddies hook, then send a prompt there.");
 export const CODEX_BRIDGE_HINT = tr("For Codex delivery from Docker, connect the host bridge. Run npm run codex:bridge in the BitBuddies folder if it is not already connected.");
 
 type Channel = 'codex' | 'claude' | 'antigravity';
@@ -29,7 +29,7 @@ const guidance = {
   antigravity: {
     elsewhere: () => tr("Continue this conversation in Antigravity."),
     setup: () => ANTIGRAVITY_HINT,
-    usage: () => tr("Antigravity takes the next message when the current turn ends. Press Enter to send or Shift+Enter for another line."),
+    usage: () => tr("Antigravity reads the message during its current turn, or at the start of the next one if it is idle. Press Enter to send or Shift+Enter for another line."),
   },
 } satisfies Record<Channel, { elsewhere: () => string; setup: (recipient: AgentInfo | undefined) => string; usage: () => string }>;
 
@@ -101,7 +101,7 @@ const messages: Record<SendPhase, ReceiptPresentation> = {
   queued: {
     text: ({ channel }) => channel === 'claude'
       ? tr("In the queue until the session picks it up…")
-      : channel === 'antigravity' ? tr("Accepted. Passing the message to Antigravity…")
+      : channel === 'antigravity' ? tr("In the queue. Antigravity reads it during its turn, or when you next prompt it in the terminal…")
       : tr("Accepted by the queue. Waiting for the Codex bridge…"),
   },
   sent: {
@@ -115,7 +115,7 @@ const messages: Record<SendPhase, ReceiptPresentation> = {
     visibleFor: DELIVERED_SHOW_MS,
     text: ({ channel }) => channel === 'claude'
       ? tr("Delivered ✓ The session may still be finishing a turn.")
-      : channel === 'antigravity' ? tr("Delivered ✓ Antigravity takes it when the current turn ends.")
+      : channel === 'antigravity' ? tr("Delivered ✓ Antigravity has the message.")
       : tr("Delivered ✓ Codex will read it from the session queue when ready."),
   },
   failed: { final: true, text: ({ error }) => tr("Not delivered: {0}", [error ?? tr("unknown error")]) },

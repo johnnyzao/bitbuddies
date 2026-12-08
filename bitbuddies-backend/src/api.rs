@@ -342,6 +342,7 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/messages/{id}/turn-options", get(messages::turn_options))
         .route("/api/messages/{id}/skills", get(messages::skills))
         .route("/api/mod/inbox", post(messages::inbox))
+        .route("/api/antigravity/inbox", post(messages::antigravity_inbox))
         .route("/api/mod/inbox/ack", post(messages::inbox_ack))
         .route("/api/codex/bridge/poll", post(messages::codex_poll))
         .route("/api/codex/bridge/ack", post(messages::codex_ack))

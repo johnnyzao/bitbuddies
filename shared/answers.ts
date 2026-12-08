@@ -5,6 +5,13 @@ import type { AskQuestion, PermissionAnswer } from './types';
 
 export const ANSWER_OTHER_MAX = 2_000;
 export const ASK_TOOL = 'AskUserQuestion';
+/** Antigravity's question tool, from a terminal hook or an ACP form. */
+export const ANTIGRAVITY_ASK_TOOL = 'ask_question';
+
+/** Questions BitBuddies can answer on the agent's behalf. Codex questions are only shown. */
+export function isAnswerableQuestionTool(tool: string | undefined, provider: string | undefined): boolean {
+  return tool === ASK_TOOL ? provider !== 'codex' : tool === ANTIGRAVITY_ASK_TOOL && provider === 'antigravity';
+}
 
 type Choice = { allowed: Set<number>; many: boolean; accepted?: PermissionAnswer };
 

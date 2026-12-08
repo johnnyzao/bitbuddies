@@ -1,4 +1,5 @@
 mod external;
+pub(crate) mod questions;
 
 pub(crate) use external::DOCKER_BRAIN;
 
@@ -100,16 +101,21 @@ pub(crate) fn transcript_root(home: &Path) -> Option<PathBuf> {
 }
 
 fn windows_status_command(exe: &str) -> String {
+    windows_command(exe, "antigravity statusline")
+}
+
+/// `exe` followed by fixed `arguments` (plain words), runnable by Antigravity on Windows.
+fn windows_command(exe: &str, arguments: &str) -> String {
     // The Antigravity Windows wrapper passes embedded quotes through cmd as escaped literals.
     if exe
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'\\' | b'/' | b'.' | b'_' | b'-'))
     {
-        return format!("{exe} antigravity statusline");
+        return format!("{exe} {arguments}");
     }
     let exe = exe.replace('\'', "''");
     let command = format!(
-        "$data = [Console]::In.ReadToEnd(); $OutputEncoding = [Text.UTF8Encoding]::new($false); $data | & '{exe}' antigravity statusline"
+        "$data = [Console]::In.ReadToEnd(); $OutputEncoding = [Text.UTF8Encoding]::new($false); $data | & '{exe}' {arguments}"
     );
     let utf16: Vec<u8> = command.encode_utf16().flat_map(u16::to_le_bytes).collect();
     format!(
@@ -783,6 +789,51 @@ fn install_into(
     Ok(InstallOutcome::Installed)
 }
 
+const HOOK_NAME: &str = "bitbuddies";
+const HOOK_COMMAND: &str = "bitbuddies-antigravity-hook";
+
+/// The named hook BitBuddies keeps in the shared `~/.gemini/config/hooks.json`.
+fn hook_spec(exe: &str) -> Value {
+    let command = if cfg!(windows) {
+        windows_command(exe, HOOK_COMMAND)
+    } else {
+        format!("{} {HOOK_COMMAND}", shell_words::quote(exe))
+    };
+    // Questions wait for an answer in the office; the message checks must stay quick.
+    json!({
+        "PreToolUse": [{"matcher": questions::TOOL, "hooks": [{"type": "command", "command": command, "timeout": 86_430}]}],
+        "PreInvocation": [{"type": "command", "command": command, "timeout": 5}],
+        "Stop": [{"type": "command", "command": command, "timeout": 5}],
+    })
+}
+
+/// Adds or updates the BitBuddies entry and leaves every other named hook as it was.
+fn install_hooks_into(path: &Path, exe: &str) -> Result<bool, Box<dyn std::error::Error>> {
+    let mut hooks = match fs::read(path) {
+        Ok(bytes) => {
+            let text = bytes.strip_prefix("\u{feff}".as_bytes()).unwrap_or(&bytes);
+            serde_json::from_slice::<Value>(text)?
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => json!({}),
+        Err(error) => return Err(error.into()),
+    };
+    let Some(entries) = hooks.as_object_mut() else {
+        return Err("Antigravity hooks.json must be a JSON object.".into());
+    };
+    let wanted = hook_spec(exe);
+    let current = entries.get(HOOK_NAME);
+    // Someone who disabled the entry keeps it disabled.
+    if current.is_some_and(|entry| entry["enabled"] == false) || current == Some(&wanted) {
+        return Ok(false);
+    }
+    entries.insert(HOOK_NAME.into(), wanted);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    atomic_json(path, &hooks)?;
+    Ok(true)
+}
+
 /// Ensures the BitBuddies status-line reporter is configured when Antigravity CLI is present on the host.
 pub(crate) fn ensure_installed() {
     let Some(home) = home() else {
@@ -797,6 +848,13 @@ pub(crate) fn ensure_installed() {
     let Ok(exe) = crate::host_install::binary() else {
         return;
     };
+    match install_hooks_into(&home.join(".gemini/config/hooks.json"), &display_path(&exe)) {
+        Ok(true) => println!(
+            "BitBuddies can now send messages and questions to Antigravity CLI. Restart Antigravity CLI if it is already open."
+        ),
+        Ok(false) => {}
+        Err(error) => eprintln!("Antigravity hooks: {error}"),
+    }
     let settings = cli_dir.join("settings.json");
     match install_into(&settings, &display_path(&exe), true) {
         Ok(InstallOutcome::Installed) => {
@@ -901,6 +959,27 @@ mod tests {
         let command = windows_status_command(r"C:\My Tools\bitbuddies-backend.exe");
         assert!(command.starts_with("powershell.exe -NoProfile -NonInteractive -EncodedCommand "));
         assert!(!command.contains('"'));
+    }
+
+    #[test]
+    fn hooks_install_keeps_other_entries_and_a_disabled_bitbuddies_entry() {
+        let dir = std::env::temp_dir().join(format!("bitbuddies-agy-hooks-{}", unique_id()));
+        let path = dir.join("config/hooks.json");
+        let result = std::panic::catch_unwind(|| {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "\u{feff}{\"lint\":{\"Stop\":[]}}").unwrap();
+            assert!(install_hooks_into(&path, "/opt/bitbuddies").unwrap());
+            let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            assert_eq!(saved["lint"], json!({"Stop":[]}));
+            assert_eq!(saved["bitbuddies"]["PreToolUse"][0]["matcher"], "ask_question");
+            assert!(!install_hooks_into(&path, "/opt/bitbuddies").unwrap());
+            let mut disabled = saved.clone();
+            disabled["bitbuddies"]["enabled"] = json!(false);
+            fs::write(&path, disabled.to_string()).unwrap();
+            assert!(!install_hooks_into(&path, "/opt/other").unwrap());
+        });
+        let _ = fs::remove_dir_all(&dir);
+        result.unwrap();
     }
 
     #[test]

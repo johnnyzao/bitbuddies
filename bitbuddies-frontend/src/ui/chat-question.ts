@@ -1,4 +1,4 @@
-import { ASK_TOOL } from '../../../shared/answers';
+import { isAnswerableQuestionTool } from '../../../shared/answers';
 import { tr } from '../../../shared/i18n';
 import type { AgentInfo, AskQuestion, PermissionRequestInfo } from '../../../shared/types';
 import { access } from '../net/access';
@@ -9,8 +9,7 @@ import { PermissionQuestions, questionOverview } from './permission-questions';
 
 export function liveChatQuestion(agent: AgentInfo | undefined, now: number): PermissionRequestInfo | undefined {
   const request = agent?.permission;
-  if (agent?.status === 'waiting' && request?.tool === ASK_TOOL &&
-    (request.provider === undefined || request.provider === 'claude') &&
+  if (agent?.status === 'waiting' && request && isAnswerableQuestionTool(request.tool, request.provider) &&
     request.expiresAt > now && request.questions?.length) return request;
 }
 

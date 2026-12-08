@@ -110,7 +110,7 @@ pub async fn register(
         _ => Provider::Claude,
     };
     let claude = provider == Provider::Claude;
-    let ask = matches!(tool, "AskUserQuestion" | "request_user_input");
+    let ask = matches!(tool, "AskUserQuestion" | "request_user_input" | "ask_question");
     let questions = if ask {
         let Some(questions) = questions(&arguments["questions"]) else {
             return Ok(skip("unsupported-tool"));
@@ -123,6 +123,12 @@ pub async fn register(
         return Ok(skip("no-viewers"));
     }
     let mut office = state.office.lock().expect("office lock");
+    // Sessions BitBuddies opens over ACP answer their own forms; the terminal hook steps aside.
+    if input["via"] == "hook"
+        && office.sessions.iter().any(|s| s.provider == Provider::Antigravity && s.id == session && s.data.acp)
+    {
+        return Ok(skip("acp-session"));
+    }
     let Some(destination) = destination::select(
         &office.snapshot["agents"],
         &state.config,
@@ -168,8 +174,8 @@ pub async fn register(
     if let Some(questions) = questions {
         detail["questions"] = json!(questions);
     }
-    let suggestions = suggestions(&input["permission_suggestions"]);
-    if claude && !suggestions.is_empty() {
+    let suggestions = suggestions(&input["permission_suggestions"], provider);
+    if provider != Provider::Codex && !suggestions.is_empty() {
         detail["suggestions"] = json!(suggestions);
     }
     {
@@ -343,7 +349,8 @@ pub(crate) fn questions(raw: &Value) -> Option<Vec<Value>> {
     }).collect()
 }
 
-fn suggestions(input: &Value) -> Vec<Value> {
+/// Claude Code saves rules in its settings; Antigravity keeps the `allow_always` choice itself.
+fn suggestions(input: &Value, provider: Provider) -> Vec<Value> {
     input
         .as_array()
         .into_iter()
@@ -354,10 +361,14 @@ fn suggestions(input: &Value) -> Vec<Value> {
                 return None;
             }
             let destination = suggestion["destination"].as_str()?;
-            if !matches!(
-                destination,
-                "session" | "localSettings" | "projectSettings" | "userSettings"
-            ) {
+            let known = match provider {
+                Provider::Antigravity => destination == "antigravity",
+                _ => matches!(
+                    destination,
+                    "session" | "localSettings" | "projectSettings" | "userSettings"
+                ),
+            };
+            if !known {
                 return None;
             }
             let rules: Vec<_> = suggestion["rules"]

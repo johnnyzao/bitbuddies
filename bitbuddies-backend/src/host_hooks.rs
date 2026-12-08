@@ -76,7 +76,15 @@ pub fn main(
         .enable_all()
         .build()
         .ok()
-        .and_then(|runtime| runtime.block_on(run(provider, &input, config, started)));
+        .and_then(|runtime| {
+            runtime.block_on(async {
+                if provider == Provider::Antigravity {
+                    antigravity(&input, config).await
+                } else {
+                    run(provider, &input, config, started).await
+                }
+            })
+        });
     if let Some(result) = result {
         // A closed pipe must never be interpreted as a permission denial.
         let _ = writeln!(io::stdout().lock(), "{result}");
@@ -128,7 +136,12 @@ impl HookConfig {
                 300.0,
                 86_400.0,
             ),
-            Provider::Antigravity => unreachable!("Antigravity uses the status-line reporter"),
+            Provider::Antigravity => (
+                option("--port").map_or_else(env_port, port),
+                None,
+                86_400.0,
+                86_400.0,
+            ),
         };
         Self {
             port: port.unwrap_or(4747),
@@ -318,6 +331,100 @@ async fn run(
         }
         if result["status"] != "pending" {
             return decision(provider, &result, input);
+        }
+    }
+}
+
+/// Antigravity terminal sessions: questions go to the office, and its messages enter the
+/// conversation before a model call (`PreInvocation`) or keep the agent going (`Stop`).
+async fn antigravity(input: &Value, config: HookConfig) -> Option<Value> {
+    let event = input["hookEventName"].as_str()?;
+    let conversation = input["conversationId"].as_str().filter(|id| !id.is_empty() && id.len() <= 128)?;
+    // Subagents run in their own conversations; only the main one has a chat in the office.
+    if input["rootConversationId"].as_str().is_some_and(|root| !root.is_empty() && root != conversation) {
+        return Some(json!({}));
+    }
+    let client = Client::builder().no_proxy().redirect(Policy::none()).build().ok()?;
+    let base = format!("http://127.0.0.1:{}", config.port);
+    match event {
+        "PreToolUse" if input["toolCall"]["name"] == crate::antigravity::questions::TOOL => {
+            // `allow` lets the terminal dialog open as usual.
+            let fallback = json!({"decision":"allow"});
+            let Some(questions) = crate::antigravity::questions::from_tool(&input["toolCall"]["args"]) else {
+                return Some(fallback);
+            };
+            let tool_input = json!({"questions":questions});
+            let body = json!({"session_id":conversation,"tool_name":crate::antigravity::questions::TOOL,
+                "tool_input":tool_input,"provider":"antigravity","via":"hook","timeout_ms":config.wait.as_millis() as u64});
+            let deadline = Instant::now() + config.wait;
+            let outcome = wait_for(&client, &base, &body, deadline).await;
+            Some(outcome.and_then(|outcome| match outcome["behavior"].as_str() {
+                _ if outcome["status"] != "decided" => None,
+                Some("answer") => question_answers(&outcome["answers"], &tool_input).map(|answers| {
+                    json!({"decision":"deny","reason":crate::antigravity::questions::answer_reason(&answers)})
+                }),
+                Some("deny") => Some(json!({"decision":"deny",
+                    "reason":"The user chose not to answer these questions in BitBuddies. Continue without the answers or ask in your reply."})),
+                _ => None,
+            }).unwrap_or(fallback))
+        }
+        "PreInvocation" | "Stop" => {
+            let stop = event == "Stop";
+            // A stop for any other reason (an error, a cancel) must stay a stop.
+            if stop && input["terminationReason"] != "NO_TOOL_CALL" {
+                return Some(json!({}));
+            }
+            let body = json!({"session":conversation,"peek":stop});
+            let (code, inbox) = call(&client, Method::POST, format!("{base}/api/antigravity/inbox"),
+                Some(&body), Duration::from_millis(1_500)).await?;
+            if code != StatusCode::OK {
+                return Some(json!({}));
+            }
+            Some(antigravity_output(stop, &inbox))
+        }
+        _ => Some(json!({})),
+    }
+}
+
+fn antigravity_output(stop: bool, inbox: &Value) -> Value {
+    if stop {
+        return if inbox["pending"].as_u64().is_some_and(|count| count > 0) {
+            json!({"decision":"continue","reason":"The user sent a new message from BitBuddies. Read it and reply."})
+        } else {
+            json!({})
+        };
+    }
+    let steps: Vec<Value> = inbox["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(nonempty)
+        .map(|text| json!({"userMessage":text}))
+        .collect();
+    if steps.is_empty() { json!({}) } else { json!({"injectSteps":steps}) }
+}
+
+/// Registers a request in the Bulletin and returns its outcome, or `None` when it was skipped
+/// (nobody is watching the office, or the session is unknown) or never answered.
+async fn wait_for(client: &Client, base: &str, body: &Value, deadline: Instant) -> Option<Value> {
+    let (code, registered) = call(client, Method::POST, format!("{base}/api/permissions"), Some(body),
+        Duration::from_secs(2)).await?;
+    if code != StatusCode::CREATED {
+        return None;
+    }
+    let id = registered["id"].as_str().filter(|id| {
+        !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })?;
+    loop {
+        let remaining = deadline.checked_duration_since(Instant::now())?;
+        let wait = remaining.as_secs_f64().clamp(0.05, 25.0);
+        let (code, result) = call(client, Method::GET, format!("{base}/api/permissions/{id}/wait?timeout={wait}"),
+            None, remaining.min(Duration::from_secs_f64(wait + 5.0))).await?;
+        if code != StatusCode::OK {
+            return None;
+        }
+        if result["status"] != "pending" {
+            return Some(result);
         }
     }
 }
@@ -548,6 +655,24 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn antigravity_messages_enter_as_user_steps_and_a_stop_only_continues_for_waiting_ones() {
+        let inbox = json!({"messages":["first", " ", "second"],"pending":2});
+        assert_eq!(antigravity_output(false, &inbox),
+            json!({"injectSteps":[{"userMessage":"first"},{"userMessage":"second"}]}));
+        assert_eq!(antigravity_output(true, &inbox)["decision"], "continue");
+        assert_eq!(antigravity_output(true, &json!({"messages":[],"pending":0})), json!({}));
+        assert_eq!(antigravity_output(false, &json!({"messages":[]})), json!({}));
+    }
+
+    #[test]
+    fn antigravity_answers_name_each_question() {
+        let tool_input = json!({"questions":crate::antigravity::questions::from_tool(&json!({"questions":[
+            {"question":"Pick colours","options":["Red","Blue"],"is_multi_select":true}]})).unwrap()});
+        let answers = question_answers(&json!([{"question":0,"options":[1,0]}]), &tool_input).unwrap();
+        assert!(crate::antigravity::questions::answer_reason(&answers).ends_with("- Pick colours → Blue, Red"));
     }
 
     #[test]
