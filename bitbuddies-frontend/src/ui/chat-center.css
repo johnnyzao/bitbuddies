@@ -94,6 +94,8 @@
 .ui-chat__scroll > .ui-term__scroll { grid-row: auto; }
 .ui-chat-center .ui-term__body { --transcript-main: var(--chat-text); --transcript-result: var(--chat-muted); --transcript-error: var(--bitbuddies-color-state-blocked); }
 .ui-chat-center .ui-term__scroll { font: 14px/1.55 var(--font-ui); color: var(--chat-text); }
+/* Conversation messages use the brand's primary face; code keeps the monospace rule below. */
+.ui-chat-center :is(.ui-term__user-text, .ui-term__row--assistant .ui-md) { font: 15px/1.55 var(--font-px); }
 .ui-chat-center .ui-chat-question { font: 13px/1.45 var(--font-ui); }
 .ui-chat-center [data-answering] .ui-term__call { display: none; }
 .ui-chat-center .ui-term__col > .ui-chat-question { margin-block-start: 0; }

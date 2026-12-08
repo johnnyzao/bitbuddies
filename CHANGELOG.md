@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- No **Centro de chats**, as mensagens da pessoa e do agente passam a usar Pixelify Sans, a fonte principal da identidade BitBuddies, a 15 px. Os blocos de código mantêm a letra monoespaçada.
+
 - No **Centro de chats**, **Novo chat** abre um compositor no próprio separador, com escolha do projeto, do motor e das opções de modelo e esforço disponíveis. Uma permissão pendente pode ser respondida na conversa. O indicador **A pensar** usa os Bits animados na transcrição. Se a ligação ao escritório cair, o chat conserva a conversa e o rascunho e disponibiliza **Tentar agora**.
 
 - A janela do **Centro de chats** segue a preview aprovada. A conversa e o compositor ocupam a largura disponível e o painel **Sessão** abre por defeito em ecrãs largos. O painel reúne o ambiente da sessão, as quotas, a equipa, as alterações registadas e um atalho para a TV da Sala de Revisão. O chat acompanha a definição de luz do escritório em Automático, Dia e Noite. O compositor reúne **Modelo e esforço** num controlo nas conversas Codex geridas pelo BitBuddies e no piloto local Claude Code.

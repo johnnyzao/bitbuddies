@@ -46,7 +46,7 @@ Em **Dia e Noite**, usa os papéis da [paleta CSS BitBuddies](assets/brand/bitbu
 
 ## Typography
 
-**Pixelify Sans** é a fonte principal para títulos. **Jersey 15** é a secundária para rótulos curtos. Mantém a fonte de leitura do cliente em descrições e campos. Reutiliza as [fontes locais](assets/brand/fonts/typography.css) e os papéis definidos em `bitbuddies-frontend/src/ui/typography.css`.
+**Pixelify Sans** é a fonte principal para títulos. **Jersey 15** é a secundária para rótulos curtos. Mantém a fonte de leitura do cliente em descrições e campos. No Centro de chats, as mensagens da pessoa e do agente usam Pixelify Sans a 15 px; o código, os campos e os estados mantêm as suas fontes. Reutiliza as [fontes locais](assets/brand/fonts/typography.css) e os papéis definidos em `bitbuddies-frontend/src/ui/typography.css`.
 
 ## Motion
 
