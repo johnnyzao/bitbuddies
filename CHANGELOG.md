@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- No **Centro de chats**, na janela própria e no terminal do agente, o rodapé deixa de usar o asterisco do Claude e o braille do Codex e do Antigravity enquanto o agente trabalha. Passa a mostrar os Bits do **A pensar**, iguais em todos os motores e em fase com a linha da transcrição. Os Bits continuam animados com movimento reduzido.
+
 - No **Centro de chats**, as mensagens da pessoa e do agente passam a usar Pixelify Sans, a fonte principal da identidade BitBuddies, a 15 px. Os blocos de código mantêm a letra monoespaçada.
 
 - No **Centro de chats**, **Novo chat** abre um compositor no próprio separador, com escolha do projeto, do motor e das opções de modelo e esforço disponíveis. Uma permissão pendente pode ser respondida na conversa. O indicador **A pensar** usa os Bits animados na transcrição. Se a ligação ao escritório cair, o chat conserva a conversa e o rascunho e disponibiliza **Tentar agora**.

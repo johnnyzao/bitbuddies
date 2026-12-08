@@ -114,16 +114,16 @@
 .ui-think-glyph { display: block; width: 16px; height: 16px; overflow: visible; }
 .ui-think-corner { opacity: .61; }
 .ui-think-packet { opacity: 0; }
-.ui-term__row[data-thinking-live]:not(.is-filtered) .ui-think-corner { animation: ui-think-carry 1400ms ease-in-out infinite; }
-.ui-term__row[data-thinking-live]:not(.is-filtered) .ui-think-corner--b { animation-delay: -700ms; }
-.ui-term__row[data-thinking-live]:not(.is-filtered) .ui-think-packet {
+/* The Bits keep moving with reduced motion, as BitBuddies interface motion always does. */
+:is(.ui-term__row[data-thinking-live]:not(.is-filtered), .ui-term__glyph.is-bits) .ui-think-corner {
+  animation: ui-think-carry 1400ms ease-in-out var(--think-carry-delay, 0ms) infinite;
+}
+:is(.ui-term__row[data-thinking-live]:not(.is-filtered), .ui-term__glyph.is-bits) .ui-think-corner--b { animation-delay: calc(var(--think-carry-delay, 0ms) - 700ms); }
+:is(.ui-term__row[data-thinking-live]:not(.is-filtered), .ui-term__glyph.is-bits) .ui-think-packet {
   --packet-ink: .78;
-  animation: ui-think-lane 1800ms steps(1,end) infinite;
+  animation: ui-think-lane 1800ms steps(1,end) var(--think-lane-delay, 0ms) infinite;
 }
-.ui-term__row[data-thinking-live]:not(.is-filtered) .ui-think-packet--tail { --packet-ink: .46; animation-delay: -900ms; }
-@media (prefers-reduced-motion: reduce) {
-  .ui-term__row[data-thinking-live]:not(.is-filtered, .ui-chat__live-thinking) :is(.ui-think-corner,.ui-think-packet) { animation: none; }
-}
+:is(.ui-term__row[data-thinking-live]:not(.is-filtered), .ui-term__glyph.is-bits) .ui-think-packet--tail { --packet-ink: .46; animation-delay: calc(var(--think-lane-delay, 0ms) - 900ms); }
 @keyframes ui-think-carry {
   0%, 55%, 100% { opacity: .45; }
   28%, 32% { opacity: 1; }
@@ -149,6 +149,7 @@
 .ui-chat-center .ui-term__dl.is-hunk { --line-text: var(--chat-focus); }
 .ui-chat-center .ui-term__foot { background: var(--chat-wash); font: 12px/1.4 var(--font-ui); padding: 6px 10px 9px; }
 .ui-chat-center .ui-term__status { color: var(--chat-text); }
+.ui-chat-center .ui-term__glyph.is-bits { color: var(--chat-focus); }
 .ui-chat-center .ui-term__status-text { color: var(--chat-text); }
 .ui-chat-center .ui-term__alert { color: var(--chat-text); }
 .ui-chat-center .ui-msg--terminal .ui-term__input { color: var(--chat-text); font-family: var(--font-ui); }

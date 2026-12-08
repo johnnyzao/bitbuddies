@@ -4,7 +4,7 @@ import { attachSegmentedMotion } from './component-motion';
 import { copyText, h, setHidden, setText, setTitle } from './dom';
 import { ICONS } from './icons';
 import { entryKey, isTechnicalRow, TerminalLog, type TerminalItem } from './terminal-model';
-import { createThinkingMark, entryTimeTitle, TranscriptRows, type TranscriptCopy, type TranscriptSpeaker } from './terminal-rows';
+import { createThinkingMark, entryTimeTitle, syncThinkingPhase, TranscriptRows, type TranscriptCopy, type TranscriptSpeaker } from './terminal-rows';
 import { finalAnswerKeys, itemVisible, TERMINAL_FILTERS, type TerminalFilter } from './termtools';
 import { TranscriptSearch } from './transcript-search';
 
@@ -192,6 +192,7 @@ export class TranscriptViewport {
       const changed = this.liveThinking.hidden === active;
       setHidden(this.liveThinking, !active);
       this.liveThinking.toggleAttribute('data-thinking-live', active);
+      if (changed && active) syncThinkingPhase(this.liveThinking);
       if (changed && this.following) this.toBottom();
       return;
     }

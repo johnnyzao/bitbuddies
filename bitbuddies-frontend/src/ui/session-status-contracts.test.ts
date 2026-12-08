@@ -8,7 +8,7 @@ import {
 import { displayStatus, hasRunningShells, shellBoxText, shellCounterWaits, shellKindLabel, shellLine,
   shellStage, shellWaitIn, visibleShells } from './shell-presentation';
 import { footerGlyph, sessionEndedText, sessionKey, sessionProjectName, sessionTerminalUrl,
-  spinnerFrames, terminalFooter, terminalUrl } from './terminal';
+  terminalFooter, terminalUrl } from './terminal';
 
 const now = Date.UTC(2026, 8, 24, 16, 23);
 const exemplar = new DemoSimulator({ seed: 414, sessions: 5 }, now).snapshot(now).agents[0];
@@ -53,8 +53,7 @@ it('presents the active command, approval fallback, idle and disconnected states
   expect(terminalFooter({ ...waiting, permission: codeRequest }, [], now).text).not.toContain('answer in Codex');
   expect(terminalFooter({ ...worker, status: 'idle' }, [], now).kind).toBe('idle');
   expect(terminalFooter(undefined, [], now)).toMatchObject({ kind: 'ended' });
-  expect(footerGlyph('working', 'codex')).not.toBe(footerGlyph('working', 'claude'));
-  expect(spinnerFrames('claude')).not.toEqual(spinnerFrames('codex'));
+  expect(new Set((['waiting', 'shell', 'idle', 'ended'] as const).map(footerGlyph)).size).toBe(4);
 });
 
 it('uses provider metadata before an account-name guess and does not infer a key from missing data', () => {

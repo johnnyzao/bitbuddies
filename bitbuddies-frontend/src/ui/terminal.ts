@@ -1,4 +1,4 @@
-import type { AgentInfo, Provider, RecentSession } from '../../../shared/types';
+import type { AgentInfo, RecentSession } from '../../../shared/types';
 import { describeWaitingFor } from '../../../shared/activity';
 import { intlLocale, tr } from '../../../shared/i18n';
 import { access } from '../net/access';
@@ -20,6 +20,7 @@ import { providerOf } from './provider';
 import type { PtyControl } from './pty';
 import { completedReply, markVisibleReply } from './session-reply';
 import { TermActions } from './termactions';
+import { paintThinkingGlyph, syncThinkingPhase } from './terminal-rows';
 import { TermTabs } from './termtabs';
 import { TranscriptViewport } from './transcript-viewport';
 import { createAccountChip, updateAccountChip } from './widgets';
@@ -31,11 +32,6 @@ export const ANTIGRAVITY_TERMINAL_HINT = tr("This Antigravity session is running
 const agentFailure = () => tr("The terminal could not be opened. Check that you have local access and that the session is still running.");
 const archiveFailure = () => tr("This conversation could not be opened. Check local access and whether its transcript still exists.");
 const date = new Intl.DateTimeFormat(intlLocale(), { day: '2-digit', month: 'short' });
-const spinner = {
-  claude: Array.from('·✢✳✶✻✽✻✶✳✢'),
-  codex: Array.from('⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'),
-  antigravity: Array.from('⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'),
-} satisfies Record<Provider, readonly string[]>;
 
 function transcriptPath(resource: 'agents' | 'sessions', ...segments: string[]): string {
   return ['/api', resource, ...segments.map(encodeURIComponent), 'terminal'].join('/');
@@ -57,12 +53,10 @@ export function sessionEndedText(at: number, now: number): string {
   }
 }
 
-export const spinnerFrames = (provider: Provider): readonly string[] => spinner[provider];
-
 const footerSymbols = { waiting: '✋', shell: '⏳', idle: '○', ended: '■' };
 export type TerminalFooterKind = keyof typeof footerSymbols | 'working';
-export const footerGlyph = (state: TerminalFooterKind, provider: Provider): string =>
-  state === 'working' ? (provider === 'codex' ? '•' : '✻') : footerSymbols[state];
+/** Static footer symbol; a working agent shows the animated Bits instead, for every engine. */
+export const footerGlyph = (state: Exclude<TerminalFooterKind, 'working'>): string => footerSymbols[state];
 
 export interface TerminalFooter {
   kind: TerminalFooterKind;
@@ -122,14 +116,12 @@ class TranscriptFooter {
   private readonly label = h('span', { class: 'ui-term__status-text' });
   private readonly duration = h('span', { class: 'ui-term__status-time' });
   private timer?: ReturnType<typeof setInterval>;
-  private frames: readonly string[] = spinner.claude;
-  private frame = 0;
 
   constructor(private readonly redraw: () => void) {
     this.el = h('p', { class: 'ui-term__status' }, this.icon, this.label, this.duration);
   }
 
-  update(status: TerminalFooter, provider: Provider, now: number, hint = status.text): void {
+  update(status: TerminalFooter, now: number, hint = status.text): void {
     setVariant(this.el, 'is-', status.kind);
     setText(this.label, status.text);
     setTitle(this.el, hint);
@@ -143,27 +135,21 @@ class TranscriptFooter {
     setText(this.duration, elapsed);
     setHidden(this.duration, !elapsed);
     if (status.kind === 'working') {
-      this.frames = spinnerFrames(provider);
       if (this.timer !== undefined) return;
-      this.paintFrame();
-      this.timer = setInterval(() => {
-        this.frame = (this.frame + 1) % (8 * this.frames.length);
-        this.paintFrame();
-        if (this.frame % 8 === 0) this.redraw();
-      }, 120);
+      paintThinkingGlyph(this.icon);
+      this.icon.classList.add('is-bits');
+      syncThinkingPhase(this.icon);
+      this.timer = setInterval(this.redraw, 1000);
     } else {
       this.stop();
-      setText(this.icon, footerGlyph(status.kind, provider));
+      this.icon.classList.remove('is-bits');
+      setText(this.icon, footerGlyph(status.kind));
     }
   }
 
   stop(): void {
     if (this.timer !== undefined) clearInterval(this.timer);
     this.timer = undefined;
-  }
-
-  private paintFrame(): void {
-    setText(this.icon, this.frames[this.frame % this.frames.length]);
   }
 }
 
@@ -542,14 +528,14 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     if (target.type === 'starting-codex') {
       const status = { kind: target.launch.error ? 'ended' : 'working', text: target.launch.error ? tr('Connection unavailable')
         : tr("Starting the {0} session…", [target.launch.engine ?? 'Codex']) } as const;
-      this.footer.update(status, target.launch.engine ? 'claude' : 'codex', now);
+      this.footer.update(status, now);
     } else if (target.type === 'archive') {
       const lastAt = Math.max(target.session.lastAt, this.viewport.latest);
       const text = sessionEndedText(lastAt, now);
-      this.footer.update({ kind: 'ended', text }, providerOf(target.session), now, text + ' (' + formatDateTime(lastAt) + ')');
+      this.footer.update({ kind: 'ended', text }, now, text + ' (' + formatDateTime(lastAt) + ')');
     } else {
       const agent = live ?? this.ctx.agent(target.id);
-      this.footer.update(terminalFooter(agent, this.ctx.store.snapshot?.agents ?? [], now), providerOf(agent ?? this.latestAgent), now);
+      this.footer.update(terminalFooter(agent, this.ctx.store.snapshot?.agents ?? [], now), now);
     }
   }
 

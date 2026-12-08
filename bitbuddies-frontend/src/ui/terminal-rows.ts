@@ -26,6 +26,18 @@ export function createThinkingMark(): HTMLElement {
   return mark;
 }
 
+/** Fills `host` with the Bits glyph alone, as used by the status footer while an agent works. */
+export function paintThinkingGlyph(host: HTMLElement): void {
+  host.innerHTML = THINKING_MARK;
+}
+
+// Every live Bits glyph starts from the same document clock, so the footer and the transcript move in step.
+export function syncThinkingPhase(el: HTMLElement): void {
+  const now = Number(document.timeline?.currentTime ?? performance.now());
+  el.style.setProperty('--think-carry-delay', -(now % 1400) + 'ms');
+  el.style.setProperty('--think-lane-delay', -(now % 1800) + 'ms');
+}
+
 export type TranscriptCopy = (text: string, label: string) => HTMLElement;
 export type TranscriptSpeaker = () => { name: string; provider?: Provider };
 
@@ -55,6 +67,7 @@ export class TranscriptRows {
 
   showThinking(row: HTMLElement, active: boolean): void {
     row.toggleAttribute('data-thinking-live', active);
+    if (active) syncThinkingPhase(row);
     const label = row.querySelector<HTMLElement>('.ui-term__think');
     if (label) setText(label, active ? tr('Thinking…') : tr('Thought'));
   }

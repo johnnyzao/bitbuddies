@@ -159,11 +159,13 @@
   color: var(--terminal-status-ink, var(--term-dim));
 }
 .ui-term__glyph {
-  flex: 0 0 2ch;
+  flex: 0 0 max(2ch, 18px);
   color: var(--terminal-glyph-ink, inherit);
   text-align: center;
   font-variant-emoji: text;
 }
+/* While the agent works, the footer shows the Bits from the thinking row instead of an engine spinner. */
+.ui-term__glyph.is-bits { display: inline-flex; justify-content: center; align-self: center; color: #c08a6e; }
 .ui-term__status-text { color: var(--terminal-label-ink, inherit); }
 .ui-term__status-time {
   flex-shrink: 0;
