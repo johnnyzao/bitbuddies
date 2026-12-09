@@ -16,7 +16,7 @@ dotenvy = "0.15"
 getrandom = "0.3"
 futures-util = { version = "0.3", features = ["sink"] }
 hmac = "0.12"
-hyper = { version = "1", features = ["http1", "server"] }
+hyper = { version = "1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1", features = ["service", "tokio"] }
 native-tls = "0.2"
 portable-pty = "0.9"

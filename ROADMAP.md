@@ -162,7 +162,8 @@ Trabalhar no BitBuddies a partir de qualquer máquina com os recursos de outra. 
 
 ### Progresso
 
-- **Fase 1 · acesso completo.** `BITBUDDIES_REMOTE_ALLOW=full` dá ao dono o mesmo que tem no host, exceto as rotas do host e dos agentes locais. O cliente distingue o dono (`ownerAccess`) de quem está na máquina do escritório (`onHost`), e as alterações remotas ficam em `remote-audit.jsonl`. Falta ensaiar de outra máquina. Seguem-se as ações de host adaptadas, o registo de servidores de desenvolvimento e o proxy de previews.
+- **Fase 1 · acesso completo.** `BITBUDDIES_REMOTE_ALLOW=full` dá ao dono o mesmo que tem no host, exceto as rotas do host e dos agentes locais. O cliente distingue o dono (`ownerAccess`) de quem está na máquina do escritório (`onHost`), e as alterações remotas ficam em `remote-audit.jsonl`. Falta ensaiar de outra máquina.
+- **Fase 1 · previews por porta.** Decisão: cada preview abre numa porta própria do escritório (4800–4849), e não num subdomínio, porque `.local`, o Tailscale e os IP não resolvem wildcards. Os subdomínios ficam para um domínio próprio com DNS wildcard (fase 3). Feito: registo pelo host (`preview open`), porta com TLS e HTTP, link de uso único, cookie por porta, proxy com WebSockets e reencaminhamento para o escritório sem sessão. Seguem-se o túnel pela ponte do host para o Docker, a publicação das portas no Compose, o cartão e o painel no cliente e as ações de host adaptadas.
 
 ### Riscos antes de vender
 

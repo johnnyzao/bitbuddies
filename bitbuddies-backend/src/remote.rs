@@ -33,7 +33,7 @@ use unicode_normalization::UnicodeNormalization;
 mod session;
 use session::{LIFETIME_MS, Sessions};
 
-const COOKIE: &str = "bitbuddies_remote";
+pub(crate) const COOKIE: &str = "bitbuddies_remote";
 const LOGIN: &str = include_str!("assets/login.html");
 
 #[derive(Clone)]
@@ -256,6 +256,12 @@ impl Remote {
             attempts: Mutex::new(HashMap::new()),
             login_slots: Semaphore::new(2),
         })))
+    }
+
+    /// Where previews listen and how they answer TLS, matching this listener.
+    pub(crate) fn preview_listener(&self) -> (IpAddr, u16, Option<tokio_native_tls::TlsAcceptor>) {
+        let tls = self.cert.as_deref().and_then(|dir| identity(dir).ok());
+        (self.addrs.ip(), self.public_port, tls)
     }
 
     fn allowed_host(&self, host: &Authority) -> bool {
@@ -817,6 +823,7 @@ mod tests {
         for (method, path) in [
             (Method::GET, "/api/pty"),
             (Method::GET, "/api/bitbuddies/codex/overview"),
+            (Method::GET, "/api/previews"),
             (Method::POST, "/api/agents/missing/dismiss"),
         ] {
             let status = owner.clone().oneshot(call(method, path)).await.unwrap().status();
@@ -825,6 +832,7 @@ mod tests {
         }
         for (method, path) in [
             (Method::POST, "/api/host/files/poll"),
+            (Method::POST, "/api/host/previews"),
             (Method::POST, "/api/host/claude/poll"),
             (Method::POST, "/api/host/bitbuddies-codex/poll"),
             (Method::POST, "/api/codex/events"),

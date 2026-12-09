@@ -74,6 +74,7 @@ pub struct App {
     terminal_streams: Arc<Semaphore>,
     bitbuddies_office: OnceLock<crate::bitbuddies_office::Office>,
     pub(crate) dot: Mutex<crate::dot::Registry>,
+    pub(crate) previews: Arc<crate::previews::Previews>,
 }
 
 struct Hook {
@@ -109,6 +110,7 @@ impl App {
             )
         });
         Arc::new(Self {
+            previews: crate::previews::Previews::new(config.host, port, config.docker),
             circuit: std::sync::RwLock::new(circuit.map(Arc::new)),
             updates: updates::Updates::new(config.data.join("updates.json")),
             office: Mutex::new(Office::new(&config, sources::now())),
@@ -381,6 +383,11 @@ pub fn router(state: Arc<App>) -> Router {
             "/api/deliveries/file/{id}/preview-assets/{signature}/{*resource}",
             get(deliveries::preview_file),
         )
+        .route("/api/previews", get(crate::previews::list))
+        .route("/api/previews/{id}/link", post(crate::previews::link))
+        .route("/api/previews/{id}/close", post(crate::previews::close))
+        .route("/api/host/previews", post(crate::previews::register))
+        .route("/api/host/previews/{id}/close", post(crate::previews::unregister))
         .route("/api/host/files/poll", post(deliveries::poll))
         .route("/api/host/antigravity-pty", get(pty::bridge::upgrade))
         .route(

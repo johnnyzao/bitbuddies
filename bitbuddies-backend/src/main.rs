@@ -25,6 +25,7 @@ mod permissions;
 mod profile_discovery;
 mod project_association;
 mod pty;
+mod previews;
 mod quota;
 mod remote;
 mod replay;
@@ -72,6 +73,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("mod") => return Ok(host_install::run(host_install::Kind::Mods, args)?),
         Some("remote") => return Ok(host_remote::run(args)?),
         Some("docker") => return host_docker::run(args),
+        Some("preview") => return previews::run(args),
         None => {}
         Some(command) => return Err(format!("Unknown BitBuddies command: {command}").into()),
     }
@@ -126,6 +128,8 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     println!("BitBuddies {} available at http://{address}/", config::VERSION);
     match remote::Remote::load(&config.data) {
         Ok(Some(server)) => {
+            let (bind, port, tls) = server.preview_listener();
+            state.previews.serve_remote(bind, port, tls);
             if let Err(error) = remote::start(server, api::router(state.clone())).await {
                 eprintln!("Remote access unavailable ({error}).");
             }
