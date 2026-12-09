@@ -573,8 +573,8 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error:
         Some("close") => (format!("{base}/{}/close", args.get(1).ok_or(usage)?), json!({})),
         _ => return Err(usage.into()),
     };
-    let reply = tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-        reqwest::Client::builder()
+    let (status, text) = tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
+        let reply = reqwest::Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(10))
@@ -583,10 +583,10 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error:
             .header(HOST_HEADER, "1")
             .json(&body)
             .send()
-            .await
+            .await?;
+        let status = reply.status();
+        Ok::<_, reqwest::Error>((status, reply.text().await?))
     })?;
-    let status = reply.status();
-    let text = tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(reply.text())?;
     if !status.is_success() {
         return Err(format!("BitBuddies refused the preview ({status}): {text}").into());
     }
