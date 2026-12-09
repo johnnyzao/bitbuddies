@@ -494,6 +494,7 @@ impl Bridge {
     async fn listen_workspace_queues(&self) {
         tokio::join!(
             crate::pty::bridge::connect(&self.client, &self.base),
+            crate::previews::tunnel::connect(&self.client, &self.base),
             self.report_claude_presence(),
             self.listen_workspace(),
             self.listen(Queue::File),
@@ -691,7 +692,7 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
     tokio::select! {
         result = crate::shutdown_signal() => result?,
         _ = async {
-            tokio::join!(bridge.listen(Queue::Spawn), async { if bridge.claude.is_some() { bridge.listen(Queue::ClaudeImages).await; } }, bridge.listen(Queue::File), bridge.listen_workspace(), bridge.report_claude_presence(), crate::pty::bridge::connect(&bridge.client, &bridge.base), async {
+            tokio::join!(bridge.listen(Queue::Spawn), async { if bridge.claude.is_some() { bridge.listen(Queue::ClaudeImages).await; } }, bridge.listen(Queue::File), bridge.listen_workspace(), bridge.report_claude_presence(), crate::pty::bridge::connect(&bridge.client, &bridge.base), crate::previews::tunnel::connect(&bridge.client, &bridge.base), async {
                 if bridge.codex.is_some() { bridge.listen(Queue::Codex).await; }
             }, async {
                 if bridge.whisper.is_some() { bridge.listen(Queue::Dictation).await; }

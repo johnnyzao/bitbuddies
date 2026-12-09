@@ -388,6 +388,11 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/previews/{id}/close", post(crate::previews::close))
         .route("/api/host/previews", post(crate::previews::register))
         .route("/api/host/previews/{id}/close", post(crate::previews::unregister))
+        .route("/api/host/previews/poll", post(crate::previews::tunnel::poll))
+        .route(
+            "/api/host/previews/tunnel/{id}",
+            get(crate::previews::tunnel::join).post(crate::previews::tunnel::join),
+        )
         .route("/api/host/files/poll", post(deliveries::poll))
         .route("/api/host/antigravity-pty", get(pty::bridge::upgrade))
         .route(

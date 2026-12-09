@@ -27,10 +27,12 @@ use std::{
 };
 use tokio::{
     io::{AsyncRead, AsyncWrite},
-    net::{TcpListener, TcpStream},
+    net::TcpListener,
     task::AbortHandle,
     time::timeout,
 };
+
+pub(crate) mod tunnel;
 
 pub(crate) const HOST_HEADER: &str = "x-bitbuddies-preview";
 const ENTER: &str = "/__bitbuddies/enter";
@@ -84,6 +86,7 @@ pub(crate) struct Previews {
     tls: RwLock<Option<tokio_native_tls::TlsAcceptor>>,
     office: RwLock<OfficePorts>,
     docker: bool,
+    pub(crate) tunnels: tunnel::Tunnels,
 }
 
 impl Previews {
@@ -103,6 +106,7 @@ impl Previews {
             tls: RwLock::new(None),
             office: RwLock::new(OfficePorts { http: office, https: None }),
             docker,
+            tunnels: tunnel::Tunnels::default(),
         })
     }
 
@@ -312,8 +316,18 @@ async fn handle(previews: &Previews, id: &str, request: Request<Incoming>, secur
         };
     }
     match previews.admitted(id, request.headers()) {
-        Some(preview) if !previews.docker => forward(preview, request).await,
-        Some(_) => plain(StatusCode::BAD_GATEWAY, "This preview needs the BitBuddies host bridge."),
+        Some(preview) => {
+            // In Docker the dev server is on the host, reached through the host bridge.
+            let conn = if previews.docker {
+                previews.tunnels.open(preview.target).await
+            } else {
+                tunnel::local(preview.target).await.map(|stream| Box::new(stream) as tunnel::Conn)
+            };
+            match conn {
+                Some(conn) => forward(preview, conn, request).await,
+                None => plain(StatusCode::BAD_GATEWAY, "The preview server is not answering."),
+            }
+        }
         None => to_office(previews, request.headers(), secure),
     }
 }
@@ -360,15 +374,7 @@ fn upgrading(headers: &HeaderMap) -> bool {
 
 /// Passes the request to the dev server as if the browser were on its machine. Office cookies
 /// stay out, and WebSockets (hot reload) continue on the same connection.
-async fn forward(preview: Preview, mut request: Request<Incoming>) -> Response<Body> {
-    let Ok(Ok(stream)) = timeout(
-        Duration::from_secs(5),
-        TcpStream::connect(("127.0.0.1", preview.target)),
-    )
-    .await
-    else {
-        return plain(StatusCode::BAD_GATEWAY, "The preview server is not answering.");
-    };
+async fn forward(preview: Preview, stream: tunnel::Conn, mut request: Request<Incoming>) -> Response<Body> {
     let Ok((mut sender, connection)) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await else {
         return plain(StatusCode::BAD_GATEWAY, "The preview server is not answering.");
     };
@@ -599,6 +605,31 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::net::TcpStream;
+
+    #[tokio::test]
+    async fn in_docker_the_host_bridge_carries_each_preview_connection() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let tunnels = Arc::new(tunnel::Tunnels::default());
+        let bridge = tunnels.clone();
+        tokio::spawn(async move {
+            let asked = bridge.wait_for_test().await;
+            assert_eq!(asked[0]["target"], 5173);
+            let (office, mut host) = tokio::io::duplex(64);
+            bridge.answer_for_test(asked[0]["id"].as_str().unwrap(), Some(Box::new(office)));
+            host.write_all(b"from host").await.unwrap();
+        });
+        let mut conn = tunnels.open(5173).await.expect("the bridge answered");
+        let mut seen = [0; 9];
+        conn.read_exact(&mut seen).await.unwrap();
+        assert_eq!(&seen, b"from host");
+        let refused = tunnels.clone();
+        tokio::spawn(async move {
+            let asked = refused.wait_for_test().await;
+            refused.answer_for_test(asked[0]["id"].as_str().unwrap(), None);
+        });
+        assert!(tunnels.open(5174).await.is_none(), "a refused port fails at once");
+    }
 
     #[tokio::test]
     async fn only_host_tools_register_previews_and_the_owner_gets_a_link() {

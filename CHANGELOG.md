@@ -10,7 +10,7 @@ do meio (0.**3**.0).
 
 - O **acesso remoto** ganha o nível `full` (`bitbuddies-backend remote setup --allow full`). No portátil ou noutro PC, o dono do escritório pode abrir terminais, conversar com Codex, Claude e Antigravity, lançar e parar agentes e entrar no Circuit, tal como no host. As rotas do host e dos agentes locais continuam fechadas, e cada alteração feita à distância fica registada em `remote-audit.jsonl`.
 
-- Os agentes podem mostrar um **servidor de desenvolvimento** no escritório com `bitbuddies-backend preview open --port PORTA`. A página abre numa porta própria do escritório, também a partir de outra máquina, com a atualização a quente a funcionar. Só os servidores registados ficam acessíveis, e cada abertura usa um link de uso único. No Docker, esta função chega com o túnel pela ponte do host.
+- Os agentes podem mostrar um **servidor de desenvolvimento** no escritório com `bitbuddies-backend preview open --port PORTA`. A página abre numa porta própria do escritório, também a partir de outra máquina, com a atualização a quente a funcionar. Só os servidores registados ficam acessíveis, e cada abertura usa um link de uso único. No Docker, a ponte do host leva a ligação até ao servidor. Corre `npm run docker:up` para publicar as portas das previews.
 
 - O **Antigravity CLI** passa a conversar com o BitBuddies também nas sessões abertas no terminal. As mensagens enviadas no Centro de chats entram no turno em curso ou no seguinte, e as perguntas `ask_question` aparecem como cartão respondível no chat e no escritório, também nas sessões da Central de Projetos. Reinicia o Antigravity CLI depois de atualizar para carregar o hook do BitBuddies.
 

@@ -193,6 +193,32 @@ fn ports() -> io::Result<Vec<Value>> {
     Ok(std::iter::once(port).chain(http).map(|port| json!({"host_ip":bind.to_string(),"published":port.to_string(),"target":4748,"protocol":"tcp"})).collect())
 }
 
+/// Previews open on ports of their own. They follow the remote listener when it is set up, and
+/// otherwise the local binding of the office.
+fn preview_ports(range: Option<&str>, remote: bool) -> io::Result<Value> {
+    let range = range.unwrap_or("4800-4849").trim();
+    let valid = range.split_once('-').is_some_and(|(first, last)| {
+        matches!((first.parse::<u16>(), last.parse::<u16>()), (Ok(first), Ok(last)) if first >= 1024 && last >= first && last - first < 1000)
+    });
+    if !valid {
+        return Err(error("Invalid BITBUDDIES_PREVIEW_PORTS."));
+    }
+    let bind = if remote {
+        config::setting("BITBUDDIES_REMOTE_BIND").unwrap_or_else(|_| "127.0.0.1".into())
+    } else {
+        config::setting("BITBUDDIES_BIND").unwrap_or_else(|_| "127.0.0.1".into())
+    };
+    let bind: IpAddr = bind
+        .trim_matches(['[', ']'])
+        .parse()
+        .map_err(|_| error("Invalid preview binding."))?;
+    let host = match bind {
+        IpAddr::V6(address) => format!("[{address}]"),
+        IpAddr::V4(address) => address.to_string(),
+    };
+    Ok(json!(format!("{host}:{range}:{range}")))
+}
+
 fn generate(root: &Path, home: &Path) -> io::Result<()> {
     let mut mounts = Vec::new();
     let (accounts, claude, codex) = mount_profiles(config::profiles(home), &mut mounts);
@@ -239,14 +265,22 @@ fn generate(root: &Path, home: &Path) -> io::Result<()> {
     {
         values["TZ"] = json!(tz);
     }
+    let previews = config::setting("BITBUDDIES_PREVIEW_PORTS").ok().filter(|range| !range.trim().is_empty());
+    if let Some(range) = &previews {
+        values["BITBUDDIES_PREVIEW_PORTS"] = json!(range.trim());
+    }
     let mut service = json!({"environment":values, "volumes":mounts});
-    if let Some(tls) = tls_dir(home) {
+    let tls = tls_dir(home);
+    let mut published = Vec::new();
+    if let Some(tls) = &tls {
         service["volumes"]
             .as_array_mut()
             .unwrap()
-            .push(mount(&tls, "/remote-tls"));
-        service["ports"] = json!(ports()?);
+            .push(mount(tls, "/remote-tls"));
+        published = ports()?;
     }
+    published.push(preview_ports(previews.as_deref(), tls.is_some())?);
+    service["ports"] = json!(published);
     let path = root.join(OVERRIDE);
     let raw = optional(&path)?;
     let mut config = json!({"services":{(SERVICE):service}});
@@ -562,4 +596,15 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod preview_port_tests {
+    #[test]
+    fn previews_publish_their_whole_port_range() {
+        let published = super::preview_ports(Some("4800-4849"), false).unwrap();
+        assert!(published.as_str().unwrap().ends_with(":4800-4849:4800-4849"));
+        assert!(super::preview_ports(Some("80-90"), false).is_err());
+        assert!(super::preview_ports(Some("4800"), false).is_err());
+    }
 }
