@@ -2230,7 +2230,7 @@
   "See the panel for details.": "Consulta el panel para más detalles.",
   "This engine does not record how much of the context the session uses.": "Este motor no registra cuánto contexto ocupa la sesión.",
   "The occupancy returns with the first reply after the compaction.": "La ocupación vuelve a aparecer con la primera respuesta tras la compactación.",
-  "The window size comes from the Claude Code status line and appears after the next reply.": "El tamaño de la ventana viene de la barra de estado de Claude Code y aparece tras la próxima respuesta.",
+  "The window size comes from the BitBuddies status line. With another status line, only the occupancy is known.": "El tamaño de la ventana viene de la status line de BitBuddies. Con otra status line, solo se conoce la ocupación.",
   "The Claude Code transcript gives only the total. For the breakdown, type /context in the session.": "El transcript de Claude Code solo da el total. Para ver el desglose, escribe /context en la sesión.",
   "The engine records only the total. The breakdown by category is not available.": "El motor solo registra el total. El desglose por categoría no está disponible.",
   "Context": "Contexto",

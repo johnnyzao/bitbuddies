@@ -79,7 +79,7 @@ const chip = (text: string, modifier = '') => h('span', { class: 'ui-chat__chip'
 function contextNote(provider: Provider | undefined, context: AgentContext | undefined): string {
   if (!context || (context.used === undefined && !context.lastCompaction)) return tr('This engine does not record how much of the context the session uses.');
   if (context.used === undefined) return tr('The occupancy returns with the first reply after the compaction.');
-  if (!context.limit) return tr('The window size comes from the Claude Code status line and appears after the next reply.');
+  if (!context.limit) return tr('The window size comes from the BitBuddies status line. With another status line, only the occupancy is known.');
   if (provider === 'claude') return tr('The Claude Code transcript gives only the total. For the breakdown, type /context in the session.');
   return tr('The engine records only the total. The breakdown by category is not available.');
 }
