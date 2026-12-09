@@ -243,18 +243,16 @@ fn strings(value: &serde_json::Value) -> BTreeSet<String> {
         .collect()
 }
 
-/// The default profile keeps `.claude.json` beside `~/.claude`; other profiles keep it inside.
+/// Without `CLAUDE_CONFIG_DIR`, Claude Code reads `~/.claude.json`, beside `~/.claude`, even
+/// when a stray copy sits inside the folder. Other profiles keep the file inside.
 fn claude_state(home: &Path) -> Option<serde_json::Value> {
-    let inside = home.join(".claude.json");
-    let beside = home.parent().map(|parent| parent.join(".claude.json"));
-    let path = if inside.is_file() {
-        inside
-    } else if home.file_name().is_some_and(|name| name == ".claude") {
-        beside?
-    } else {
-        return None;
-    };
-    read_json(&path, CONFIG_LIMIT)
+    let beside = home
+        .file_name()
+        .is_some_and(|name| name == ".claude")
+        .then(|| home.parent().map(|parent| parent.join(".claude.json")))
+        .flatten()
+        .filter(|path| path.is_file());
+    read_json(&beside.unwrap_or_else(|| home.join(".claude.json")), CONFIG_LIMIT)
 }
 
 /// The nearest `.mcp.json` from the session folder up to its repository root.
@@ -515,6 +513,8 @@ mod tests {
             .to_string(),
         )
         .unwrap();
+        // Claude Code ignores a copy inside the default profile folder.
+        fs::write(home.join(".claude.json"), json!({"mcpServers": {"stray": {"command": "x"}}}).to_string()).unwrap();
         fs::write(
             project.join(".mcp.json"),
             json!({"mcpServers": {"shared": {"type": "sse", "url": "x"}, "shared-off": {"command": "y"}}}).to_string(),
