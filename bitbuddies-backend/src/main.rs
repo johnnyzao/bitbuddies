@@ -84,7 +84,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 #[tokio::main]
 async fn serve() -> Result<(), Box<dyn Error>> {
     let config = Arc::new(config::Config::load()?);
-    if !config.docker {
+    if !config.docker && !config.demo && std::env::var_os("BITBUDDIES_DATA_DIR").is_none() {
         antigravity::ensure_installed(config.port);
     }
     let listener = TcpListener::bind((config.host, config.port)).await?;
