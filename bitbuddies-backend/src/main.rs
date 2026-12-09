@@ -85,7 +85,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 async fn serve() -> Result<(), Box<dyn Error>> {
     let config = Arc::new(config::Config::load()?);
     if !config.docker {
-        antigravity::ensure_installed();
+        antigravity::ensure_installed(config.port);
     }
     let listener = TcpListener::bind((config.host, config.port)).await?;
     let state = api::App::new(config.clone(), listener.local_addr()?.port());

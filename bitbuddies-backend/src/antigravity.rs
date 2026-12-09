@@ -44,6 +44,9 @@ struct Presence {
     /// Started by BitBuddies over ACP: it accepts messages and keeps its own transcript.
     #[serde(default)]
     acp: bool,
+    /// Originally started outside BitBuddies and resumed over ACP so its brain transcript stays authoritative.
+    #[serde(default)]
+    external: bool,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
@@ -327,6 +330,7 @@ fn report(dir: &Path, input: &Value, at: u64, launcher: Option<&str>) -> io::Res
             .map_or(at, |row| row.changed_at),
         managed: key.is_some(),
         acp: false,
+        external: false,
     };
     if previous.as_ref() != Some(&next)
         || modified(&path).is_none_or(|last| at.saturating_sub(last) >= 30_000)
@@ -512,10 +516,22 @@ fn read_sessions_with_brain(dir: &Path, at: u64, brain: Option<&Path>) -> Vec<Se
             let mut size = 0;
             if row.acp {
                 data.acp = true;
-                if let Some(log) = acp_transcript(&transcript_path(dir, &key)) {
+                let external_log = row
+                    .external
+                    .then(|| brain.and_then(|brain| external::read(brain, &row.id, data.start)))
+                    .flatten();
+                if let Some((log, bytes)) = external_log {
                     data.entries = log["entries"].as_array().cloned().unwrap_or_default();
-                    data.skills = log["skills"].as_array().cloned().unwrap_or_default();
                     data.truncated = log["truncated"] == true;
+                    data.title = text(&log["title"], 500);
+                    size = bytes;
+                }
+                if let Some(log) = acp_transcript(&transcript_path(dir, &key)) {
+                    if !row.external || data.entries.is_empty() {
+                        data.entries = log["entries"].as_array().cloned().unwrap_or_default();
+                        data.truncated = log["truncated"] == true;
+                    }
+                    data.skills = log["skills"].as_array().cloned().unwrap_or_default();
                     data.last_prompt = text(&log["prompt"], 200);
                     if log["activity"].is_object() {
                         data.activities = vec![log["activity"].clone()];
@@ -575,6 +591,14 @@ pub(crate) struct AcpRecord {
 
 impl AcpRecord {
     pub(crate) fn open(id: &str, cwd: &str, model: Option<String>) -> Option<Self> {
+        Self::open_with_origin(id, cwd, model, false)
+    }
+
+    pub(crate) fn open_external(id: &str, cwd: &str, model: Option<String>) -> Option<Self> {
+        Self::open_with_origin(id, cwd, model, true)
+    }
+
+    fn open_with_origin(id: &str, cwd: &str, model: Option<String>, external: bool) -> Option<Self> {
         if !valid_key(id) || !absolute_cwd(cwd) || cwd.len() > 4_096 {
             return None;
         }
@@ -591,6 +615,7 @@ impl AcpRecord {
                 changed_at: at,
                 managed: true,
                 acp: true,
+                external,
             },
             _lease: ManagedPresence::start(id.to_owned()),
             dir,
@@ -791,6 +816,31 @@ fn install_into(
 
 const HOOK_NAME: &str = "bitbuddies";
 const HOOK_COMMAND: &str = "bitbuddies-antigravity-hook";
+const HOOK_CONFIG: &str = ".bitbuddies/antigravity-hook.json";
+
+/// Stores the active BitBuddies port for the Antigravity hook, matching Codex's hook config.
+fn write_hook_config(path: &Path, port: u16) -> Result<(), Box<dyn std::error::Error>> {
+    let mut config = match fs::read(path) {
+        Ok(bytes) => {
+            let text = bytes.strip_prefix("\u{feff}".as_bytes()).unwrap_or(&bytes);
+            serde_json::from_slice::<Value>(text).unwrap_or_else(|_| json!({}))
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => json!({}),
+        Err(error) => return Err(error.into()),
+    };
+    if !config.is_object() {
+        config = json!({});
+    }
+    if config["port"] == json!(port) {
+        return Ok(());
+    }
+    config["port"] = json!(port);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    atomic_json(path, &config)?;
+    Ok(())
+}
 
 /// The named hook BitBuddies keeps in the shared `~/.gemini/config/hooks.json`.
 fn hook_spec(exe: &str) -> Value {
@@ -835,8 +885,8 @@ fn install_hooks_into(path: &Path, exe: &str) -> Result<bool, Box<dyn std::error
     Ok(true)
 }
 
-/// Ensures the BitBuddies status-line reporter is configured when Antigravity CLI is present on the host.
-pub(crate) fn ensure_installed() {
+/// Ensures the BitBuddies status-line reporter and hooks are configured when Antigravity CLI is present on the host.
+pub(crate) fn ensure_installed(port: u16) {
     let Some(home) = home() else {
         return;
     };
@@ -855,6 +905,9 @@ pub(crate) fn ensure_installed() {
         ),
         Ok(false) => {}
         Err(error) => eprintln!("Antigravity hooks: {error}"),
+    }
+    if let Err(error) = write_hook_config(&home.join(HOOK_CONFIG), port) {
+        eprintln!("Antigravity hook config: {error}");
     }
     let settings = cli_dir.join("settings.json");
     match install_into(&settings, &display_path(&exe), true) {
@@ -930,6 +983,13 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std:
             let home = home().ok_or("Could not find the user home directory.")?;
             let settings = home.join(".gemini/antigravity-cli/settings.json");
             let exe = display_path(&crate::host_install::binary()?);
+            let port = crate::config::setting("BITBUDDIES_PORT")
+                .ok()
+                .and_then(|value| value.trim().parse::<u16>().ok())
+                .filter(|&port| port != 0)
+                .unwrap_or(4747);
+            let _ = install_hooks_into(&home.join(".gemini/config/hooks.json"), &exe);
+            let _ = write_hook_config(&home.join(HOOK_CONFIG), port);
             match install_into(&settings, &exe, true)? {
                 InstallOutcome::AlreadyInstalled => {
                     println!("BitBuddies is already connected to Antigravity CLI.");
@@ -980,6 +1040,66 @@ mod tests {
             assert!(!install_hooks_into(&path, "/opt/other").unwrap());
         });
         let _ = fs::remove_dir_all(&dir);
+        result.unwrap();
+    }
+
+    #[test]
+    fn hook_config_records_active_port_and_preserves_other_fields() {
+        let dir = std::env::temp_dir().join(format!("bitbuddies-agy-port-{}", unique_id()));
+        let path = dir.join(".bitbuddies/antigravity-hook.json");
+        let result = std::panic::catch_unwind(|| {
+            write_hook_config(&path, 5847).unwrap();
+            let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            assert_eq!(saved["port"], json!(5847));
+            fs::write(&path, r#"{"extra":true,"port":4747}"#).unwrap();
+            write_hook_config(&path, 5847).unwrap();
+            let updated: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            assert_eq!(updated, json!({"extra": true, "port": 5847}));
+        });
+        let _ = fs::remove_dir_all(&dir);
+        result.unwrap();
+    }
+
+    #[test]
+    fn reads_an_external_session_adopted_over_acp_without_losing_brain_history() {
+        let root = std::env::temp_dir().join(format!("bitbuddies-agy-adopted-{}", unique_id()));
+        fs::create_dir(&root).unwrap();
+        let result = std::panic::catch_unwind(|| {
+            let dir = root.join("usage");
+            fs::create_dir(&dir).unwrap();
+            let brain = root.join("brain");
+            let id = "adopted-ext";
+            let logs = brain.join(id).join(".system_generated").join("logs");
+            fs::create_dir_all(&logs).unwrap();
+            fs::write(logs.join("transcript.jsonl"), concat!(
+                r#"{"step_index":1,"type":"USER_INPUT","source":"USER_EXPLICIT","content":"Earlier terminal message"}"#, "\n",
+                r#"{"step_index":2,"type":"PLANNER_RESPONSE","source":"MODEL","content":"Earlier reply"}"#, "\n"
+            )).unwrap();
+            let row = json!({
+                "id": id, "cwd": "C:/Projects/bitbuddies", "state": "working", "model": "Gemini",
+                "startedAt": 1, "changedAt": 2, "managed": true, "acp": true, "external": true
+            });
+            fs::write(dir.join(format!("session-{id}.json")), row.to_string()).unwrap();
+            fs::write(lease(&dir, id), b"1").unwrap();
+            let acp_log = json!({
+                "entries": [{"kind": "user", "id": "u1", "at": 3, "text": "Only ACP delta"}],
+                "skills": [{"id": "fix", "name": "fix"}],
+                "prompt": "Follow up",
+                "activity": {"id": "a1", "kind": "prompt", "icon": "💬", "text": "Follow up", "at": 3}
+            });
+            fs::write(transcript_path(&dir, id), acp_log.to_string()).unwrap();
+
+            let brain = brain.canonicalize().unwrap();
+            let sessions = read_sessions_with_brain(&dir, now(), Some(&brain));
+            assert_eq!(sessions.len(), 1);
+            assert!(sessions[0].data.acp);
+            assert_eq!(sessions[0].data.entries.len(), 2);
+            assert_eq!(sessions[0].data.entries[0]["text"], "Earlier terminal message");
+            assert_eq!(sessions[0].data.skills.len(), 1);
+            assert_eq!(sessions[0].data.last_prompt.as_deref(), Some("Follow up"));
+            assert_eq!(sessions[0].data.activities.len(), 1);
+        });
+        let _ = fs::remove_dir_all(&root);
         result.unwrap();
     }
 

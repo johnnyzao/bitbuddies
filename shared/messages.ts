@@ -21,6 +21,9 @@ export function messageError(reason: string): string {
     case 'Wait for an empty Claude Code prompt before sending images.': return tr("Wait for an empty Claude Code prompt before sending images.");
     case 'Could not attach the images to this Claude Code session.': return tr("Could not attach the images to this Claude Code session.");
     case 'Claude Code did not confirm the image message. Check the conversation before resending.': return tr("Claude Code did not confirm the image message. Check the conversation before resending.");
+    case 'Wait for the current Antigravity turn to finish before attaching images.': return tr("Wait for the current Antigravity turn to finish before attaching images.");
+    case 'Wait for the Antigravity terminal turn to finish, or restart Antigravity CLI to load the BitBuddies hook.': return tr("Wait for the Antigravity terminal turn to finish, or restart Antigravity CLI to load the BitBuddies hook.");
+    case 'Wait for the current Codex turn to finish before sending images or changing model.': return tr("Wait for the current Codex turn to finish before sending images or changing model.");
     default: return reason;
   }
 }

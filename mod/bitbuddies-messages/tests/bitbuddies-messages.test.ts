@@ -5,7 +5,7 @@ import { MAX_REASON, ackBody, inboxBody, parseInbox, portOf, reasonText, skillCo
 const foreground = { cwd: '/repo/bluebird', surface: 'terminal', isInteractive: true } as const
 const headless = { cwd: foreground.cwd, surface: null, isInteractive: false } as const
 const blank = { messages: [] }
-type Entry = { id: string; text?: unknown }
+type Entry = { id: string; text?: unknown; settings?: unknown }
 type ServerReply = { payload?: unknown; status?: number; delay?: number; refuse?: boolean }
 type HttpEvent = { url: URL; method?: string; headers?: unknown; payload: Record<string, unknown> }
 const send = (...messages: Entry[]): ServerReply => ({ payload: { messages } })
@@ -206,4 +206,33 @@ test('exposes and invokes skills in a background job without an attached surface
   expect(office.inbox()[0]?.payload.skills).toEqual([{ name: 'review', description: 'Review changes' }])
   expect(runs).toEqual(['current diff'])
   expect(office.ack()[0]?.payload.results).toEqual([{ id: 'bg-skill', ok: true }])
+})
+
+test('applies validated model and effort settings before submitting a prompt', async ($, on) => {
+  const office = simulator(on)
+  const commands: Array<{ command: string; args: string }> = []
+  on('command.run', { command: 'model' }, (_$, event) => {
+    commands.push({ command: 'model', args: event.args })
+    return { text: 'Model updated' }
+  })
+  on('command.run', { command: 'effort' }, (_$, event) => {
+    commands.push({ command: 'effort', args: event.args })
+    return { text: 'Effort updated' }
+  })
+  office.mailbox.push(send({
+    id: 'with-settings',
+    text: 'Check this module.',
+    settings: { model: 'sonnet', effort: 'high' },
+  }))
+  await $.session.start(foreground)
+  await office.clock.advance(2_000)
+  expect(commands).toEqual([
+    { command: 'model', args: 'sonnet' },
+    { command: 'effort', args: 'high' },
+  ])
+  expect(office.prompts.map(item => item.text)).toEqual(['Check this module.'])
+  expect(office.ack()[0]?.payload.results).toEqual([{ id: 'with-settings', ok: true }])
+  expect(parseInbox('{"messages":[{"id":"bad","text":"hi","settings":{"model":"--flag","effort":"ultra"}}]}')).toEqual([
+    { id: 'bad', text: 'hi' },
+  ])
 })

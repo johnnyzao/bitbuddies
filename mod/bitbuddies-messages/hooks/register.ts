@@ -46,9 +46,15 @@ export function portOf(value: string | undefined): number {
   return port >= 1 && port <= 65535 ? port : DEFAULT_PORT
 }
 
+export interface InboxSettings {
+  model?: string
+  effort?: string
+}
+
 export interface InboxMessage {
   id: string
   text: string
+  settings?: InboxSettings
 }
 
 export interface AckResult {
@@ -65,14 +71,26 @@ export const inboxBody = (session: string, account: string | undefined, waiting:
 export const ackBody = (session: string, results: readonly AckResult[]): string =>
   JSON.stringify({ session, results })
 
+const MODEL_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i
+const EFFORT_PATTERN = /^(?:low|medium|high|xhigh|max)$/i
+
+function parseSettings(raw: unknown): InboxSettings | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const source = raw as { model?: unknown; effort?: unknown }
+  const model = typeof source.model === 'string' && MODEL_PATTERN.test(source.model.trim()) ? source.model.trim() : undefined
+  const effort = typeof source.effort === 'string' && EFFORT_PATTERN.test(source.effort.trim()) ? source.effort.trim().toLowerCase() : undefined
+  return model || effort ? { ...(model ? { model } : {}), ...(effort ? { effort } : {}) } : undefined
+}
+
 export function parseInbox(raw: string): InboxMessage[] | undefined {
   try {
     const data = (JSON.parse(raw) as { messages?: unknown } | null)?.messages
     if (!Array.isArray(data)) return undefined
-    return data.flatMap(entry =>
-      typeof entry?.id === 'string' && entry.id.length > 0
-        ? [{ id: entry.id, text: typeof entry.text === 'string' ? entry.text : '' }]
-        : [])
+    return data.flatMap(entry => {
+      if (typeof entry?.id !== 'string' || entry.id.length === 0) return []
+      const settings = parseSettings(entry.settings)
+      return [{ id: entry.id, text: typeof entry.text === 'string' ? entry.text : '', ...(settings ? { settings } : {}) }]
+    })
   } catch {
     return undefined
   }
@@ -144,9 +162,15 @@ export function skillInput(text: string, skills: readonly SkillCommand[]): { com
 }
 
 async function deliver($: EngineInterface, message: InboxMessage, skills: readonly SkillCommand[]): Promise<AckResult> {
-  const { id, text } = message
+  const { id, text, settings } = message
   if (!text.trim()) return { id, ok: false, error: 'empty message' }
   try {
+    if (settings?.model) {
+      await $.command.run({ command: 'model', args: settings.model })
+    }
+    if (settings?.effort) {
+      await $.command.run({ command: 'effort', args: settings.effort })
+    }
     const skill = skillInput(text, skills)
     if (skill) {
       await $.command.run(skill)

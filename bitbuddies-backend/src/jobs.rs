@@ -61,6 +61,14 @@ impl Default for Jobs {
 }
 
 impl Jobs {
+    pub(crate) fn claude_stage_ready(&self, config: &crate::config::Config, at: u64) -> bool {
+        if config.docker {
+            self.claude_images.host_ready(at)
+        } else {
+            true
+        }
+    }
+
     pub(crate) fn claude_images_ready(&self, config: &crate::config::Config, at: u64) -> bool {
         if config.docker { self.claude_images.host_ready(at) }
         else { config.claude_bin.is_some() && claude_images::supported() }
@@ -81,17 +89,28 @@ impl Jobs {
         self.antigravity_images_at.is_some_and(|seen| at.saturating_sub(seen) < 10_000)
     }
 
-    pub(crate) fn hand_prompt(&mut self, id: &str, session: &str, text: &str, images: Vec<Value>, at: u64) -> bool {
+    pub(crate) fn hand_prompt(
+        &mut self,
+        id: &str,
+        session: &str,
+        folder: Option<&str>,
+        text: &str,
+        images: Vec<Value>,
+        at: u64,
+    ) -> bool {
         if !self.antigravity.host_ready(at) || !self.antigravity.has_room(at) {
             return false;
         }
-        let job = if images.is_empty() {
+        let mut job = if images.is_empty() {
             json!({"id":id,"kind":"prompt","session":session,"text":text})
         } else if self.antigravity_images_ready(at) {
             json!({"id":id,"kind":"image-prompt","session":session,"text":text,"images":images})
         } else {
             return false;
         };
+        if let Some(folder) = folder {
+            job["folder"] = json!(folder);
+        }
         self.antigravity.start(id, String::new(), Some(job), at);
         true
     }
@@ -342,9 +361,16 @@ pub(crate) async fn run_claude_images_local(config: &crate::config::Config, requ
 }
 
 pub(crate) async fn run_claude_images(bin: Option<&std::path::Path>, root: &std::path::Path, request: &Value) -> Result<Value, &'static str> {
-    let bin = bin.ok_or("Claude Code CLI unavailable")?;
     let images = crate::messages::images::parse(request.get("images")).map_err(|_| "Invalid chat images.")?;
     if images.is_empty() { return Err("Invalid chat images."); }
+    if request["kind"] == "stage" {
+        let root = root.to_owned();
+        let paths = tokio::task::spawn_blocking(move || claude_images::stage_for_external(&root, images))
+            .await
+            .map_err(|_| "Could not attach the images to this Claude Code session.")??;
+        return Ok(json!({"how":"stage","paths":paths}));
+    }
+    let bin = bin.ok_or("Claude Code CLI unavailable")?;
     let text = request["text"].as_str().filter(|text| text.encode_utf16().count() <= 20_000 && claude_images::valid_text(text))
         .ok_or("invalid request")?.to_owned();
     let (job, session) = match request["kind"].as_str() {
@@ -620,6 +646,7 @@ pub async fn host_ack(
     let channel = Channel::select(&state, &kind)?;
     require_claude_helper(&channel, &state, &headers)?;
     let mut settled = Vec::new();
+    let mut staged = Vec::new();
     let mut jobs = state.jobs.lock().expect("jobs lock");
     let at = now();
     match channel {
@@ -675,15 +702,43 @@ pub async fn host_ack(
             Channel::ClaudeImages => {
                 if !jobs.claude_images.checked_out(id) { continue; }
                 let outcome = host_result(result, |reply| {
+                    if reply["how"] == "stage" {
+                        let paths: Vec<String> = reply["paths"]
+                            .as_array()?
+                            .iter()
+                            .take(16)
+                            .filter_map(|value| value.as_str())
+                            .filter(|path| !path.trim().is_empty() && path.len() <= 4_096 && !path.contains('\0'))
+                            .map(str::to_owned)
+                            .collect();
+                        return (!paths.is_empty()).then(|| json!({"how":"stage","paths":paths}));
+                    }
                     let job = reply["jobId"].as_str().filter(|job| native_job_id(job))?;
                     Some(json!({"how":"cli","jobId":job}))
                 });
-                if id.starts_with("m-") { settled.push((id.to_owned(), outcome.clone().map(|_| ()))); }
+                if id.starts_with("m-") {
+                    match &outcome {
+                        Ok(value) if value["how"] == "stage" => {
+                            let paths: Vec<String> = value["paths"]
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .filter_map(|item| item.as_str().map(str::to_owned))
+                                .collect();
+                            staged.push((id.to_owned(), paths));
+                        }
+                        Ok(_) => settled.push((id.to_owned(), Ok(()))),
+                        Err(reason) => settled.push((id.to_owned(), Err(reason.clone()))),
+                    }
+                }
                 jobs.claude_images.finish(id, outcome, true, at);
             }
         }
     }
     drop(jobs);
+    for (id, paths) in staged {
+        crate::messages::release_staged_claude(&state, &id, paths);
+    }
     for (id, outcome) in settled {
         crate::messages::settle(&state, &id, outcome);
     }

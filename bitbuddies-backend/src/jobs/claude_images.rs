@@ -282,6 +282,63 @@ fn submit(bin: &Path, root: &Path, target: &Target, history: Transcript, text: S
     result
 }
 
+pub(super) fn stage_for_external(root: &Path, images: Vec<Image>) -> Result<Vec<String>, &'static str> {
+    if images.is_empty() {
+        return Err(UNAVAILABLE);
+    }
+    crate::host_files::private_dir(root).map_err(|_| UNAVAILABLE)?;
+    prune_external_stages(root);
+    let dir = root.join(format!("claude-chat-{}", unique_id()));
+    crate::host_files::private_dir(&dir).map_err(|_| UNAVAILABLE)?;
+    let mut paths = Vec::with_capacity(images.len());
+    for (index, image) in images.into_iter().enumerate() {
+        let path = dir.join(format!("image-{}.{}", index + 1, image.extension));
+        let Ok(bytes) = STANDARD.decode(image.data) else {
+            let _ = fs::remove_dir_all(&dir);
+            return Err(UNAVAILABLE);
+        };
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        if options.open(&path).and_then(|mut file| file.write_all(&bytes)).is_err() {
+            let _ = fs::remove_dir_all(&dir);
+            return Err(UNAVAILABLE);
+        }
+        let path = display_path(&path).replace('\\', "/");
+        if !valid_text(&path) || path.contains(['\n', '\r', '\t']) {
+            let _ = fs::remove_dir_all(&dir);
+            return Err(UNAVAILABLE);
+        }
+        paths.push(path);
+    }
+    Ok(paths)
+}
+
+fn prune_external_stages(root: &Path) {
+    let cutoff = Duration::from_secs(24 * 60 * 60);
+    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        if !name.to_string_lossy().starts_with("claude-chat-") {
+            continue;
+        }
+        let path = entry.path();
+        let expired = entry
+            .metadata()
+            .ok()
+            .filter(|meta| meta.is_dir())
+            .and_then(|meta| meta.modified().ok())
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age >= cutoff);
+        if expired {
+            let _ = fs::remove_dir_all(path);
+        }
+    }
+}
+
 pub(super) async fn deliver(bin: &Path, root: &Path, target: Target, text: String, images: Vec<Image>) -> Result<(), &'static str> {
     static PASTE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _send = PASTE.try_lock().map_err(|_| BUSY)?;
@@ -334,5 +391,17 @@ mod tests {
         assert_eq!(chips(&prompt(parser.screen()).unwrap()), 2);
         parser.process("\x1b[6;1H\x1b[2KAllow Write?".as_bytes());
         assert!(prompt(parser.screen()).is_none());
+    }
+
+    #[test]
+    fn stages_external_images_into_private_folder() {
+        let dir = std::env::temp_dir().join(format!("bitbuddies-claude-stage-{}", unique_id()));
+        let png = serde_json::json!([{"mime":"image/png","data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII="}]);
+        let images = crate::messages::images::parse(Some(&png)).unwrap();
+        let paths = stage_for_external(&dir, images).unwrap();
+        assert_eq!(paths.len(), 1);
+        assert!(paths[0].ends_with("/image-1.png"));
+        assert!(Path::new(&paths[0]).is_file());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

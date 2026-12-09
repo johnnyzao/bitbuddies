@@ -309,20 +309,34 @@ impl Engine {
         Ok(id)
     }
 
-    /// Queues a message. The session takes it when the current turn ends.
-    pub(crate) async fn prompt(&self, session: &str, text: &str, images: Vec<Value>) -> Reply<()> {
+    /// Queues a message. When `folder` is given for an external session not yet owned by this
+    /// engine, resumes that session over ACP so idle terminal sessions can take messages too.
+    pub(crate) async fn prompt(
+        self: &Arc<Self>,
+        session: &str,
+        folder: Option<&Path>,
+        text: &str,
+        images: Vec<Value>,
+    ) -> Reply<()> {
         let text = valid_prompt(text).and_then(|text| {
             (!text.is_empty() || !images.is_empty())
                 .then_some(text)
                 .ok_or("empty message")
         })?;
-        let sender = self
+        let existing = self
             .sessions
             .lock()
             .expect("acp sessions")
             .get(session)
-            .cloned()
-            .ok_or("Antigravity session unavailable")?;
+            .filter(|sender| !sender.is_closed())
+            .cloned();
+        let sender = match existing {
+            Some(sender) => sender,
+            None => match folder {
+                Some(folder) => self.adopt(session, folder).await?,
+                None => return Err("Antigravity session unavailable"),
+            },
+        };
         let (done, reply) = oneshot::channel();
         sender
             .try_send(Order::Prompt(Prompt { text: text.to_owned(), images }, done))
@@ -331,6 +345,70 @@ impl Engine {
             .await
             .map_err(|_| "Antigravity did not take the message in time")?
             .map_err(|_| ENDED)?
+    }
+
+    async fn adopt(self: &Arc<Self>, session: &str, folder: &Path) -> Reply<mpsc::Sender<Order>> {
+        if session.is_empty()
+            || session.len() > 128
+            || !session
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Err("invalid request");
+        }
+        let folder = folder
+            .canonicalize()
+            .ok()
+            .filter(|folder| folder.is_dir())
+            .ok_or("folder not found on this computer")?;
+        {
+            let mut sessions = self.sessions.lock().expect("acp sessions");
+            sessions.retain(|_, sender| !sender.is_closed());
+            if let Some(sender) = sessions.get(session).cloned() {
+                return Ok(sender);
+            }
+            if sessions.len() >= MAX_SESSIONS {
+                return Err("too many Antigravity sessions are open");
+            }
+        }
+        let (mut connection, opened) = tokio::time::timeout(
+            OPEN_TIMEOUT,
+            Connection::open(&self.bin, &folder, Some(session)),
+        )
+        .await
+        .map_err(|_| "Antigravity did not reopen the session in time")??;
+        let record = AcpRecord::open_external(session, &display_path(&folder), opened.model)
+            .ok_or("could not record the Antigravity session")?;
+        let (sender, receiver) = mpsc::channel(MAX_QUEUE);
+        let mut log = Log::default();
+        connection.restore_skills(session, &mut log);
+        let live = Live {
+            id: session.to_owned(),
+            bin: self.bin.clone(),
+            folder,
+            asker: self.asker.clone(),
+            record,
+            log,
+            connection: Some(connection),
+            queue: VecDeque::new(),
+            turn: None,
+            asking: 0,
+            active: Instant::now(),
+        };
+        let mut sessions = self.sessions.lock().expect("acp sessions");
+        if let Some(existing) = sessions.get(session).filter(|s| !s.is_closed()).cloned() {
+            drop(sessions);
+            tokio::spawn(async move {
+                if let Some(connection) = live.connection {
+                    connection.shutdown().await;
+                }
+            });
+            return Ok(existing);
+        }
+        sessions.insert(session.to_owned(), sender.clone());
+        drop(sessions);
+        tokio::spawn(live.run(receiver));
+        Ok(sender)
     }
 
     pub(crate) fn close(&self, session: &str) -> bool {
@@ -359,6 +437,11 @@ impl Engine {
             }
             Some("prompt" | "image-prompt") => {
                 let session = job["session"].as_str().ok_or("invalid request")?;
+                let folder = job["folder"]
+                    .as_str()
+                    .filter(|path| path.len() <= 4096 && !path.contains('\0'))
+                    .map(Path::new)
+                    .filter(|path| path.is_absolute());
                 let images = if job["kind"] == "image-prompt" {
                     let images = job["images"].as_array().filter(|images| !images.is_empty()).ok_or("invalid request")?;
                     if images.iter().any(|block| block["type"] != "image" || block["mimeType"].as_str().is_none()
@@ -369,7 +452,7 @@ impl Engine {
                 } else {
                     Vec::new()
                 };
-                self.prompt(session, job["text"].as_str().unwrap_or_default(), images)
+                self.prompt(session, folder, job["text"].as_str().unwrap_or_default(), images)
                     .await?;
                 Ok(json!({}))
             }
@@ -592,6 +675,18 @@ struct Opened {
     model: Option<String>,
 }
 
+fn model_name(reply: &Value) -> Option<String> {
+    let current = reply["models"]["currentModelId"].as_str();
+    reply["models"]["availableModels"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|model| model["modelId"].as_str() == current)
+        .and_then(|model| model["name"].as_str())
+        .or(current)
+        .map(str::to_owned)
+}
+
 struct Connection {
     child: Child,
     input: ChildStdin,
@@ -636,16 +731,15 @@ impl Connection {
         let cwd = display_path(folder);
         let (opened, modes) = match resume {
             Some(session) => {
-                // Loading replays the history as updates; `call` skips them.
-                let mut reply = connection
-                    .call(
-                        "session/load",
-                        json!({"sessionId":session,"cwd":cwd,"mcpServers":[]}),
-                    )
-                    .await?;
+                let params = json!({"sessionId":session,"cwd":cwd,"mcpServers":[]});
+                // Prefer `session/resume` (no full history replay, returns current model); fall back to `session/load`.
+                let mut reply = match connection.call("session/resume", params.clone()).await {
+                    Ok(reply) => reply,
+                    Err(_) => connection.call("session/load", params).await?,
+                };
                 let opened = Opened {
                     session: session.to_owned(),
-                    model: None,
+                    model: model_name(&reply),
                 };
                 (opened, reply["modes"].take())
             }
@@ -658,15 +752,7 @@ impl Connection {
                     .filter(|id| !id.is_empty() && id.len() <= 128)
                     .ok_or(ENDED)?
                     .to_owned();
-                let current = reply["models"]["currentModelId"].as_str();
-                let model = reply["models"]["availableModels"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .find(|model| model["modelId"].as_str() == current)
-                    .and_then(|model| model["name"].as_str())
-                    .or(current)
-                    .map(str::to_owned);
+                let model = model_name(&reply);
                 let modes = reply["modes"].clone();
                 (Opened { session, model }, modes)
             }

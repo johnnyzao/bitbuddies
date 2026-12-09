@@ -535,7 +535,7 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
         }
     }
     if matches!(action.as_str(), "up" | "start") {
-        crate::antigravity::ensure_installed();
+        crate::antigravity::ensure_installed(port);
     }
     if matches!(action.as_str(), "up" | "config") {
         generate(

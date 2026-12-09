@@ -91,10 +91,13 @@ impl Messages {
                 session.data.parent.is_none()
                     && match session.provider {
                         Provider::Antigravity if session.data.acp => antigravity,
-                        Provider::Antigravity => self
-                            .antigravity_hooks
-                            .get(*id)
-                            .is_some_and(|sid| *sid == session.id),
+                        Provider::Antigravity => {
+                            antigravity
+                                || self
+                                    .antigravity_hooks
+                                    .get(*id)
+                                    .is_some_and(|sid| *sid == session.id)
+                        }
                         Provider::Claude => self
                             .seen
                             .get(*id)
@@ -203,16 +206,19 @@ pub async fn send(
         }
         let session = str_at(agent, "sessionId");
         let account = str_at(agent, "account");
+        let agent_status = str_at(agent, "status").to_owned();
         let provider = match str_at(agent, "provider") {
             "codex" => Provider::Codex,
             "antigravity" => Provider::Antigravity,
             _ => Provider::Claude,
         };
         let demo = agent_id.starts_with("demo:");
-        // Terminal sessions collect their messages through the BitBuddies hook; ACP sessions take them now.
-        let hooked = provider == Provider::Antigravity && !demo && office.sessions.iter()
-            .any(|s| s.provider == Provider::Antigravity && s.id == session && !s.data.acp);
-        let claude_job = (provider == Provider::Claude && !demo && !attachments.is_empty())
+        let session_row = office.sessions.iter().find(|s| {
+            s.provider == provider && s.id == session && s.data.parent.is_none()
+        });
+        let session_cwd = session_row.map(|s| s.data.cwd.clone()).unwrap_or_default();
+        let session_acp = session_row.is_some_and(|s| s.data.acp);
+        let claude_job = (provider == Provider::Claude && !demo && !attachments.is_empty() && settings.is_none())
             .then(|| agent["claudeJobId"].as_str().filter(|id| crate::jobs::native_job_id(id))).flatten();
         if provider == Provider::Claude && !demo
             && state.codex_workspace.lock().expect("project sessions").owns_claude_pilot(session)
@@ -220,32 +226,96 @@ pub async fn send(
             let session = session.to_owned();
             drop(office);
             let receipt = crate::codex_workspace::send_managed_message(
-                state.clone(), agent_id.to_owned(), &session, text, attachments, true, settings,
+                state.clone(), agent_id.to_owned(), &session, text, attachments, true, settings, None, false,
             )?;
             return Ok((StatusCode::CREATED, receipt));
         }
-        if settings.is_some() {
+        let claude_settings = if provider == Provider::Claude && !demo {
+            if let Some(selected) = settings.as_ref() {
+                if !crate::codex_workspace::valid_claude_selection(selected) {
+                    return Err(crate::codex_workspace::model_selection_unavailable());
+                }
+                Some(json!(selected))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if settings.is_some() && provider != Provider::Claude {
             if provider != Provider::Codex || demo {
                 return Err(crate::codex_workspace::model_selection_unavailable());
             }
             let session = session.to_owned();
+            let busy = agent_status != "idle";
             drop(office);
             let receipt = crate::codex_workspace::send_managed_message(
-                state.clone(), agent_id.to_owned(), &session, text, attachments, false, settings,
+                state.clone(), agent_id.to_owned(), &session, text, attachments, false, settings, Some(&session_cwd), busy,
             )?;
             return Ok((StatusCode::CREATED, receipt));
         }
-        if !attachments.is_empty() && !demo {
-            if provider == Provider::Codex {
-                let session = session.to_owned();
-                drop(office);
-                let receipt = crate::codex_workspace::send_chat_images(state.clone(), agent_id.to_owned(), &session, text, attachments)?;
-                return Ok((StatusCode::CREATED, receipt));
-            }
-            if claude_job.is_none() && (provider != Provider::Antigravity || !antigravity_images_ready(&state, at)) {
-                return Err(images_unavailable());
-            }
+        if !attachments.is_empty() && !demo && provider == Provider::Codex {
+            let session = session.to_owned();
+            let busy = agent_status != "idle";
+            drop(office);
+            let receipt = crate::codex_workspace::send_chat_images(
+                state.clone(), agent_id.to_owned(), &session, text, attachments, Some(&session_cwd), busy,
+            )?;
+            return Ok((StatusCode::CREATED, receipt));
         }
+        let antigravity_acp_ready = antigravity_ready(&state, at);
+        let antigravity_has_hook = provider == Provider::Antigravity && !demo && {
+            state
+                .messages
+                .lock()
+                .expect("message lock")
+                .antigravity_hooks
+                .get(agent_id)
+                .is_some_and(|sid| sid == session)
+        };
+        // Decide Antigravity delivery route: ACP for ACP sessions or idle external sessions;
+        // hook only for active terminal turns (text-only) or when ACP is unavailable.
+        let (hooked, antigravity_folder) = if provider == Provider::Antigravity && !demo {
+            if session_acp {
+                if !attachments.is_empty() && !antigravity_images_ready(&state, at) {
+                    return Err(images_unavailable());
+                }
+                (false, None)
+            } else if matches!(agent_status.as_str(), "working" | "waiting") {
+                if !attachments.is_empty() {
+                    return Err(error(
+                        StatusCode::CONFLICT,
+                        "Wait for the current Antigravity turn to finish before attaching images.",
+                    ));
+                }
+                if antigravity_has_hook {
+                    (true, None)
+                } else {
+                    return Err(error(
+                        StatusCode::CONFLICT,
+                        "Wait for the Antigravity terminal turn to finish, or restart Antigravity CLI to load the BitBuddies hook.",
+                    ));
+                }
+            } else if antigravity_acp_ready && !session_cwd.is_empty() {
+                if !attachments.is_empty() && !antigravity_images_ready(&state, at) {
+                    return Err(images_unavailable());
+                }
+                (false, Some(session_cwd.clone()))
+            } else if antigravity_has_hook {
+                if !attachments.is_empty() {
+                    return Err(images_unavailable());
+                }
+                (true, None)
+            } else {
+                return Err(error(
+                    StatusCode::CONFLICT,
+                    "session is not available for messages",
+                ));
+            }
+        } else {
+            (false, None)
+        };
+        let claude_stage = provider == Provider::Claude && !demo && !attachments.is_empty() && claude_job.is_none();
         let mut messages = state.messages.lock().expect("message lock");
         if messages.queue.len() >= 1024
             || messages
@@ -277,6 +347,7 @@ pub async fn send(
             && state.config.codex_bin.is_some()
             && messages.workers.insert(agent_id.to_owned());
         let mut entry = entry;
+        entry.settings = claude_settings;
         let claude = if let Some(job) = claude_job {
             if !crate::jobs::valid_claude_native_text(text) { return Err(bad_input()); }
             let request = json!({"id":entry.id,"kind":"prompt","job":job,"session":session,"text":text,
@@ -289,11 +360,28 @@ pub async fn send(
             } else { Some(request) };
             entry.reserve(at);
             local
+        } else if claude_stage {
+            let request = json!({"id":entry.id,"kind":"stage",
+                "images":std::mem::take(&mut attachments).into_iter().map(images::Image::transport).collect::<Vec<_>>()});
+            let mut jobs = state.jobs.lock().expect("jobs lock");
+            if !jobs.claude_stage_ready(&state.config, at) { return Err(images_unavailable()); }
+            let local = if state.config.docker {
+                if !jobs.hand_claude_images(&entry.id, request, at) { return Err(images_unavailable()); }
+                None
+            } else { Some(request) };
+            entry.reserve(at);
+            local
         } else { None };
         entry.patient = hooked;
         let handoff = (provider == Provider::Antigravity && !hooked && !agent_id.starts_with("demo:")).then(|| {
             entry.reserve(at);
-            (entry.id.clone(), session.to_owned(), text.to_owned(), attachments.into_iter().map(images::Image::acp).collect())
+            (
+                entry.id.clone(),
+                session.to_owned(),
+                antigravity_folder,
+                text.to_owned(),
+                attachments.into_iter().map(images::Image::acp).collect(),
+            )
         });
         let view = entry.view();
         messages.queue.push_back(entry);
@@ -303,12 +391,25 @@ pub async fn send(
     if let Some(request) = claude {
         let state = state.clone();
         tokio::spawn(async move {
-            let result = crate::jobs::run_claude_images_local(&state.config, &request).await.map(|_| ()).map_err(str::to_owned);
-            settle(&state, request["id"].as_str().unwrap_or_default(), result);
+            let id = request["id"].as_str().unwrap_or_default().to_owned();
+            let staged = request["kind"] == "stage";
+            match crate::jobs::run_claude_images_local(&state.config, &request).await {
+                Ok(value) if staged => {
+                    let paths: Vec<String> = value["paths"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|item| item.as_str().map(str::to_owned))
+                        .collect();
+                    release_staged_claude(&state, &id, paths);
+                }
+                Ok(_) => settle(&state, &id, Ok(())),
+                Err(reason) => settle(&state, &id, Err(reason.to_owned())),
+            }
         });
     }
-    if let Some((id, session, text, images)) = handoff {
-        hand_to_antigravity(&state, id, session, text, images, at);
+    if let Some((id, session, folder, text, images)) = handoff {
+        hand_to_antigravity(&state, id, session, folder, text, images, at);
     }
     if run && let Some(bin) = state.config.codex_bin.clone() {
         let state = state.clone();
@@ -324,46 +425,86 @@ pub(crate) fn images_unavailable() -> ApiError {
     error(StatusCode::CONFLICT, "Attach images in the session terminal.")
 }
 
+fn antigravity_ready(state: &App, at: u64) -> bool {
+    state.acp.is_some() || (state.config.docker && state.jobs.lock().expect("jobs lock").antigravity_host_ready(at))
+}
+
 fn antigravity_images_ready(state: &App, at: u64) -> bool {
     state.acp.is_some() || (state.config.docker && state.jobs.lock().expect("jobs lock").antigravity_images_ready(at))
 }
 
 pub async fn turn_options(State(state): State<Arc<App>>, Path(id): Path<String>) -> ApiResult {
     enabled(&state)?;
-    let (thread, pilot) = {
+    let (thread, provider, cwd) = {
         let office = state.office.lock().expect("office lock");
         let agent = office.agent(&id).ok_or_else(not_found)?;
+        let provider = str_at(agent, "provider");
         if agent["kind"] != "main" || agent["canMessage"] != true
             || matches!(str_at(agent, "status"), "offline" | "done")
             || id.starts_with("demo:")
-            || !matches!(str_at(agent, "provider"), "codex" | "claude")
+            || !matches!(provider, "codex" | "claude")
         {
             return Err(not_found());
         }
-        (str_at(agent, "sessionId").to_owned(), agent["provider"] == "claude")
+        let thread = str_at(agent, "sessionId").to_owned();
+        let cwd = office
+            .sessions
+            .iter()
+            .find(|s| s.agent.as_deref() == Some(id.as_str()) && s.id == thread)
+            .map(|s| s.data.cwd.clone())
+            .unwrap_or_default();
+        (thread, provider.to_owned(), cwd)
     };
-    crate::codex_workspace::turn_options(&state, &thread, pilot).await
+    if provider == "claude" {
+        if state.codex_workspace.lock().expect("project sessions").owns_claude_pilot(&thread) {
+            return crate::codex_workspace::turn_options(&state, &thread, true, None).await;
+        }
+        return Ok(Json(json!({"models": crate::codex_workspace::claude_models(), "levels": []})));
+    }
+    crate::codex_workspace::turn_options(&state, &thread, false, Some(&cwd)).await
 }
 
 pub async fn image_input(State(state): State<Arc<App>>, Path(id): Path<String>) -> ApiResult {
     enabled(&state)?;
-    let (provider, session, job) = {
+    let (provider, session, job, cwd, status, acp) = {
         let office = state.office.lock().expect("office lock");
         let agent = office.agent(&id).ok_or_else(not_found)?;
         if agent["kind"] != "main" || agent["canMessage"] != true
             || matches!(str_at(agent, "status"), "offline" | "done") {
             return Err(not_found());
         }
-        (str_at(agent, "provider").to_owned(), str_at(agent, "sessionId").to_owned(), agent["claudeJobId"].as_str().is_some_and(crate::jobs::native_job_id))
+        let session = str_at(agent, "sessionId").to_owned();
+        let row = office.sessions.iter().find(|s| s.agent.as_deref() == Some(id.as_str()) && s.id == session);
+        (
+            str_at(agent, "provider").to_owned(),
+            session,
+            agent["claudeJobId"].as_str().is_some_and(crate::jobs::native_job_id),
+            row.map(|s| s.data.cwd.clone()).unwrap_or_default(),
+            str_at(agent, "status").to_owned(),
+            row.is_some_and(|s| s.data.acp),
+        )
     };
+    let at = now();
     let limit = if id.starts_with("demo:") {
         Some(images::MAX_BYTES)
     } else {
         match provider.as_str() {
-            "codex" => state.codex_workspace.lock().expect("codex workspace").chat_image_limit(&state, &session),
-            "claude" if job && state.jobs.lock().expect("jobs lock").claude_images_ready(&state.config, now()) => Some(images::MAX_BYTES),
-            "claude" => state.codex_workspace.lock().expect("project sessions").pilot_image_limit(&state, &session),
-            "antigravity" if antigravity_images_ready(&state, now()) => Some(images::MAX_BYTES),
+            "codex" => state.codex_workspace.lock().expect("codex workspace").chat_image_limit(&state, &session, Some(&cwd)),
+            "claude" if job && state.jobs.lock().expect("jobs lock").claude_images_ready(&state.config, at) => Some(images::MAX_BYTES),
+            "claude" => state
+                .codex_workspace
+                .lock()
+                .expect("project sessions")
+                .pilot_image_limit(&state, &session)
+                .or_else(|| {
+                    state
+                        .jobs
+                        .lock()
+                        .expect("jobs lock")
+                        .claude_stage_ready(&state.config, at)
+                        .then_some(images::MAX_BYTES)
+                }),
+            "antigravity" if antigravity_images_ready(&state, at) && (acp || (status == "idle" && !cwd.is_empty())) => Some(images::MAX_BYTES),
             _ => None,
         }
     };
@@ -421,15 +562,54 @@ async fn run_codex(state: Arc<App>, bin: PathBuf, agent: String) {
 }
 
 /// Hands a message to the ACP engine: in this server, or through the host helper in Docker.
-fn hand_to_antigravity(state: &Arc<App>, id: String, session: String, text: String, images: Vec<Value>, at: u64) {
+fn hand_to_antigravity(
+    state: &Arc<App>,
+    id: String,
+    session: String,
+    folder: Option<String>,
+    text: String,
+    images: Vec<Value>,
+    at: u64,
+) {
     if let Some(engine) = state.acp.clone() {
         let state = state.clone();
         tokio::spawn(async move {
-            let result = engine.prompt(&session, &text, images).await.map_err(str::to_owned);
+            let result = engine
+                .prompt(&session, folder.as_deref().map(FsPath::new), &text, images)
+                .await
+                .map_err(str::to_owned);
             settle(&state, &id, result);
         });
-    } else if !state.jobs.lock().expect("jobs lock").hand_prompt(&id, &session, &text, images, at) {
+    } else if !state
+        .jobs
+        .lock()
+        .expect("jobs lock")
+        .hand_prompt(&id, &session, folder.as_deref(), &text, images, at)
+    {
         settle(state, &id, Err("the host helper is unavailable".into()));
+    }
+}
+
+/// Attaches staged host image paths to a Claude message and releases it for the session plugin.
+pub(crate) fn release_staged_claude(state: &App, id: &str, paths: Vec<String>) {
+    if paths.is_empty() {
+        settle(state, id, Err("Could not attach the images to this Claude Code session.".into()));
+        return;
+    }
+    let mut messages = state.messages.lock().expect("message lock");
+    if let Some(m) = messages.queue.iter_mut().find(|m| m.id == id) {
+        let list = paths
+            .into_iter()
+            .map(|path| format!("- {path}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let base = m.text.trim();
+        let prompt = if base.is_empty() {
+            format!("Review the attached images (inspect them with Read):\n{list}")
+        } else {
+            format!("{base}\n\nAttached images saved locally (inspect them with Read):\n{list}")
+        };
+        m.release_with_text(prompt, now());
     }
 }
 
@@ -726,5 +906,92 @@ mod tests {
             app.messages.lock().unwrap().queue.front().unwrap().view()["status"],
             "delivered"
         );
+    }
+
+    #[tokio::test]
+    async fn external_antigravity_session_is_available_when_acp_is_ready_and_guards_hook_images() {
+        let fixture = Fixture::new();
+        let (app, _) = fixture.app();
+        let at = now();
+        let (sid, agent) = {
+            let mut office = app.office.lock().unwrap();
+            let session = office.sessions.first_mut().unwrap();
+            session.provider = Provider::Antigravity;
+            session.data.acp = false;
+            session.data.status = "working";
+            (session.id.clone(), session.agent.clone().unwrap())
+        };
+        {
+            let office = app.office.lock().unwrap();
+            let mut messages = app.messages.lock().unwrap();
+            assert!(!messages.available(&app.config, &office.sessions, None, false, at).contains(&agent));
+            assert!(messages.available(&app.config, &office.sessions, None, true, at).contains(&agent));
+            messages.antigravity_hooks.insert(agent.clone(), sid.clone());
+            assert!(messages.available(&app.config, &office.sessions, None, false, at).contains(&agent));
+        }
+        {
+            let mut office = app.office.lock().unwrap();
+            app.publish(&mut office, at);
+        }
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=";
+        let err = send(
+            State(app.clone()),
+            Json(json!({"agentId": agent, "text": "Look", "images": [{"mime":"image/png","data":png}]})),
+        )
+        .await;
+        assert!(err.is_err());
+        let ok = send(
+            State(app.clone()),
+            Json(json!({"agentId": agent, "text": "Text during terminal turn"})),
+        )
+        .await;
+        assert!(ok.is_ok());
+    }
+
+    #[tokio::test]
+    async fn external_claude_session_accepts_model_settings_and_releases_staged_images() {
+        let fixture = Fixture::new();
+        let (app, _) = fixture.app();
+        let (sid, agent, account) = {
+            let mut office = app.office.lock().unwrap();
+            let session = office.sessions.first_mut().unwrap();
+            session.provider = Provider::Claude;
+            (session.id.clone(), session.agent.clone().unwrap(), session.account.clone())
+        };
+        let _ = inbox(State(app.clone()), Json(json!({"session": sid, "account": account}))).await.unwrap();
+        let reply = send(
+            State(app.clone()),
+            Json(json!({"agentId": agent, "text": "Review", "settings": {"model":"sonnet","effort":"high"}})),
+        )
+        .await
+        .unwrap()
+        .1
+        .0;
+        assert_eq!(reply["status"], "queued");
+        let claimed = inbox(State(app.clone()), Json(json!({"session": sid, "account": account})))
+            .await
+            .unwrap()
+            .0;
+        assert_eq!(claimed["messages"][0]["text"], "Review");
+        assert_eq!(claimed["messages"][0]["settings"], json!({"model":"sonnet","effort":"high"}));
+
+        let delivery_id = "m-staged-test".to_owned();
+        let target = Target {
+            agent: agent.clone(),
+            session: sid.clone(),
+            provider: Provider::Claude,
+            account: account.clone(),
+        };
+        let mut entry = Delivery::new(delivery_id.clone(), target, "Check this".into(), now());
+        entry.reserve(now());
+        app.messages.lock().unwrap().queue.push_back(entry);
+        release_staged_claude(&app, &delivery_id, vec!["C:/Users/test/image-1.png".into()]);
+        let staged = inbox(State(app.clone()), Json(json!({"session": sid, "account": account})))
+            .await
+            .unwrap()
+            .0;
+        let text = staged["messages"][0]["text"].as_str().unwrap();
+        assert!(text.contains("Check this"));
+        assert!(text.contains("C:/Users/test/image-1.png"));
     }
 }

@@ -47,6 +47,7 @@ pub(super) struct Delivery {
     pub id: String,
     pub target: Target,
     pub text: String,
+    pub settings: Option<Value>,
     pub created: u64,
     pub changed: u64,
     /// Waits in the queue for as long as the session lasts: an Antigravity terminal session
@@ -61,6 +62,7 @@ impl Delivery {
             id,
             target,
             text,
+            settings: None,
             created: at,
             changed: at,
             patient: false,
@@ -109,6 +111,12 @@ impl Delivery {
         self.advance(Phase::Reserved, now);
     }
 
+    /// Re-queues a reserved message after host staging completed, so the session plugin can claim it.
+    pub fn release_with_text(&mut self, text: String, now: u64) {
+        self.text = text;
+        self.advance(Phase::Waiting, now);
+    }
+
     pub fn confirm(&mut self, now: u64) {
         self.advance(Phase::Confirmed, now);
     }
@@ -150,7 +158,11 @@ pub(super) fn claude_claims(
     {
         if delivery.waiting() && batch.len() < MAX_OPEN {
             delivery.reserve(now);
-            batch.push(json!({"id":delivery.id, "text":delivery.text}));
+            let mut item = json!({"id":delivery.id, "text":delivery.text});
+            if let Some(settings) = &delivery.settings {
+                item["settings"] = settings.clone();
+            }
+            batch.push(item);
         } else if reservations.contains(delivery.id.as_str())
             && matches!(delivery.phase, Phase::Reserved | Phase::ExpiredReservation)
         {

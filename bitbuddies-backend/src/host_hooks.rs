@@ -104,6 +104,20 @@ struct HookConfig {
 
 impl HookConfig {
     fn load(provider: Provider, args: &[String]) -> Self {
+        Self::load_in(
+            provider,
+            args,
+            home().as_deref(),
+            env::var("BITBUDDIES_PORT").ok(),
+        )
+    }
+
+    fn load_in(
+        provider: Provider,
+        args: &[String],
+        home_dir: Option<&Path>,
+        env_port_raw: Option<String>,
+    ) -> Self {
         let option = |name| {
             args.windows(2)
                 .find(|pair| pair[0] == name)
@@ -115,16 +129,20 @@ impl HookConfig {
                 .as_f64()
                 .or_else(|| value.as_str()?.trim().parse().ok())
         };
-        let env_port = || env::var("BITBUDDIES_PORT").ok().and_then(port);
+        let env_port = || env_port_raw.clone().and_then(port);
+        let read_config = |relative: &str| -> (Value, Option<u16>) {
+            let file: Value = home_dir
+                .and_then(|home| fs::read(home.join(relative)).ok())
+                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                .unwrap_or_default();
+            let file_port = number(&file["port"])
+                .filter(|port| (1.0..=65535.0).contains(port) && port.fract() == 0.0)
+                .map(|port| port as u16);
+            (file, file_port)
+        };
         let (port, wait, default, max) = match provider {
             Provider::Codex => {
-                let file: Value = home()
-                    .and_then(|home| fs::read(home.join(".bitbuddies/codex-hook.json")).ok())
-                    .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-                    .unwrap_or_default();
-                let file_port = number(&file["port"])
-                    .filter(|port| (1.0..=65535.0).contains(port) && port.fract() == 0.0)
-                    .map(|port| port as u16);
+                let (file, file_port) = read_config(".bitbuddies/codex-hook.json");
                 (
                     file_port.or_else(env_port),
                     number(&file["permissionTimeoutS"]),
@@ -140,12 +158,15 @@ impl HookConfig {
                 300.0,
                 86_400.0,
             ),
-            Provider::Antigravity => (
-                option("--port").map_or_else(env_port, port),
-                None,
-                86_400.0,
-                86_400.0,
-            ),
+            Provider::Antigravity => {
+                let (_, file_port) = read_config(".bitbuddies/antigravity-hook.json");
+                (
+                    option("--port").and_then(port).or_else(env_port).or(file_port),
+                    None,
+                    86_400.0,
+                    86_400.0,
+                )
+            }
         };
         Self {
             port: port.unwrap_or(4747),
@@ -694,6 +715,38 @@ mod tests {
         assert_eq!(antigravity_output(true, &inbox)["decision"], "continue");
         assert_eq!(antigravity_output(true, &json!({"messages":[],"pending":0})), json!({}));
         assert_eq!(antigravity_output(false, &json!({"messages":[]})), json!({}));
+    }
+
+    #[test]
+    fn antigravity_hook_reads_port_from_config_file_with_overrides() {
+        let dir = std::env::temp_dir().join(format!(
+            "bitbuddies-agy-hook-cfg-{}",
+            crate::office::unique_id()
+        ));
+        let path = dir.join(".bitbuddies/antigravity-hook.json");
+        let result = std::panic::catch_unwind(|| {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, r#"{"port":5847}"#).unwrap();
+            assert_eq!(
+                HookConfig::load_in(Provider::Antigravity, &[], Some(&dir), None).port,
+                5847
+            );
+            assert_eq!(
+                HookConfig::load_in(Provider::Antigravity, &[], Some(&dir), Some("5999".into())).port,
+                5999
+            );
+            let args = vec!["--port".into(), "6111".into()];
+            assert_eq!(
+                HookConfig::load_in(Provider::Antigravity, &args, Some(&dir), Some("5999".into())).port,
+                6111
+            );
+            assert_eq!(
+                HookConfig::load_in(Provider::Antigravity, &[], None, None).port,
+                4747
+            );
+        });
+        let _ = fs::remove_dir_all(&dir);
+        result.unwrap();
     }
 
     #[test]

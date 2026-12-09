@@ -2285,5 +2285,8 @@
   "Port {0} stopped answering.": "A porta {0} deixou de responder.",
   "The office can no longer reach port {0} on its computer.": "O escritório deixou de chegar à porta {0} no computador dele.",
   "Ask the agent to start the server again.": "Pede ao agente que volte a arrancar o servidor.",
-  "Previewed page": "Página pré-visualizada"
+  "Previewed page": "Página pré-visualizada",
+  "Wait for the current Antigravity turn to finish before attaching images.": "Espera que o turno atual do Antigravity termine antes de anexar imagens.",
+  "Wait for the Antigravity terminal turn to finish, or restart Antigravity CLI to load the BitBuddies hook.": "Espera que o turno no terminal do Antigravity termine, ou reinicia o Antigravity CLI para carregar o hook do BitBuddies.",
+  "Wait for the current Codex turn to finish before sending images or changing model.": "Espera que o turno atual do Codex termine antes de enviar imagens ou mudar de modelo."
 }

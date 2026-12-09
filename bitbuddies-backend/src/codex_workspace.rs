@@ -148,13 +148,13 @@ mod tests {
             let mut workspace = app.codex_workspace.lock().unwrap();
             workspace.host_seen = now();
             workspace.host_attachments = true;
-            assert!(workspace.chat_image_limit(&app, thread).is_none());
+            assert!(workspace.chat_image_limit(&app, thread, None).is_none());
             workspace.tabs.insert(tab.id.clone(), tab);
-            assert!(workspace.chat_image_limit(&app, thread).unwrap() > 4 * 1024 * 1024);
+            assert!(workspace.chat_image_limit(&app, thread, None).unwrap() > 4 * 1024 * 1024);
         }
         let png = json!({"mime":"image/png","data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII="});
         let images = crate::messages::images::parse(Some(&json!([png, png, png, png, png]))).unwrap();
-        let receipt = send_chat_images(app.clone(), "synthetic-agent".into(), thread, "", images).unwrap().0;
+        let receipt = send_chat_images(app.clone(), "synthetic-agent".into(), thread, "", images, None, false).unwrap().0;
         assert_eq!(receipt["status"], "queued");
         let mut workspace = app.codex_workspace.lock().unwrap();
         let work = Workspace::take(workspace.tabs.get_mut("image").unwrap()).unwrap();
@@ -185,7 +185,7 @@ mod tests {
             workspace.tabs.insert(tab.id.clone(), tab);
         }
         let settings = ModelSelection::parse(Some(&json!({"model":"example-model","effort":"high"}))).unwrap();
-        let reply = send_managed_message(app.clone(), "synthetic-agent".into(), thread, "A test message", vec![], false, settings).unwrap().0;
+        let reply = send_managed_message(app.clone(), "synthetic-agent".into(), thread, "A test message", vec![], false, settings, None, false).unwrap().0;
         assert_eq!(reply["status"], "queued");
         let mut workspace = app.codex_workspace.lock().unwrap();
         let work = Workspace::take(workspace.tabs.get_mut("settings").unwrap()).unwrap();
@@ -251,7 +251,39 @@ mod tests {
         workspace.started(Started { work: work.id, tab: tab.into(), thread: thread.into() });
         assert!(workspace.owns_claude_pilot(thread));
         assert!(workspace.pilot_image_limit(&app, thread).is_some());
-        assert!(workspace.chat_image_limit(&app, thread).is_none());
+        assert!(workspace.chat_image_limit(&app, thread, None).is_none());
+    }
+
+    #[tokio::test]
+    async fn external_codex_session_exposes_image_limit_and_adopts_on_demand() {
+        let mut fixture = Fixture::new();
+        fixture.config.docker = true;
+        let (app, _) = fixture.app();
+        let thread = "b159489a-9c2c-4c4a-af67-371dc8fe3dff";
+        let Some(root) = project_association::observed_root() else {
+            return;
+        };
+        let alpha = project_association::absolute(&root, "Alpha");
+        let unknown = project_association::absolute(&root, "Unknown");
+        {
+            let mut workspace = app.codex_workspace.lock().unwrap();
+            workspace.host_seen = now();
+            workspace.host_projects = vec!["Alpha".into()];
+            workspace.host_attachments = true;
+            workspace.host_effort = true;
+            assert!(workspace.chat_image_limit(&app, thread, Some(&alpha)).is_some());
+            assert!(workspace.chat_image_limit(&app, thread, Some(&unknown)).is_none());
+        }
+        let png = json!({"mime":"image/png","data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII="});
+        let images = crate::messages::images::parse(Some(&json!([png]))).unwrap();
+        let busy_err = send_chat_images(app.clone(), "codex-ext".into(), thread, "Check", images, Some(&alpha), true);
+        assert!(busy_err.is_err());
+        let images = crate::messages::images::parse(Some(&json!([png]))).unwrap();
+        let receipt = send_chat_images(app.clone(), "codex-ext".into(), thread, "Check", images, Some(&alpha), false).unwrap().0;
+        assert_eq!(receipt["status"], "queued");
+        let workspace = app.codex_workspace.lock().unwrap();
+        let tab = workspace.chat_tab(thread, false).expect("adopted external codex tab");
+        assert_eq!(tab.project, "Alpha");
     }
 }
 
@@ -467,8 +499,26 @@ impl Workspace {
         self.tabs.values().find(|tab| tab.claude_pilot == pilot && tab.thread.as_deref() == Some(thread) && tab.status != "closing")
     }
 
-    pub(crate) fn chat_image_limit(&self, app: &App, thread: &str) -> Option<usize> {
-        if !self.accepts_attachments(app) || self.chat_tab(thread, false).is_none() {
+    pub(crate) fn project_for_cwd(&self, app: &App, cwd: &str) -> Option<String> {
+        let (root, projects) = self.catalog(&app.config);
+        let root = root?;
+        if project_association::path_eq(cwd, &root) {
+            return Some(project_association::ROOT_PROJECT.to_owned());
+        }
+        projects
+            .into_iter()
+            .filter(|name| !name.contains('/'))
+            .find(|name| project_association::path_eq(cwd, &project_association::absolute(&root, name)))
+    }
+
+    pub(crate) fn chat_image_limit(&self, app: &App, thread: &str, external_cwd: Option<&str>) -> Option<usize> {
+        if !self.accepts_attachments(app) {
+            return None;
+        }
+        let managed = self.chat_tab(thread, false).is_some();
+        let adoptable = valid_thread(thread)
+            && external_cwd.and_then(|cwd| self.project_for_cwd(app, cwd)).is_some();
+        if !managed && !adoptable {
             return None;
         }
         Some(if app.config.docker && !self.host_native_images {
@@ -732,17 +782,41 @@ pub(crate) fn model_selection_unavailable() -> ApiError {
     error(StatusCode::CONFLICT, "Model selection is unavailable for this session.")
 }
 
-pub(crate) async fn turn_options(app: &Arc<App>, thread: &str, pilot: bool) -> ApiResult {
+pub(crate) fn claude_models() -> Vec<effort::Model> {
+    claude_pilot::models()
+}
+
+pub(crate) fn valid_claude_selection(settings: &ModelSelection) -> bool {
+    claude_pilot::valid_selection(settings)
+}
+
+pub(crate) async fn turn_options(
+    app: &Arc<App>,
+    thread: &str,
+    pilot: bool,
+    external_cwd: Option<&str>,
+) -> ApiResult {
     let project = {
         let workspace = app.codex_workspace.lock().expect("project sessions");
-        let tab = workspace.chat_tab(thread, pilot).ok_or_else(not_found)?;
-        if pilot && workspace.accepts_claude_pilot(app) {
-            return Ok(Json(json!({"models":claude_pilot::models(),"levels":[]})));
-        }
-        if pilot || !workspace.accepts_effort(app) {
+        if pilot {
+            let _tab = workspace.chat_tab(thread, true).ok_or_else(not_found)?;
+            if workspace.accepts_claude_pilot(app) {
+                return Ok(Json(json!({"models":claude_pilot::models(),"levels":[]})));
+            }
             return Err(model_selection_unavailable());
         }
-        tab.project.clone()
+        if !workspace.accepts_effort(app) {
+            return Err(model_selection_unavailable());
+        }
+        if let Some(tab) = workspace.chat_tab(thread, false) {
+            tab.project.clone()
+        } else if valid_thread(thread)
+            && let Some(project) = external_cwd.and_then(|cwd| workspace.project_for_cwd(app, cwd))
+        {
+            project
+        } else {
+            return Err(not_found());
+        }
     };
     Ok(Json(json!(effort::list_for_project(app, &project).await?)))
 }
@@ -968,8 +1042,10 @@ pub(crate) fn send_chat_images(
     thread: &str,
     text: &str,
     images: Vec<crate::messages::images::Image>,
+    external_cwd: Option<&str>,
+    external_busy: bool,
 ) -> ApiResult {
-    send_managed_message(app, agent, thread, text, images, false, None)
+    send_managed_message(app, agent, thread, text, images, false, None, external_cwd, external_busy)
 }
 
 pub(crate) fn send_managed_message(
@@ -980,6 +1056,8 @@ pub(crate) fn send_managed_message(
     images: Vec<crate::messages::images::Image>,
     pilot: bool,
     settings: Option<ModelSelection>,
+    external_cwd: Option<&str>,
+    external_busy: bool,
 ) -> ApiResult {
     let (receipt, local) = {
         let mut workspace = app.codex_workspace.lock().expect("codex workspace");
@@ -992,12 +1070,51 @@ pub(crate) fn send_managed_message(
         }
         let limit = if images.is_empty() && settings.is_some() { Some(0) }
             else if pilot { workspace.pilot_image_limit(&app, thread) }
-            else { workspace.chat_image_limit(&app, thread) }.ok_or_else(crate::messages::images_unavailable)?;
+            else { workspace.chat_image_limit(&app, thread, external_cwd) }.ok_or_else(crate::messages::images_unavailable)?;
         // The input has already been decoded and checked. Compare the encoded size without re-decoding.
         if images.iter().map(|image| image.data.len() / 4 * 3 - image.data.bytes().rev().take_while(|byte| *byte == b'=').count()).sum::<usize>() > limit {
             return Err(crate::messages::images::too_large());
         }
-        let id = workspace.chat_tab(thread, pilot).ok_or_else(model_selection_unavailable)?.id.clone();
+        let id = match workspace.chat_tab(thread, pilot).map(|tab| tab.id.clone()) {
+            Some(id) => id,
+            None if !pilot && valid_thread(thread) => {
+                if external_busy {
+                    return Err(error(
+                        StatusCode::CONFLICT,
+                        "Wait for the current Codex turn to finish before sending images or changing model.",
+                    ));
+                }
+                let project = external_cwd
+                    .and_then(|cwd| workspace.project_for_cwd(&app, cwd))
+                    .ok_or_else(|| {
+                        if images.is_empty() {
+                            model_selection_unavailable()
+                        } else {
+                            crate::messages::images_unavailable()
+                        }
+                    })?;
+                let id = unique_id();
+                let tab = Tab {
+                    id: id.clone(),
+                    project,
+                    thread: Some(thread.to_owned()),
+                    claude_pilot: false,
+                    effort: None,
+                    messages: Vec::new(),
+                    messages_revision: 0,
+                    status: "idle",
+                    error: None,
+                    queued: VecDeque::new(),
+                    running: None,
+                    intervention: None,
+                    decision: None,
+                    origin: None,
+                };
+                workspace.tabs.insert(id.clone(), tab);
+                id
+            }
+            None => return Err(model_selection_unavailable()),
+        };
         let tab = workspace.tabs.get_mut(&id).expect("matched managed tab");
         if tab.queued.len() >= MAX_WAITING {
             return Err(error(StatusCode::TOO_MANY_REQUESTS, "The queue for this session is full."));
