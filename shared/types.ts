@@ -403,6 +403,24 @@ export interface OfficeSnapshot {
   };
 }
 
+/** Whether the dev server behind a preview answers: not yet, now, or no longer. */
+export type PreviewState = 'starting' | 'ready' | 'offline';
+
+/** A dev server that an agent shows in the office, on a port of its own. */
+export interface PreviewInfo {
+  id: string;
+  /** The office port where the page opens. */
+  port: number;
+  /** The port of the dev server on the machine where the agent runs. */
+  target: number;
+  label: string;
+  project?: string | null;
+  /** The session that registered it. */
+  session?: string | null;
+  created: number;
+  state: PreviewState;
+}
+
 /** Capabilities offered to this client. The server still checks access on each protected operation. */
 export interface AccessInfo {
   remote: boolean;

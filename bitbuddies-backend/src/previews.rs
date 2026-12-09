@@ -14,7 +14,8 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header, uri::Authority},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use hyper::{Request, Response, body::Incoming, server::conn::http1};
+use futures_util::{StreamExt, stream};
+use hyper::{Method, Request, Response, body::Incoming, server::conn::http1};
 use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -36,12 +37,16 @@ pub(crate) mod tunnel;
 
 pub(crate) const HOST_HEADER: &str = "x-bitbuddies-preview";
 const ENTER: &str = "/__bitbuddies/enter";
+const FRAME: &str = "/__bitbuddies/frame.js";
 const COOKIE_PREFIX: &str = "bitbuddies_preview_";
 const LINK_TTL_MS: u64 = 60_000;
 const SESSION_TTL_MS: u64 = 12 * 60 * 60 * 1000;
-const FIRST_PORT: u16 = 4800;
+/// Tests keep away from the ports of an office running on the same machine.
+const FIRST_PORT: u16 = if cfg!(test) { 14800 } else { 4800 };
 const PORTS: u16 = 50;
 const MAX_TOKENS: usize = 64;
+/// How long a dev server that never answered still counts as starting.
+const STARTING_MS: u64 = 90_000;
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,12 +62,22 @@ pub(crate) struct Preview {
     pub created: u64,
 }
 
+/// What a link or a session allows, stored under the hash of its secret.
+struct Grant {
+    expiry: u64,
+    /// The office page that asked for it: the only one that may show the preview in a frame.
+    office: Option<String>,
+    /// Where a link opens.
+    path: String,
+}
+
 struct Entry {
     preview: Preview,
     listener: AbortHandle,
-    /// Hashes of one-use links and of the sessions they became, with their expiry.
-    links: HashMap<[u8; 32], u64>,
-    sessions: HashMap<[u8; 32], u64>,
+    /// Whether the dev server has answered since it was registered.
+    answered: bool,
+    links: HashMap<[u8; 32], Grant>,
+    sessions: HashMap<[u8; 32], Grant>,
 }
 
 impl Drop for Entry {
@@ -142,12 +157,25 @@ impl Previews {
         if self.reserved(request.target) || request.target < 1024 {
             return Err(error(StatusCode::BAD_REQUEST, "choose the dev server port"));
         }
-        if let Some(existing) = self
-            .list()
-            .into_iter()
-            .find(|preview| preview.target == request.target)
+        if let Some(entry) = self
+            .entries
+            .lock()
+            .expect("previews")
+            .values_mut()
+            .find(|entry| entry.preview.target == request.target)
         {
-            return Ok(existing);
+            // The same port again: the last agent to register it says what runs there now.
+            let preview = &mut entry.preview;
+            if request.session.is_some() && request.session != preview.session {
+                preview.created = now();
+                preview.session = request.session;
+                preview.project = request.project;
+                entry.answered = false;
+            }
+            if let Some(label) = request.label {
+                preview.label = label;
+            }
+            return Ok(preview.clone());
         }
         let bind = *self.bind.read().expect("preview bind");
         let taken: Vec<u16> = self.list().iter().map(|preview| preview.port).collect();
@@ -170,6 +198,7 @@ impl Previews {
                 Entry {
                     preview: preview.clone(),
                     listener: task.abort_handle(),
+                    answered: false,
                     links: HashMap::new(),
                     sessions: HashMap::new(),
                 },
@@ -183,44 +212,72 @@ impl Previews {
         self.entries.lock().expect("previews").remove(id).is_some()
     }
 
+    /// Opens a connection to the dev server. In Docker it is on the host, behind the host bridge.
+    async fn dial(&self, target: u16) -> Option<tunnel::Conn> {
+        if self.docker {
+            self.tunnels.open(target).await
+        } else {
+            tunnel::local(target).await.map(|stream| Box::new(stream) as tunnel::Conn)
+        }
+    }
+
+    /// Asks the dev server for a connection, to say whether the page can open now.
+    async fn state(&self, preview: &Preview) -> &'static str {
+        let online = self.dial(preview.target).await.is_some();
+        let mut entries = self.entries.lock().expect("previews");
+        let Some(entry) = entries.get_mut(&preview.id) else {
+            return "offline";
+        };
+        entry.answered |= online;
+        if online {
+            "ready"
+        } else if !entry.answered && now().saturating_sub(entry.preview.created) < STARTING_MS {
+            "starting"
+        } else {
+            "offline"
+        }
+    }
+
     /// A link that works once, for a minute, and only on this preview's port.
-    fn link(&self, id: &str) -> Option<(u16, String)> {
+    fn link(&self, id: &str, office: Option<String>, path: String) -> Option<(u16, String)> {
         let mut entries = self.entries.lock().expect("previews");
         let entry = entries.get_mut(id)?;
         let at = now();
-        entry.links.retain(|_, expiry| *expiry > at);
+        entry.links.retain(|_, grant| grant.expiry > at);
         if entry.links.len() >= MAX_TOKENS {
             return None;
         }
         let secret = token(32);
-        entry.links.insert(digest(&secret), at + LINK_TTL_MS);
+        entry.links.insert(digest(&secret), Grant { expiry: at + LINK_TTL_MS, office, path });
         Some((entry.preview.port, secret))
     }
 
-    fn enter(&self, id: &str, secret: &str) -> Option<String> {
+    /// Turns a link into a session, and gives the path where it opens.
+    fn enter(&self, id: &str, secret: &str) -> Option<(String, String)> {
         let mut entries = self.entries.lock().expect("previews");
         let entry = entries.get_mut(id)?;
         let at = now();
-        entry.links.remove(&digest(secret)).filter(|expiry| *expiry > at)?;
-        entry.sessions.retain(|_, expiry| *expiry > at);
+        let link = entry.links.remove(&digest(secret)).filter(|grant| grant.expiry > at)?;
+        entry.sessions.retain(|_, grant| grant.expiry > at);
         if entry.sessions.len() >= MAX_TOKENS {
-            let oldest = entry.sessions.iter().min_by_key(|(_, expiry)| **expiry).map(|(key, _)| *key)?;
+            let oldest = entry.sessions.iter().min_by_key(|(_, grant)| grant.expiry).map(|(key, _)| *key)?;
             entry.sessions.remove(&oldest);
         }
         let session = token(32);
-        entry.sessions.insert(digest(&session), at + SESSION_TTL_MS);
-        Some(session)
+        let grant = Grant { expiry: at + SESSION_TTL_MS, office: link.office, path: String::new() };
+        entry.sessions.insert(digest(&session), grant);
+        Some((session, link.path))
     }
 
-    fn admitted(&self, id: &str, headers: &HeaderMap) -> Option<Preview> {
+    fn admitted(&self, id: &str, headers: &HeaderMap) -> Option<(Preview, Option<String>)> {
         let entries = self.entries.lock().expect("previews");
         let entry = entries.get(id)?;
         let name = format!("{COOKIE_PREFIX}{}", entry.preview.port);
         let at = now();
         cookies(headers)
             .filter(|(key, _)| *key == name)
-            .any(|(_, value)| entry.sessions.get(&digest(value)).is_some_and(|expiry| *expiry > at))
-            .then(|| entry.preview.clone())
+            .find_map(|(_, value)| entry.sessions.get(&digest(value)).filter(|grant| grant.expiry > at))
+            .map(|grant| (entry.preview.clone(), grant.office.clone()))
     }
 
     fn port_of(&self, id: &str) -> Option<u16> {
@@ -300,7 +357,7 @@ async fn handle(previews: &Previews, id: &str, request: Request<Incoming>, secur
             .and_then(|query| query.split('&').find_map(|pair| pair.strip_prefix("t=")))
             .unwrap_or_default();
         return match (previews.enter(id, secret), previews.port_of(id)) {
-            (Some(session), Some(port)) => {
+            (Some((session, path)), Some(port)) => {
                 let cookie = format!(
                     "{COOKIE_PREFIX}{port}={session}; Max-Age={}; Path=/; HttpOnly; SameSite=Lax{}",
                     SESSION_TTL_MS / 1000,
@@ -308,7 +365,8 @@ async fn handle(previews: &Previews, id: &str, request: Request<Incoming>, secur
                 );
                 let mut response = plain(StatusCode::SEE_OTHER, "");
                 let headers = response.headers_mut();
-                headers.insert(header::LOCATION, HeaderValue::from_static("/"));
+                let path = HeaderValue::from_str(&path).unwrap_or(HeaderValue::from_static("/"));
+                headers.insert(header::LOCATION, path);
                 headers.insert(header::SET_COOKIE, HeaderValue::from_str(&cookie).expect("safe cookie"));
                 response
             }
@@ -316,18 +374,16 @@ async fn handle(previews: &Previews, id: &str, request: Request<Incoming>, secur
         };
     }
     match previews.admitted(id, request.headers()) {
-        Some(preview) => {
-            // In Docker the dev server is on the host, reached through the host bridge.
-            let conn = if previews.docker {
-                previews.tunnels.open(preview.target).await
-            } else {
-                tunnel::local(preview.target).await.map(|stream| Box::new(stream) as tunnel::Conn)
-            };
-            match conn {
-                Some(conn) => forward(preview, conn, request).await,
-                None => plain(StatusCode::BAD_GATEWAY, "The preview server is not answering."),
+        Some((_, office)) if request.uri().path() == FRAME => frame_script(office.as_deref()),
+        Some((preview, office)) => match previews.dial(preview.target).await {
+            Some(conn) => {
+                let page = wants_page(&request);
+                let mut response = forward(preview, conn, request, page).await;
+                allow_frame(response.headers_mut(), office.as_deref());
+                if page { with_frame_script(response) } else { response }
             }
-        }
+            None => plain(StatusCode::BAD_GATEWAY, "The preview server is not answering."),
+        },
         None => to_office(previews, request.headers(), secure),
     }
 }
@@ -366,6 +422,76 @@ fn plain(status: StatusCode, text: &'static str) -> Response<Body> {
     response
 }
 
+/// A page the browser shows, as opposed to what the page itself asks for. Browsers only send
+/// `sec-fetch-dest` on HTTPS and on localhost.
+fn wants_page(request: &Request<Incoming>) -> bool {
+    let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok());
+    request.method() == Method::GET
+        && !upgrading(request.headers())
+        && match header("sec-fetch-dest") {
+            Some(dest) => matches!(dest, "document" | "iframe"),
+            None => header("accept").is_some_and(|accept| accept.contains("text/html")),
+        }
+}
+
+/// Lets the office that opened the preview, and only that one, show the page in its panel.
+fn allow_frame(headers: &mut HeaderMap, office: Option<&str>) {
+    headers.remove("x-frame-options");
+    let policies: Vec<HeaderValue> = headers
+        .get_all(header::CONTENT_SECURITY_POLICY)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .map(|policy| {
+            policy
+                .split(';')
+                .filter(|rule| !rule.trim_start().to_ascii_lowercase().starts_with("frame-ancestors"))
+                .collect::<Vec<_>>()
+                .join(";")
+        })
+        .filter(|policy| !policy.trim().is_empty())
+        .chain([format!("frame-ancestors 'self' {}", office.unwrap_or_default())])
+        .filter_map(|policy| HeaderValue::from_str(policy.trim()).ok())
+        .collect();
+    headers.remove(header::CONTENT_SECURITY_POLICY);
+    for policy in policies {
+        headers.append(header::CONTENT_SECURITY_POLICY, policy);
+    }
+}
+
+/// The office cannot read a page on another port, so the page itself tells its route to the panel.
+/// The tag goes after the document, which keeps its first bytes and its doctype untouched.
+fn with_frame_script(mut response: Response<Body>) -> Response<Body> {
+    let headers = response.headers();
+    let html = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|kind| kind.trim_start().to_ascii_lowercase().starts_with("text/html"));
+    if !html
+        || headers.contains_key(header::CONTENT_ENCODING)
+        || matches!(response.status(), StatusCode::NO_CONTENT | StatusCode::PARTIAL_CONTENT | StatusCode::NOT_MODIFIED)
+    {
+        return response;
+    }
+    response.headers_mut().remove(header::CONTENT_LENGTH);
+    let tag = format!("<script src=\"{FRAME}\"></script>");
+    response.map(|body| {
+        Body::from_stream(body.into_data_stream().chain(stream::once(async move { Ok(tag.into()) })))
+    })
+}
+
+fn frame_script(office: Option<&str>) -> Response<Body> {
+    let mut response = plain(StatusCode::OK, "");
+    *response.body_mut() = Body::from(format!(
+        "{}({});",
+        include_str!("previews/frame.js").trim_end(),
+        json!(office.unwrap_or_default())
+    ));
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static("text/javascript; charset=utf-8"));
+    response
+}
+
 fn upgrading(headers: &HeaderMap) -> bool {
     headers.get(header::CONNECTION).and_then(|value| value.to_str().ok()).is_some_and(|value| {
         value.split(',').any(|token| token.trim().eq_ignore_ascii_case("upgrade"))
@@ -374,7 +500,7 @@ fn upgrading(headers: &HeaderMap) -> bool {
 
 /// Passes the request to the dev server as if the browser were on its machine. Office cookies
 /// stay out, and WebSockets (hot reload) continue on the same connection.
-async fn forward(preview: Preview, stream: tunnel::Conn, mut request: Request<Incoming>) -> Response<Body> {
+async fn forward(preview: Preview, stream: tunnel::Conn, mut request: Request<Incoming>, page: bool) -> Response<Body> {
     let Ok((mut sender, connection)) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await else {
         return plain(StatusCode::BAD_GATEWAY, "The preview server is not answering.");
     };
@@ -399,6 +525,10 @@ async fn forward(preview: Preview, stream: tunnel::Conn, mut request: Request<In
         headers.insert(header::ORIGIN, HeaderValue::from_str(&origin).expect("local origin"));
     }
     headers.remove(header::REFERER);
+    if page {
+        // The frame script is added to the document as it passes, so it cannot come compressed.
+        headers.insert(header::ACCEPT_ENCODING, HeaderValue::from_static("identity"));
+    }
     // An upgrade request carries no body, and its server-side body only ends with the upgrade.
     let request = if client.is_some() { request.map(|_| Body::empty()) } else { request.map(Body::new) };
     let Ok(mut response) = sender.send_request(request).await else {
@@ -509,7 +639,15 @@ pub(crate) async fn list(
     remote: Option<Extension<Access>>,
 ) -> Result<Json<Value>, ApiError> {
     require_owner(remote.as_deref())?;
-    Ok(Json(json!({"previews": app.previews.list()})))
+    let office = &app.previews;
+    let previews = futures_util::future::join_all(office.list().into_iter().map(|preview| async move {
+        let state = office.state(&preview).await;
+        let mut value = json!(preview);
+        value["state"] = json!(state);
+        value
+    }))
+    .await;
+    Ok(Json(json!({"previews": previews})))
 }
 
 pub(crate) async fn close(
@@ -525,14 +663,35 @@ pub(crate) async fn close(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// A path of the preview itself, never another site.
+fn local_path(body: &Value) -> Result<String, ApiError> {
+    let path = text(body, "path", 2000)?.unwrap_or_else(|| "/".into());
+    let local = path.starts_with('/')
+        && !path.starts_with("//")
+        && !path.contains('\\')
+        && path.bytes().all(|byte| byte.is_ascii_graphic());
+    if local { Ok(path) } else { Err(bad_input()) }
+}
+
+/// The origin of the office page that asks, written so that it is safe inside a policy.
+fn office_origin(headers: &HeaderMap) -> Option<String> {
+    let origin = headers.get(header::ORIGIN)?.to_str().ok()?;
+    let name = origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://"))?;
+    name.bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || b".-:[]".contains(&byte))
+        .then(|| origin.to_owned())
+}
+
 /// Gives the office a one-use address for the preview, on the host name this browser already uses.
 pub(crate) async fn link(
     State(app): State<Arc<App>>,
     remote: Option<Extension<Access>>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    Json(body): Json<Value>,
 ) -> Result<Json<Value>, ApiError> {
     require_owner(remote.as_deref())?;
+    let path = local_path(&body)?;
     let host = headers
         .get(header::HOST)
         .and_then(|host| host.to_str().ok())
@@ -541,7 +700,7 @@ pub(crate) async fn link(
     let secure = remote.is_some() && app.previews.tls.read().expect("preview TLS").is_some();
     let (port, secret) = app
         .previews
-        .link(&id)
+        .link(&id, office_origin(&headers), path)
         .ok_or_else(|| error(StatusCode::NOT_FOUND, "preview unavailable"))?;
     let scheme = if secure { "https" } else { "http" };
     let name = host.host();
@@ -550,6 +709,7 @@ pub(crate) async fn link(
 
 /// `bitbuddies-backend preview open --port PORT [--label TEXT] [--project NAME] [--session ID]`
 /// and `preview close ID`: what an agent runs on the host to show its dev server in the office.
+/// Claude Code and Codex name their session to the commands they run, so `--session` is optional there.
 pub fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = args.collect();
     let usage = "preview open --port PORT [--label TEXT] [--project NAME] [--session ID] | preview close ID";
@@ -567,6 +727,13 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error:
                 if let Some(value) = option(&format!("--{key}")) {
                     body[key] = json!(value);
                 }
+            }
+            if body["session"].is_null()
+                && let Some(session) = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]
+                    .iter()
+                    .find_map(|name| std::env::var(name).ok().filter(|value| !value.trim().is_empty()))
+            {
+                body["session"] = json!(session);
             }
             (base, body)
         }
@@ -660,9 +827,14 @@ mod tests {
         let id = preview["id"].as_str().unwrap().to_owned();
         let listed = json_body(request(&app, Method::GET, "/api/previews", None).await).await;
         assert_eq!(listed["previews"][0]["label"], "Vite");
+        assert_eq!(listed["previews"][0]["state"], "starting", "nothing has answered on that port yet");
         let link = json_body(request(&app, Method::POST, &format!("/api/previews/{id}/link"), Some(json!({}))).await).await;
         let url = link["url"].as_str().unwrap();
         assert!(url.starts_with(&format!("http://127.0.0.1:{}{ENTER}?t=", preview["port"])), "{url}");
+        for path in ["//other.example", "https://other.example", "/\\\\other.example", "/a b"] {
+            let refused = request(&app, Method::POST, &format!("/api/previews/{id}/link"), Some(json!({"path": path}))).await;
+            assert_eq!(refused.status(), StatusCode::BAD_REQUEST, "{path}");
+        }
         let closed = request(&app, Method::POST, &format!("/api/previews/{id}/close"), Some(json!({}))).await;
         assert_eq!(closed.status(), StatusCode::NO_CONTENT);
     }
@@ -683,10 +855,10 @@ mod tests {
         assert_ne!(first.port, second.port);
         assert_eq!(previews.open(Opening { target: 6101, label: None, project: None, session: None }).await.unwrap().id, first.id);
         assert!(previews.open(Opening { target: first.port, label: None, project: None, session: None }).await.is_err());
-        let (port, secret) = previews.link(&first.id).unwrap();
+        let (port, secret) = previews.link(&first.id, None, "/".into()).unwrap();
         assert_eq!(port, first.port);
         assert!(previews.enter(&second.id, &secret).is_none(), "a link belongs to its preview");
-        let session = previews.enter(&first.id, &secret).unwrap();
+        let (session, _) = previews.enter(&first.id, &secret).unwrap();
         assert!(previews.enter(&first.id, &secret).is_none(), "a link works once");
         let mut headers = HeaderMap::new();
         headers.insert(header::COOKIE, HeaderValue::from_str(&format!("{COOKIE_PREFIX}{}={session}", first.port)).unwrap());
@@ -727,8 +899,8 @@ mod tests {
         });
         let previews = Previews::new("127.0.0.1".parse().unwrap(), 5847, false);
         let preview = previews.open(Opening { target, label: None, project: None, session: None }).await.unwrap();
-        let (_, secret) = previews.link(&preview.id).unwrap();
-        let session = previews.enter(&preview.id, &secret).unwrap();
+        let (_, secret) = previews.link(&preview.id, None, "/".into()).unwrap();
+        let (session, _) = previews.enter(&preview.id, &secret).unwrap();
         let mut socket = TcpStream::connect(("127.0.0.1", preview.port)).await.unwrap();
         let request = format!(
             "GET /hmr HTTP/1.1\r\nhost: 127.0.0.1:{}\r\ncookie: {COOKIE_PREFIX}{}={session}\r\nconnection: Upgrade\r\nupgrade: websocket\r\n\r\n",
@@ -762,7 +934,7 @@ mod tests {
         let refused = client.get(format!("{base}/")).send().await.unwrap();
         assert_eq!(refused.status(), StatusCode::SEE_OTHER);
         assert_eq!(refused.headers()[header::LOCATION], "http://127.0.0.1:5847/");
-        let (_, secret) = previews.link(&preview.id).unwrap();
+        let (_, secret) = previews.link(&preview.id, None, "/".into()).unwrap();
         let entered = client.get(format!("{base}{ENTER}?t={secret}")).send().await.unwrap();
         let cookie = entered.headers()[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_owned();
         let page = client
@@ -779,5 +951,64 @@ mod tests {
         assert!(request.contains("cookie: theme=dark"));
         assert!(!request.contains("office") && !request.contains(COOKIE_PREFIX));
         assert!(previews.close(&preview.id));
+    }
+
+    #[tokio::test]
+    async fn the_office_panel_shows_the_page_and_learns_its_route() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let upstream = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let target = upstream.local_addr().unwrap().port();
+        let seen = tokio::spawn(async move {
+            let (mut socket, _) = upstream.accept().await.unwrap();
+            let mut request = vec![0; 4096];
+            let read = socket.read(&mut request).await.unwrap();
+            let head = "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\nx-frame-options: DENY\r\ncontent-security-policy: default-src 'self'; frame-ancestors 'none'\r\ncontent-length: 9\r\n\r\n";
+            socket.write_all(head.as_bytes()).await.unwrap();
+            socket.write_all(b"<p>hi</p>").await.unwrap();
+            String::from_utf8_lossy(&request[..read]).into_owned()
+        });
+        let previews = Previews::new("127.0.0.1".parse().unwrap(), 5847, false);
+        let preview = previews.open(Opening { target, label: None, project: None, session: None }).await.unwrap();
+        let office = "http://127.0.0.1:5847";
+        let (_, secret) = previews.link(&preview.id, Some(office.into()), "/menu?day=1".into()).unwrap();
+        let client = reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+        let base = format!("http://127.0.0.1:{}", preview.port);
+        let entered = client.get(format!("{base}{ENTER}?t={secret}")).send().await.unwrap();
+        assert_eq!(entered.headers()[header::LOCATION], "/menu?day=1");
+        let cookie = entered.headers()[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_owned();
+        let page = client
+            .get(format!("{base}/menu"))
+            .header(header::COOKIE, &cookie)
+            .header(header::ACCEPT_ENCODING, "gzip")
+            .header("sec-fetch-dest", "iframe")
+            .send()
+            .await
+            .unwrap();
+        assert!(!page.headers().contains_key("x-frame-options"));
+        let policies: Vec<_> = page.headers().get_all(header::CONTENT_SECURITY_POLICY).iter().collect();
+        assert_eq!(policies, ["default-src 'self'", "frame-ancestors 'self' http://127.0.0.1:5847"]);
+        assert_eq!(page.text().await.unwrap(), format!("<p>hi</p><script src=\"{FRAME}\"></script>"));
+        assert!(seen.await.unwrap().to_ascii_lowercase().contains("accept-encoding: identity"));
+        let script = client.get(format!("{base}{FRAME}")).header(header::COOKIE, &cookie).send().await.unwrap();
+        assert!(script.text().await.unwrap().ends_with("(\"http://127.0.0.1:5847\");"));
+        let outside = client.get(format!("{base}{FRAME}")).send().await.unwrap();
+        assert_eq!(outside.status(), StatusCode::SEE_OTHER, "the script needs the preview session too");
+        assert!(previews.close(&preview.id));
+    }
+
+    #[tokio::test]
+    async fn the_last_session_to_register_a_port_owns_its_preview() {
+        let previews = Previews::new("127.0.0.1".parse().unwrap(), 5847, false);
+        let opening = |session: &str, label: Option<&str>| Opening {
+            target: 6103,
+            label: label.map(Into::into),
+            project: None,
+            session: Some(session.into()),
+        };
+        let first = previews.open(opening("one", Some("Old"))).await.unwrap();
+        let second = previews.open(opening("two", Some("New"))).await.unwrap();
+        assert_eq!((second.id.as_str(), second.port), (first.id.as_str(), first.port));
+        assert_eq!((second.session.as_deref(), second.label.as_str()), (Some("two"), "New"));
+        assert!(previews.close(&first.id));
     }
 }

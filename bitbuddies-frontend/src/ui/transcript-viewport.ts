@@ -10,6 +10,12 @@ import { TranscriptSearch } from './transcript-search';
 
 export const TERMINAL_DOM_LIMIT = 1500;
 const followingThreshold = 32;
+/** Something shown at a moment of the conversation without being one of its messages. */
+export interface TranscriptCard {
+  el: HTMLElement;
+  at: number;
+}
+
 const withoutFinals: ReadonlySet<string> = new Set();
 
 function technicalGroup(node: Element | null | undefined): HTMLDetailsElement | undefined {
@@ -52,6 +58,9 @@ export class TranscriptViewport {
     createThinkingMark(), this.thinkingLabel);
   private question?: { form: HTMLElement; toolId?: string };
   private questionRow?: HTMLElement;
+  private readonly tail = h('div', { class: 'ui-term__cards' });
+  private cards: readonly TranscriptCard[] = [];
+  private readonly cardRows = new WeakMap<HTMLElement, HTMLElement>();
   latest = 0;
 
   constructor(
@@ -63,7 +72,7 @@ export class TranscriptViewport {
   ) {
     this.scroll = h('div', {
       class: 'ui-term__scroll', tabIndex: 0, attrs: { 'aria-label': tr("Session conversation") },
-    }, this.note, this.list, this.empty, speaker ? this.liveThinking : null);
+    }, this.note, this.list, this.tail, this.empty, speaker ? this.liveThinking : null);
     this.renderer = new TranscriptRows(createCopier(announce), speaker);
     this.search = new TranscriptSearch(() => this.rows.values(),
       () => this.scroll.getBoundingClientRect().top,
@@ -115,6 +124,7 @@ export class TranscriptViewport {
     this.removeRows();
     this.insert(frame.entries);
     this.mountQuestion();
+    this.mountCards();
     this.search.replaceRows();
     const row = anchor && this.rows.get(anchor.key);
     if (row && anchor) this.scroll.scrollTop += this.rowTop(this.readingRow(row)) - anchor.offset;
@@ -125,6 +135,7 @@ export class TranscriptViewport {
   append(entries: TerminalEntry[]): void {
     const { removed, touched, added, attached } = this.insert(entries);
     for (const row of this.mountQuestion()) if (row.isConnected) touched.add(row);
+    this.mountCards();
     this.search.changed(removed, touched);
     if (this.following) this.toBottom();
     else this.unread += added + attached;
@@ -153,6 +164,30 @@ export class TranscriptViewport {
     this.syncThinking();
     if (this.speaker) this.paint();
     if (this.following) this.toBottom();
+  }
+
+  /** Each card closes the turn in which it appeared. */
+  presentCards(cards: readonly TranscriptCard[]): void {
+    this.cards = cards;
+    if (this.mountCards() && this.following) this.toBottom();
+  }
+
+  /** Moves a card only when its place changes: a card can hold a page, and moving it loads it again. */
+  private mountCards(): boolean {
+    if (!this.cards.length) return false;
+    let moved = false;
+    const prompts = [...this.log.values()].flatMap(item => item.type === 'entry' && item.entry.kind === 'user' ? [{ key: item.key, at: item.entry.at }] : []);
+    for (const { el, at } of this.cards) {
+      const next = prompts.find(prompt => prompt.at > at);
+      const row = next && this.rows.get(next.key);
+      if (row ? el.parentElement === this.list && this.cardRows.get(el) === row : el.parentElement === this.tail) continue;
+      if (row) {
+        row.before(el);
+        this.cardRows.set(el, row);
+      } else this.tail.append(el);
+      moved = true;
+    }
+    return moved;
   }
 
   private mountQuestion(): HTMLElement[] {

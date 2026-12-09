@@ -10,6 +10,8 @@ import './chat-center.css';
 import { attachScrollbar } from './component-motion';
 import { MessageComposer } from './composer';
 import { ContextRing } from './chat-context';
+import { ChatPreview } from './chat-preview';
+import type { PreviewScope } from './chat-preview-model';
 import type { StartingCodexChat, UiComponent, UiContext } from './context';
 import { h, iconButton, setAttr, setHidden, setText, setTitle, setVariant } from './dom';
 import { calendarDayDiff, formatClock, formatDateTime, formatDuration, formatElapsed, relativeTime } from './format';
@@ -181,6 +183,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private readonly navigation: ChatNavigation;
   private readonly monitor: ChatMonitor;
   private readonly ring: ContextRing;
+  private readonly preview: ChatPreview;
   private readonly caption = h('strong', { class: 'ui-chat__session-title' });
   private readonly maximize: HTMLButtonElement;
   private readonly historyButton: HTMLButtonElement;
@@ -230,6 +233,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const open = (id: string) => ctx.terminals?.open(id);
     this.navigation = new ChatNavigation(open);
     this.monitor = new ChatMonitor(ctx, open, this.windowed);
+    this.preview = new ChatPreview(ctx, () => this.layout());
     this.footer = new TranscriptFooter(() => this.updateFooter());
     this.composer = new MessageComposer(ctx, 'terminal', {
       onEscape: () => this.viewport.focus(), chooseModel: this.windowed, pauseWhenOfficeDisconnects: this.windowed,
@@ -266,10 +270,11 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     frame.el.classList.add('ui-chat__scroll');
     this.viewport.el.insertBefore(frame.el, next);
     const conversation = h('div', { class: 'ui-chat__conversation' }, tools, this.viewport.el, foot);
-    const workspace = h('div', { class: 'ui-chat__workspace' }, conversation, this.monitor.el);
+    const workspace = h('div', { class: 'ui-chat__workspace' }, conversation, this.monitor.el, this.preview.grip, this.preview.panel);
     if (this.windowed) conversation.prepend(bar, sessions, this.officeConnection!.el);
     this.el = h('section', { class: 'ui-term ui-chat-center', role: 'dialog', hidden: true, tabIndex: -1, attrs: { 'aria-label': tr('Chat center') } },
-      this.windowed ? null : bar, this.windowed ? null : sessions, workspace);
+      this.windowed ? null : bar, this.windowed ? null : sessions, this.preview.tabs, workspace);
+    this.preview.attach(this.el);
     this.el.classList.toggle('is-window', this.windowed);
     this.movable = new Movable(this.el, bar, { key: 'bitbuddies.move.chat-center.r2', enabled: () => !this.windowed && !ctx.isNarrow(), onMove: () => this.layout() });
     this.layout();
@@ -294,7 +299,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private layout(): void {
     const wide = (this.windowed || this.el.classList.contains('is-max')) && innerWidth > 700;
     this.el.classList.toggle('is-compact', !wide);
-    this.monitor.layout(!wide || innerWidth <= (this.windowed ? 1000 : 900));
+    this.monitor.layout(!wide || this.preview.layout.open || innerWidth <= (this.windowed ? 1000 : 900));
     const title = wide ? tr('Restore size') : tr('Expand to full screen');
     if (this.maximize.title !== title) {
       this.maximize.title = title;
@@ -372,6 +377,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.stopMotion();
     this.monitor.cancelMotion();
     this.navigation.close();
+    this.preview.stop();
     this.tabs.render(null);
     this.actions?.render(null);
     this.viewport.search.hide(false);
@@ -387,7 +393,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     if (!this.target) return false;
     if (this.navigation.escape()) return true;
     if (this.viewport.search.isOpen) this.viewport.search.hide(this.el.contains(this.el.ownerDocument.activeElement));
-    else if (this.monitor.escape()) return true;
+    else if (this.monitor.escape() || this.preview.escape()) return true;
     else this.close();
     return true;
   }
@@ -413,6 +419,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const starting = target.type === 'starting-codex' && !target.launch.error;
     this.viewport.setLiveThinking((working && (this.connection === 'open' || (this.windowed && disconnected))) || (this.windowed && starting),
       live?.name ?? tr('The agent'));
+    this.viewport.presentCards(this.preview.render(this.previewScope(target)));
     this.updateFooter(live);
     const title = target.type === 'archive' ? target.session.title?.trim() || tr('Untitled session')
       : target.type === 'starting-codex' ? target.launch.project : this.latestAgent?.title?.trim() || this.latestAgent?.name || '';
@@ -428,6 +435,12 @@ export class TerminalPanel implements UiComponent, TerminalControl {
       if (target.launch.error) setText(this.alertText, target.launch.error);
     }
     this.readReply();
+  }
+
+  private previewScope(target: Target): PreviewScope | undefined {
+    if (target.type === 'archive') return { sessionId: target.session.sessionId };
+    const agent = target.type === 'live' ? this.latestAgent : undefined;
+    return agent && { sessionId: agent.sessionId, folder: agent.kind === 'main' ? this.ctx.store.room(agent.roomId)?.path : undefined };
   }
 
   private select(target: Target, opener: HTMLElement | null, keepTranscript = false): void {

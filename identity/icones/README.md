@@ -10,6 +10,8 @@ O controlo «Entrar no Circuit», à direita do menu do escritório, mostra os a
 
 O controlo «Voltar ao Circuit» usa a Porta, escolhida no estudo de cinco glifos revisto com GPT‑6.2 Astra. A ombreira de 16 × 16 px fica fixa e a seta recua um píxel na sequência de quatro fotogramas, antes do regresso.
 
+Os controlos «Recarregar» (`reload`) e «Abrir no browser» (`external`) foram desenhados pelo Claude Opus 5.5 para o painel de pré-visualização web, com `pixel-character-art` e a partir dos controlos de navegação deste inventário. Em 9 de dezembro de 2026, o utilizador escolheu o cartão B da preview `previews-painel`, onde os dois aparecem. São estáticos: o movimento da recarga fica na faixa do painel.
+
 ## Perfil do Circuit
 
 O utilizador escolheu o **Retrato de bolso** do estudo `perfil-circuit`. O GPT‑6.2 Astra desenhou o perfil humano com franja e gola inspiradas em Crisóstomo a partir do elenco humano aprovado e da paleta BitBuddies. O pedido era criar cinco ícones distinguíveis a 1× para um botão de perfil redondo. Os [quatro fotogramas aprovados](office-profile.json) mantêm a base do busto enquanto o olhar se desvia e pestaneja. O [cliente](../../bitbuddies-frontend/src/ui/circuit-profile.ts) apresenta a matriz transparente de 16 × 16 px a 2×, com paletas Dia e Noite. A linha da conta no menu usa a pose de repouso.
