@@ -66,6 +66,7 @@ pub struct App {
     pub(crate) updates: updates::Updates,
     hooks: Mutex<HashMap<(String, String), Hook>>,
     host_claude: Mutex<Option<ClaudeReport>>,
+    pub(crate) host_connectors: crate::connectors::HostInventory,
     recorder: Mutex<replay::Recorder>,
     events: broadcast::Sender<Events>,
     samples: watch::Sender<u64>,
@@ -120,6 +121,7 @@ impl App {
             port,
             hooks: Mutex::new(HashMap::new()),
             host_claude: Mutex::default(),
+            host_connectors: Mutex::default(),
             permissions: Mutex::default(),
             messages: Mutex::default(),
             jobs: Mutex::default(),
@@ -396,6 +398,10 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/host/files/poll", post(deliveries::poll))
         .route("/api/host/antigravity-pty", get(pty::bridge::upgrade))
         .route(
+            "/api/host/connectors",
+            post(crate::connectors::host_report).layer(DefaultBodyLimit::max(1024 * 1024)),
+        )
+        .route(
             "/api/host/claude-presence",
             post(report_host_claude).layer(DefaultBodyLimit::max(256 * 1024)),
         )
@@ -415,6 +421,7 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/circuit/frame", post(crate::circuit::frame).layer(DefaultBodyLimit::max(1024)))
         .route("/api/circuit/account", post(crate::circuit::account).layer(DefaultBodyLimit::max(16384)))
         .route("/api/agents/{id}", get(agent))
+        .route("/api/agents/{id}/connectors", get(crate::connectors::for_agent))
         .route(
             "/api/agents/{id}/character",
             put(put_character).merge(delete(delete_character)),
@@ -608,12 +615,13 @@ async fn snapshot(
         else { without_host_terminals(snapshot) })
 }
 
-async fn report_host_claude(
-    State(state): State<Arc<App>>,
-    remote: Option<Extension<remote::Access>>,
-    headers: HeaderMap,
-    Json(sessions): Json<Vec<ClaudeRegistration>>,
-) -> Result<StatusCode, ApiError> {
+/// Only the host helper, on this machine and outside a browser, reaches these endpoints.
+pub(crate) fn host_helper_only(
+    state: &App,
+    remote: bool,
+    headers: &HeaderMap,
+    tag: &str,
+) -> Result<(), ApiError> {
     let loopback_host = headers
         .get(header::HOST)
         .and_then(|value| value.to_str().ok())
@@ -627,19 +635,29 @@ async fn report_host_claude(
         });
     if !state.config.docker
         || !state.config.local
-        || remote.is_some()
+        || remote
         || !loopback_host
         || headers.contains_key(header::ORIGIN)
         || headers.contains_key("sec-fetch-site")
         || !headers
             .get(crate::codex_workspace::BRIDGE_HEADER)
-            .is_some_and(|value| value == "claude-presence")
+            .is_some_and(|value| value == tag)
     {
         return Err(error(
             StatusCode::FORBIDDEN,
             "Access is restricted to the host helper.",
         ));
     }
+    Ok(())
+}
+
+async fn report_host_claude(
+    State(state): State<Arc<App>>,
+    remote: Option<Extension<remote::Access>>,
+    headers: HeaderMap,
+    Json(sessions): Json<Vec<ClaudeRegistration>>,
+) -> Result<StatusCode, ApiError> {
+    host_helper_only(&state, remote.is_some(), &headers, "claude-presence")?;
     if sessions.len() > CLAUDE_REPORT_LIMIT || sessions.iter().any(|entry| !entry.valid()) {
         return Err(bad_input());
     }

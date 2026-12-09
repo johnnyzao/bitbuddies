@@ -6,6 +6,7 @@ mod character_appearance;
 mod circuit;
 mod codex_workspace;
 mod config;
+mod connectors;
 mod deliveries;
 mod demo;
 mod dot;

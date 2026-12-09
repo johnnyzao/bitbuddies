@@ -163,6 +163,9 @@ export class MessageComposer {
     else (this.opts.onEscape ?? (()=>this.box.blur()))();
   }
 
+  /** Place a control beside the model picker, before the send button. */
+  addControl(control: HTMLElement): void { this.surface.submit.before(control); }
+
   private async loadSkills(agent: string): Promise<ProjectSkill[]> {
     const url = `/api/messages/${encodeURIComponent(agent)}/skills`;
     const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(12_000) });

@@ -663,7 +663,9 @@ export class DemoSimulator {
     if (!syntheticTools.has(event.tool ?? '') && !nonToolKinds.has(event.kind)) record.toolCalls += 1;
     this.quota.sample(info.account, now, agent.rng);
     const draw = (min: number, max: number) => min + agent.rng() * (max - min);
-    record.tokensIn += Math.floor(draw(2_000, 14_000));
+    const input = Math.floor(draw(2_000, 14_000));
+    record.tokensIn += input;
+    if (info.kind === 'main') this.occupy(info, input, now);
     record.tokensOut += Math.floor(draw(80, 980));
     if (record.costUSD !== undefined) record.costUSD = Math.round((record.costUSD + draw(0, .04)) * 10_000) / 10_000;
     if (event.kind === 'edit' || event.kind === 'write') {
@@ -675,6 +677,19 @@ export class DemoSimulator {
       id: event.id, agentId: id, agentName: name, roomId, account,
       roomName: this.rooms.title(roomId), activity: { ...event },
     });
+  }
+
+  /** The conversation grows with each call until the engine compacts it, as in a real transcript. */
+  private occupy(info: AgentInfo, input: number, now: number): void {
+    const limit = info.provider === 'codex' ? 258_400 : 200_000;
+    const context = info.context ??= { used: 18_000 + (input % 7) * 9_000, limit, measuredAt: now };
+    const used = (context.used ?? 0) + Math.floor(input * 1.7);
+    if (used > limit * .9) {
+      const after = Math.floor(limit * .11);
+      context.lastCompaction = { at: now, before: used, after, automatic: true };
+      context.used = after;
+    } else context.used = used;
+    context.measuredAt = now;
   }
 
   private notice(now: number, level: Notice['level'], text: string, agentId?: string, roomId?: string): void {

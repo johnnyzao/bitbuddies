@@ -221,8 +221,6 @@ fn profile_path(input: &Value, home: &Path) -> PathBuf {
 
 fn capture(input: &Value) -> Option<()> {
     let home = home()?;
-    let profile = profile_path(input, &home);
-    let sample = QuotaFile::from_statusline(input, &profile, now())?;
     let location = crate::config::setting("BITBUDDIES_USAGE_DIR").ok();
     let usage = location
         .as_deref()
@@ -230,6 +228,9 @@ fn capture(input: &Value) -> Option<()> {
         .filter(|path| !path.is_empty())
         .and_then(|path| absolute_path(path, &home))
         .unwrap_or_else(|| home.join(".bitbuddies/usage"));
+    let _ = capture_context_window(input, &usage, now());
+    let profile = profile_path(input, &home);
+    let sample = QuotaFile::from_statusline(input, &profile, now())?;
     let path = usage.join(format!("{}.json", sample.account_id));
     let before = fs::read(&path)
         .ok()
@@ -249,10 +250,64 @@ fn capture(input: &Value) -> Option<()> {
     atomic_json(&path, &serde_json::to_value(sample).ok()?).ok()
 }
 
+/// Files older than this are left by sessions that ended long ago.
+const CONTEXT_WINDOW_RETENTION_MS: u64 = 14 * 24 * 60 * 60 * 1000;
+
+/// The transcript records the tokens in use but not the model's window. Keep only the size,
+/// keyed by session, so the office can show the occupancy against the real limit.
+fn capture_context_window(input: &Value, usage: &Path, observed_at: u64) -> Option<()> {
+    let session = input["session_id"]
+        .as_str()
+        .filter(|id| crate::office::valid_context_session(id))?;
+    let size = input["context_window"]["context_window_size"]
+        .as_u64()
+        .filter(|size| *size > 0)?;
+    let folder = usage.join(crate::office::CONTEXT_WINDOW_DIR);
+    let path = folder.join(format!("{session}.json"));
+    let before = fs::read(&path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    if before.is_some_and(|previous| previous["size"] == size) {
+        return Some(());
+    }
+    if fs::create_dir_all(&folder).is_ok() {
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let stale = entry
+                .metadata()
+                .and_then(|info| info.modified())
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .is_some_and(|time| observed_at.saturating_sub(time.as_millis() as u64) > CONTEXT_WINDOW_RETENTION_MS);
+            if stale && entry.path().extension().is_some_and(|ext| ext == "json") {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+    atomic_json(&path, &serde_json::json!({"sessionId": session, "size": size, "observedAt": observed_at})).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_context_window_is_kept_per_session_without_other_fields() {
+        let usage = env::temp_dir().join(format!("bitbuddies-context-window-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&usage);
+        let input = serde_json::json!({
+            "session_id": "0f6c1a52-1d2e-4c4b-9d1f-3a1c2b3d4e5f",
+            "transcript_path": "/home/someone/.claude/projects/p/x.jsonl",
+            "context_window": {"context_window_size": 400000, "used_percentage": 15, "current_usage": {"input_tokens": 9}},
+        });
+        assert!(capture_context_window(&input, &usage, 5).is_some());
+        let file = usage.join(crate::office::CONTEXT_WINDOW_DIR).join("0f6c1a52-1d2e-4c4b-9d1f-3a1c2b3d4e5f.json");
+        let saved: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        assert_eq!(saved, serde_json::json!({"sessionId": "0f6c1a52-1d2e-4c4b-9d1f-3a1c2b3d4e5f", "size": 400000, "observedAt": 5}));
+        let hostile = serde_json::json!({"session_id": "../escape", "context_window": {"context_window_size": 1}});
+        assert!(capture_context_window(&hostile, &usage, 5).is_none());
+        let _ = fs::remove_dir_all(&usage);
+    }
 
     #[test]
     fn only_quota_windows_and_account_metadata_are_written() {

@@ -19,6 +19,7 @@ use unicode_normalization::UnicodeNormalization;
 
 mod characters;
 mod projection_roster;
+mod context_windows;
 mod quota_ledger;
 mod room_index;
 use characters::CharacterLedger;
@@ -72,6 +73,7 @@ pub struct Office {
     codex_hook_profiles: BTreeSet<String>,
     dismissed: BTreeMap<String, u64>,
     statusline: QuotaLedger,
+    context_windows: context_windows::ContextWindows,
     character_notices: Vec<Value>,
     seats: SeatingIndex,
     gone: HashMap<String, (u64, Value)>,
@@ -83,6 +85,25 @@ pub struct Office {
     /// Dot requests by Codex thread, copied from the Dot registry (see `crate::dot::sync`).
     pub(crate) dot_origins: HashMap<String, Value>,
     pub(crate) dot_revision: u64,
+}
+
+/// Status line files with the context window size of each Claude session.
+pub(crate) const CONTEXT_WINDOW_DIR: &str = "context";
+
+pub(crate) fn valid_context_session(id: &str) -> bool {
+    (1..=100).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn usage_dirs(config: &Config) -> Vec<PathBuf> {
+    if let Some(dir) = crate::config::setting_os("BITBUDDIES_USAGE_DIR") {
+        vec![PathBuf::from(dir)]
+    } else {
+        let local = config.data.join("usage");
+        let user_usage = user_home().map(|home| home.join(".bitbuddies/usage"));
+        std::iter::once(local.clone())
+            .chain(user_usage.filter(|dir| *dir != local))
+            .collect()
+    }
 }
 
 impl Office {
@@ -117,6 +138,7 @@ impl Office {
             codex_hook_profiles,
             dismissed,
             statusline: QuotaLedger::default(),
+            context_windows: Default::default(),
             character_notices: Vec::new(),
             permissions: BTreeMap::new(),
             message_agents: HashSet::new(),
@@ -203,6 +225,7 @@ impl Office {
                 }
             }
         }
+        self.context_windows.refresh(usage_dirs(config));
         let mut mapped = BTreeMap::new();
         let mut paths = BTreeMap::new();
         let roster =
@@ -272,6 +295,12 @@ impl Office {
             let shells = session.data.shell_jobs(at);
             if !shells.is_empty() {
                 agent["shells"] = json!(shells);
+            }
+            if !session.data.context.is_empty() {
+                let window = (session.provider == Provider::Claude)
+                    .then(|| self.context_windows.size(&session.id))
+                    .flatten();
+                agent["context"] = session.data.context.view(window);
             }
             if let Some(cost) = session.data.cost_usd {
                 agent["stats"]["costUSD"] = json!(cost);
@@ -617,16 +646,7 @@ impl Office {
         agents: &BTreeMap<String, Value>,
         at: u64,
     ) -> Vec<Value> {
-        let usage_dirs = if let Some(dir) = crate::config::setting_os("BITBUDDIES_USAGE_DIR") {
-            vec![PathBuf::from(dir)]
-        } else {
-            let local = config.data.join("usage");
-            let user_usage = user_home().map(|home| home.join(".bitbuddies/usage"));
-            std::iter::once(local.clone())
-                .chain(user_usage.filter(|dir| *dir != local))
-                .collect()
-        };
-        self.statusline.refresh(usage_dirs);
+        self.statusline.refresh(usage_dirs(config));
         let mut accounts = Vec::new();
         for (index, profile) in config.profiles.iter().enumerate() {
             let id = &profile.id;

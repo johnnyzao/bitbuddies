@@ -23,6 +23,7 @@ mod claude_tasks;
 mod codex_github;
 mod codex_output;
 mod codex_presence;
+mod context_usage;
 #[cfg(test)]
 mod github_history_tests;
 mod history_records;
@@ -32,6 +33,7 @@ pub(crate) use claude_fork::ForkContext;
 pub(crate) use codex_output::{CommandOutput, Process};
 pub(crate) use codex_presence::CodexPresence;
 use history_records::{ClaudeEntry, ClaudeRecord, CodexItem, CodexRecord};
+pub(crate) use context_usage::ContextUsage;
 use history_window::{claude_checkpoint, read_parts};
 pub use shell_events::shell_outcome;
 pub(crate) use shell_events::{claude_background_id, exit_status_text};
@@ -138,6 +140,8 @@ pub struct Transcript {
     /// An Antigravity session run by BitBuddies over ACP.
     pub(crate) acp: bool,
     pub(crate) skills: Vec<Value>,
+    /// The context window occupancy of the last model call.
+    pub(crate) context: ContextUsage,
 }
 
 impl Transcript {
@@ -2249,6 +2253,12 @@ impl Parser {
                 .tokens_out
                 .saturating_add(output.saturating_sub(highest.1));
             *highest = (highest.0.max(input), highest.1.max(output));
+            if record.speaker == Some("assistant") {
+                self.data.context.claude_usage(usage, at);
+            }
+        }
+        if row["type"] == "system" && row["subtype"] == "compact_boundary" {
+            self.data.context.claude_compaction(&row["compactMetadata"], at);
         }
         if let Some(cost) = row["totalCostUSD"].as_f64().filter(|cost| *cost >= 0.0) {
             self.data.cost_usd = Some((cost * 10_000.0).round() / 10_000.0);
@@ -2381,6 +2391,9 @@ impl Parser {
     }
 
     fn codex_line(&mut self, row: &Value, id: &str, at: u64) {
+        if row["type"] == "compacted" {
+            self.data.context.compacted(at, None, None, None);
+        }
         match CodexRecord::from_row(row, self.paginated) {
             CodexRecord::Plan(payload) => self.tasks.plan(payload),
             CodexRecord::Item(item) => {
@@ -2406,6 +2419,7 @@ impl Parser {
                 self.message(speaker, text, key.unwrap_or(id), at);
             }
             CodexRecord::Usage(payload) => {
+                self.data.context.codex_usage(&payload["info"], at);
                 let usage = &payload["info"]["total_token_usage"];
                 if let Some(tokens) = usage["input_tokens"].as_u64() {
                     self.data.tokens_in = tokens;

@@ -114,6 +114,34 @@ export interface AgentStats {
   subagents: number;
 }
 
+/** How much of the model's context window the session occupies, from its own transcript. */
+export interface AgentContext {
+  /** Tokens the last model call carried. Absent right after a compaction until the next call. */
+  used?: number;
+  /** The model's context window, when the engine records it. */
+  limit?: number;
+  measuredAt: number;
+  lastCompaction?: { at: number; before?: number; after?: number; automatic?: boolean };
+}
+
+/** An MCP server the session's configuration declares. Secrets never reach the browser. */
+export interface ConnectorInfo {
+  name: string;
+  transport?: 'stdio' | 'http' | 'sse' | 'ws';
+  /** `user`: every project; `local`: this project, private; `project`: shared project file; `plugin`. */
+  origin: 'user' | 'local' | 'project' | 'plugin';
+  /** The file name that declares it, never its path. */
+  file: string;
+  plugin?: string;
+  enabled: boolean;
+}
+
+export interface ConnectorReading {
+  state: 'ready' | 'pending' | 'unavailable';
+  connectors: ConnectorInfo[];
+  readAt?: number;
+}
+
 /** The current office projection of a main session or subagent. */
 export interface AgentInfo {
   claudeJobId?: string;
@@ -164,6 +192,9 @@ export interface AgentInfo {
 
   statusSince: number;
   stats: AgentStats;
+
+  /** Context window occupancy, for main sessions whose engine records it. */
+  context?: AgentContext;
 
   /** Keeps the simulated identity stable without requiring stored sprite data. */
   seed: number;

@@ -1,0 +1,95 @@
+/* Context occupancy and MCP connectors in the chat center (ring, panel sections). */
+.ui-chat-center {
+  --ctx-empty: color-mix(in srgb, var(--chat-muted) 14%, var(--chat-field));
+  --ctx-fill: var(--bitbuddies-color-state-running);
+}
+.ui-chat-center [data-level='near'] { --ctx-fill: var(--bitbuddies-color-state-paused); }
+.ui-chat-center [data-level='over'] { --ctx-fill: var(--bitbuddies-color-state-blocked); }
+.ui-chat-center [data-level='unknown'] { --ctx-fill: var(--chat-muted); }
+
+.ui-chat__ring {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; min-block-size: 30px; padding: 0 6px;
+  border: 0; border-radius: 4px; background: none; color: var(--chat-text); cursor: pointer;
+}
+.ui-chat__ring:hover { background: var(--chat-wash); }
+.ui-chat__ring:focus-visible { outline: 2px solid var(--bitbuddies-color-focus); outline-offset: 1px; }
+.ui-chat__ring-art { inline-size: 24px; block-size: 24px; shape-rendering: crispEdges; }
+.ui-chat__ring-art rect { fill: color-mix(in srgb, var(--chat-muted) 30%, transparent); }
+.ui-chat__ring-art rect.is-on { fill: var(--ctx-fill); }
+.ui-chat__ring-art rect.is-hatch { fill: var(--chat-muted); }
+.ui-chat__ring-value { font: 19px/1 var(--font-label); font-variant-numeric: tabular-nums; }
+.ui-term__status .ui-chat__ring { margin-inline-start: auto; min-block-size: 24px; }
+.ui-term__status .ui-chat__ring-art { inline-size: 18px; block-size: 18px; }
+.ui-term__status .ui-chat__ring-value { font-size: 16px; }
+
+.ui-chat__context, .ui-chat__connectors { display: grid; gap: 7px; }
+.ui-chat__context:focus { outline: 2px solid transparent; outline-offset: 2px; }
+.ui-chat__monitor-section:is(.ui-chat__context, .ui-chat__connectors) h3 { display: flex; align-items: center; gap: 6px; }
+.ui-chat__chip {
+  display: inline-flex; align-items: center; margin-inline-start: auto; padding: 1px 6px; border: 1px solid var(--chat-rule);
+  border-radius: 3px; color: var(--chat-muted); font: 400 11.5px/1.3 var(--font-body, inherit); white-space: nowrap;
+}
+.ui-chat__chip--partial { border-style: dashed; }
+.ui-chat__conn-meta .ui-chat__chip { margin: 0; }
+.ui-chat__ctx-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; margin: 0; color: var(--chat-muted); }
+.ui-chat__ctx-total strong { color: var(--chat-text); font: 700 22px/1 var(--font-px); font-variant-numeric: tabular-nums; }
+.ui-chat__ctx-share { margin-inline-start: auto; color: var(--chat-text); font: 19px/1 var(--font-label); }
+.ui-chat__ctx-meter {
+  display: block; box-sizing: border-box; inline-size: 100%; block-size: 14px; padding: 1px;
+  border: 1px solid var(--bitbuddies-color-structure); border-radius: 1px; background: var(--ctx-empty);
+}
+.ui-chat__ctx-fill {
+  display: block; block-size: 100%; inline-size: var(--p, 0%);
+  background: repeating-linear-gradient(90deg, var(--ctx-fill) 0 3px, transparent 3px 4px);
+}
+.ui-chat__ctx-meter.is-unknown .ui-chat__ctx-fill {
+  inline-size: 100%; background: repeating-linear-gradient(135deg, var(--chat-rule) 0 2px, transparent 2px 5px);
+}
+.ui-chat__ctx-scale { display: flex; justify-content: space-between; margin: -3px 0 0; font-size: 11px; font-variant-numeric: tabular-nums; }
+.ui-chat__ctx-banner {
+  display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; border: 1px solid var(--ctx-fill); border-radius: 4px;
+  background: color-mix(in srgb, var(--ctx-fill) 14%, var(--chat-field)); color: var(--chat-text); font-size: 12px; line-height: 1.4;
+}
+.ui-chat__ctx-banner b {
+  flex: none; display: grid; place-items: center; inline-size: 16px; block-size: 16px; border-radius: 2px;
+  background: var(--ctx-fill); color: #151c1f; font: 700 12px/1 var(--font-px);
+}
+.ui-chat__monitor-line--wrap { flex-wrap: wrap; }
+.ui-chat-center .ui-chat__monitor-line--wrap strong { white-space: normal; }
+.ui-chat__note {
+  padding: 7px 9px; border: 1px dashed var(--chat-rule); border-radius: 4px; color: var(--chat-muted);
+  font-size: 12px; line-height: 1.45;
+}
+.ui-chat__monitor-section .ui-chat__note { margin: 0; }
+.ui-chat__read, .ui-chat__hint { color: var(--chat-muted); font-size: 11.5px; }
+.ui-chat__hint { margin-block-start: 4px; }
+
+.ui-chat__conns { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ui-chat__conn summary {
+  display: grid; grid-template-columns: 14px minmax(0, 1fr) max-content; grid-template-areas: 'g n s' 'g m m';
+  gap: 1px 7px; align-items: center; padding: 6px 8px; border: 1px solid var(--chat-rule); border-radius: 4px;
+  background: var(--chat-field); color: var(--chat-text); cursor: pointer; list-style: none;
+}
+.ui-chat__conn summary::-webkit-details-marker { display: none; }
+.ui-chat__conn summary:hover { border-color: var(--bitbuddies-color-structure); }
+.ui-chat__conn summary:focus-visible { outline: 2px solid var(--bitbuddies-color-focus); outline-offset: 1px; }
+.ui-chat__conn[open] summary { border-radius: 4px 4px 0 0; }
+.ui-chat__conn-glyph {
+  grid-area: g; display: grid; place-items: center; inline-size: 14px; block-size: 14px; border-radius: 2px;
+  border: 1px solid var(--bitbuddies-color-structure); font: 700 11px/1 var(--font-px);
+}
+.ui-chat__conn-name { grid-area: n; min-inline-size: 0; overflow: hidden; font: 700 14px/1.2 var(--font-px); text-overflow: ellipsis; white-space: nowrap; }
+.ui-chat__conn-state { grid-area: s; font: 17px/1 var(--font-label); }
+.ui-chat__conn-meta { grid-area: m; display: flex; flex-wrap: wrap; gap: 3px 7px; align-items: center; color: var(--chat-muted); font-size: 11.5px; }
+.ui-chat__conn-body {
+  padding: 7px 9px; border: 1px solid var(--chat-rule); border-block-start: 0; border-radius: 0 0 4px 4px;
+  background: var(--chat-wash); color: var(--chat-muted); font-size: 11.5px;
+}
+.ui-chat-center .ui-chat__conn-body p { margin: 0 0 4px; }
+.ui-chat__conn[data-state='off'] .ui-chat__conn-glyph { border-color: var(--chat-muted); color: var(--chat-muted); }
+.ui-chat__conn[data-state='off'] .ui-chat__conn-name { color: var(--chat-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+.ui-chat__secret { display: flex; gap: 6px; align-items: flex-start; color: var(--chat-muted); font-size: 11.5px; }
+.ui-chat__secret::before {
+  content: ''; flex: none; inline-size: 10px; block-size: 12px; margin-block-start: 2px; background: var(--chat-muted);
+  clip-path: polygon(20% 0, 80% 0, 80% 40%, 100% 40%, 100% 100%, 0 100%, 0 40%, 20% 40%, 20% 15%, 35% 15%, 35% 40%, 65% 40%, 65% 15%, 20% 15%);
+}

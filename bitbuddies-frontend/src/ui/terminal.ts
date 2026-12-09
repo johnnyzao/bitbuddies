@@ -9,6 +9,7 @@ import { ChatQuestion, TerminalQuestion, terminalChatQuestion } from './chat-que
 import './chat-center.css';
 import { attachScrollbar } from './component-motion';
 import { MessageComposer } from './composer';
+import { ContextRing } from './chat-context';
 import type { StartingCodexChat, UiComponent, UiContext } from './context';
 import { h, iconButton, setAttr, setHidden, setText, setTitle, setVariant } from './dom';
 import { calendarDayDiff, formatClock, formatDateTime, formatDuration, formatElapsed, relativeTime } from './format';
@@ -179,6 +180,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private readonly footer: TranscriptFooter;
   private readonly navigation: ChatNavigation;
   private readonly monitor: ChatMonitor;
+  private readonly ring: ContextRing;
   private readonly caption = h('strong', { class: 'ui-chat__session-title' });
   private readonly maximize: HTMLButtonElement;
   private readonly historyButton: HTMLButtonElement;
@@ -233,6 +235,9 @@ export class TerminalPanel implements UiComponent, TerminalControl {
       onEscape: () => this.viewport.focus(), chooseModel: this.windowed, pauseWhenOfficeDisconnects: this.windowed,
     });
     this.composer.el.querySelector('.ui-term__prompt')?.classList.add('bb-field');
+    this.ring = new ContextRing(() => this.monitor.reveal());
+    if (this.windowed) this.composer.addControl(this.ring.el);
+    else this.footer.el.append(this.ring.el);
 
     const symbol = h('span', { class: 'ui-term__icon', attrs: { 'aria-hidden': 'true' } });
     symbol.innerHTML = ICONS.terminal;
@@ -416,6 +421,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     setTitle(titleElement, title);
     const status = target.type === 'starting-codex' ? target.launch.error || tr("Starting the {0} session…", [target.launch.engine ?? 'Codex'])
       : this.connection === 'open' ? tr('Connected') : this.connection === 'failed' ? tr('Connection unavailable') : tr('reconnecting…');
+    this.ring.update(live);
     this.monitor.render(live, title, status, target.type === 'archive' ? target.session : undefined);
     if (target.type === 'starting-codex') {
       setHidden(this.alert, !target.launch.error);

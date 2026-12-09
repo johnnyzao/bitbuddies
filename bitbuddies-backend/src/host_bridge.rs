@@ -23,6 +23,7 @@ use tokio::time::{Instant, sleep_until};
 const HELP: &str = "bitbuddies-backend bitbuddies-host-bridge [--port PORT] [--once | --workspace]";
 const SMALL_REPLY: usize = 256 * 1024;
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
+const CONNECTOR_INTERVAL: Duration = Duration::from_secs(10);
 const DISABLED_INTERVAL: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy)]
@@ -491,11 +492,56 @@ impl Bridge {
         }
     }
 
+    /// Read the MCP configuration of the sessions the server names, on the host, and send back
+    /// only names, transports, origins and states.
+    async fn report_connectors(&self) {
+        let endpoint = format!("{}/api/host/connectors", self.base);
+        let mut reports: Vec<(crate::connectors::Target, Vec<crate::connectors::Connector>)> = Vec::new();
+        loop {
+            let reply = self
+                .client
+                .post(&endpoint)
+                .header(crate::codex_workspace::BRIDGE_HEADER, "connectors")
+                .json(&serde_json::json!({"reports": reports}))
+                .timeout(Duration::from_secs(3))
+                .send()
+                .await
+                .ok()
+                .filter(|reply| reply.status().is_success());
+            let targets: Vec<crate::connectors::Target> = match reply {
+                Some(reply) => read_reply(reply, 256 * 1024)
+                    .await
+                    .and_then(|body| serde_json::from_value(body["targets"].clone()).ok())
+                    .unwrap_or_default(),
+                None => Vec::new(),
+            };
+            let first = reports.is_empty();
+            reports = tokio::task::spawn_blocking(move || {
+                targets
+                    .into_iter()
+                    .filter(crate::connectors::Target::valid)
+                    .take(crate::connectors::MAX_TARGETS)
+                    .map(|target| {
+                        let connectors = crate::connectors::collect(&target);
+                        (target, connectors)
+                    })
+                    .collect()
+            })
+            .await
+            .unwrap_or_default();
+            // Send the first inventory at once instead of a full interval later.
+            if !(first && !reports.is_empty()) {
+                tokio::time::sleep(CONNECTOR_INTERVAL).await;
+            }
+        }
+    }
+
     async fn listen_workspace_queues(&self) {
         tokio::join!(
             crate::pty::bridge::connect(&self.client, &self.base),
             crate::previews::tunnel::connect(&self.client, &self.base),
             self.report_claude_presence(),
+            self.report_connectors(),
             self.listen_workspace(),
             self.listen(Queue::File),
             async {
@@ -692,7 +738,7 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
     tokio::select! {
         result = crate::shutdown_signal() => result?,
         _ = async {
-            tokio::join!(bridge.listen(Queue::Spawn), async { if bridge.claude.is_some() { bridge.listen(Queue::ClaudeImages).await; } }, bridge.listen(Queue::File), bridge.listen_workspace(), bridge.report_claude_presence(), crate::pty::bridge::connect(&bridge.client, &bridge.base), crate::previews::tunnel::connect(&bridge.client, &bridge.base), async {
+            tokio::join!(bridge.listen(Queue::Spawn), async { if bridge.claude.is_some() { bridge.listen(Queue::ClaudeImages).await; } }, bridge.listen(Queue::File), bridge.listen_workspace(), bridge.report_claude_presence(), bridge.report_connectors(), crate::pty::bridge::connect(&bridge.client, &bridge.base), crate::previews::tunnel::connect(&bridge.client, &bridge.base), async {
                 if bridge.codex.is_some() { bridge.listen(Queue::Codex).await; }
             }, async {
                 if bridge.whisper.is_some() { bridge.listen(Queue::Dictation).await; }

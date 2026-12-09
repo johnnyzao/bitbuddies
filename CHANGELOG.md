@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- No **Centro de chats**, um anel pixel art junto ao compositor mostra quanto do **contexto** a sessão ocupa, em verde, âmbar ou vermelho consoante o uso. Clicar no anel abre o painel da sessão nas novas secções **Contexto** e **Conectores**, na janela própria e no escritório. O Contexto mostra o total, o limite do modelo e a última compactação. Quando um motor só dá o total ou não regista o contexto, o painel di-lo. Os Conectores listam os servidores MCP configurados para a sessão, com a origem e o estado. Chaves, tokens, cabeçalhos e variáveis de ambiente nunca chegam ao navegador. No Claude Code, o limite da janela chega pela status line do BitBuddies. Se já a tens instalada, não precisas de reinstalar nada.
+
 - O **acesso remoto** ganha o nível `full` (`bitbuddies-backend remote setup --allow full`). No portátil ou noutro PC, o dono do escritório pode abrir terminais, conversar com Codex, Claude e Antigravity, lançar e parar agentes e entrar no Circuit, tal como no host. As rotas do host e dos agentes locais continuam fechadas, e cada alteração feita à distância fica registada em `remote-audit.jsonl`.
 
 - Os agentes podem mostrar um **servidor de desenvolvimento** no escritório com `bitbuddies-backend preview open --port PORTA`. A página abre numa porta própria do escritório, também a partir de outra máquina, com a atualização a quente a funcionar. Só os servidores registados ficam acessíveis, e cada abertura usa um link de uso único. No Docker, a ponte do host leva a ligação até ao servidor. Corre `npm run docker:up` para publicar as portas das previews.

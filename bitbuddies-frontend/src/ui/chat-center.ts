@@ -1,6 +1,7 @@
 import { intlLocale, tr } from '../../../shared/i18n';
 import type { AgentInfo, Provider, RecentSession } from '../../../shared/types';
 import { createAvatar } from './avatar';
+import { ConnectorFeed, connectorsSection, contextSection } from './chat-context';
 import { attachScrollbar, ChoiceMenu, type ChoiceOption } from './component-motion';
 import type { UiContext } from './context';
 import { h, iconButton, setAttr, setHidden, setText } from './dom';
@@ -112,6 +113,8 @@ export class ChatMonitor {
   private transition?: Animation;
   private officeLink?: HTMLButtonElement;
   private reviewLink?: HTMLButtonElement;
+  private revealing = false;
+  private readonly connectors: ConnectorFeed;
 
   constructor(private readonly ctx: UiContext, private readonly open: (id: string) => void, private readonly windowed = false) {
     this.modes = { wide: true, compact: false };
@@ -121,6 +124,24 @@ export class ChatMonitor {
     this.el = h('aside', { class: 'ui-chat__monitor', attrs: { id: 'chat-monitor', 'aria-label': title } },
       h('div', { class: 'ui-chat__monitor-head' }, h('h2', { text: title }), this.close), attachScrollbar(this.body, title).el);
     this.button.setAttribute('aria-controls', this.el.id);
+    this.connectors = new ConnectorFeed(() => ctx.invalidate(), () => ctx.store.mock);
+  }
+
+  /** Open the panel on the Context section, from the ring beside the composer. */
+  reveal(): void {
+    this.revealing = true;
+    if (this.isOpen) this.ctx.invalidate();
+    else this.setOpen(true, false);
+  }
+
+  private flushReveal(): void {
+    if (!this.revealing) return;
+    const target = this.body.querySelector<HTMLElement>('.ui-chat__context');
+    if (!target) return;
+    this.revealing = false;
+    target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    target.focus({ preventScroll: true });
+    target.animate?.([{ outlineColor: 'var(--bitbuddies-color-action)' }, { outlineColor: 'transparent' }], { duration: 900, easing: 'ease-out' });
   }
 
   get isOpen(): boolean { return this.modes[this.compact ? 'compact' : 'wide']; }
@@ -207,6 +228,11 @@ export class ChatMonitor {
 
   render(agent: AgentInfo | undefined, title: string, connection: string, archive?: RecentSession): void {
     if (!this.isOpen) return;
+    this.paint(agent, title, connection, archive);
+    this.flushReveal();
+  }
+
+  private paint(agent: AgentInfo | undefined, title: string, connection: string, archive?: RecentSession): void {
     const snapshot = this.ctx.store.snapshot;
     const accountId = agent?.account ?? archive?.account;
     const account = accountId && this.ctx.account(accountId) || undefined;
@@ -214,12 +240,15 @@ export class ChatMonitor {
     const team = agent ? (snapshot?.agents ?? []).filter(member => member.parentId === agent.id && member.roomId === agent.roomId) : [];
     const parent = agent?.parentId ? this.ctx.agent(agent.parentId) : undefined;
     const activity = agent?.recent.slice(0, 5) ?? [];
+    const main = agent?.kind === 'main' ? agent : undefined;
+    const connectors = main && this.connectors.read(main.id);
     if (this.windowed) {
-      this.renderSession(agent, archive, title, connection, account, reading, parent ? [parent, ...team] : team);
+      this.renderSession(agent, archive, title, connection, account, reading, parent ? [parent, ...team] : team, connectors);
       return;
     }
     const signature = JSON.stringify([agent?.id, agent?.status, agent?.stats, title, connection, account?.name, reading?.state,
-      reading?.five, reading?.week, reading?.groups, reading?.note, parent?.id, team.map(member => [member.id, member.name, member.status]), activity]);
+      reading?.five, reading?.week, reading?.groups, reading?.note, parent?.id, team.map(member => [member.id, member.name, member.status]), activity,
+      main?.context, connectors]);
     if (this.signature === signature) return;
     this.signature = signature;
     const section = (heading: string, ...content: HTMLElement[]) => h('section', { class: 'ui-chat__monitor-section' }, h('h3', { text: heading }), ...content);
@@ -235,7 +264,9 @@ export class ChatMonitor {
           this.quota.el,
           ...(reading.note ? [h('p', { text: reading.note })] : [])] : [empty()])),
         section(tr('Session tokens'), line(tr('Input tokens'), count.format(agent.stats.tokensIn)),
-          line(tr('Output tokens'), count.format(agent.stats.tokensOut))),
+          line(tr('Output tokens'), count.format(agent.stats.tokensOut)),
+          ...(main ? [h('p', { class: 'ui-chat__hint', text: tr('Running total for the session. The current occupancy is under Context.') })] : [])),
+        ...(main ? [contextSection(main), connectorsSection(connectors)] : []),
         section(tr('Subagents'), ...(parent ? [member(parent)] : []), ...(team.length ? team.map(member) : [h('p', { text: tr('No subagents right now.') })])),
         section(tr('Activity'), ...(activity.length ? activity.map(event => line(formatClock(event.at, false), event.text)) : [empty()])),
       ] : []),
@@ -243,7 +274,9 @@ export class ChatMonitor {
   }
 
   private renderSession(agent: AgentInfo | undefined, archive: RecentSession | undefined, title: string, connection: string,
-    account: ReturnType<UiContext['account']>, reading: ReturnType<typeof readUsageCard> | undefined, team: AgentInfo[]): void {
+    account: ReturnType<UiContext['account']>, reading: ReturnType<typeof readUsageCard> | undefined, team: AgentInfo[],
+    connectors: ReturnType<ConnectorFeed['read']>): void {
+    const main = agent?.kind === 'main' ? agent : undefined;
     const room = agent && this.ctx.store.room(agent.roomId);
     const folder = room?.path ?? archive?.projectDir;
     const project = room?.name ?? archive?.project?.split(/[\\/]/).filter(Boolean).at(-1);
@@ -255,7 +288,7 @@ export class ChatMonitor {
     const removed = agent?.stats.linesRemoved;
     const signature = JSON.stringify([agent?.id, agent?.name, agent?.seed, agent?.parts, agent?.status, archive?.sessionId,
       folder, project, agent?.gitBranch, engine, title, agent ? null : connection, account?.name, reading, canReview,
-      team.map(person => [person.id, person.name, person.title, person.status]), edits, added, removed]);
+      team.map(person => [person.id, person.name, person.title, person.status]), edits, added, removed, main?.context, connectors]);
     if (this.signature === signature) return;
     this.signature = signature;
     const section = (heading: string, ...content: HTMLElement[]) => h('section', { class: 'ui-chat__monitor-section' },
@@ -285,6 +318,7 @@ export class ChatMonitor {
       ...(folder ? [line(tr('Folder'), folder)] : []),
       ...(agent?.gitBranch ? [line(tr('Branch'), agent.gitBranch)] : []),
       ...(engine ? [line(tr('Engine'), engine)] : [])));
+    if (main) parts.push(contextSection(main), connectorsSection(connectors));
     if (reading && account) {
       this.quota.update(reading.five.view, reading.week.view, reading.five.resetLabel, reading.week.resetLabel, reading.primaryGroupLabel, reading.groups);
       parts.push(section([account.name, reading.name].filter(Boolean).join(' · '), this.quota.el,
