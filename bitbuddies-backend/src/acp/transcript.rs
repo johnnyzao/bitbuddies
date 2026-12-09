@@ -12,6 +12,7 @@ const OUTPUT_LIMIT: usize = 4_000;
 pub(super) struct Log {
     entries: VecDeque<Value>,
     skills: Vec<Value>,
+    turn_options: Option<Value>,
     truncated: bool,
     prompt: Option<String>,
     activity: Option<Value>,
@@ -32,8 +33,19 @@ impl Log {
         self.saved = self.revision;
     }
 
+    pub fn set_turn_options(&mut self, options: Option<Value>) {
+        if self.turn_options != options {
+            self.turn_options = options;
+            self.revision += 1;
+        }
+    }
+
     pub fn snapshot(&self) -> Value {
-        json!({"entries":self.entries,"truncated":self.truncated,"prompt":self.prompt,"activity":self.activity,"skills":self.skills})
+        let mut value = json!({"entries":self.entries,"truncated":self.truncated,"prompt":self.prompt,"activity":self.activity,"skills":self.skills});
+        if let Some(options) = &self.turn_options {
+            value["turnOptions"] = options.clone();
+        }
+        value
     }
 
     fn id(&mut self, prefix: &str) -> String {

@@ -1,4 +1,5 @@
 mod external;
+pub(crate) mod models;
 pub(crate) mod questions;
 
 pub(crate) use external::DOCKER_BRAIN;
@@ -107,8 +108,8 @@ fn windows_status_command(exe: &str) -> String {
     windows_command(exe, "antigravity statusline")
 }
 
-/// `exe` followed by fixed `arguments` (plain words), runnable by Antigravity on Windows.
-fn windows_command(exe: &str, arguments: &str) -> String {
+/// `exe` followed by fixed `arguments` (plain words), runnable by Antigravity and Codex on Windows.
+pub(crate) fn windows_command(exe: &str, arguments: &str) -> String {
     // The Antigravity Windows wrapper passes embedded quotes through cmd as escaped literals.
     if exe
         .bytes()
@@ -645,9 +646,56 @@ impl AcpRecord {
         }
     }
 
+    /// Updates the displayed model name for the active ACP session.
+    pub(crate) fn set_model(&mut self, model: Option<String>) {
+        let next = model.filter(|model| !model.is_empty() && model.len() <= 100);
+        if self.row.model != next {
+            self.row.model = next;
+            let _ = self.write();
+        }
+    }
+
     pub(crate) fn transcript(&self, value: &Value) -> io::Result<()> {
         atomic_json(&transcript_path(&self.dir, &self.row.id), value)
     }
+}
+
+pub(crate) fn session_turn_options(config: &Config, session_id: &str) -> Option<Value> {
+    if !valid_key(session_id) {
+        return None;
+    }
+    let dir = usage_dir(Some(&config.data))?;
+    let log = acp_transcript(&transcript_path(&dir, session_id))?;
+    let options = log.get("turnOptions")?;
+    options["models"]
+        .as_array()
+        .is_some_and(|models| !models.is_empty())
+        .then(|| options.clone())
+}
+
+pub(crate) fn cached_models(config: &Config) -> Option<(models::ModelCatalog, bool)> {
+    let dir = usage_dir(Some(&config.data))?;
+    models::read_cached(&dir, now())
+}
+
+pub(crate) async fn refresh_models(bin: &Path) -> Option<models::ModelCatalog> {
+    let dir = usage_dir(None)?;
+    models::refresh_from_cli(bin, &dir).await
+}
+
+pub(crate) fn spawn_models_refresh(bin: PathBuf) {
+    static LAST_START: LazyLock<Mutex<u64>> = LazyLock::new(|| Mutex::new(0));
+    let at = now();
+    {
+        let mut last = LAST_START.lock().expect("antigravity models refresh lock");
+        if at.saturating_sub(*last) < 60_000 {
+            return;
+        }
+        *last = at;
+    }
+    tokio::spawn(async move {
+        let _ = refresh_models(&bin).await;
+    });
 }
 
 impl Drop for AcpRecord {
@@ -988,8 +1036,12 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std:
                 .and_then(|value| value.trim().parse::<u16>().ok())
                 .filter(|&port| port != 0)
                 .unwrap_or(4747);
-            let _ = install_hooks_into(&home.join(".gemini/config/hooks.json"), &exe);
-            let _ = write_hook_config(&home.join(HOOK_CONFIG), port);
+            if install_hooks_into(&home.join(".gemini/config/hooks.json"), &exe)? {
+                println!(
+                    "BitBuddies can now send messages and questions to Antigravity CLI. Restart Antigravity CLI if it is already open."
+                );
+            }
+            write_hook_config(&home.join(HOOK_CONFIG), port)?;
             match install_into(&settings, &exe, true)? {
                 InstallOutcome::AlreadyInstalled => {
                     println!("BitBuddies is already connected to Antigravity CLI.");

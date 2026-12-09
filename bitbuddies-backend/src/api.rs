@@ -371,6 +371,7 @@ pub fn router(state: Arc<App>) -> Router {
             post(jobs::attach).layer(DefaultBodyLimit::max(jobs::ATTACHMENT_BODY)),
         )
         .route("/api/spawn/{id}", get(jobs::spawned))
+        .route("/api/antigravity/models", get(jobs::antigravity_models))
         .route("/api/antigravity/sessions", post(jobs::antigravity_start))
         .route("/api/antigravity/sessions/{id}", get(jobs::antigravity_started))
         .route(

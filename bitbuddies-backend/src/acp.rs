@@ -5,7 +5,15 @@
 //! folder, which the office already reads, and asks for permissions through the Bulletin API.
 mod transcript;
 
-use crate::{antigravity::{AcpRecord, questions}, office::display_path, sources::now};
+use crate::{
+    antigravity::{
+        AcpRecord,
+        models::{self, TurnSettings},
+        questions,
+    },
+    office::display_path,
+    sources::now,
+};
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, VecDeque},
@@ -220,7 +228,11 @@ enum Order {
     Close,
 }
 
-struct Prompt { text: String, images: Vec<Value> }
+struct Prompt {
+    text: String,
+    images: Vec<Value>,
+    settings: Option<TurnSettings>,
+}
 
 impl Prompt {
     fn content(&self) -> Vec<Value> {
@@ -238,7 +250,7 @@ impl Prompt {
 fn chat_image_prompt_keeps_the_native_acp_image_block() {
     let data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=";
     let images = crate::messages::images::parse(Some(&json!([{"mime":"image/png","data":data}]))).unwrap();
-    let prompt = Prompt { text: String::new(), images: images.into_iter().map(crate::messages::images::Image::acp).collect() };
+    let prompt = Prompt { text: String::new(), images: images.into_iter().map(crate::messages::images::Image::acp).collect(), settings: None };
     assert_eq!(prompt.content(), vec![json!({"type":"image","mimeType":"image/png","data":data})]);
 }
 
@@ -250,6 +262,7 @@ pub(crate) struct Engine {
 
 impl Engine {
     pub(crate) fn new(bin: PathBuf, asker: Asker) -> Arc<Self> {
+        crate::antigravity::spawn_models_refresh(bin.clone());
         Arc::new(Self {
             bin,
             asker,
@@ -257,8 +270,17 @@ impl Engine {
         })
     }
 
+    pub(crate) fn bin(&self) -> &Path {
+        &self.bin
+    }
+
     /// Opens a session in the folder and queues the first request. Returns the session id.
-    pub(crate) async fn start(self: &Arc<Self>, folder: &Path, prompt: &str) -> Reply<String> {
+    pub(crate) async fn start(
+        self: &Arc<Self>,
+        folder: &Path,
+        prompt: &str,
+        settings: Option<TurnSettings>,
+    ) -> Reply<String> {
         let prompt = valid_prompt(prompt)?;
         let folder = folder
             .canonicalize()
@@ -272,18 +294,36 @@ impl Engine {
                 return Err("too many Antigravity sessions are open");
             }
         }
-        let (mut connection, opened) = tokio::time::timeout(
+        let (mut connection, mut opened) = tokio::time::timeout(
             OPEN_TIMEOUT,
             Connection::open(&self.bin, &folder, None),
         )
         .await
         .map_err(|_| "Antigravity did not open the session in time")??;
+        if let Some(settings) = &settings {
+            connection
+                .apply_settings(
+                    &opened.session,
+                    settings,
+                    &mut opened.models,
+                    &mut opened.config_options,
+                )
+                .await?;
+            opened.model = models::display_label(&opened.models, &opened.config_options);
+        }
         let id = opened.session.clone();
         let record = AcpRecord::open(&id, &display_path(&folder), opened.model)
             .ok_or("could not record the Antigravity session")?;
         let (sender, receiver) = mpsc::channel(MAX_QUEUE);
         let mut log = Log::default();
         connection.restore_skills(&id, &mut log);
+        log.set_turn_options(
+            models::from_acp(&opened.models, &opened.config_options)
+                .map(|catalog| catalog.to_value()),
+        );
+        if record.transcript(&log.snapshot()).is_ok() {
+            log.saved();
+        }
         let live = Live {
             id: id.clone(),
             bin: self.bin.clone(),
@@ -291,6 +331,8 @@ impl Engine {
             asker: self.asker.clone(),
             record,
             log,
+            models: opened.models,
+            config_options: opened.config_options,
             connection: Some(connection),
             queue: VecDeque::new(),
             turn: None,
@@ -299,7 +341,14 @@ impl Engine {
         };
         if !prompt.is_empty() {
             let (done, _) = oneshot::channel();
-            let _ = sender.try_send(Order::Prompt(Prompt { text: prompt.to_owned(), images: Vec::new() }, done));
+            let _ = sender.try_send(Order::Prompt(
+                Prompt {
+                    text: prompt.to_owned(),
+                    images: Vec::new(),
+                    settings: None,
+                },
+                done,
+            ));
         }
         self.sessions
             .lock()
@@ -317,6 +366,7 @@ impl Engine {
         folder: Option<&Path>,
         text: &str,
         images: Vec<Value>,
+        settings: Option<TurnSettings>,
     ) -> Reply<()> {
         let text = valid_prompt(text).and_then(|text| {
             (!text.is_empty() || !images.is_empty())
@@ -339,7 +389,14 @@ impl Engine {
         };
         let (done, reply) = oneshot::channel();
         sender
-            .try_send(Order::Prompt(Prompt { text: text.to_owned(), images }, done))
+            .try_send(Order::Prompt(
+                Prompt {
+                    text: text.to_owned(),
+                    images,
+                    settings,
+                },
+                done,
+            ))
             .map_err(|_| "the Antigravity session queue is full")?;
         tokio::time::timeout(OPEN_TIMEOUT + Duration::from_secs(5), reply)
             .await
@@ -382,6 +439,13 @@ impl Engine {
         let (sender, receiver) = mpsc::channel(MAX_QUEUE);
         let mut log = Log::default();
         connection.restore_skills(session, &mut log);
+        log.set_turn_options(
+            models::from_acp(&opened.models, &opened.config_options)
+                .map(|catalog| catalog.to_value()),
+        );
+        if record.transcript(&log.snapshot()).is_ok() {
+            log.saved();
+        }
         let live = Live {
             id: session.to_owned(),
             bin: self.bin.clone(),
@@ -389,6 +453,8 @@ impl Engine {
             asker: self.asker.clone(),
             record,
             log,
+            models: opened.models,
+            config_options: opened.config_options,
             connection: Some(connection),
             queue: VecDeque::new(),
             turn: None,
@@ -430,8 +496,10 @@ impl Engine {
                     .map(Path::new)
                     .filter(|path| path.is_absolute())
                     .ok_or("folder not found on this computer")?;
+                let settings = TurnSettings::parse(job.get("settings"))
+                    .map_err(|_| "invalid model or effort")?;
                 let session = self
-                    .start(folder, job["prompt"].as_str().unwrap_or_default())
+                    .start(folder, job["prompt"].as_str().unwrap_or_default(), settings)
                     .await?;
                 Ok(json!({"session":session}))
             }
@@ -442,6 +510,8 @@ impl Engine {
                     .filter(|path| path.len() <= 4096 && !path.contains('\0'))
                     .map(Path::new)
                     .filter(|path| path.is_absolute());
+                let settings = TurnSettings::parse(job.get("settings"))
+                    .map_err(|_| "invalid model or effort")?;
                 let images = if job["kind"] == "image-prompt" {
                     let images = job["images"].as_array().filter(|images| !images.is_empty()).ok_or("invalid request")?;
                     if images.iter().any(|block| block["type"] != "image" || block["mimeType"].as_str().is_none()
@@ -452,8 +522,14 @@ impl Engine {
                 } else {
                     Vec::new()
                 };
-                self.prompt(session, folder, job["text"].as_str().unwrap_or_default(), images)
-                    .await?;
+                self.prompt(
+                    session,
+                    folder,
+                    job["text"].as_str().unwrap_or_default(),
+                    images,
+                    settings,
+                )
+                .await?;
                 Ok(json!({}))
             }
             Some("close") => {
@@ -483,6 +559,8 @@ struct Live {
     asker: Asker,
     record: AcpRecord,
     log: Log,
+    models: Value,
+    config_options: Value,
     connection: Option<Connection>,
     queue: VecDeque<Prompt>,
     /// JSON-RPC id of the `session/prompt` in progress.
@@ -553,13 +631,20 @@ impl Live {
             return Err("the Antigravity session queue is full");
         }
         if self.connection.is_none() {
-            let (mut connection, _) = tokio::time::timeout(
+            let (mut connection, opened) = tokio::time::timeout(
                 OPEN_TIMEOUT,
                 Connection::open(&self.bin, &self.folder, Some(&self.id)),
             )
             .await
             .map_err(|_| "Antigravity did not reopen the session in time")??;
             connection.restore_skills(&self.id, &mut self.log);
+            if opened.models.is_object() {
+                self.models = opened.models;
+            }
+            if opened.config_options.is_array() {
+                self.config_options = opened.config_options;
+            }
+            self.sync_model_state();
             self.connection = Some(connection);
         }
         if !prompt.images.is_empty() && self.connection.as_ref().is_none_or(|connection| !connection.prompt_images) {
@@ -571,14 +656,53 @@ impl Live {
         Ok(())
     }
 
+    fn sync_model_state(&mut self) {
+        if let Some(model) = models::display_label(&self.models, &self.config_options) {
+            self.record.set_model(Some(model));
+        }
+        if let Some(catalog) = models::from_acp(&self.models, &self.config_options) {
+            self.log.set_turn_options(Some(catalog.to_value()));
+            if self.record.transcript(&self.log.snapshot()).is_ok() {
+                self.log.saved();
+            }
+        }
+    }
+
     async fn dispatch(&mut self) {
         if self.turn.is_some() {
             return;
         }
-        let Some(connection) = self.connection.as_mut() else {
+        let Some(mut prompt) = self.queue.pop_front() else {
             return;
         };
-        let Some(prompt) = self.queue.pop_front() else {
+        if let Some(settings) = prompt.settings.take() {
+            let applied = {
+                let Some(connection) = self.connection.as_mut() else {
+                    self.queue.push_front(prompt);
+                    return;
+                };
+                connection
+                    .apply_settings(&self.id, &settings, &mut self.models, &mut self.config_options)
+                    .await
+            };
+            match applied {
+                Ok(()) => self.sync_model_state(),
+                Err(ENDED) => {
+                    prompt.settings = Some(settings);
+                    self.queue.push_front(prompt);
+                    self.lost();
+                    return;
+                }
+                Err(_) => {
+                    self.log.system(
+                        "Antigravity could not apply the selected model or effort for this turn.",
+                        now(),
+                    );
+                }
+            }
+        }
+        let Some(connection) = self.connection.as_mut() else {
+            self.queue.push_front(prompt);
             return;
         };
         let id = connection.id();
@@ -653,7 +777,14 @@ impl Live {
                 }
             }
             (None, Some("session/update")) if message["params"]["sessionId"] == self.id.as_str() => {
-                self.log.update(&message["params"]["update"], at);
+                let update = &message["params"]["update"];
+                if update["sessionUpdate"] == "config_option_update"
+                    && update["configOptions"].is_array()
+                {
+                    self.config_options = update["configOptions"].clone();
+                    self.sync_model_state();
+                }
+                self.log.update(update, at);
             }
             _ => {}
         }
@@ -673,18 +804,8 @@ impl Live {
 struct Opened {
     session: String,
     model: Option<String>,
-}
-
-fn model_name(reply: &Value) -> Option<String> {
-    let current = reply["models"]["currentModelId"].as_str();
-    reply["models"]["availableModels"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|model| model["modelId"].as_str() == current)
-        .and_then(|model| model["name"].as_str())
-        .or(current)
-        .map(str::to_owned)
+    models: Value,
+    config_options: Value,
 }
 
 struct Connection {
@@ -737,14 +858,19 @@ impl Connection {
                     Ok(reply) => reply,
                     Err(_) => connection.call("session/load", params).await?,
                 };
+                let models = reply["models"].take();
+                let config_options = reply["configOptions"].take();
+                let model = models::display_label(&models, &config_options);
                 let opened = Opened {
                     session: session.to_owned(),
-                    model: model_name(&reply),
+                    model,
+                    models,
+                    config_options,
                 };
                 (opened, reply["modes"].take())
             }
             None => {
-                let reply = connection
+                let mut reply = connection
                     .call("session/new", json!({"cwd":cwd,"mcpServers":[]}))
                     .await?;
                 let session = reply["sessionId"]
@@ -752,13 +878,80 @@ impl Connection {
                     .filter(|id| !id.is_empty() && id.len() <= 128)
                     .ok_or(ENDED)?
                     .to_owned();
-                let model = model_name(&reply);
-                let modes = reply["modes"].clone();
-                (Opened { session, model }, modes)
+                let models = reply["models"].take();
+                let config_options = reply["configOptions"].take();
+                let model = models::display_label(&models, &config_options);
+                let modes = reply["modes"].take();
+                (
+                    Opened {
+                        session,
+                        model,
+                        models,
+                        config_options,
+                    },
+                    modes,
+                )
             }
         };
         connection.choose_mode(&opened.session, &modes).await;
         Ok((connection, opened))
+    }
+
+    async fn apply_settings(
+        &mut self,
+        session: &str,
+        settings: &TurnSettings,
+        models_value: &mut Value,
+        config_options: &mut Value,
+    ) -> Reply<()> {
+        if config_options.is_array() {
+            if let Some(model) = settings.model.as_deref() {
+                if !models::has_config_option(config_options, "model", model) {
+                    return Err("Model selection is unavailable for this session.");
+                }
+                if models::current_config_value(config_options, "model") != Some(model) {
+                    let reply = self
+                        .call(
+                            "session/set_config_option",
+                            json!({"sessionId":session,"configId":"model","value":model}),
+                        )
+                        .await?;
+                    if reply["configOptions"].is_array() {
+                        *config_options = reply["configOptions"].clone();
+                    }
+                }
+            }
+            if let Some(effort) = settings.effort.as_deref() {
+                if !models::has_config_option(config_options, "thought_level", effort) {
+                    return Err("Model selection is unavailable for this session.");
+                }
+                if models::current_config_value(config_options, "thought_level") != Some(effort) {
+                    let reply = self
+                        .call(
+                            "session/set_config_option",
+                            json!({"sessionId":session,"configId":"thought_level","value":effort}),
+                        )
+                        .await?;
+                    if reply["configOptions"].is_array() {
+                        *config_options = reply["configOptions"].clone();
+                    }
+                }
+            }
+            return Ok(());
+        }
+        let model_id = models::resolve_model_id(models_value, settings)
+            .ok_or("Model selection is unavailable for this session.")?;
+        if models_value["currentModelId"].as_str() != Some(model_id.as_str()) {
+            self.call(
+                "session/set_model",
+                json!({"sessionId":session,"modelId":model_id}),
+            )
+            .await?;
+            if let Some(object) = models_value.as_object_mut() {
+                object.insert("currentModelId".into(), json!(model_id));
+            }
+        }
+        Ok(())
     }
 
     /// Switches the session to [`MODE`] when Antigravity offers it. A refusal keeps its own mode.

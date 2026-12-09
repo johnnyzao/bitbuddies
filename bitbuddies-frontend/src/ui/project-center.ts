@@ -1,5 +1,5 @@
 import { tr } from '../../../shared/i18n';
-import { messageError } from '../../../shared/messages';
+import { messageError, type MessageSettings } from '../../../shared/messages';
 import type { AgentInfo } from '../../../shared/types';
 import type { Rect } from '../art/api';
 import { access } from '../net/access';
@@ -89,6 +89,8 @@ export class ProjectCenter {
   private cleanup = button(tr("Close session"), () => void this.closeFailed(), 'cp-quiet-button cp-close-failed');
   private engineMenu = new ChoiceMenu('cp-engine', tr("Session engine"), [], value => this.chooseEngine(value as Engine), { placement: 'up' });
   private effort = new ProjectEffort(project => this.workspace.effort(project));
+  private projectModel = new ChatModelControls('cp-model', () => this.workspace.antigravityModels());
+  private launchOptions = h('div', { class: 'cp-launch-options' }, this.effort.el, this.projectModel.el);
   private engineOptionsKey = '';
   private engines = storedEngines();
   private claudeLaunch: ClaudeLaunch | undefined;
@@ -118,7 +120,7 @@ export class ProjectCenter {
       project => workspace.skills(project),
       workspace.images,
       this.engineMenu.el,
-      this.effort.el,
+      this.launchOptions,
     );
     this.engineMenu.el.classList.add('cp-engine');
     const title = tr("Project Center");
@@ -185,7 +187,7 @@ export class ProjectCenter {
     this.el = h('dialog', {
       class: 'cp-workspace', attrs: { id: 'project-center', 'aria-labelledby': 'cp-window-title', 'data-view': 'projects' },
     }, h('div', { class: 'cp-window' }, header, h('div', { class: 'cp-window-body' }, projects, this.startPanel)));
-    this.shell = new PopupShell(this.el, () => { if (!this.effort.dismiss(true) && !this.composer.dismissSkills()) this.recess(); });
+    this.shell = new PopupShell(this.el, () => { if (!this.effort.dismiss(true) && !this.projectModel.dismiss(true) && !this.composer.dismissSkills()) this.recess(); });
     this.search.addEventListener('input', () => this.render());
     this.el.addEventListener('close', () => {
       if (!this.el.open) this.button.setAttribute('aria-expanded', 'false');
@@ -196,7 +198,7 @@ export class ProjectCenter {
       event.stopPropagation();
       if (CSS.supports('selector(select:open)') && this.el.querySelector('select:open')) return;
       event.preventDefault();
-      if (this.effort.dismiss(true)) return;
+      if (this.effort.dismiss(true) || this.projectModel.dismiss(true)) return;
       if (event.target === this.search && this.search.value) { this.clearSearch(); return; }
       if (!this.composer.dismissSkills()) this.recess();
     });
@@ -243,6 +245,7 @@ export class ProjectCenter {
     this.filterMenu.dismiss(false, true);
     this.engineMenu.dismiss(false, true);
     this.effort.dismiss();
+    this.projectModel.dismiss();
     this.composer.close();
     if (this.chat) setHidden(this.chat.el, true);
     else this.shell.close(!animate);
@@ -251,7 +254,9 @@ export class ProjectCenter {
   mountChat(openOffice: () => void, openSessions: () => void): HTMLElement {
     this.chatModel = new ChatModelControls('new-chat', key => key.startsWith('claude:')
       ? Promise.resolve({ models: this.workspace.data?.claudeModels ?? [] })
-      : this.workspace.effort(key.slice('codex:'.length)));
+      : key.startsWith('antigravity:')
+        ? this.workspace.antigravityModels()
+        : this.workspace.effort(key.slice('codex:'.length)));
     this.composer.mountChatOptions(this.chatModel.el);
     this.chat = new ChatLaunchView(this.ctx, this.composer.el, this.feedback, this.cleanup,
       project => this.selectProject(project), engine => this.chooseEngine(engine), openOffice, openSessions);
@@ -335,12 +340,18 @@ export class ProjectCenter {
     const busy = codex ? this.workspace.busy : this.claudeStarting;
     this.engineMenu.setDisabled(busy || pending);
     const modelsAvailable = codex && !mock && data?.effort === true && this.workspace.ready;
+    const antigravityAvailable = engine === 'antigravity' && !mock && this.engineAvailable('antigravity');
     if (this.chat) {
-      this.chatModel?.syncKey(engine, project && (modelsAvailable || (engine === 'claude' && !!data?.claudeModels?.length))
+      this.chatModel?.syncKey(engine, project && (modelsAvailable || antigravityAvailable || (engine === 'claude' && !!data?.claudeModels?.length))
         ? `${engine}:${project}` : undefined);
       const options = (this.rootAvailable() ? [ROOT_PROJECT, ...projects] : projects).map(value => ({ value, label: this.projectLabel(value) }));
       this.chat.render(options, project, engine, option => this.engineAvailable(option), busy || pending);
-    } else this.effort.sync(modelsAvailable ? project : '', busy || pending || !!failed);
+    } else {
+      this.effort.sync(modelsAvailable ? project : '', busy || pending || !!failed);
+      if (busy || pending || !!failed) this.projectModel.dismiss();
+      this.projectModel.syncKey(antigravityAvailable && project ? 'antigravity' : undefined,
+        antigravityAvailable && project ? `antigravity:${project}` : undefined);
+    }
     this.composer.render(project && !mock ? {
       key: project, first: true, name: ENGINE_NAME[engine], pending: busy || pending,
       enabled: (!this.chat || this.connected) && this.engineAvailable(engine) && !busy && !pending && !failed,
@@ -560,10 +571,10 @@ export class ProjectCenter {
   private async start(project: string, text: string, attachments: Attachment[], skills: string[]): Promise<boolean> {
     if (this.chat && !this.connected) return false;
     const engine = this.renderEngines(project);
-    const settings = this.chatModel?.selection(`${engine}:${project}`);
+    const settings = (this.chat ? this.chatModel : this.projectModel)?.selection(`${engine}:${project}`);
     const claudeSettings = engine === 'claude' && settings;
     if (engine === 'claude' && !claudeSettings) return this.startClaude(project, text, attachments);
-    if (engine === 'antigravity') return this.startAntigravity(project, text);
+    if (engine === 'antigravity') return this.startAntigravity(project, text, settings);
     if (engine !== 'codex' && !claudeSettings) return false;
     if (!this.active || !this.workspace.available() || !this.workspace.ready || this.workspace.busy) return false;
     const launch = this.launches.get(project);
@@ -636,7 +647,7 @@ export class ProjectCenter {
   }
 
   /** Starts Antigravity over ACP in the project folder. The conversation continues in the office terminal. */
-  private async startAntigravity(project: string, text: string): Promise<boolean> {
+  private async startAntigravity(project: string, text: string, settings?: MessageSettings): Promise<boolean> {
     const path = this.projectPath(project);
     if (!this.active || !path || this.claudeStarting || !this.engineAvailable('antigravity')) return false;
     this.claudeStarting = true;
@@ -644,7 +655,7 @@ export class ProjectCenter {
     const since = Date.now() - 5_000;
     this.ctx.invalidate();
     try {
-      let reply = await antigravityRequest('', { folder: path, prompt: text });
+      let reply = await antigravityRequest('', { folder: path, prompt: text, ...(settings ? { settings } : {}) });
       const until = Date.now() + 90_000;
       while ((reply.status === 'queued' || reply.status === 'sent') && Date.now() < until) {
         await new Promise(resolve => setTimeout(resolve, 700));

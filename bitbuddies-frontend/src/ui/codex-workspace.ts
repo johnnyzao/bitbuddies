@@ -42,7 +42,7 @@ interface CodexTabSummary extends Omit<CodexTab, 'messages'> {
 }
 
 interface Conversation { revision: number; messages: CodexMessage[] }
-interface Workspace { root: string | null; projects: string[]; ready: boolean; attachments: boolean; effort?: boolean; claudeImages?: boolean; claudeModels?: ChatModelCatalog['models'] | null; tabs: CodexTabSummary[] }
+interface Workspace { root: string | null; projects: string[]; ready: boolean; attachments: boolean; effort?: boolean; claudeImages?: boolean; claudeModels?: ChatModelCatalog['models'] | null; antigravityModels?: ChatModelCatalog | null; tabs: CodexTabSummary[] }
 /** Project id the server reads as the projects root itself, for work that starts before a project folder exists. */
 export const ROOT_PROJECT = '.';
 
@@ -154,6 +154,14 @@ export class CodexWorkspace {
 
   effort(project: string): Promise<EffortCatalog> {
     return request<EffortCatalog>('/effort', { project });
+  }
+
+  async antigravityModels(): Promise<ChatModelCatalog | undefined> {
+    if (this.data?.antigravityModels?.models?.length) return this.data.antigravityModels;
+    const response = await fetch('/api/antigravity/models', { cache: 'no-store', signal: AbortSignal.timeout(14_000) });
+    if (response.status === 404) return undefined;
+    if (!response.ok) throw new Error(tr("Could not load Antigravity models."));
+    return await response.json() as ChatModelCatalog;
   }
 
   start(data: object): Promise<{ id: string }> {

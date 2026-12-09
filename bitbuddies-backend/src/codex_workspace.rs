@@ -866,10 +866,31 @@ pub(crate) async fn overview(State(app): State<Arc<App>>) -> ApiResult {
             message.attachments.iter().map(|attachment| &attachment.id)
         }).collect::<Vec<_>>(),
     })).collect();
+    let antigravity_ready = app.acp.is_some()
+        || (app.config.docker && app.jobs.lock().expect("jobs lock").antigravity_host_ready(now()));
+    let antigravity_models = antigravity_ready.then(|| {
+        match crate::antigravity::cached_models(&app.config) {
+            Some((catalog, fresh)) => {
+                if !fresh
+                    && let Some(engine) = &app.acp
+                {
+                    crate::antigravity::spawn_models_refresh(engine.bin().to_path_buf());
+                }
+                Some(catalog)
+            }
+            None => {
+                if let Some(engine) = &app.acp {
+                    crate::antigravity::spawn_models_refresh(engine.bin().to_path_buf());
+                }
+                None
+            }
+        }
+    }).flatten();
     Ok(Json(json!({"root": root, "projects": projects, "ready": workspace.ready(&app),
         "attachments": workspace.accepts_attachments(&app), "effort": workspace.accepts_effort(&app),
         "claudeImagePilot": workspace.accepts_claude_pilot(&app),
         "claudeModels": workspace.accepts_claude_pilot(&app).then(claude_pilot::models),
+        "antigravityModels": antigravity_models,
         "claudeImages": app.jobs.lock().expect("jobs lock").claude_images_ready(&app.config, now()), "tabs": tabs})))
 }
 

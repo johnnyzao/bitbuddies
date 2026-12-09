@@ -110,7 +110,7 @@ export class MessageComposer {
     });
     this.provider = recipient?.provider === 'codex' || recipient?.provider === 'antigravity' ? recipient.provider : 'claude';
     const available = this.mode.kind === 'ready';
-    this.modelControls?.sync(recipient, available && !store.mock && this.provider !== 'antigravity');
+    this.modelControls?.sync(recipient, available && !store.mock);
 
     this.showDraft(draft, available);
     this.checkDictation();

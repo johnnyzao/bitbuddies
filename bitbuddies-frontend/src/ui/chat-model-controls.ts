@@ -41,7 +41,7 @@ export class ChatModelControls {
   private provider?: Provider;
   private sessionModel?: string;
 
-  constructor(id = 'chat', private readonly load?: (project: string) => Promise<Catalog>) {
+  constructor(id = 'chat', private readonly load?: (project: string) => Promise<Catalog | undefined>) {
     this.model = new ChoiceMenu(`${id}-model-choices`, tr('Model'), [], value => this.selectModel(value), { placement: 'up' });
     this.effort = new ChoiceMenu(`${id}-effort-choices`, tr('Effort'), [], value => {
       const options = this.options.get(this.agent);
@@ -72,7 +72,8 @@ export class ChatModelControls {
 
   syncKey(provider?: Provider, key?: string, model?: string): void {
     const agent = key ?? '';
-    const identityChanged = this.provider !== provider || this.sessionModel !== model;
+    const modelChanged = this.sessionModel !== model;
+    const identityChanged = this.provider !== provider || modelChanged;
     if (this.provider !== provider) this.mark.replaceChildren(...(provider ? [createChatEngineMark(provider)] : []));
     this.provider = provider;
     this.sessionModel = model;
@@ -86,7 +87,8 @@ export class ChatModelControls {
     } else if (identityChanged) this.paintLabel();
     if (!agent) return;
     const options = this.options.get(agent) ?? { checked: 0, selection: {} };
-    if (Date.now() - options.checked < (options.catalog ? 120_000 : 20_000)) return;
+    const staleMs = modelChanged ? 2_000 : options.catalog ? 120_000 : 20_000;
+    if (Date.now() - options.checked < staleMs) return;
     options.checked = Date.now();
     this.options.set(agent, options);
     const request = this.load?.(agent) ?? fetch('/api/messages/' + encodeURIComponent(agent) + '/turn-options',
@@ -96,6 +98,15 @@ export class ChatModelControls {
         options.catalog = catalog;
         if (this.agent === agent) this.paint();
       }).catch(() => {});
+  }
+
+  dismiss(restoreFocus = false): boolean {
+    if (!this.picker.open) return false;
+    this.model.close(false, true);
+    this.effort.close(false, true);
+    this.picker.open = false;
+    if (restoreFocus) this.trigger.focus({ preventScroll: true });
+    return true;
   }
 
   selection(agent: string): MessageSettings | undefined {

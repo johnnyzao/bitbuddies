@@ -183,7 +183,7 @@ pub async fn send(
         .as_str()
         .filter(|id| !id.is_empty() && id.len() <= 300)
         .ok_or_else(bad_input)?;
-    let settings = crate::codex_workspace::ModelSelection::parse(body.get("settings"))?;
+    let raw_settings = body.get("settings");
     let mut attachments = images::parse(body.get("images"))?;
     let text = body["text"]
         .as_str()
@@ -218,6 +218,21 @@ pub async fn send(
         });
         let session_cwd = session_row.map(|s| s.data.cwd.clone()).unwrap_or_default();
         let session_acp = session_row.is_some_and(|s| s.data.acp);
+        let antigravity_settings = if provider == Provider::Antigravity {
+            let parsed = crate::antigravity::models::TurnSettings::parse(raw_settings)
+                .map_err(|_| bad_input())?;
+            if parsed.is_some() && demo {
+                return Err(crate::codex_workspace::model_selection_unavailable());
+            }
+            parsed
+        } else {
+            None
+        };
+        let settings = if provider == Provider::Antigravity {
+            None
+        } else {
+            crate::codex_workspace::ModelSelection::parse(raw_settings)?
+        };
         let claude_job = (provider == Provider::Claude && !demo && !attachments.is_empty() && settings.is_none())
             .then(|| agent["claudeJobId"].as_str().filter(|id| crate::jobs::native_job_id(id))).flatten();
         if provider == Provider::Claude && !demo
@@ -288,6 +303,9 @@ pub async fn send(
                         "Wait for the current Antigravity turn to finish before attaching images.",
                     ));
                 }
+                if antigravity_settings.is_some() {
+                    return Err(crate::codex_workspace::model_selection_unavailable());
+                }
                 if antigravity_has_hook {
                     (true, None)
                 } else {
@@ -304,6 +322,9 @@ pub async fn send(
             } else if antigravity_has_hook {
                 if !attachments.is_empty() {
                     return Err(images_unavailable());
+                }
+                if antigravity_settings.is_some() {
+                    return Err(crate::codex_workspace::model_selection_unavailable());
                 }
                 (true, None)
             } else {
@@ -381,6 +402,7 @@ pub async fn send(
                 antigravity_folder,
                 text.to_owned(),
                 attachments.into_iter().map(images::Image::acp).collect(),
+                antigravity_settings,
             )
         });
         let view = entry.view();
@@ -408,8 +430,8 @@ pub async fn send(
             }
         });
     }
-    if let Some((id, session, folder, text, images)) = handoff {
-        hand_to_antigravity(&state, id, session, folder, text, images, at);
+    if let Some((id, session, folder, text, images, settings)) = handoff {
+        hand_to_antigravity(&state, id, session, folder, text, images, settings, at);
     }
     if run && let Some(bin) = state.config.codex_bin.clone() {
         let state = state.clone();
@@ -435,26 +457,39 @@ fn antigravity_images_ready(state: &App, at: u64) -> bool {
 
 pub async fn turn_options(State(state): State<Arc<App>>, Path(id): Path<String>) -> ApiResult {
     enabled(&state)?;
-    let (thread, provider, cwd) = {
+    let (thread, provider, acp, cwd, status) = {
         let office = state.office.lock().expect("office lock");
         let agent = office.agent(&id).ok_or_else(not_found)?;
         let provider = str_at(agent, "provider");
         if agent["kind"] != "main" || agent["canMessage"] != true
             || matches!(str_at(agent, "status"), "offline" | "done")
             || id.starts_with("demo:")
-            || !matches!(provider, "codex" | "claude")
+            || !matches!(provider, "codex" | "claude" | "antigravity")
         {
             return Err(not_found());
         }
         let thread = str_at(agent, "sessionId").to_owned();
-        let cwd = office
+        let row = office
             .sessions
             .iter()
-            .find(|s| s.agent.as_deref() == Some(id.as_str()) && s.id == thread)
-            .map(|s| s.data.cwd.clone())
-            .unwrap_or_default();
-        (thread, provider.to_owned(), cwd)
+            .find(|s| s.agent.as_deref() == Some(id.as_str()) && s.id == thread);
+        let acp = provider == "antigravity" && row.is_some_and(|s| s.data.acp);
+        let cwd = row.map(|s| s.data.cwd.clone()).unwrap_or_default();
+        (thread, provider.to_owned(), acp, cwd, str_at(agent, "status").to_owned())
     };
+    if provider == "antigravity" {
+        if acp {
+            return crate::antigravity::session_turn_options(&state.config, &thread)
+                .map(Json)
+                .ok_or_else(not_found);
+        }
+        if status == "idle" && !cwd.is_empty() && antigravity_ready(&state, now()) {
+            return crate::antigravity::cached_models(&state.config)
+                .map(|(catalog, _)| Json(catalog.to_value()))
+                .ok_or_else(not_found);
+        }
+        return Err(not_found());
+    }
     if provider == "claude" {
         if state.codex_workspace.lock().expect("project sessions").owns_claude_pilot(&thread) {
             return crate::codex_workspace::turn_options(&state, &thread, true, None).await;
@@ -569,13 +604,14 @@ fn hand_to_antigravity(
     folder: Option<String>,
     text: String,
     images: Vec<Value>,
+    settings: Option<crate::antigravity::models::TurnSettings>,
     at: u64,
 ) {
     if let Some(engine) = state.acp.clone() {
         let state = state.clone();
         tokio::spawn(async move {
             let result = engine
-                .prompt(&session, folder.as_deref().map(FsPath::new), &text, images)
+                .prompt(&session, folder.as_deref().map(FsPath::new), &text, images, settings)
                 .await
                 .map_err(str::to_owned);
             settle(&state, &id, result);
@@ -584,7 +620,7 @@ fn hand_to_antigravity(
         .jobs
         .lock()
         .expect("jobs lock")
-        .hand_prompt(&id, &session, folder.as_deref(), &text, images, at)
+        .hand_prompt(&id, &session, folder.as_deref(), &text, images, settings.as_ref(), at)
     {
         settle(state, &id, Err("the host helper is unavailable".into()));
     }

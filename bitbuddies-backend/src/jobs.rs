@@ -96,6 +96,7 @@ impl Jobs {
         folder: Option<&str>,
         text: &str,
         images: Vec<Value>,
+        settings: Option<&crate::antigravity::models::TurnSettings>,
         at: u64,
     ) -> bool {
         if !self.antigravity.host_ready(at) || !self.antigravity.has_room(at) {
@@ -110,6 +111,9 @@ impl Jobs {
         };
         if let Some(folder) = folder {
             job["folder"] = json!(folder);
+        }
+        if let Some(settings) = settings {
+            job["settings"] = json!(settings);
         }
         self.antigravity.start(id, String::new(), Some(job), at);
         true
@@ -140,6 +144,8 @@ pub async fn antigravity_start(
         .filter(|text| !text.is_empty() && text.len() <= 20_000 && !text.contains('\0'))
         .ok_or_else(bad_input)?
         .to_owned();
+    let settings = crate::antigravity::models::TurnSettings::parse(body.get("settings"))
+        .map_err(|_| bad_input())?;
     let id = unique_id();
     let view = queued_view(&id, bridge, json!({"folder":folder}));
     {
@@ -154,14 +160,19 @@ pub async fn antigravity_start(
                 "too many pending requests",
             ));
         }
-        let handoff =
-            bridge.then(|| json!({"id":id,"kind":"start","folder":folder,"prompt":prompt}));
+        let handoff = bridge.then(|| {
+            let mut job = json!({"id":id,"kind":"start","folder":folder,"prompt":prompt});
+            if let Some(settings) = &settings {
+                job["settings"] = json!(settings);
+            }
+            job
+        });
         jobs.antigravity.start(&id, folder.clone(), handoff, at);
     }
     if let Some(engine) = state.acp.clone().filter(|_| !bridge) {
         tokio::spawn(async move {
             let result = engine
-                .start(std::path::Path::new(&folder), &prompt)
+                .start(std::path::Path::new(&folder), &prompt, settings)
                 .await
                 .map(|session| json!({"session":session}))
                 .map_err(str::to_owned);
@@ -197,6 +208,25 @@ pub async fn antigravity_started(
         },
         json!({"folder":folder}),
     )))
+}
+
+/// Returns the cached Antigravity model/effort catalog, refreshing via `agy models` when needed.
+pub async fn antigravity_models(State(state): State<Arc<App>>) -> ApiResult {
+    require_antigravity(&state)?;
+    if let Some((catalog, fresh)) = crate::antigravity::cached_models(&state.config) {
+        if !fresh
+            && let Some(engine) = &state.acp
+        {
+            crate::antigravity::spawn_models_refresh(engine.bin().to_path_buf());
+        }
+        return Ok(Json(catalog.to_value()));
+    }
+    if let Some(engine) = state.acp.clone()
+        && let Some(catalog) = crate::antigravity::refresh_models(engine.bin()).await
+    {
+        return Ok(Json(catalog.to_value()));
+    }
+    Err(not_found())
 }
 
 fn require_spawn(state: &App) -> Result<(), ApiError> {
