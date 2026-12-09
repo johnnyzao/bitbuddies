@@ -17,6 +17,25 @@ use tower::ServiceExt;
 pub(crate) const PORT: u16 = 5410;
 const SESSION: &str = "5ba6bc10-2e75-4eab-affa-207d79ac8310";
 
+struct TestHome(PathBuf);
+
+impl Drop for TestHome {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+thread_local! {
+    static HOME: TestHome =
+        TestHome(std::env::temp_dir().join(format!("bitbuddies-test-home-{}", unique_id())));
+}
+
+/// Replaces the user's home so sessions running on this computer never reach a test.
+/// Each test thread gets its own, so presence written by one test stays out of the others.
+pub(crate) fn isolated_home() -> Option<PathBuf> {
+    Some(HOME.with(|home| home.0.clone()))
+}
+
 pub(crate) struct Fixture {
     pub(crate) root: PathBuf,
     pub(crate) config: Config,

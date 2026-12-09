@@ -51,6 +51,9 @@ pub(crate) struct Office {
 
 impl Office {
     pub(crate) fn new(config: &Config) -> Self {
+        #[cfg(test)]
+        let user = crate::tests::isolated_home();
+        #[cfg(not(test))]
         let user = env::var_os("USERPROFILE")
             .or_else(|| env::var_os("HOME"))
             .map(PathBuf::from);

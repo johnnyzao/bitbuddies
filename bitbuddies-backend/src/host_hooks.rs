@@ -14,6 +14,10 @@ const MAX_BODY: usize = 200_000;
 const PERMISSION: &str = "PermissionRequest";
 const ASK: &str = "AskUserQuestion";
 
+#[cfg(test)]
+pub(crate) use crate::tests::isolated_home as home;
+
+#[cfg(not(test))]
 pub(crate) fn home() -> Option<PathBuf> {
     ["HOME", "USERPROFILE"]
         .into_iter()

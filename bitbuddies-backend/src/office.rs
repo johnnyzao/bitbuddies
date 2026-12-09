@@ -893,6 +893,10 @@ fn name_key(name: &str) -> String {
     name.nfc().collect::<String>().to_lowercase()
 }
 
+#[cfg(test)]
+use crate::tests::isolated_home as user_home;
+
+#[cfg(not(test))]
 fn user_home() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
