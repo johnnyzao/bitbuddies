@@ -592,7 +592,7 @@ async fn snapshot(
         &state.office.lock().expect("office lock"),
         sources::now(),
     );
-    Json(if remote.is_none() && pty::bridge::local(&headers, &state) { snapshot }
+    Json(if pty::bridge::viewer(&headers, remote.as_deref(), &state) { snapshot }
         else { without_host_terminals(snapshot) })
 }
 
@@ -652,10 +652,10 @@ async fn health(
         "ok":true,"runtime":"rust","version":VERSION,"demo":office.demo.is_some(),"docker":state.config.docker,"remote":remote.is_some(),
         "terminal":state.config.terminal && remote.as_ref().is_none_or(|r|r.terminal),
         "permissions":state.config.terminal && remote.as_ref().is_none_or(|r|r.permissions),
-        "pty":remote.is_none() && state.config.claude_bin.is_some(),
+        "pty":remote::Access::owner(remote.as_deref()) && state.config.claude_bin.is_some(),
         "messages":state.config.messages && remote.as_ref().is_none_or(|r|r.messages),
-        "codexEvents":remote.is_none() && state.config.profiles.iter().any(|p| p.provider == Provider::Codex),
-        "claudeHostBridge":remote.is_none() && state.fresh_host_claude().is_some(),
+        "codexEvents":remote::Access::owner(remote.as_deref()) && state.config.profiles.iter().any(|p| p.provider == Provider::Codex),
+        "claudeHostBridge":remote::Access::owner(remote.as_deref()) && state.fresh_host_claude().is_some(),
         "updates":state.updates.status(),
         "sources":office.snapshot["meta"]["sources"],"accounts":accounts
     }))
@@ -665,7 +665,11 @@ async fn access(
     State(state): State<Arc<App>>,
     remote: Option<Extension<remote::Access>>,
 ) -> Json<Value> {
-    Json(json!({"remote":remote.is_some(),"local":remote.is_none(),
+    let owner = remote::Access::owner(remote.as_deref());
+    // `onHost` says whether this browser runs on the machine of the office: actions such as
+    // opening a folder or a preview happen there, so a remote client hides or adapts them.
+    Json(json!({"remote":remote.is_some(),"local":remote.is_none(),"owner":owner,
+            "onHost":remote.is_none(),
             "permissions":state.config.terminal && remote.as_ref().is_none_or(|r|r.permissions),
             "messages":state.config.messages && remote.as_ref().is_none_or(|r|r.messages),
             "terminal":state.config.terminal && remote.as_ref().is_none_or(|r|r.terminal),
@@ -707,8 +711,8 @@ async fn stream(
         Viewer(state.trusted_viewers.clone())
     });
     let mut receiver = state.events.subscribe();
-    let local = remote.is_none() && state.config.local;
-    let host_terminals = local && pty::bridge::local(&headers, &state);
+    let local = remote::Access::owner(remote.as_deref()) && state.config.local;
+    let host_terminals = local && pty::bridge::viewer(&headers, remote.as_deref(), &state);
     let (snapshot, feed) = initial(&state, local);
     let mut revision = snapshot["rev"].as_u64().unwrap_or_default();
     let events = async_stream::stream! {

@@ -47,7 +47,7 @@ export class ProjectGoals implements UiComponent {
     this.el.addEventListener('close', () => { if (!this.el.open) { this.request?.abort(); this.editing = undefined; this.body.replaceChildren(); } });
   }
 
-  private available(): boolean { return !this.ctx.store.replaying && (this.ctx.store.mock || (access().local && !access().remote && access().terminal)); }
+  private available(): boolean { return !this.ctx.store.replaying && (this.ctx.store.mock || ((access().local || access().owner === true) && access().terminal)); }
   private connected(): boolean { return this.available() && (this.ctx.store.mock || this.ctx.store.connection === 'open'); }
   private allowed(account: string): boolean {
     return !!account && !this.ctx.prefs.hiddenAccounts.includes(account) && (this.ctx.store.mock || !!this.ctx.account(account));

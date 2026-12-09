@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AccessInfo, OfficeSnapshot } from '../../../shared/types';
-import { access, fallbackAccess, loadAccess, onAccessChange, remoteLogout, setAccess } from './access';
+import { access, fallbackAccess, loadAccess, onAccessChange, onHost, ownerAccess, remoteLogout, setAccess } from './access';
 import { mockOptionsFrom, OfficeStore, pageBuild, reconnectDelay } from './store';
 
 const allowed: AccessInfo = {
@@ -85,6 +85,26 @@ describe('browser access boundary', () => {
     expect(await remoteLogout(request, navigate)).toBe(true);
     expect(navigate).toHaveBeenCalledTimes(2);
     expect(request.mock.calls[2]).toEqual(['/api/remote/logout', expect.objectContaining({ method: 'POST', body: '{}' })]);
+  });
+});
+
+describe('office owner from another machine', () => {
+  const remote: AccessInfo = { remote: true, local: false, permissions: true, messages: true, terminal: true, spawn: true };
+
+  it('treats only a full-access remote session as the owner', () => {
+    expect(ownerAccess({ ...remote, owner: true }, 'home.local')).toBe(true);
+    expect(ownerAccess(remote, 'home.local')).toBe(false);
+    expect(ownerAccess({ ...remote, owner: false }, 'localhost')).toBe(false);
+  });
+
+  it('keeps the owner on the host to loopback addresses', () => {
+    expect(ownerAccess(fallbackAccess('localhost'), 'localhost')).toBe(true);
+    expect(ownerAccess(fallbackAccess('192.168.1.20'), '192.168.1.20')).toBe(false);
+  });
+
+  it('places host actions only before a browser on the office machine', () => {
+    expect(onHost(fallbackAccess('127.0.0.1'), '127.0.0.1')).toBe(true);
+    expect(onHost({ ...remote, owner: true }, 'home.local')).toBe(false);
   });
 });
 

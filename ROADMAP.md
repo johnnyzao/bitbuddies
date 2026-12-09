@@ -21,6 +21,7 @@ Este roadmap acompanha o BitBuddies na pasta `bitbuddies`.
 | V2-CHAT-SESSOES-EXTERNAS | Permitir conversar no BitBuddies com sessões iniciadas fora do BitBuddies em todos os motores | Por verificar | Hoje não é possível enviar mensagens a partir do BitBuddies para sessões iniciadas fora do BitBuddies (por exemplo, no Antigravity o compositor bloqueia o envio com «Só as sessões Antigravity iniciadas na Central de Projetos recebem mensagens do BitBuddies», em [compositor](bitbuddies-frontend/src/ui/composer-model.ts)). Não deve existir este paralelismo entre sessões iniciadas dentro e fora do BitBuddies: uma sessão aberta externamente deve poder continuar a conversa normalmente dentro do BitBuddies sem obrigar a um fluxo paralelo. Verificar primeiro se o mesmo bloqueio ou comportamento acontece nos restantes modelos/motores (Codex, Claude Code e restantes modelos do Antigravity) e eliminar esta limitação em conjunto com `V2-CHAT-ANTIGRAVITY-INTERATIVO`. |
 | V2-CHAT-PREVIEW-LIVE | Pré-visualização web interativa com pedidos de alteração | Por fazer | Abrir a entrega ao lado da conversa, experimentar a página em execução, marcar um elemento ou uma área e enviar um pedido com o contexto dessa vista à mesma sessão. Rever o resultado na própria pré-visualização quando o agente alterar o código. [Experiência, fases e critérios de aceitação](#v2-chat-preview-live--pré-visualização-web-interativa) |
 | V2-CHAT-SUGESTOES-CONTEXTUAIS | Sugerir a próxima mensagem no Centro de chats | Por fazer | Inspirado em **Composer predictions do ChatGPT Work e do Codex**. Depois de o agente terminar uma resposta, o próprio campo de mensagem pode propor uma frase completa com base no que acabou de ser dito e no objetivo da conversa. A pessoa pode ignorar a sugestão, inseri-la como rascunho, editá-la e decidir quando a envia. [Referência, exemplos e critérios de aceitação](#v2-chat-sugestoes-contextuais--sugestões-de-próxima-mensagem) |
+| V2-CHAT-CONTEXTO-CONECTORES | Mostrar no Centro de chats o contexto detalhado e os conectores de cada sessão | Por fazer | Inspirado no painel de ambiente do Claude Code desktop. Ocupação do contexto, limite e ponto de compactação, discriminação por categoria e conectores (MCP) da sessão com o estado de cada um. [Proposta e critérios](#v2-chat-contexto-conectores--contexto-e-conectores-da-sessão) |
 | V2-CHAT-VALIDACAO-LIVE | Fechar a validação do Centro de chats | Retomar a 8 de dezembro de 2026 | A live 5847 já tem **Novo chat**, permissões na conversa, Bits animados e recuperação da ligação. Os fluxos foram verificados no Chrome com dados de teste. Falta repetir o primeiro envio com cada motor numa sessão real de teste e confirmar uma decisão de permissão partilhada com o escritório. Confirmar também que opções de modelo e esforço o Antigravity permite expor e que motores fornecem alterações por ficheiro para o painel **Sessão**. |
 | V1.1.0 | Fazer a build do BitBuddies v1.1.0 | Após fechar o Centro de chats | Iniciar a build depois de concluir V2-CHAT-VALIDACAO-LIVE. |
 | V2-CHAT-IDE-EXTERNO | Avaliar um IDE independente, fora do BitBuddies | Em pausa | Um IDE próprio poderia reunir as subscrições e servir outros escritórios ou ideias. Fica por decidir se as sessões pertencem ao IDE ou a um núcleo partilhado. Retomar a avaliação depois de usar o Centro de chats em janela própria. |
@@ -29,6 +30,7 @@ Este roadmap acompanha o BitBuddies na pasta `bitbuddies`.
 | V2-SALA-REVISAO-CSS | Corrigir o carregamento de estilos (CSS/SCSS) e recursos na Sala de Revisão | Por fazer | O conteúdo carregado na Sala de Revisão aparece sem estilos (CSS/SCSS) e com recursos relativos partidos (por exemplo, imagens sem carregar, como na entrega da Scent Cue). Investigar como a entrega é servida ou embutida e garantir que as folhas de estilo e restantes assets carregam corretamente. |
 | V2-PETS-PERSONALIZADOS | Permitir que cada pessoa adicione até 3 pets ao escritório | Por estudar | Dar a possibilidade de a pessoa adicionar até 3 pets no escritório, para que quem quiser possa ter os seus animaizinhos eternizados no jogo. Para isso, é preciso uma UI de personalização de animais. Podemos usar como base o Rybo e a Maya, tendo em conta que são beagles ([conceito da Maya e do Rybo](identity/assets/agents/concept/maya-rybo/README.md) · [comportamento dos pets](bitbuddies-frontend/src/world/sim/office-pet-clips.ts) · [pintura dos pets](bitbuddies-frontend/src/world/render/office-pet-paint.ts)). Sugestão: ir buscar as espécies que temos no Quinas (pasta `quinas`) e refazê-las com `/pixel-character-art` e `/pixel-sprite-animation`. |
 | V2-CLAUDE-CODE-MACOS | Suportar sessões externas do Claude Code em macOS | Futuro | Implementar e verificar num Mac o encerramento e a retoma de uma sessão externa de teste. Validar a identidade do processo, a recusa de registos desatualizados e a continuação do mesmo histórico. |
+| V2-SERVIDOR-REMOTO | Usar o escritório a partir de outra máquina e alojá-lo num servidor | Fase 1 em curso · acesso completo feito, por testar | Três fases: previews no painel e cliente remoto completo; executores remotos com escolha de onde corre cada agente; escritório alojado em contentor por pessoa e cidade da empresa no Circuit. O painel de previews por proxy é o alicerce comum. [Proposta e critérios](#v2-servidor-remoto--escritório-remoto-e-alojado) |
 
 ## V2-CHAT-SUGESTOES-CONTEXTUAIS · Sugestões de próxima mensagem
 
@@ -106,6 +108,73 @@ A referência é o navegador integrado do ChatGPT/Codex. A captura mostra o cart
 - Enviar no mesmo pedido uma marcação sobre um elemento HTML e outra sobre uma região de canvas. Rever e retirar uma captura antes de enviar. Confirmar que o agente recebe as duas marcações com a rota, o tamanho de vista e o estado disponíveis e que o histórico apresenta um único pedido na sessão certa.
 - Alterar um ficheiro e observar a atualização no painel sem abrir outro ecrã. Exercitar a atualização a quente, o recarregamento de uma página estática, um erro de compilação e a paragem e retoma do servidor. Confirmar que os pedidos sobrevivem e que a vista identifica quando ficou desatualizada.
 - Trocar de sessão e de projeto com duas pré-visualizações abertas. Confirmar que cada painel, marcação e rascunho pertence à origem certa. Exercitar uma página que recusa incorporação e uma sessão sem suporte de anexos. Quando as fases seguintes estiverem prontas, comparar uma revisão anterior, desfazer um ajuste visual e confirmar que a aprovação de navegação se aplica à origem escolhida.
+
+## V2-CHAT-CONTEXTO-CONECTORES · Contexto e conectores da sessão
+
+Mostrar, para a sessão aberta no Centro de chats, quanto contexto está ocupado, o que o ocupa e que conectores o agente tem à disposição. A referência é o painel de ambiente do Claude Code desktop: barra de ocupação (por exemplo «36% · 142,7K / 400K»), ponto de compactação automática, lista por categoria com tokens e percentagem e, abaixo, os conectores da sessão.
+
+### Experiência proposta
+
+- Um indicador compacto de ocupação na barra da conversa, junto ao seletor de modelo. Abre um painel com o detalhe. Avisar visualmente quando a sessão se aproxima do ponto de compactação.
+- **Contexto.** Total usado e limite do modelo, barra segmentada por categoria e o ponto de compactação automática. Categorias, quando o fornecedor as expõe: mensagens, ferramentas MCP, ferramentas do sistema, prompt do sistema, skills, ficheiros de memória e instruções, instruções dos servidores MCP, agentes personalizados, reserva de compactação e espaço livre. Mostrar à parte o que está diferido (ferramentas carregadas só a pedido). Expandir as categorias com listas, como as ferramentas MCP por servidor ou os ficheiros de memória carregados.
+- **Conectores.** Servidores MCP e conectores da sessão com nome, origem (global, projeto ou plugin), estado (ligado, a ligar, falhado, desativado) e número de ferramentas. Abrir o detalhe com as ferramentas de cada um.
+- Atualizar ao fim de cada turno e depois de uma compactação. Indicar a hora da última leitura e quando um valor é estimado.
+
+### Integração proposta
+
+- Ler por fornecedor e degradar com honestidade. Confirmar as fontes antes de implementar: o Codex regista o uso de tokens e a janela de contexto do modelo nos eventos da sessão. Os transcripts do Claude Code têm o uso por turno, que dá o total mas não a divisão por categoria. Avaliar a saída de `/context` ou uma estimativa a partir das ferramentas e instruções carregadas, marcada como tal. Para o Antigravity, verificar o que o ACP expõe.
+- Ler os conectores da configuração de cada motor: definições e `.mcp.json` do Claude Code, `[mcp_servers]` no `config.toml` do Codex e a configuração MCP do Antigravity. O estado em tempo real pode exigir o próprio motor. Quando não houver, mostrar «configurado» em vez de inventar «ligado».
+- Não enviar ao navegador segredos da configuração: chaves, tokens, cabeçalhos e variáveis de ambiente dos servidores MCP. Mostrar apenas nome, tipo, origem, estado e ferramentas.
+- Começar só com leitura. Ativar ou desativar conectores a partir do BitBuddies fica para uma fase seguinte, com confirmação explícita.
+
+### Critérios de aceitação
+
+- Numa sessão de cada motor, o total e o limite coincidem com o que o próprio motor indica, com uma tolerância documentada. Depois de uma compactação, a ocupação desce no painel.
+- Num motor sem divisão por categoria, o painel mostra o total e assinala que a divisão não está disponível ou é estimada.
+- Uma sessão com um servidor MCP falhado e outro desativado mostra os dois estados corretos. Nenhum segredo da configuração chega ao navegador, o que se verifica no snapshot e na stream.
+- O indicador e o painel funcionam por teclado e leitor de ecrã, em Dia e Noite e num ecrã estreito.
+
+## V2-SERVIDOR-REMOTO · Escritório remoto e alojado
+
+Trabalhar no BitBuddies a partir de qualquer máquina com os recursos de outra. Primeiro, estar no PC da empresa ou no portátil a usar o escritório e os agentes do PC de casa. No fim, um servidor BitBuddies de empresa onde cada colaborador tem o seu escritório, visita os outros pelo Circuit e escolhe, por agente, se corre na máquina da empresa ou no PC pessoal.
+
+### Ponto de partida
+
+- O listener remoto HTTPS (porta 4748, `bitbuddies-backend remote setup`) já tem login, sessões por cookie, CA local e aceita LAN, `.local` e a gama do Tailscale (`100.64/10`). Limita-se a consulta, aprovações, mensagens e spawn: PTY, workspace Codex, Antigravity, ações sobre agentes e Circuit ficam recusados em [`Access::allows`](bitbuddies-backend/src/remote.rs).
+- O backend local só aceita `Host` `localhost`. Um túnel SSH (`ssh -L 4747:localhost:4747`) sobre o Tailscale dá paridade total sem código novo e serve de ensaio imediato para uma só pessoa.
+- A ponte do host (`/api/host/*/poll`, `/api/codex/bridge/poll`) já separa o escritório de quem executa os agentes. É a base dos executores remotos.
+- Mesmo com acesso total, o agente usa o browser e o `localhost` da máquina onde corre. Uma preview ou o Chrome do MCP abrem na máquina do agente, não à frente da pessoa. Ações como «abrir no editor» ou «abrir pasta» também acontecem no host.
+
+### Decisões tomadas
+
+- Os papéis são separados: o **escritório** (estado e interface), os **executores** (máquinas onde os agentes correm) e o **cliente** (o browser onde a pessoa está). O cliente não corre agentes.
+- O que é visual chega à pessoa através do escritório. O agente usa um Chrome sem janela na máquina onde corre. A pessoa vê a mesma página no painel de pré-visualização ou numa aba do browser.
+- Só abrem por proxy as previews registadas (porta, sessão, projeto), nunca um `localhost` arbitrário. Cada preview tem um endereço próprio (por exemplo `p-<id>.<escritório>`), com WebSockets para a atualização a quente. As previews estáticas em `.runtime/previews/` são servidas diretamente pelo escritório.
+- «Abrir no browser» gera um link de uso único preso à conta da pessoa, trocado por uma sessão só dessa preview. O certificado cobre os endereços das previews (wildcard). O link não serve para partilhar.
+- Os executores ligam-se para fora, para o escritório, e por isso atravessam NAT. Um escritório só local não recebe executores de fora sem túnel. O Circuit não serve de relay, porque o seu protocolo garante que não transporta código, conversas nem terminais.
+- O modelo de empresa isola cada pessoa por contentor, atrás de um gateway com SSO, sem reescrever o backend para multi-utilizador. Cada pessoa pode manter o escritório no PC ou no servidor. Todos partilham a mesma cidade no Circuit.
+
+### Fases
+
+1. **Previews no painel e cliente remoto completo.** Paridade do acesso remoto (túnel ou listener com um nível de acesso completo), o cliente a saber que está longe do host, previews por proxy no painel e no browser e ações de host adaptadas (descarregar, ver no painel ou esconder). Funcionar pelo túnel e pelo listener HTTPS, para máquinas onde o Tailscale ou o SSH estejam bloqueados. Depende do painel do V2-CHAT-PREVIEW-LIVE.
+2. **Executores remotos.** Generalizar a ponte do host para se registar num escritório pela rede. Escolher ao lançar um agente onde ele corre. Enviar transcripts, terminais e entregas pelo executor. Trabalhar sobre um clone do repositório no executor, sem as alterações sem commit da pasta local. Mostrar a que conta e a que máquina pertence cada sessão e o seu consumo.
+3. **Escritório alojado e cidade da empresa.** Contentor por pessoa com gateway e SSO, criar, adormecer e acordar escritórios, e migrar um escritório entre o PC e o servidor nos dois sentidos. Circuit com membros e regras de visita da empresa. Dimensionar a máquina para builds e testes simultâneos.
+
+### Progresso
+
+- **Fase 1 · acesso completo.** `BITBUDDIES_REMOTE_ALLOW=full` dá ao dono o mesmo que tem no host, exceto as rotas do host e dos agentes locais. O cliente distingue o dono (`ownerAccess`) de quem está na máquina do escritório (`onHost`), e as alterações remotas ficam em `remote-audit.jsonl`. Falta ensaiar de outra máquina. Seguem-se as ações de host adaptadas, o registo de servidores de desenvolvimento e o proxy de previews.
+
+### Riscos antes de vender
+
+- As subscrições pessoais de IA não podem ser partilhadas num servidor da empresa. No modelo alojado, usar contas de equipa ou chaves de API por pessoa.
+- Auditar a proveniência da arte antes de uma venda, incluindo as obrigações de atribuição e share-alike do Universal LPC. [Relatório de proveniência](docs/PROVENIENCIA.md)
+- PTY e agentes remotos equivalem a uma shell na máquina do executor. Abrir esse nível só à própria pessoa e registar quem fez o quê.
+
+### Critérios de aceitação
+
+- **Fase 1.** No PC da empresa ou no portátil, com o escritório no PC de casa: abrir um terminal, conversar com Codex, Claude e Antigravity, lançar e parar agentes e entrar no Circuit. Pedir uma preview com servidor de desenvolvimento e outra estática. Vê-las no painel e numa aba do browser, com a atualização a quente a funcionar, sem nada abrir no ecrã de casa. Confirmar que uma porta não registada é recusada, que o link de uma preview aberto noutra conta leva ao login e que tudo funciona pelo túnel e pelo listener HTTPS.
+- **Fase 2.** Com o escritório no PC de casa, lançar um agente no executor do portátil e outro em casa. Confirmar que os dois aparecem no mesmo escritório com terminal, transcript, entregas e preview, e que a sessão indica a máquina. Desligar o executor remoto a meio e confirmar que o escritório mostra o estado sem perder as outras sessões.
+- **Fase 3.** Duas contas num servidor de teste, uma com o escritório alojado e outra com o escritório no PC e um executor no servidor. Visitar o escritório do outro pelo Circuit sem ver terminais, conversas nem código dele. Migrar um escritório do PC para o servidor e de volta, conservando a aparência, as salas e o histórico.
 
 ## External
 

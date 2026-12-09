@@ -301,8 +301,27 @@ pub(crate) fn local(headers: &HeaderMap, state: &App) -> bool {
             })
 }
 
-pub(crate) fn require_local(headers: &HeaderMap, state: &App) -> Result<(), ApiError> {
-    if !local(headers, state) {
+/// Whether the request comes from the office owner's browser: on the host itself or through a
+/// full-access remote session. The host helper keeps its own, stricter check.
+pub(crate) fn viewer(
+    headers: &HeaderMap,
+    remote: Option<&crate::remote::Access>,
+    state: &App,
+) -> bool {
+    match remote {
+        Some(_) => {
+            state.config.docker && state.config.local && crate::remote::Access::remote_owner(remote)
+        }
+        None => local(headers, state),
+    }
+}
+
+pub(crate) fn require_local(
+    headers: &HeaderMap,
+    remote: Option<&crate::remote::Access>,
+    state: &App,
+) -> Result<(), ApiError> {
+    if !viewer(headers, remote, state) {
         return Err(error(
             StatusCode::FORBIDDEN,
             "Antigravity terminal is local only",
@@ -764,10 +783,11 @@ pub(crate) async fn connect(client: &reqwest::Client, base: &str) {
 
 pub(crate) async fn create(
     State(state): State<Arc<App>>,
+    remote: Option<axum::Extension<crate::remote::Access>>,
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    require_local(&headers, &state)?;
+    require_local(&headers, remote.as_deref(), &state)?;
     let project = body["project"]
         .as_str()
         .filter(|project| project_association::valid_project(project))
@@ -788,10 +808,11 @@ pub(crate) async fn create(
 pub(crate) async fn attach_agent(
     State(state): State<Arc<App>>,
     axum::extract::Path(agent): axum::extract::Path<String>,
+    remote: Option<axum::Extension<crate::remote::Access>>,
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    require_local(&headers, &state)?;
+    require_local(&headers, remote.as_deref(), &state)?;
     let job = {
         let office = state.office.lock().expect("office lock");
         let record = office

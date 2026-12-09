@@ -285,19 +285,19 @@ async fn local_only(
     next: Next,
 ) -> Response {
     let headers = request.headers();
-    let local = request
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .is_some_and(|peer| {
-            peer.0.ip().is_loopback() || from_docker_host(&app.config, peer.0, headers)
-        });
+    let remote = request.extensions().get::<crate::remote::Access>();
+    // The remote gate has already checked the host, origin and session of a remote owner.
+    let local = crate::remote::Access::remote_owner(remote)
+        || remote.is_none()
+            && request
+                .extensions()
+                .get::<ConnectInfo<SocketAddr>>()
+                .is_some_and(|peer| {
+                    peer.0.ip().is_loopback() || from_docker_host(&app.config, peer.0, headers)
+                });
     let api = request.uri().path().starts_with("/api/");
     let bridge = request.uri().path().starts_with("/api/host/bitbuddies-codex/");
     if !local
-        || request
-            .extensions()
-            .get::<crate::remote::Access>()
-            .is_some()
         || (api
             && headers
                 .get("sec-fetch-site")

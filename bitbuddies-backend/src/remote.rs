@@ -42,11 +42,32 @@ pub struct Access {
     pub terminal: bool,
     pub messages: bool,
     pub spawn: bool,
+    /// The office owner working from another machine: every browser route, but never the
+    /// routes that the host machine and its local agents call.
+    pub full: bool,
 }
 
 impl Access {
+    fn full() -> Self {
+        Self { permissions: true, terminal: true, messages: true, spawn: true, full: true }
+    }
+
+    /// Whether the request comes from the office owner: a browser on the host itself or a
+    /// remote session with full access.
+    pub(crate) fn owner(remote: Option<&Self>) -> bool {
+        remote.is_none_or(|access| access.full)
+    }
+
+    /// Whether the request is a remote session with full access.
+    pub(crate) fn remote_owner(remote: Option<&Self>) -> bool {
+        remote.is_some_and(|access| access.full)
+    }
+
     fn allows(&self, path: &str, method: &Method) -> bool {
         let read = matches!(*method, Method::GET | Method::HEAD);
+        if self.full {
+            return !host_only(path);
+        }
         if !path.starts_with("/api/") {
             return read;
         }
@@ -72,6 +93,21 @@ impl Access {
             _ => false,
         }
     }
+}
+
+/// Routes called by the host helper, hooks and local agents. A browser never needs them, so
+/// no remote session reaches them, whatever its access.
+fn host_only(path: &str) -> bool {
+    let route: Vec<_> = path.trim_start_matches('/').split('/').collect();
+    matches!(
+        route.as_slice(),
+        ["api", "host", ..]
+            | ["api", "codex", "events" | "bridge", ..]
+            | ["api", "mod", "inbox", ..]
+            | ["api", "antigravity", "inbox"]
+            | ["api", "permissions"]
+            | ["dot", ..]
+    )
 }
 
 struct Password {
@@ -128,6 +164,7 @@ pub struct Remote {
     cert: Option<PathBuf>,
     attempts: Mutex<HashMap<IpAddr, (u64, u8)>>,
     login_slots: Semaphore,
+    audit: Audit,
 }
 
 impl Remote {
@@ -202,12 +239,18 @@ impl Remote {
             addrs: SocketAddr::new(host, port),
             http_addr: tls.then_some(http_addr).flatten(),
             public_port,
-            access: Access {
-                permissions: allow.trim().is_empty() || capabilities.contains("permissions"),
-                terminal: capabilities.contains("terminal"),
-                messages: capabilities.contains("messages"),
-                spawn: capabilities.contains("spawn"),
+            access: if capabilities.contains("full") {
+                Access::full()
+            } else {
+                Access {
+                    permissions: allow.trim().is_empty() || capabilities.contains("permissions"),
+                    terminal: capabilities.contains("terminal"),
+                    messages: capabilities.contains("messages"),
+                    spawn: capabilities.contains("spawn"),
+                    full: false,
+                }
             },
+            audit: Audit::new(state.join("remote-audit.jsonl")),
             hosts,
             cert: tls.then_some(cert),
             attempts: Mutex::new(HashMap::new()),
@@ -494,8 +537,50 @@ async fn gate(
     if !remote.access.allows(path, request.method()) {
         return failure(StatusCode::FORBIDDEN, "action unavailable in remote access");
     }
+    let changes = !matches!(*request.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    let entry = (remote.access.full && changes)
+        .then(|| (request.method().to_string(), path.to_owned()));
     request.extensions_mut().insert(remote.access.clone());
-    next.run(request).await
+    let response = next.run(request).await;
+    if let Some((method, path)) = entry {
+        remote.audit.record(peer, &method, &path, response.status());
+    }
+    response
+}
+
+/// An append-only record of what a full-access remote session changed: who, from where, which
+/// route and the outcome. Request bodies stay out, since they may hold prompts or code.
+struct Audit {
+    path: PathBuf,
+    lock: Mutex<()>,
+}
+
+const AUDIT_LIMIT: u64 = 1024 * 1024;
+
+impl Audit {
+    fn new(path: PathBuf) -> Self {
+        Self { path, lock: Mutex::new(()) }
+    }
+
+    fn record(&self, peer: IpAddr, method: &str, path: &str, status: StatusCode) {
+        let line = json!({"at":now(),"peer":peer.to_string(),"method":method,"path":path,
+            "status":status.as_u16()});
+        let _guard = self.lock.lock().expect("remote audit");
+        if fs::metadata(&self.path).is_ok_and(|meta| meta.len() > AUDIT_LIMIT) {
+            let _ = fs::rename(&self.path, self.path.with_extension("jsonl.1"));
+        }
+        let written = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)
+            .and_then(|mut file| {
+                use io::Write;
+                writeln!(file, "{line}")
+            });
+        if let Err(problem) = written {
+            eprintln!("BitBuddies could not write the remote audit: {problem}");
+        }
+    }
 }
 
 fn logout(remote: &Remote, headers: &HeaderMap) -> Response {
@@ -656,7 +741,8 @@ mod tests {
             addrs: "127.0.0.1:5480".parse().unwrap(),
             http_addr: None,
             public_port: 5480,
-            access: Access { permissions: false, messages: false, terminal: true, spawn: false },
+            access: Access { permissions: false, messages: false, terminal: true, spawn: false, full: false },
+            audit: Audit::new(fixture.root.join("remote-audit.jsonl")),
             hosts: HashSet::new(),
             cert: None,
             attempts: Mutex::default(),
@@ -694,6 +780,70 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn full_remote_access_reaches_owner_routes_but_never_host_routes() {
+        let fixture = Fixture::new();
+        let (_, local) = fixture.app();
+        let audit = fixture.root.join("remote-audit.jsonl");
+        let remote = Arc::new(Remote {
+            user: "test".into(),
+            password: Password { params: Params::new(10, 8, 1, 32).unwrap(), salt: vec![0; 16], hash: [0; 32] },
+            sessions: Sessions::load(&fixture.root, &[71; 32], "test", "synthetic-hash", now()),
+            addrs: "127.0.0.1:5480".parse().unwrap(),
+            http_addr: None,
+            public_port: 5480,
+            access: Access::full(),
+            audit: Audit::new(audit.clone()),
+            hosts: HashSet::new(),
+            cert: None,
+            attempts: Mutex::default(),
+            login_slots: Semaphore::new(2),
+        });
+        let token = remote.sessions.issue(now()).unwrap();
+        let owner = local.layer(middleware::from_fn_with_state(
+            (remote, "100.64.0.7".parse::<IpAddr>().unwrap()), gate,
+        ));
+        let call = |method, path: &str| {
+            Request::builder().method(method).uri(path)
+                .header(header::HOST, "home.local:5480")
+                .header(header::ORIGIN, "http://home.local:5480")
+                .header(header::COOKIE, format!("{COOKIE}={token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from("{}")).unwrap()
+        };
+        let access = json_body(owner.clone().oneshot(call(Method::GET, "/api/access")).await.unwrap()).await;
+        assert_eq!(access["owner"], true);
+        assert_eq!(access["onHost"], false);
+        assert_eq!(access["terminal"], true);
+        for (method, path) in [
+            (Method::GET, "/api/pty"),
+            (Method::GET, "/api/bitbuddies/codex/overview"),
+            (Method::POST, "/api/agents/missing/dismiss"),
+        ] {
+            let status = owner.clone().oneshot(call(method, path)).await.unwrap().status();
+            assert_ne!(status, StatusCode::FORBIDDEN, "{path}");
+            assert_ne!(status, StatusCode::UNAUTHORIZED, "{path}");
+        }
+        for (method, path) in [
+            (Method::POST, "/api/host/files/poll"),
+            (Method::POST, "/api/host/claude/poll"),
+            (Method::POST, "/api/host/bitbuddies-codex/poll"),
+            (Method::POST, "/api/codex/events"),
+            (Method::POST, "/api/codex/bridge/poll"),
+            (Method::POST, "/api/permissions"),
+            (Method::POST, "/api/mod/inbox"),
+            (Method::POST, "/api/antigravity/inbox"),
+        ] {
+            let status = owner.clone().oneshot(call(method, path)).await.unwrap().status();
+            assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+        }
+        let recorded = fs::read_to_string(&audit).unwrap();
+        assert!(recorded.contains("\"path\":\"/api/agents/missing/dismiss\""));
+        assert!(recorded.contains("\"peer\":\"100.64.0.7\""));
+        assert!(!recorded.contains("/api/pty"), "reads stay out of the audit");
+        assert!(!recorded.contains("/api/host/"), "refused routes never ran");
+    }
+
+    #[tokio::test]
     async fn authenticated_remote_listener_preserves_local_only_boundaries() {
         let fixture = Fixture::new();
         let (_, local) = fixture.app();
@@ -713,7 +863,9 @@ mod tests {
                 messages: false,
                 terminal: false,
                 spawn: false,
+                full: false,
             },
+            audit: Audit::new(fixture.root.join("remote-audit.jsonl")),
             hosts: HashSet::new(),
             cert: None,
             attempts: Mutex::default(),

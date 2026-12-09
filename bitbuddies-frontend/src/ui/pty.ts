@@ -1,6 +1,6 @@
 // Interactive terminal window. Closing the window does not stop the session.
 import type { PtyInfo } from '../../../shared/types';
-import { access, isLoopbackHostname } from '../net/access';
+import { ownerAccess } from '../net/access';
 import type { UiComponent, UiContext } from './context';
 import { h, iconButton } from './dom';
 import { ICONS } from './icons';
@@ -73,8 +73,8 @@ export class PtyPanel implements UiComponent, PtyControl {
   }
 
   get antigravityAvailable(): boolean {
-    return !!this.ctx.store.snapshot?.meta.pty?.antigravity && !access().remote
-      && isLoopbackHostname(location.hostname) && !this.ctx.store.mock && !this.ctx.store.replaying;
+    return !!this.ctx.store.snapshot?.meta.pty?.antigravity && ownerAccess()
+      && !this.ctx.store.mock && !this.ctx.store.replaying;
   }
 
   get reason(): string {

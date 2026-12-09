@@ -25,6 +25,19 @@ export function isLoopbackHostname(hostname: string): boolean {
   return parts.length === 4 && parts.shift() === '127' && parts.every(octet => /^[0-9]{1,3}$/.test(octet));
 }
 
+/**
+ * Whether this page acts as the office owner. On the host that means a loopback address; from
+ * another machine it needs a remote session with full access.
+ */
+export function ownerAccess(policy: AccessInfo = access(), hostname = globalThis.location?.hostname ?? ''): boolean {
+  return policy.remote ? policy.owner === true : isLoopbackHostname(hostname);
+}
+
+/** Whether host actions (open a folder, a file or a preview on the desktop) appear before this person. */
+export function onHost(policy: AccessInfo = access(), hostname = globalThis.location?.hostname ?? ''): boolean {
+  return !policy.remote && isLoopbackHostname(hostname);
+}
+
 export function fallbackAccess(hostname: string): AccessInfo {
   const trustedHost = isLoopbackHostname(hostname);
   return {

@@ -80,7 +80,7 @@ export class ShiftHandoff implements UiComponent {
 
   private available(): boolean {
     const { store } = this.ctx;
-    return !store.replaying && (store.mock || (access().local && !access().remote));
+    return !store.replaying && (store.mock || access().local || access().owner === true);
   }
 
   private current(): boolean {

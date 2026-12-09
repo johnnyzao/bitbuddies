@@ -406,6 +406,9 @@ fn require_local_request(
                     .parse::<std::net::IpAddr>()
                     .is_ok_and(|ip| ip.is_loopback())
         });
+    if remote::Access::remote_owner(remote.as_deref()) && app.config.local {
+        return Ok(());
+    }
     if remote.is_some()
         || !app.config.local
         || !address.is_some_and(|Extension(ConnectInfo(peer))| {

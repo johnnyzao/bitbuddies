@@ -1,6 +1,6 @@
 // The client app: store (data) -> world (canvas) -> UI (panels). Loaded by main.ts after the dictionary
 // active language, because several modules call tr() when loading.
-import { isLoopbackHostname, loadAccess } from './net/access';
+import { loadAccess, ownerAccess } from './net/access';
 import { connectOffice } from './net/office-connection';
 import { OfficeStore } from './net/store';
 import { createWorld } from './world';
@@ -31,9 +31,9 @@ export function start(entryUrl?: string): void {
   const uiRoot = document.getElementById('ui') as HTMLElement;
   const onDaylight = createDaylightPalette();
   const world = createWorld(worldCanvas, store, { onDaylight });
-  const fromCircuit = !store.mock && isLoopbackHostname(location.hostname) && params.get('from') === 'circuit';
+  const fromCircuit = !store.mock && ownerAccess() && params.get('from') === 'circuit';
   const loadCircuitView = () => import('./ui/circuit-view');
-  const circuit = !chatView && !store.mock && isLoopbackHostname(location.hostname)
+  const circuit = !chatView && !store.mock && ownerAccess()
     ? mountCircuitHost(world, worldCanvas, uiRoot, loadCircuitView, () => circuitFallback(
       import.meta.env.VITE_CIRCUIT_ENTRY_URL, location.origin,
       () => fetch('/api/circuit/account', {

@@ -13,4 +13,7 @@ const dictionary = load
   ? load().then((catalog) => registerDictionary(locale, catalog)).catch(() => setLocale('en'))
   : Promise.resolve();
 const entryUrl = import.meta.url;
-void dictionary.then(() => import('./app')).then(app => app.start(entryUrl));
+// Away from the host, the office needs the access policy before deciding what to mount.
+const ready = import('./net/access').then(({ isLoopbackHostname, loadAccess }) =>
+  isLoopbackHostname(location.hostname) ? undefined : loadAccess());
+void Promise.all([dictionary, ready]).then(() => import('./app')).then(app => app.start(entryUrl));

@@ -384,6 +384,12 @@ export interface AccessInfo {
 
   /** Whether Antigravity sessions can start over ACP from the Project Center. */
   antigravity?: boolean;
+
+  /** The office owner: a browser on the host, or a remote session with full access. */
+  owner?: boolean;
+
+  /** Whether this browser runs on the office machine, where host actions such as opening a folder happen. */
+  onHost?: boolean;
 }
 
 /** A session event with the room and agent names known when it was published. */

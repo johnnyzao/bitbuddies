@@ -132,7 +132,7 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
 
   const projectIcons = new ProjectIcons(() => invalidate());
   const loadProjectIcons = () => {
-    if (!store.mock && !root.hidden && access().local && !access().remote) void projectIcons.load();
+    if (!store.mock && !root.hidden && (access().local || access().owner === true)) void projectIcons.load();
   };
   if (!visit && typeof window !== 'undefined') {
     loadProjectIcons();

@@ -13,7 +13,7 @@ use crate::{
     sources::{now, read_json},
 };
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
     response::{
@@ -114,9 +114,13 @@ pub(crate) fn snapshot(state: &App) -> (Value, Vec<Value>) {
     (status, ptys)
 }
 
-pub async fn status(State(state): State<Arc<App>>, headers: HeaderMap) -> ApiResult {
+pub async fn status(
+    State(state): State<Arc<App>>,
+    remote: Option<Extension<crate::remote::Access>>,
+    headers: HeaderMap,
+) -> ApiResult {
     let (mut status, mut ptys) = snapshot(&state);
-    if !bridge::local(&headers, &state) {
+    if !bridge::viewer(&headers, remote.as_deref(), &state) {
         status["antigravity"] = json!(false);
         ptys.retain(|term| term["provider"] != "antigravity");
     }
@@ -432,6 +436,7 @@ fn find(state: &App, id: &str) -> Result<Arc<Terminal>, ApiError> {
 pub async fn input(
     State(state): State<Arc<App>>,
     Path(id): Path<String>,
+    remote: Option<Extension<crate::remote::Access>>,
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Result<StatusCode, ApiError> {
@@ -440,7 +445,7 @@ pub async fn input(
         .filter(|data| data.len() <= 65_536)
         .ok_or_else(bad_input)?;
     if id.starts_with("ag-") {
-        bridge::require_local(&headers, &state)?;
+        bridge::require_local(&headers, remote.as_deref(), &state)?;
         return bridge::input(&state, id, data).await;
     }
     let terminal = find(&state, &id)?;
@@ -472,11 +477,12 @@ fn send_input(terminal: &Terminal, data: &str) -> Result<(), ApiError> {
 pub async fn resize(
     State(state): State<Arc<App>>,
     Path(id): Path<String>,
+    remote: Option<Extension<crate::remote::Access>>,
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Result<StatusCode, ApiError> {
     if id.starts_with("ag-") {
-        bridge::require_local(&headers, &state)?;
+        bridge::require_local(&headers, remote.as_deref(), &state)?;
         return bridge::resize(&state, id, &body).await;
     }
     let terminal = find(&state, &id)?;
@@ -524,11 +530,12 @@ fn terminate(terminal: &Terminal) -> Result<(), ApiError> {
 pub async fn close(
     State(state): State<Arc<App>>,
     Path(id): Path<String>,
+    remote: Option<Extension<crate::remote::Access>>,
     headers: HeaderMap,
     Json(_): Json<Value>,
 ) -> Result<StatusCode, ApiError> {
     if id.starts_with("ag-") {
-        bridge::require_local(&headers, &state)?;
+        bridge::require_local(&headers, remote.as_deref(), &state)?;
         return bridge::close(&state, id).await;
     }
     let terminal = find(&state, &id)?;
@@ -701,10 +708,11 @@ fn valid_resume_id(id: &str) -> bool {
 pub async fn stream(
     State(state): State<Arc<App>>,
     Path(id): Path<String>,
+    remote: Option<Extension<crate::remote::Access>>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     if id.starts_with("ag-") {
-        bridge::require_local(&headers, &state)?;
+        bridge::require_local(&headers, remote.as_deref(), &state)?;
         return bridge::stream(&state, &id);
     }
     let terminal = find(&state, &id)?;

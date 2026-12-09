@@ -57,7 +57,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> io::Result<Option<Options>> 
         match arg.as_str() {
             "-h" | "--help" => {
                 println!(
-                    "remote setup [--user USERNAME] [--name HOSTNAME] [--domain DOMAIN] [--port PORT]\n  [--allow permissions,terminal,messages,spawn|none] [--password-stdin] [--no-service] [--off]"
+                    "remote setup [--user USERNAME] [--name HOSTNAME] [--domain DOMAIN] [--port PORT]\n  [--allow permissions,terminal,messages,spawn|full|none] [--password-stdin] [--no-service] [--off]"
                 );
                 return Ok(None);
             }
@@ -336,11 +336,12 @@ pub fn run(args: impl Iterator<Item = String>) -> io::Result<()> {
         .or_else(|| previous("BITBUDDIES_REMOTE_ALLOW").map(str::to_owned))
         .map(|value| value.trim().to_ascii_lowercase())
         .filter(|value| !value.is_empty());
+    // `full` opens everything the owner does at home, terminals included, so it stands alone.
     if allow.as_deref().is_some_and(|raw| {
-        raw.split(',').any(|part| {
+        (raw.contains("full") && raw.trim() != "full") || raw.split(',').any(|part| {
             !matches!(
                 part.trim(),
-                "permissions" | "terminal" | "messages" | "spawn" | "none"
+                "permissions" | "terminal" | "messages" | "spawn" | "full" | "none"
             )
         })
     }) {
@@ -397,7 +398,7 @@ pub fn run(args: impl Iterator<Item = String>) -> io::Result<()> {
         ("HTTP_PORT", http),
         ("NAME", Some(name.clone())),
         ("DOMAIN", domain.clone()),
-        ("ALLOW", allow),
+        ("ALLOW", allow.clone()),
     ] {
         patch.insert(format!("{REMOTE_PREFIX}{key}"), value);
     }
@@ -417,6 +418,11 @@ pub fn run(args: impl Iterator<Item = String>) -> io::Result<()> {
     }
     if cert.new_ca {
         println!("A new local CA has been created.");
+    }
+    if allow.as_deref() == Some("full") {
+        println!(
+            "Full access: whoever signs in can open terminals and run agents on this machine. Changes are recorded in remote-audit.jsonl."
+        );
     }
     println!(
         "CA certificate: {}",

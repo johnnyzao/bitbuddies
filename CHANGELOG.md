@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- O **acesso remoto** ganha o nível `full` (`bitbuddies-backend remote setup --allow full`). No portátil ou noutro PC, o dono do escritório pode abrir terminais, conversar com Codex, Claude e Antigravity, lançar e parar agentes e entrar no Circuit, tal como no host. As rotas do host e dos agentes locais continuam fechadas, e cada alteração feita à distância fica registada em `remote-audit.jsonl`.
+
 - O **Antigravity CLI** passa a conversar com o BitBuddies também nas sessões abertas no terminal. As mensagens enviadas no Centro de chats entram no turno em curso ou no seguinte, e as perguntas `ask_question` aparecem como cartão respondível no chat e no escritório, também nas sessões da Central de Projetos. Reinicia o Antigravity CLI depois de atualizar para carregar o hook do BitBuddies.
 
 - No **Centro de chats** e no terminal do agente, cada chamada de ferramenta deixa de mostrar o 0 verde e passa a mostrar o ícone pixel art de 16 × 16 px da sua família: ler, editar, procurar, comando, web, navegador, delegar, mensagem entre agentes, pergunta, plano, skill, ferramenta MCP ou outra. O ícone anima enquanto a ferramenta corre, fica em repouso quando termina e passa a vermelho se falhar. Os nomes do Claude, do Codex e do Antigravity partilham as mesmas famílias.

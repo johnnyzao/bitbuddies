@@ -39,7 +39,7 @@ export class SettingsDialog implements UiComponent {
     private owner?: { ctx: UiContext; notifier: Notifier; sound: SoundControl },
   ) {
     this.actions = new SettingsActions({
-      demoAllowed: () => !!owner && !ctx.store.mock && !access().remote,
+      demoAllowed: () => !!owner && !ctx.store.mock && (!access().remote || access().owner === true),
       demoActive: () => !!owner?.ctx.store.liveSnapshot?.meta.demo,
       putDemo: async on => await owner?.ctx.store.setDemo(on) ?? false,
       notificationsOn: () => ctx.prefs.browserNotifications,

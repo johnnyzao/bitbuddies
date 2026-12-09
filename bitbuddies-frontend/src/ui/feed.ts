@@ -1,7 +1,7 @@
 // Activity feed (recollectable bottom panel): latest office events, from the oldest to the most recent.
 import { partsKey } from '../../../shared/appearance';
 import type { AgentInfo, FeedItem } from '../../../shared/types';
-import { access, isLoopbackHostname } from '../net/access';
+import { ownerAccess } from '../net/access';
 import { attachScrollbar } from './component-motion';
 import type { UiComponent, OfficeViewContext } from './context';
 import { h, setHidden, setText } from './dom';
@@ -136,7 +136,7 @@ export class FeedPanel implements UiComponent {
     );
     this.head.update({
       heldCount: open && this.viewport.held ? newCount : 0,
-      replayAvailable: !this.ctx.visit && open && !access().remote && isLoopbackHostname(location.hostname) &&
+      replayAvailable: !this.ctx.visit && open && ownerAccess() &&
         !this.ctx.store.mock && !this.ctx.store.replaying,
       mutedAccounts: hidden.map(id => this.ctx.account(id)?.name ?? id),
       latest: latest ? `${latest.agentName}: ${latest.activity.icon} ${feedText(latest)}` : '',

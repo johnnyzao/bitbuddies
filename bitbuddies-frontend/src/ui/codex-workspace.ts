@@ -1,6 +1,6 @@
 import { tr } from '../../../shared/i18n';
 import type { AgentInfo } from '../../../shared/types';
-import { access, isLoopbackHostname } from '../net/access';
+import { ownerAccess } from '../net/access';
 import type { UiContext } from './context';
 import type { AttachmentLabel } from './project-composer';
 import { projectPathKey } from './project-icons';
@@ -95,7 +95,7 @@ export class CodexWorkspace {
   constructor(private ctx: UiContext) {}
 
   available(): boolean {
-    return !access().remote && isLoopbackHostname(location.hostname) && !this.ctx.store.replaying;
+    return ownerAccess() && !this.ctx.store.replaying;
   }
 
   get ready(): boolean {

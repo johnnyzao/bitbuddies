@@ -1,5 +1,5 @@
 // Top bar: brand, connection, counters, use on account and control buttons.
-import { access, isLoopbackHostname } from '../net/access';
+import { ownerAccess } from '../net/access';
 import type { OfficeViewContext, UiComponent, UiContext } from './context';
 import { OfficeCounterBoard } from './office-counter-board';
 import { OfficeLinkIndicator } from './office-link-indicator';
@@ -367,7 +367,7 @@ export class TopBar implements UiComponent {
     this.version?.render();
     this.toolsButton.classList.toggle('has-update', this.settingsBtn.classList.contains('has-update'));
     if (this.projects) {
-      setHidden(this.projects.button, store.mock || access().remote || !isLoopbackHostname(location.hostname) || store.replaying);
+      setHidden(this.projects.button, store.mock || !ownerAccess() || store.replaying);
       this.projects.render();
     }
     if (this.intelligence) {

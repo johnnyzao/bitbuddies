@@ -16,7 +16,7 @@ type TerminalInputs = {
   interactive: boolean;
   takeover: boolean;
   replay: boolean;
-  access: Pick<AccessInfo, 'terminal' | 'remote'>;
+  access: Pick<AccessInfo, 'terminal' | 'remote' | 'owner'>;
 };
 
 /** Present server-controlled terminal availability without granting any new capability. */
@@ -25,7 +25,7 @@ export function terminalInDrawer(input: TerminalInputs) {
   const label = tr("Open terminal");
   const available = feature && (provider === 'antigravity' && !interactive
     ? transcript && access.terminal
-    : access.terminal || (provider === 'antigravity' && interactive && !access.remote));
+    : access.terminal || (provider === 'antigravity' && interactive && (!access.remote || access.owner === true)));
   const expanded = openId === id;
   const route = id ? interactive ? 'interactive' : !transcript && takeover ? 'external' : 'read' : 'none';
   const badges = { none: '', interactive: tr("interactive"), external: tr("in another terminal"), read: tr("live") };
