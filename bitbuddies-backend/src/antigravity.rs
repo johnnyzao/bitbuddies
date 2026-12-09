@@ -801,6 +801,7 @@ fn hook_spec(exe: &str) -> Value {
     };
     // Questions wait for an answer in the office; the message checks must stay quick.
     json!({
+        "SessionStart": [{"type": "command", "command": command, "timeout": 5}],
         "PreToolUse": [{"matcher": questions::TOOL, "hooks": [{"type": "command", "command": command, "timeout": 86_430}]}],
         "PreInvocation": [{"type": "command", "command": command, "timeout": 5}],
         "Stop": [{"type": "command", "command": command, "timeout": 5}],

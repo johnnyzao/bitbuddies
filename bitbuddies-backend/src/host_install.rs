@@ -237,6 +237,8 @@ fn hook_entry(kind: Kind, event: &str, executable: &Path, opts: &Options) -> Val
                 json!({"type":"command","command":command,"timeout":opts.wait+10,"statusMessage":"Waiting for a response in BitBuddies…"})
             }
             "SessionEnd" => json!({"type":"command","command":command,"timeout":1}),
+            // Codex waits for this one, because the session starts with what it answers.
+            "SessionStart" => json!({"type":"command","command":command,"timeout":5}),
             _ => json!({"type":"command","command":command,"async":true,"timeout":5}),
         }
     } else {
@@ -818,6 +820,8 @@ mod tests {
         assert_eq!(settings["hooks"]["SessionStart"][0]["hooks"][0], other);
         assert_eq!(settings["hooks"]["SessionStart"][0]["matcher"], "*");
         assert_eq!(settings["hooks"][PERMISSION][0]["hooks"][0]["timeout"], 50);
+        assert!(settings["hooks"]["SessionStart"][1]["hooks"][0].get("async").is_none());
+        assert_eq!(settings["hooks"]["Stop"][0]["hooks"][0]["async"], true);
         update_hooks(&mut settings, Kind::Codex, None).unwrap();
         assert_eq!(
             settings["hooks"]["SessionStart"][0]["hooks"],

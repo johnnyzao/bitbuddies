@@ -201,6 +201,20 @@ fn codex_home(input: &Value) -> Option<PathBuf> {
     Some(home.join(".codex"))
 }
 
+/// Tells a starting session how to show a web page in the office. Only when an office is there to show it.
+async fn preview_instructions(client: &Client, base: &str, port: u16, session: Option<&str>) -> Option<String> {
+    let (code, health) = call(client, Method::GET, format!("{base}/api/health"), None, Duration::from_millis(1_500)).await?;
+    if code != StatusCode::OK || health["ok"] != true {
+        return None;
+    }
+    let exe = env::current_exe().ok()?;
+    Some(crate::previews::instructions(&display_path(&exe), port, session))
+}
+
+fn session_context(text: String) -> Value {
+    json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":text}})
+}
+
 async fn run(
     provider: Provider,
     input: &Value,
@@ -254,6 +268,9 @@ async fn run(
             }
             None => None,
         };
+        if event == "SessionStart" && response.is_some() {
+            return preview_instructions(&client, &base, config.port, Some(session)).await.map(session_context);
+        }
         if event != PERMISSION || response.is_none() {
             return None;
         }
@@ -266,6 +283,9 @@ async fn run(
             permission.insert("turn_id".into(), json!(turn));
         }
     } else {
+        if event == Some("SessionStart") {
+            return preview_instructions(&client, &base, config.port, None).await.map(session_context);
+        }
         if input.get("hook_event_name").is_some() && event != Some(PERMISSION) {
             return None;
         }
@@ -372,6 +392,11 @@ async fn antigravity(input: &Value, config: HookConfig) -> Option<Value> {
                 _ => None,
             }).unwrap_or(fallback))
         }
+        "SessionStart" => Some(
+            preview_instructions(&client, &base, config.port, Some(conversation))
+                .await
+                .map_or(json!({}), |text| json!({"injectSteps":[{"systemMessage":{"systemMessage":text}}]})),
+        ),
         "PreInvocation" | "Stop" => {
             let stop = event == "Stop";
             // A stop for any other reason (an error, a cancel) must stay a stop.

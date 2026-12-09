@@ -1,6 +1,17 @@
 {
-  "description": "Start the native BitBuddies permission bridge. When it cannot handle a request, Claude Code keeps its regular terminal prompt.",
+  "description": "Start the native BitBuddies permission bridge and tell each session how to show a web page in the office. When the bridge cannot handle a request, Claude Code keeps its regular terminal prompt.",
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${BITBUDDIES_INTEGRATION_BIN:-bitbuddies-backend}\" bitbuddies-claude-permission-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "PermissionRequest": [
       {
         "matcher": "*",

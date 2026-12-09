@@ -59,9 +59,12 @@ prazo de 2 s de cada pergunta ao BitBuddies (`$.http.fetch` não aceita AbortSig
 ## `bitbuddies-permissions` — responder permissões pelo escritório
 
 O plugin corre `bitbuddies-backend bitbuddies-claude-permission-hook`. O comando `bitbuddies-backend mod install`
-configura `BITBUDDIES_INTEGRATION_BIN` no perfil para o Claude Code encontrar o execut?vel. O hook
-envia o pedido ao BitBuddies local e espera at? cinco minutos. A porta e a espera s?o configuradas com
-`BITBUDDIES_PORT` e `BITBUDDIES_PERMISSION_TIMEOUT`. Quando o escrit?rio est? indispon?vel, o pedido segue no terminal.
+configura `BITBUDDIES_INTEGRATION_BIN` no perfil para o Claude Code encontrar o executável. O hook
+envia o pedido ao BitBuddies local e espera até cinco minutos. A porta e a espera são configuradas com
+`BITBUDDIES_PORT` e `BITBUDDIES_PERMISSION_TIMEOUT`. Quando o escritório está indisponível, o pedido segue no terminal.
+
+O mesmo comando corre no início de cada sessão (`SessionStart`). Se o escritório responder, ensina ao agente como mostrar
+uma página web ao lado da conversa com `preview open`. Um executável anterior a esta versão ignora o evento.
 
 `claude plugin validate --strict mod/bitbuddies-permissions`: `✔ Validation passed` (o validador também confere o
 esquema do `hooks.json`).

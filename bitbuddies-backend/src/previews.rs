@@ -707,15 +707,38 @@ pub(crate) async fn link(
     Ok(Json(json!({"url": format!("{scheme}://{name}:{port}{ENTER}?t={secret}")})))
 }
 
-/// `bitbuddies-backend preview open --port PORT [--label TEXT] [--project NAME] [--session ID]`
+/// What an agent reads when its session starts, so it shows a page without being told how.
+/// `session` goes into the command for the engines that do not name it to the commands they run.
+pub(crate) fn instructions(exe: &str, office: u16, session: Option<&str>) -> String {
+    let exe = if cfg!(windows) { exe.replace('\\', "/") } else { exe.to_owned() };
+    let plain = exe.chars().all(|c| c.is_alphanumeric() || "/:._-".contains(c));
+    let (exe, note) = if plain {
+        (exe, "")
+    } else {
+        (format!("\"{exe}\""), " In PowerShell, put `& ` before the command.")
+    };
+    let office = if office == 4747 { String::new() } else { format!(" --office {office}") };
+    let session = session.map(|id| format!(" --session {id}")).unwrap_or_default();
+    format!(
+        "The user follows this session in BitBuddies, which can show a web page beside the conversation, \
+         also when the user is on another computer. Whenever you leave a dev server or a static file server \
+         running for a page the user will want to see, register its port once, while the server is running:\n\
+         {exe} preview open --port PORT --label \"SHORT NAME\"{office}{session}\n\
+         Do it without being asked, then tell the user that the page is open beside the chat. This only shows \
+         the page to the user: keep checking your work with your own browser or tests. Do not register servers \
+         without a page, such as an API. If the command fails, carry on and give the user the address.{note}"
+    )
+}
+
+/// `bitbuddies-backend preview open --port PORT [--label TEXT] [--project NAME] [--session ID] [--office PORT]`
 /// and `preview close ID`: what an agent runs on the host to show its dev server in the office.
 /// Claude Code and Codex name their session to the commands they run, so `--session` is optional there.
 pub fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = args.collect();
-    let usage = "preview open --port PORT [--label TEXT] [--project NAME] [--session ID] | preview close ID";
+    let usage = "preview open --port PORT [--label TEXT] [--project NAME] [--session ID] [--office PORT] | preview close ID [--office PORT]";
     let option = |name: &str| args.windows(2).find(|pair| pair[0] == name).map(|pair| pair[1].clone());
-    let port = crate::config::setting("BITBUDDIES_PORT")
-        .ok()
+    let port = option("--office")
+        .or_else(|| crate::config::setting("BITBUDDIES_PORT").ok())
         .and_then(|port| port.trim().parse::<u16>().ok())
         .unwrap_or(4747);
     let base = format!("http://127.0.0.1:{port}/api/host/previews");
@@ -773,6 +796,16 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error:
 mod tests {
     use super::*;
     use tokio::net::TcpStream;
+
+    #[test]
+    fn the_instructions_give_a_command_that_runs_in_any_shell() {
+        let text = instructions("/opt/bitbuddies-backend", 4747, None);
+        assert!(text.contains("\n/opt/bitbuddies-backend preview open --port PORT --label \"SHORT NAME\"\n"));
+        let text = instructions("/my tools/bitbuddies-backend", 5847, Some("thread-1"));
+        assert!(text.contains("\n\"/my tools/bitbuddies-backend\" preview open --port PORT"));
+        assert!(text.contains(" --office 5847 --session thread-1\n"));
+        assert!(text.ends_with("In PowerShell, put `& ` before the command."));
+    }
 
     #[tokio::test]
     async fn in_docker_the_host_bridge_carries_each_preview_connection() {
