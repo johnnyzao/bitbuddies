@@ -82,7 +82,7 @@ A referência é o navegador integrado do ChatGPT/Codex. A captura mostra o cart
 ### Progresso
 
 - **Cartão e painel.** Em 9 de dezembro de 2026, o utilizador escolheu o cartão B, «Janela», da preview `previews-painel`. O Centro de chats mostra o cartão no turno em que a pré-visualização apareceu e abre a página num painel ao lado da conversa, com navegação, recarga, largura ajustável, ecrã inteiro e abertura no browser. Os estados são a arrancar, disponível, a atualizar e indisponível.
-- **Agentes instruídos.** O hook `SessionStart` de cada motor ensina o comando `preview open` ao agente quando o escritório responde. Ensaiado com agentes verdadeiros: no Claude Code e no Antigravity através do hook, no Codex com a mesma instrução passada em `developer_instructions`. Falta confirmar no Codex a entrega pelo hook, que depende da aprovação em `/hooks`.
+- **Agentes instruídos.** O hook `SessionStart` de cada motor ensina o comando `preview open` ao agente quando o escritório responde. Ensaiado com agentes verdadeiros do Claude Code, do Codex e do Antigravity, que registaram a página sem lhes ser pedido. No Codex, os comandos instalados precisam de aprovação em `/hooks`.
 - **Por fazer.** Pedir alterações sobre a página. Estado de erro de compilação, que precisa de um diagnóstico fiável do servidor (o Vite e o Next já mostram o erro dentro da própria página). Servir HTML estático sem servidor de desenvolvimento. Colar um URL.
 
 ### Abrir, experimentar e acompanhar
