@@ -232,7 +232,7 @@ fn hook_entry(kind: Kind, event: &str, executable: &Path, opts: &Options) -> Val
     let command = shell_path(executable);
     if kind == Kind::Codex {
         let command = format!("{command} {CODEX_HOOK}");
-        match event {
+        let mut entry = match event {
             PERMISSION => {
                 json!({"type":"command","command":command,"timeout":opts.wait+10,"statusMessage":"Waiting for a response in BitBuddies…"})
             }
@@ -240,7 +240,12 @@ fn hook_entry(kind: Kind, event: &str, executable: &Path, opts: &Options) -> Val
             // Codex waits for this one, because the session starts with what it answers.
             "SessionStart" => json!({"type":"command","command":command,"timeout":5}),
             _ => json!({"type":"command","command":command,"async":true,"timeout":5}),
+        };
+        if cfg!(windows) {
+            // Codex cannot start a command that begins with a quote there. `command` still names the entry as ours.
+            entry["commandWindows"] = json!(crate::antigravity::windows_command(&display_path(executable), CODEX_HOOK));
         }
+        entry
     } else {
         let mut command = format!("{command} {CLAUDE_HOOK}");
         if opts.port != 4747 {
@@ -828,6 +833,18 @@ mod tests {
             json!([other, external])
         );
         assert_eq!(settings["notes"], "kept");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn codex_hooks_start_without_a_leading_quote_on_windows() {
+        let options = parse(Kind::Codex, ["install".to_owned()].into_iter()).unwrap().unwrap();
+        let plain = hook_entry(Kind::Codex, "SessionStart", Path::new(r"C:\Tools\bitbuddies-backend.exe"), &options);
+        assert_eq!(plain["commandWindows"], format!(r"C:\Tools\bitbuddies-backend.exe {CODEX_HOOK}"));
+        assert!(managed_handler(&plain, Kind::Codex));
+        let spaced = hook_entry(Kind::Codex, "Stop", Path::new(r"C:\My Tools\bitbuddies-backend.exe"), &options);
+        assert!(spaced["commandWindows"].as_str().unwrap().starts_with("powershell.exe "));
+        assert!(managed_handler(&spaced, Kind::Codex));
     }
 
     #[test]

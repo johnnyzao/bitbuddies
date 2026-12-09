@@ -57,7 +57,7 @@ Para reduzir também os pedidos de permissão nas sessões `agy` abertas fora do
 
 Compile com `cargo build --locked` ou execute os comandos abaixo através de Cargo. Os atalhos npm também iniciam o binário Rust. Os instaladores registam o caminho do executável que os invocou. Para selecionar outro caminho estável, defina `BITBUDDIES_INTEGRATION_BIN`.
 
-- Na pasta do projeto BitBuddies, `npm run codex:install` migra os hooks do Codex. Confirme os novos comandos em `/hooks` no Codex, pois a confiança está associada ao comando instalado.
+- Na pasta do projeto BitBuddies, `npm run codex:install` migra os hooks do Codex. Confirme os novos comandos em `/hooks` no Codex, pois a confiança está associada ao comando instalado. No Windows, cada entrada traz também `commandWindows`, porque o Codex não consegue lançar um comando que comece por aspas.
 - `bitbuddies-backend hooks install` migra o hook de permissões direto do Claude Code no `settings.json`.
 - `bitbuddies-backend mod install` instala ou atualiza o marketplace e os plugins do Claude Code. O plugin de permissões invoca o binário Rust. A instalação remove o hook direto e o tap de quotas quando os plugins correspondentes assumem essas funções.
 - O [guia de distribuição dos plugins](CLAUDE-CODE-PLUGINS.md) descreve a instalação por Git, a migração de um catálogo local e a validação isolada.
