@@ -1638,14 +1638,9 @@ kbd {
   border: 1px solid var(--bb-structure);
 }
 
-.feature-demo p,
-.feature-demo figcaption {
+.feature-demo p {
   margin-block: 0 10px;
   color: var(--bb-muted);
-}
-
-.feature-demo figcaption {
-  margin-block: 8px 0;
 }
 
 .page-section--basement {

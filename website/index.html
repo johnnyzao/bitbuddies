@@ -139,10 +139,6 @@
         <div class="page-inner">
           <!-- Section 1: Abertura / Miradouro (P4) -->
           <section id="sec-hero" class="page-section page-section--hero" data-floor="4" data-station="turno-noite">
-            <div class="section-head">
-              <span class="section-kicker" id="hero-kicker">PISO 4 · MIRADOURO</span>
-            </div>
-
             <div class="hero-status-pill" id="hero-status-pill">
               <span class="hero-status-dot" aria-hidden="true"></span>
               <span id="hero-status-text">Open source · 100% local · MIT</span>
@@ -208,9 +204,6 @@
 
           <!-- Section 1b: Piso 4 — Sala de Planeamento & Sala de Revisão -->
           <section id="sec-p4-rooms" class="page-section page-section--alt" data-floor="4" data-station="planning-board">
-            <div class="section-head">
-              <span class="section-kicker" id="p4-kicker">PISO 4 · PLANEAMENTO &amp; REVISÃO</span>
-            </div>
             <h2 id="p4-title">Do plano à entrega</h2>
             <div class="feature-demos">
               <article id="p4-room-planning" class="feature-demo pixel-card">
@@ -233,7 +226,6 @@
           <!-- Section 2: Agentes & Os 3 Motores (P3) -->
           <section id="sec-engines" class="page-section" data-floor="3" data-station="codex-desk">
             <div class="section-head">
-              <span class="section-kicker" id="engines-kicker">PISO 3 · AGENTES</span>
               <span class="sync-pill">Codex · Claude Code · Antigravity CLI</span>
             </div>
             <h2 id="engines-title">Os três motores no mesmo escritório</h2>
@@ -268,25 +260,20 @@
 
           <!-- Section 3: Chat center (P2) -->
           <section id="sec-central" class="page-section page-section--alt" data-floor="2" data-station="chat-center">
-            <div class="section-head">
-              <span class="section-kicker" id="central-kicker">PISO 2 · CENTRO DE CHATS</span>
-            </div>
             <h2 id="central-title">A tua estação de trabalho para agentes</h2>
             <p class="section-copy" id="central-copy">
               O <strong>Centro de chats</strong> é uma alternativa ao chat do IDE e às apps do ChatGPT e do Claude quando trabalhas com agentes. Fala com Codex, Claude Code e Antigravity CLI, responde a pedidos de aprovação e abre páginas ao lado da conversa.
             </p>
-            <figure class="feature-demo pixel-card">
-              <video controls playsinline preload="none" width="960" height="600" poster="assets/shots/centro-de-chats.webp" aria-describedby="central-caption">
+            <div class="feature-demo pixel-card">
+              <video controls playsinline preload="none" width="960" height="600" poster="assets/shots/centro-de-chats.webp" aria-labelledby="central-title">
                 <source src="assets/shots/centro-de-chats.mp4" type="video/mp4">
               </video>
-              <figcaption class="shot-caption" id="central-caption">Um pedido e uma resposta de demonstração no Centro de chats com Claude Code.</figcaption>
-            </figure>
+            </div>
           </section>
 
           <!-- Section 4: O Meu Dia, Quotas & Telemóvel (P2) -->
           <section id="sec-day" class="page-section" data-floor="2" data-station="my-day">
             <div class="section-head">
-              <span class="section-kicker" id="day-kicker">PISO 2 · O MEU DIA &amp; QUOTAS</span>
               <span class="sync-pill" id="day-sync-pill">Diário · 500 eventos · Telemóvel</span>
             </div>
             <h2 id="day-title">O meu dia, Quotas e Telemóvel</h2>
@@ -299,9 +286,6 @@
 
           <!-- Section 5: BitBuddies Circuit (P1 / Rua partilhada) -->
           <section id="sec-circuit" class="page-section page-section--alt" data-floor="1" data-station="circuit-portal">
-            <div class="section-head">
-              <span class="section-kicker" id="circuit-kicker">PISO 1 · BITBUDDIES CIRCUIT</span>
-            </div>
             <h2 id="circuit-title">BitBuddies Circuit</h2>
             <p class="section-copy" id="circuit-copy">
               Uma rua partilhada à porta do escritório. Na aplicação, cada conta tem uma morada e pode receber visitas só de leitura, com acesso a salas e estados públicos, sem expor código nem terminais.
@@ -312,9 +296,6 @@
 
           <!-- Basement: quick start, FAQ and footer -->
           <section id="sec-start" class="page-section page-section--basement" data-floor="0" data-station="quick-start">
-            <div class="section-head">
-              <span class="section-kicker" id="start-kicker">CAVE · ARRANQUE RÁPIDO</span>
-            </div>
             <h2 id="start-title">Experimenta em dois minutos</h2>
             <p class="section-copy" id="start-copy">
               Testa imediatamente com o simulador <code>?mock=1</code> no navegador ou liga o servidor Rust e a ponte Docker às tuas sessões locais.
@@ -325,9 +306,6 @@
 
           <!-- Section 7: Dúvidas Frequentes (FAQ) + Rodapé -->
           <section id="sec-faq" class="page-section page-section--alt page-section--basement" data-floor="0" data-station="help-desk">
-            <div class="section-head">
-              <span class="section-kicker" id="faq-kicker">CAVE · DÚVIDAS FREQUENTES</span>
-            </div>
             <h2 id="faq-title">Dúvidas frequentes</h2>
             <div id="faq-host" class="faq-list"></div>
 

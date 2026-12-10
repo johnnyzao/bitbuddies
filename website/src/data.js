@@ -376,7 +376,6 @@ export const STATIONS = [
     x: 162,
     yOffset: -24,
     hitHalfW: 26,
-    kicker: 'PISO 4 · MIRADOURO',
     label: '01 · Turno da noite',
     sectionId: 'sec-hero',
   },
@@ -386,7 +385,6 @@ export const STATIONS = [
     x: 262,
     yOffset: -18,
     hitHalfW: 32,
-    kicker: 'PISO 4 · SALA DE REVISÃO',
     label: 'Sala de Revisão',
     sectionId: 'sec-p4-rooms',
     roomFocus: 'review',
@@ -397,7 +395,6 @@ export const STATIONS = [
     x: 368,
     yOffset: -42,
     hitHalfW: 28,
-    kicker: 'PISO 4 · SALA DE PLANEAMENTO',
     label: 'Sala de Planeamento',
     sectionId: 'sec-p4-rooms',
     roomFocus: 'planning',
@@ -407,7 +404,6 @@ export const STATIONS = [
     floor: 3,
     x: 158,
     yOffset: -42,
-    kicker: 'PISO 3 · CODEX',
     label: 'Crisóstomo · Codex',
     agentId: 'crisostomo',
     sectionId: 'agent-crisostomo',
@@ -417,7 +413,6 @@ export const STATIONS = [
     floor: 3,
     x: 252,
     yOffset: -42,
-    kicker: 'PISO 3 · CLAUDE CODE',
     label: 'Urraca · Claude Code',
     agentId: 'urraca',
     sectionId: 'agent-urraca',
@@ -427,7 +422,6 @@ export const STATIONS = [
     floor: 3,
     x: 346,
     yOffset: -42,
-    kicker: 'PISO 3 · ANTIGRAVITY CLI',
     label: 'Isilda · Antigravity CLI',
     agentId: 'isilda',
     sectionId: 'agent-isilda',
@@ -437,7 +431,6 @@ export const STATIONS = [
     floor: 2,
     x: 158,
     yOffset: -28,
-    kicker: 'PISO 2 · CENTRAL',
     label: 'Centro de chats',
     sectionId: 'sec-central',
   },
@@ -446,7 +439,6 @@ export const STATIONS = [
     floor: 2,
     x: 290,
     yOffset: -30,
-    kicker: 'PISO 2 · O MEU DIA',
     label: 'O meu dia & Quotas',
     sectionId: 'sec-day',
   },
@@ -473,7 +465,6 @@ export const STATIONS = [
     floor: 1,
     x: 368,
     yOffset: -34,
-    kicker: 'PISO 1 · BITBUDDIES CIRCUIT',
     label: 'BitBuddies Circuit →',
     sectionId: 'sec-circuit',
     isCircuitPortal: true,
@@ -639,7 +630,6 @@ export const I18N_DATA = {
       },
     },
     hero: {
-      kicker: 'PISO 4 · MIRADOURO',
       statusPill: 'Open source · 100% local · MIT',
       titlePrefix: 'Os teus agentes de',
       titleAnd: 'e',
@@ -662,7 +652,6 @@ export const I18N_DATA = {
       shotCaptionRest: '— Os dois bits testam um circuito na oficina de topo. Faz scroll nesta página para percorrer cada piso do edifício em direto.',
     },
     p4: {
-      kicker: 'PISO 4 · PLANEAMENTO & REVISÃO',
       title: 'Do plano à entrega',
       planningTitle: 'Sala de Planeamento',
       planningCopy: 'Abre o quadro, escreve uma nota e organiza o trabalho por secções.',
@@ -670,7 +659,6 @@ export const I18N_DATA = {
       reviewCopy: 'Liga a TV da sala e experimenta a página interativa sem sair da entrega.',
     },
     engines: {
-      kicker: 'PISO 3 · AGENTES',
       title: 'Os três motores no mesmo escritório',
       copy: 'Cada sessão ganha uma personagem no mapa. Vê o estado real de cada agente, experimenta pedidos de aprovação ou comandos em curso e acompanha os subagentes no mesmo ecrã.',
       spotlightTitle: 'Acesso direto aos 3 motores',
@@ -680,7 +668,7 @@ export const I18N_DATA = {
       tabUrraca: 'Claude Code · Urraca',
       tabIsilda: 'Antigravity CLI · Isilda',
       roomPrefix: 'Sala',
-      viewFloor3: 'Ver no Piso 3',
+      viewInOffice: 'Ver no escritório',
       subagentLabel: 'Subagente:',
       tasksLabel: 'Tarefas',
       roomProgress: 'Progresso da sala:',
@@ -732,13 +720,10 @@ export const I18N_DATA = {
       },
     },
     central: {
-      kicker: 'PISO 2 · CENTRO DE CHATS',
       title: 'A tua estação de trabalho para agentes',
       copy: 'O <strong>Centro de chats</strong> é uma alternativa ao chat do IDE e às apps do ChatGPT e do Claude quando trabalhas com agentes. Fala com Codex, Claude Code e Antigravity CLI, responde a pedidos de aprovação e abre páginas ao lado da conversa.',
-      caption: 'Um pedido e uma resposta de demonstração no Centro de chats com Claude Code.',
     },
     day: {
-      kicker: 'PISO 2 · O MEU DIA & QUOTAS',
       syncPill: 'Diário · 500 eventos · Telemóvel',
       title: 'O meu dia, Quotas e Telemóvel',
       copy: 'Consulta o tempo de trabalho por hora, o registo dos últimos <strong>500 eventos</strong> e as janelas de quota em tempo real — tanto no computador como no telemóvel.',
@@ -751,7 +736,6 @@ export const I18N_DATA = {
       ],
     },
     circuit: {
-      kicker: 'PISO 1 · BITBUDDIES CIRCUIT',
       title: 'BitBuddies Circuit',
       copy: 'Uma rua partilhada à porta do escritório. Na aplicação, cada conta tem uma morada e pode receber visitas só de leitura, com acesso a salas e estados públicos, sem expor código nem terminais.',
       btnEnter: 'Entrar no Circuit →',
@@ -759,7 +743,6 @@ export const I18N_DATA = {
       houses: CIRCUIT_HOUSES,
     },
     start: {
-      kicker: 'CAVE · ARRANQUE RÁPIDO',
       title: 'Experimenta em dois minutos',
       copy: 'Testa imediatamente com o simulador <code>?mock=1</code> no navegador ou liga o servidor Rust e a ponte Docker às tuas sessões locais.',
       copyBtn: 'Copiar comandos',
@@ -771,7 +754,6 @@ export const I18N_DATA = {
       cardRightBody: '<strong>Rust + Cargo estável</strong>. O BitBuddies lê <code>~/Projects</code> (configurável por <code>BITBUDDIES_PROJECTS_DIR</code>).',
     },
     faq: {
-      kicker: 'CAVE · DÚVIDAS FREQUENTES',
       title: 'Dúvidas frequentes',
       items: FAQ_ITEMS,
     },
@@ -951,7 +933,6 @@ export const I18N_DATA = {
       },
     },
     hero: {
-      kicker: 'FLOOR 4 · LOOKOUT',
       statusPill: 'Open source · 100% local · MIT',
       titlePrefix: 'Your',
       titleAnd: 'and',
@@ -974,7 +955,6 @@ export const I18N_DATA = {
       shotCaptionRest: '— Both bits test a circuit in the rooftop workshop. Scroll down this page to ride through every floor of the building live.',
     },
     p4: {
-      kicker: 'FLOOR 4 · PLANNING & REVIEW',
       title: 'From plan to delivery',
       planningTitle: 'Planning Room',
       planningCopy: 'Open the board, write a sticky note and organise work into sections.',
@@ -982,7 +962,6 @@ export const I18N_DATA = {
       reviewCopy: 'Turn on the TV and try an interactive page without leaving the delivery.',
     },
     engines: {
-      kicker: 'FLOOR 3 · AGENTS',
       title: 'All three engines in the same office',
       copy: 'Every session becomes a character on the map. See each agent’s real status, test approval prompts or running commands, and follow subagents on the same screen.',
       spotlightTitle: 'Direct access to all 3 engines',
@@ -992,7 +971,7 @@ export const I18N_DATA = {
       tabUrraca: 'Claude Code · Urraca',
       tabIsilda: 'Antigravity CLI · Isilda',
       roomPrefix: 'Room',
-      viewFloor3: 'View on Floor 3',
+      viewInOffice: 'View in the office',
       subagentLabel: 'Subagent:',
       tasksLabel: 'Tasks',
       roomProgress: 'Room progress:',
@@ -1044,13 +1023,10 @@ export const I18N_DATA = {
       },
     },
     central: {
-      kicker: 'FLOOR 2 · CHAT CENTER',
       title: 'Your workspace for agents',
       copy: 'The <strong>Chat Center</strong> is an alternative to IDE chat and the ChatGPT and Claude apps when working with agents. Talk to Codex, Claude Code and Antigravity CLI, respond to approval requests and open pages alongside the conversation.',
-      caption: 'A sample request and reply in the Chat Center with Claude Code.',
     },
     day: {
-      kicker: 'FLOOR 2 · MY DAY & QUOTAS',
       syncPill: 'Journal · 500 events · Mobile',
       title: 'My day, Quotas & Mobile',
       copy: 'Inspect active hours, the last <strong>500 events</strong> journal and real-time quota windows — on desktop as well as on your phone.',
@@ -1063,7 +1039,6 @@ export const I18N_DATA = {
       ],
     },
     circuit: {
-      kicker: 'FLOOR 1 · BITBUDDIES CIRCUIT',
       title: 'BitBuddies Circuit',
       copy: 'A shared street at your office door. In the app, each account has an address and can welcome read-only visits that show public rooms and statuses, without exposing code or terminals.',
       btnEnter: 'Enter the Circuit →',
@@ -1125,7 +1100,6 @@ export const I18N_DATA = {
       ],
     },
     start: {
-      kicker: 'BASEMENT · QUICK START',
       title: 'Try it in two minutes',
       copy: 'Test right away in your browser with the <code>?mock=1</code> simulator or connect the Rust server and Docker bridge to your local sessions.',
       copyBtn: 'Copy commands',
@@ -1162,7 +1136,6 @@ export const I18N_DATA = {
       cardRightBody: '<strong>Stable Rust + Cargo</strong>. BitBuddies reads <code>~/Projects</code> (configurable via <code>BITBUDDIES_PROJECTS_DIR</code>).',
     },
     faq: {
-      kicker: 'BASEMENT · FAQ',
       title: 'Frequently asked questions',
       items: [
         {

@@ -314,7 +314,6 @@ function applyStaticTranslations() {
   if (pageScrollThumbEl) pageScrollThumbEl.setAttribute('aria-label', c.stage.scrollAria);
 
   // Hero
-  setText('hero-kicker', c.hero.kicker);
   setText('hero-status-text', c.hero.statusPill);
   setText('hero-title-prefix', c.hero.titlePrefix);
   setText('hero-title-and', c.hero.titleAnd);
@@ -331,14 +330,12 @@ function applyStaticTranslations() {
   setText('hero-meta-c', c.hero.metaLineC);
 
   // P4 & Section Headers
-  setText('p4-kicker', c.p4.kicker);
   setText('p4-title', c.p4.title);
   setText('planning-title', c.p4.planningTitle);
   setText('planning-copy', c.p4.planningCopy);
   setText('review-title', c.p4.reviewTitle);
   setText('review-copy', c.p4.reviewCopy);
 
-  setText('engines-kicker', c.engines.kicker);
   setText('engines-title', c.engines.title);
   setText('engines-copy', c.engines.copy);
   setText('spotlight-title', c.engines.spotlightTitle);
@@ -354,25 +351,19 @@ function applyStaticTranslations() {
     if (tabMap[k]) tab.textContent = tabMap[k];
   });
 
-  setText('central-kicker', c.central.kicker);
   setText('central-title', c.central.title);
   setHtml('central-copy', c.central.copy);
-  setText('central-caption', c.central.caption);
 
-  setText('day-kicker', c.day.kicker);
   setText('day-sync-pill', c.day.syncPill);
   setText('day-title', c.day.title);
   setHtml('day-copy', c.day.copy);
 
-  setText('circuit-kicker', c.circuit.kicker);
   setText('circuit-title', c.circuit.title);
   setText('circuit-copy', c.circuit.copy);
 
-  setText('start-kicker', c.start.kicker);
   setText('start-title', c.start.title);
   setHtml('start-copy', c.start.copy);
 
-  setText('faq-kicker', c.faq.kicker);
   setText('faq-title', c.faq.title);
 
   // Footer
@@ -1362,7 +1353,7 @@ function renderCrisostomoCard(ag) {
           <span>${escapeHtml(e.roomPrefix)} <code>${escapeHtml(ag.project)}</code></span>
         </div>
         <button type="button" class="btn-ghost" data-focus-stage="crisostomo" style="padding:3px 8px;font-size:0.88rem;">
-          ${escapeHtml(e.viewFloor3)}
+          ${escapeHtml(e.viewInOffice)}
         </button>
       </div>
 
@@ -1424,7 +1415,7 @@ function renderUrracaCard(ag) {
           <span>${escapeHtml(e.roomPrefix)} <code>${escapeHtml(ag.project)}</code></span>
         </div>
         <button type="button" class="btn-ghost" data-focus-stage="urraca" style="padding:3px 8px;font-size:0.88rem;">
-          ${escapeHtml(e.viewFloor3)}
+          ${escapeHtml(e.viewInOffice)}
         </button>
       </div>
 
@@ -1501,7 +1492,7 @@ function renderIsildaCard(ag) {
           <span>${escapeHtml(e.roomPrefix)} <code>${escapeHtml(ag.project)}</code></span>
         </div>
         <button type="button" class="btn-ghost" data-focus-stage="isilda" style="padding:3px 8px;font-size:0.88rem;">
-          ${escapeHtml(e.viewFloor3)}
+          ${escapeHtml(e.viewInOffice)}
         </button>
       </div>
 
