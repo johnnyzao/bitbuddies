@@ -54,4 +54,6 @@ O vídeo `website/assets/shots/turno-do-dia.mp4` combina uma entrada de 1,2 s de
 
 ## Capturas do README
 
+A vista geral em `docs/images/readme/escritorio.png` foi atualizada com uma captura do cliente BitBuddies no Chrome, em modo de demonstração e sem decoração sazonal.
+
 A imagem `docs/images/readme/centro-de-chats.webp` foi capturada no Chrome com o cliente BitBuddies em modo de demonstração e uma transcrição fictícia. Os projetos, agentes e dados do painel Sessão são simulados. A imagem da TV da Sala de Revisão reutiliza o poster do vídeo de demonstração do website.

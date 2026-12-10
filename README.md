@@ -43,7 +43,7 @@
 
 Cada sessão aparece como uma personagem na sala do projeto. Abre a ficha de um agente para veres o que está a fazer e acompanha os acontecimentos recentes na **Fita de bits**.
 
-[![Escritório em pixel art com uma sala por projeto, a lista de agentes à esquerda e a Fita de bits em baixo.](docs/images/readme/escritorio.png)](docs/images/readme/escritorio.png)
+[![Vista geral do escritório em simulação, com a Receção e as salas de Revisão, Planeamento e Inteligência no mapa, projetos à esquerda e a Fita de bits em baixo.](docs/images/readme/escritorio.png)](docs/images/readme/escritorio.png)
 
 As capturas desta visita usam o modo de demonstração e dados fictícios. Clica numa imagem para a ver em tamanho original.
 
@@ -121,8 +121,8 @@ Cada agente mantém a sua própria sessão. O BitBuddies distribui o pedido e, q
   <tr>
     <td width="52%"><a href="docs/images/readme/passagem-turno.png"><img src="docs/images/readme/passagem-turno.png" alt="Janela Passagem de Turno com um pedido de permissão por responder e o resumo da atividade agrupado por projeto." /></a></td>
     <td>
-      <b>Voltaste ao computador?</b> A receção abre a <b>Passagem de Turno</b>: o que precisa de uma resposta, a atividade de cada projeto desde a última consulta e as entregas, com atalhos para cada sessão. Não precisas de dizer quando sais ou voltas.<br /><br />
-      O <b>Boletim</b> junta os pedidos que esperam por ti. <b>Próximo pedido</b> (<kbd>P</kbd> ou <kbd>Alt</kbd>+<kbd>J</kbd>) salta para o seguinte, e o <b>Mini-Boletim</b> mostra a mesma fila num canto do escritório. Nos navegadores que o suportam, podes destacá-lo para uma janela própria.
+      <b>Passagem de Turno.</b> Abre-a na Receção ou em <b>Mais ferramentas</b>. Mostra os pedidos por responder, a atividade por projeto e as entregas desde a última consulta, com atalhos para as sessões.<br /><br />
+      O <b>Boletim</b> continua a reunir os pedidos pendentes. Usa <b>Próximo pedido</b> (<kbd>P</kbd> ou <kbd>Alt</kbd>+<kbd>J</kbd>) para passar ao seguinte. A janela flutuante do <b>Mini-Boletim</b> foi removida.
     </td>
   </tr>
 </table>
@@ -159,7 +159,6 @@ Clica nas zonas do corpo ao espelho para mudar rosto, cabelo, roupa e acessório
 | **Circuito de bits** | Os agentes agrupados por projeto e o estado de cada sessão. |
 | **Fita de bits** | Os acontecimentos à medida que chegam, sem sair do mapa. |
 | **Boletim** | Os pedidos que precisam da tua atenção, com acesso direto ao agente no mapa. |
-| **Mini-Boletim** | A fila de pedidos num canto do mapa, com **Próximo pedido**. |
 | **Painel do agente** | A tarefa, a ação atual, **O que falta**, os comandos em curso e a conversa da sessão selecionada. |
 | **Centro de chats** | Abre pela barra ou pelo menu do perfil e acompanha as conversas num separador próprio ligado ao escritório. Podes começar um chat, consultar o histórico, responder a pedidos de permissão e ver os detalhes da sessão e das subscrições. O painel **Sessão** lista os ficheiros da pasta de trabalho cuja alteração foi confirmada pelo Codex, pelo Claude Code ou pelo Antigravity em ACP. |
 | **Passagem de Turno** | O resumo do que aconteceu desde a última consulta. |
