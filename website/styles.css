@@ -1031,10 +1031,20 @@ kbd {
   background: transparent;
 }
 
-.hero-shot img {
+.hero-shot img,
+.hero-shot video {
   display: block;
   width: 100%;
   height: auto;
+}
+
+.hero-shot--video {
+  margin-top: 12px;
+}
+
+.hero-shot video {
+  aspect-ratio: 16 / 9;
+  background: #151c1f;
 }
 
 .stack-cards {
