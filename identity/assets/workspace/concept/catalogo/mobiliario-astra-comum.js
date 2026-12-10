@@ -466,7 +466,7 @@ function washBasin(p) {
   stamp(8,0,spout); rect("g",5,7,3); rect("g",21,7,3);
 }
 
-function reception(p) {
+function reception(p, variant) {
   const {rect,stamp}=p;
   // Two pillows from the old door turned into front of the counter.
   rect("S",4,19,72,11); rect("d",2,11,72,17); rect("b",3,12,70,14);
@@ -479,9 +479,9 @@ function reception(p) {
   rect("n",3,26,70,2); rect("t",4,26,67); rect("d",5,28,6,2); rect("d",66,28,6,2);
   bevel(p,"d",0,5,76,9); bevel(p,"m",0,4,75,9); rect("l",2,4,70,7);
   rect("v",6,7,13); rect("t",18,8,8); rect("h",2,11,69);
-  // Brass bell, open entry book and tray for keys.
+  // The catalogue retains the original entry book. The game places the notebook independently.
   stamp(8,2,"....g..../...jgo.../..ogjgo../.ojggggo/ogjjgggoa/.aaaoaaa/.ddddddd");
-  stamp(31,2,".pppppp..pppppp./wppppppcpwwppppc/wppzzppcpwzzpppc/wpzzpppcpwppzzpc/wppppppcpwzzzppc/wppzpppcpwpppppc/.cccccczcccccccz/.bbbbbbdbbbbbbbd");
+  if (variant !== "notebook") stamp(31,2,".pppppp..pppppp./wppppppcpwwppppc/wppzzppcpwzzpppc/wpzzpppcpwppzzpc/wppppppcpwzzzppc/wppzpppcpwpppppc/.cccccczcccccccz/.bbbbbbdbbbbbbbd");
   stamp(58,5,".nnnnnnnn./nlggllllnb/nbjjgtttnb/.bbggbbbb./...ogg....");
 }
 

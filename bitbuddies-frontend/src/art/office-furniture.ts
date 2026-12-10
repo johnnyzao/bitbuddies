@@ -140,7 +140,7 @@ function draw(kind: FurnitureKind, fit: ReturnType<typeof officeFurnitureFit>): 
   const width = Math.max(1, Math.round(drawing.width * scale));
   const height = Math.max(1, Math.round(drawing.height * scale));
   const [native, painter] = layer(drawing.width, drawing.height);
-  drawing.paint(painter, 0, 0, variant, phase, detail);
+  drawing.paint(painter, 0, 0, kind === 'reception_desk' ? 'notebook' : variant, phase, detail);
   glassOrDial(painter, kind);
   const intelligence = kind === 'meeting_table' && variant === 'intelligence';
   const headroom = intelligence ? INTELLIGENCE_CUBE_HEADROOM : 0;

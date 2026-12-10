@@ -449,7 +449,9 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
     },
     receptionDesk: officeSurface(() => {
       const desk = current.sim.building.core.find(area => area.id === RECEPTION_ID)?.furniture.find(item => item.kind === 'reception_desk');
-      return desk ? { x: desk.tx * TILE, y: desk.ty * TILE - TILE, w: 2 * TILE, h: TILE } : null;
+      // The independent 16×13 prop replaces the entry book in the 52×21 reception sprite.
+      return desk ? { x: (desk.tx + 1.5) * TILE + (desk.dx ?? 0) - 8,
+        y: (desk.ty + 1) * TILE + (desk.dy ?? 0) - 26, w: 16, h: 13 } : null;
     }),
     reviewScreen: {
       ...officeSurface(() => current.renderer.whiteboardFrameRect(REVIEW_ID)),

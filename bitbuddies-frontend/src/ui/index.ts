@@ -65,7 +65,7 @@ import { ProjectGoals } from './project-goals';
 import { connectOfficePreferences, PREFS_KEY, safeLocalStorage } from './prefs';
 import { ProjectIcons } from './project-icons';
 import { SettingsDialog } from './settings';
-import { ShiftHandoff } from './shift-handoff';
+import { ReceptionNotebook } from './reception-notebook';
 import { Sidebar } from './sidebar';
 import { SoundControl } from './sound';
 import { TERMINAL_UNAVAILABLE_HINT, TerminalPanel } from './terminal';
@@ -410,8 +410,12 @@ function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fr
 
   topbar.addPanelButton(deliveries.button, tr("Deliveries"));
   const goals = new ProjectGoals(ctx, id => deliveries.openById(id));
-  const handoff = new ShiftHandoff(ctx, world.receptionDesk, delivery => deliveries.openDelivery(delivery), goals);
-  topbar.addPanelButton(handoff.button, tr('Shift handoff'), true);
+  const notebook = new ReceptionNotebook(ctx, world.receptionDesk, note => {
+    const current = store.snapshot?.agents.find(agent => agent.account === note.account && agent.sessionId === note.sessionId);
+    if (current) terminal.open(current.id);
+    else terminal.openSession({ account: note.account, sessionId: note.sessionId, project: note.project, projectDir: '', lastAt: note.at, size: 0, open: false });
+  });
+  topbar.addPanelButton(notebook.button, tr('Reception notebook'), true);
   const link = typeof location === 'undefined' || windowed ? undefined : officeLink(new URL(location.href));
   if (link) {
     openOfficeLink(link.intent, {
@@ -442,8 +446,8 @@ function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fr
     settings: { ctx, notifier, sound },
     timelapse, history, terminal, router, day,
     elements: [...(transferMarkers ? [transferMarkers.el] : []), timelapse.vignette, terminal.el, pty.el, timelapse.el, timelapse.badge, ...ambient.elements,
-      history.el, deliveries.el, goals.el, handoff.el, renamer.el, ambient.startup.el],
-    components: [...(transferMarkers ? [transferMarkers] : []), goals, terminal, pty, history, deliveries, handoff, ambient.notices, ...ambient.repaint,
+      history.el, deliveries.el, goals.el, notebook.el, renamer.el, ambient.startup.el],
+    components: [...(transferMarkers ? [transferMarkers] : []), goals, terminal, pty, history, deliveries, notebook, ambient.notices, ...ambient.repaint,
       notifier, ambient.startup, timelapse, sound, day, ambient.releaseNotice],
     renderNotices: () => { notifier.render(); ambient.notices.render(); },
   };

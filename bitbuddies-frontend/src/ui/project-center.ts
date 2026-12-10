@@ -583,9 +583,9 @@ export class ProjectCenter {
     this.problem = '';
     try {
       const { id } = claudeSettings
-        ? await this.workspace.startClaudeWithSettings({ project, text, settings: claudeSettings,
+        ? await this.workspace.startClaudeWithSettings({ project, text, receptionNotes: true, settings: claudeSettings,
           images: attachments.map(file => ({ mime: file.mime, data: file.data })) })
-        : await this.workspace.start({ project, text, attachments, skills,
+        : await this.workspace.start({ project, text, attachments, skills, receptionNotes: true,
           ...(this.chat ? { settings } : { effort: this.effort.value(project) }) });
       this.effort.sync('', false);
       const chat: StartingCodexChat = { id, project: this.projectLabel(project), text, at: this.ctx.now(),
@@ -615,7 +615,7 @@ export class ProjectCenter {
         throw new Error(tr("Use PNG, JPEG, GIF or WebP images."));
       }
       const images = attachments.map(file => ({ mime: file.mime!, data: file.data }));
-      let reply = await spawnRequest<HostLaunchReply>('', { folder: path, prompt: text, inOffice: true, ...(images.length ? { images } : {}) });
+      let reply = await spawnRequest<HostLaunchReply>('', { folder: path, prompt: text, inOffice: true, receptionNotes: true, ...(images.length ? { images } : {}) });
       const until = Date.now() + 90_000;
       while ((reply.status === 'queued' || reply.status === 'sent') && Date.now() < until) {
         await new Promise(resolve => setTimeout(resolve, 700));
@@ -655,7 +655,7 @@ export class ProjectCenter {
     const since = Date.now() - 5_000;
     this.ctx.invalidate();
     try {
-      let reply = await antigravityRequest('', { folder: path, prompt: text, ...(settings ? { settings } : {}) });
+      let reply = await antigravityRequest('', { folder: path, prompt: text, receptionNotes: true, ...(settings ? { settings } : {}) });
       const until = Date.now() + 90_000;
       while ((reply.status === 'queued' || reply.status === 'sent') && Date.now() < until) {
         await new Promise(resolve => setTimeout(resolve, 700));

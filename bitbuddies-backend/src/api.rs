@@ -51,6 +51,7 @@ pub struct App {
     pub(crate) office: Mutex<Office>,
     pub(crate) permissions: Mutex<permissions::Permissions>,
     pub(crate) messages: Mutex<messages::Messages>,
+    pub(crate) reception: Mutex<crate::reception::Book>,
     pub(crate) jobs: Mutex<jobs::Jobs>,
     pub(crate) codex_workspace: Mutex<crate::codex_workspace::Workspace>,
     pub(crate) codex_processes: crate::codex_workspace::Processes,
@@ -117,6 +118,7 @@ impl App {
             office: Mutex::new(Office::new(&config, sources::now())),
             stats: Mutex::new(stats::Stats::new(config.data.join("stats"))),
             dot: Mutex::new(crate::dot::Registry::load(config.data.join("dot.json"))),
+            reception: Mutex::new(crate::reception::Book::load(config.data.join("reception.json"))),
             config,
             port,
             hooks: Mutex::new(HashMap::new()),
@@ -175,6 +177,8 @@ impl App {
         });
         sessions.extend(crate::antigravity::sessions(&self.config, at));
         self.codex_workspace.lock().expect("project sessions").project_claude_pilots(&mut sessions);
+        self.reception.lock().expect("reception book").collect(&sessions, at);
+        crate::reception::hide_metadata(&mut sessions);
         let mut office = self.office.lock().expect("office lock");
         office.sessions = sessions;
         self.apply_hooks(&mut office, at);
@@ -342,6 +346,8 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/codex/events", post(hook))
         .route("/api/messages", post(messages::send).layer(DefaultBodyLimit::max(messages::BODY_LIMIT)))
         .route("/api/messages/{id}", get(messages::status))
+        .route("/api/reception", get(crate::reception::list))
+        .route("/api/reception/{id}", axum::routing::patch(crate::reception::edit).layer(DefaultBodyLimit::max(4096)))
         .route("/api/messages/{id}/image-input", get(messages::image_input))
         .route("/api/messages/{id}/turn-options", get(messages::turn_options))
         .route("/api/messages/{id}/skills", get(messages::skills))
@@ -1153,7 +1159,7 @@ impl TerminalTarget {
         };
         let cached = fallback.take();
         let (account, id, config) = (account.clone(), id.clone(), state.config.clone());
-        let (file, entries) = tokio::task::spawn_blocking(move || {
+        let (file, mut entries) = tokio::task::spawn_blocking(move || {
             let mut file =
                 cached.or_else(|| sources::HistoryFile::open(&config.profiles, &account, &id))?;
             let entries = file.read()?;
@@ -1162,6 +1168,7 @@ impl TerminalTarget {
         .await
         .ok()??;
         *fallback = Some(file);
+        crate::reception::hide_entries(&mut entries.0);
         Some((entries.0, entries.1, None, false))
     }
 }

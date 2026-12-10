@@ -57,7 +57,7 @@ export class MessageComposer {
     this.delivery = new ComposerOutbox({
       clock: () => Date.now(),
       later: (delay, run) => { setTimeout(run, delay); },
-      send: (agent, text, images, settings) => ctx.store.sendMessage(agent, text, images, settings),
+      send: (agent, text, images, settings) => ctx.store.sendMessage(agent, text, images, settings, true),
       state: id => ctx.store.messageStatus(id),
     }, agent => {
       if (agent === this.agentId) this.syncButton();

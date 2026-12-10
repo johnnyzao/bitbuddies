@@ -8,6 +8,10 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- No Caderno da Receção, um bilhete com três traços de tinta abre o resumo ao centro sem zoom. O painel mais largo agrupa as notas por área e recolhe as ações de cada nota em **Rever**.
+
+- O Caderno da Receção recolhe resultados concretos das conversas enviadas pelo BitBuddies, sem um pedido extra ao agente. Podes rever cada nota, passá-la para amanhã e copiar o resumo do dia. Os terminais externos mantêm o fluxo manual.
+
 - No painel **Passar trabalho**, podes **Dispensar** a sessão do escritório quando o trabalho já estiver feito, sem abrir outra conversa nem perder o histórico.
 
 - As **sessões Codex geridas pelo BitBuddies** mostram o estado observado dos conectores e, quando o Codex os fornece, o número e o nome das ferramentas. Nas sessões sem uma leitura do motor, continua a aparecer só a configuração.

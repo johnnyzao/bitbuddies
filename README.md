@@ -126,11 +126,11 @@ Quando uma sessão de **Codex**, **Claude Code** ou **Antigravity** atinge o lim
 
 ### Caderno da Receção
 
-Carrega no caderno sobre o balcão para abrir as notas. Nas conversas enviadas pelo BitBuddies, o próprio agente pode deixar um resultado concreto na mesma resposta, mesmo sem fechar a sessão. O caderno não faz outro pedido de IA e não recolhe respostas escritas diretamente no terminal.
+Carrega no caderno sobre o balcão. Um bilhete leva as notas para o centro sem mudar a escala do escritório. Nas conversas enviadas pelo BitBuddies, o próprio agente pode deixar um resultado concreto na mesma resposta, mesmo sem fechar a sessão. O caderno não faz outro pedido de IA e não recolhe respostas escritas diretamente no terminal.
 
-Escolhe o dia, revê ou exclui os pontos, e passa para amanhã o trabalho que quiseres reportar noutra data. **Copiar resumo do dia** junta os pontos por área num parágrafo em português, pronto a colar. O `!` só aparece quando há uma decisão à tua espera. No caderno, **Precisa de uma resposta** abre diretamente o pedido ou a ficha da sessão.
+O painel **Pronto a copiar** mostra os pontos por área. Escolhe o dia e carrega em **Rever** junto a um ponto para o editar, excluir ou passar para amanhã. **Copiar resumo do dia** junta os pontos por área num parágrafo em português, pronto a colar. O `!` só aparece quando há uma decisão à tua espera. No caderno, **Precisa de uma resposta** abre diretamente o pedido ou a ficha da sessão.
 
-[![Caderno da Receção com uma nota de exemplo e os botões Copiar resumo do dia, Editar nota e Passar para amanhã.](website/assets/shots/caderno-rececao.webp)](website/assets/shots/caderno-rececao.webp)
+[![Caderno da Receção aberto no interior Pronto a copiar, com notas de exemplo e a ação Rever junto ao resultado.](website/assets/shots/caderno-rececao.webp)](website/assets/shots/caderno-rececao.webp)
 
 [Ver no website](https://johnnyzao.github.io/bitbuddies/#sec-reception)
 

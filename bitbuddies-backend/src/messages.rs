@@ -1,12 +1,13 @@
 use crate::{
     api::{ApiError, ApiResult, App, bad_input, error, not_found},
+    remote::Access,
     config::{Config, Provider},
     demo::Demo,
     office::{str_at, unique_id},
     sources::{Session, now},
 };
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State},
     http::StatusCode,
 };
@@ -176,6 +177,7 @@ pub(crate) async fn skills(State(state): State<Arc<App>>, Path(id): Path<String>
 
 pub async fn send(
     State(state): State<Arc<App>>,
+    remote: Option<Extension<Access>>,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     enabled(&state)?;
@@ -213,6 +215,9 @@ pub async fn send(
             _ => Provider::Claude,
         };
         let demo = agent_id.starts_with("demo:");
+        let notebook_text = crate::reception::requested(&state, remote.as_ref().map(|Extension(value)| value),
+            !demo && body["receptionNotes"] == true, text);
+        let text = notebook_text.as_deref().unwrap_or(text);
         let session_row = office.sessions.iter().find(|s| {
             s.provider == provider && s.id == session && s.data.parent.is_none()
         });
@@ -972,12 +977,14 @@ mod tests {
         let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=";
         let err = send(
             State(app.clone()),
+            None,
             Json(json!({"agentId": agent, "text": "Look", "images": [{"mime":"image/png","data":png}]})),
         )
         .await;
         assert!(err.is_err());
         let ok = send(
             State(app.clone()),
+            None,
             Json(json!({"agentId": agent, "text": "Text during terminal turn"})),
         )
         .await;
@@ -997,6 +1004,7 @@ mod tests {
         let _ = inbox(State(app.clone()), Json(json!({"session": sid, "account": account}))).await.unwrap();
         let reply = send(
             State(app.clone()),
+            None,
             Json(json!({"agentId": agent, "text": "Review", "settings": {"model":"sonnet","effort":"high"}})),
         )
         .await

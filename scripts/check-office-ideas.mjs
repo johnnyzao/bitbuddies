@@ -62,11 +62,15 @@ try {
   await editor.getByRole('button', { name: 'Guardar objetivo' }).click();
   await editor.waitFor({ state: 'hidden' });
   assert.match(await goals.innerText(), /0 de 2 verificações confirmadas/);
-  await tool('Passagem de Turno');
-  const handoff = page.locator('.ui-handoff');
-  await handoff.locator('.ui-goal-handoff').getByText('Verificar inventário', { exact: true }).waitFor();
-  await handoff.getByRole('button', { name: 'Fechar', exact: true }).click();
-  await handoff.waitFor({ state: 'hidden' });
+  await tool('Caderno da Receção');
+  const notebook = page.locator('#ui-reception-notebook');
+  await notebook.getByText('Pronto a copiar', { exact: true }).waitFor();
+  await notebook.getByText('Corrigida a exportação de relatórios filtrados.', { exact: true }).waitFor();
+  assert.equal(await notebook.getByRole('button', { name: 'Editar nota', exact: true }).count(), 0);
+  await notebook.getByRole('button', { name: 'Rever', exact: true }).click();
+  await notebook.getByRole('button', { name: 'Editar nota', exact: true }).waitFor();
+  await notebook.getByRole('button', { name: 'Fechar', exact: true }).click();
+  await notebook.waitFor({ state: 'hidden' });
 
   await page.evaluate(() => window.bitbuddies.world.debug.lookAt(40, 5, 2.5));
   const review = page.locator('#review-room');
@@ -81,7 +85,7 @@ try {
   await review.waitFor({ state: 'hidden' });
   await page.setViewportSize({ width: 390, height: 740 });
   await menu.click();
-  await page.locator('#office-tools').getByRole('button', { name: 'Passagem de Turno', exact: true }).waitFor();
+  await page.locator('#office-tools').getByRole('button', { name: 'Caderno da Receção', exact: true }).waitFor();
   assert.equal(await page.locator('#office-tools').getByRole('button', { name: 'Mini-Boletim', exact: true }).count(), 0);
   assert.equal(await page.locator('#mini-bulletin').count(), 0);
   assert.deepEqual(errors, []);

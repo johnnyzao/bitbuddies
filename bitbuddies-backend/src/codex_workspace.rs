@@ -15,7 +15,7 @@ use crate::{
     bitbuddies_office::CommandSignal,
 };
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State},
     http::{HeaderMap, StatusCode, header},
 };
@@ -230,14 +230,14 @@ mod tests {
         let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=";
         let request = json!({"project":"Project","text":"","images":[{"mime":"image/png","data":png}],
             "settings":{"model":"sonnet","effort":"high"}});
-        assert!(start_claude_pilot(State(app.clone()), Json(request.clone())).await.is_err());
+        assert!(start_claude_pilot(State(app.clone()), None, Json(request.clone())).await.is_err());
         {
             let mut workspace = app.codex_workspace.lock().unwrap();
             workspace.host_seen = now();
             workspace.host_projects = vec!["Project".into()];
             workspace.host_claude_image_pilot = true;
         }
-        let launched = start_claude_pilot(State(app.clone()), Json(request)).await.unwrap().0;
+        let launched = start_claude_pilot(State(app.clone()), None, Json(request)).await.unwrap().0;
         let tab = launched["id"].as_str().unwrap();
         {
             let workspace = app.codex_workspace.lock().unwrap();
@@ -735,6 +735,8 @@ struct Attachment {
 
 #[derive(Deserialize)]
 pub(crate) struct Start {
+    #[serde(default, rename = "receptionNotes")]
+    reception_notes: bool,
     project: String,
     text: Option<String>,
     #[serde(default)]
@@ -900,15 +902,20 @@ pub(crate) async fn conversation(State(app): State<Arc<App>>, Path(id): Path<Str
     let mut workspace = app.codex_workspace.lock().expect("codex workspace");
     workspace.expire();
     let tab = workspace.tabs.get(&id).ok_or_else(not_found)?;
-    Ok(Json(json!({"revision": tab.messages_revision, "messages": tab.messages})))
+    let mut messages = json!(tab.messages);
+    for message in messages.as_array_mut().into_iter().flatten() {
+        if let Some(raw) = message["text"].as_str() { message["text"] = json!(crate::reception::display_text(raw)); }
+    }
+    Ok(Json(json!({"revision": tab.messages_revision, "messages": messages})))
 }
 
-pub(crate) async fn start(State(app): State<Arc<App>>, Json(body): Json<Start>) -> ApiResult {
+pub(crate) async fn start(State(app): State<Arc<App>>, remote: Option<Extension<crate::remote::Access>>, Json(mut body): Json<Start>) -> ApiResult {
+    body.reception_notes &= crate::remote::Access::owner(remote.as_deref());
     let id = open_tab(app, body, None)?;
     Ok(Json(json!({"id": id})))
 }
 
-pub(crate) async fn start_claude_pilot(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(crate) async fn start_claude_pilot(State(app): State<Arc<App>>, remote: Option<Extension<crate::remote::Access>>, Json(body): Json<Value>) -> ApiResult {
     let project = body["project"].as_str().ok_or_else(bad_input)?.to_owned();
     let images = crate::messages::images::parse(body.get("images"))?;
     let settings = ModelSelection::parse(body.get("settings"))?;
@@ -919,6 +926,8 @@ pub(crate) async fn start_claude_pilot(State(app): State<Arc<App>>, Json(body): 
     if images.is_empty() && text.is_empty() || text.encode_utf16().count() > 20_000 || text.contains('\0') {
         return Err(bad_input());
     }
+    let note_prompt = crate::reception::requested(&app, remote.as_deref(), body["receptionNotes"] == true, text);
+    let text = note_prompt.as_deref().unwrap_or(text);
     let (id, work) = {
         let mut workspace = app.codex_workspace.lock().expect("project sessions");
         workspace.expire();
@@ -944,6 +953,7 @@ pub(crate) async fn start_claude_pilot(State(app): State<Arc<App>>, Json(body): 
 /// Opens a Project Center tab for a request that came from outside the office, such as a Dot.
 pub(crate) fn start_for(app: Arc<App>, project: &str, text: &str, origin: Origin) -> Result<String, ApiError> {
     let body = Start {
+        reception_notes: false,
         project: project.to_owned(),
         text: Some(text.to_owned()),
         effort: None,
@@ -985,11 +995,9 @@ pub(crate) fn tab_state(app: &App, id: &str) -> Option<TabState> {
 fn open_tab(app: Arc<App>, body: Start, origin: Option<Origin>) -> Result<String, ApiError> {
     let settings = ModelSelection::parse(body.settings.as_ref())?;
     let prompt = if body.text.is_some() || !body.attachments.is_empty() || !body.skills.is_empty() {
-        Some(valid_prompt(
-            body.text.as_deref().unwrap_or_default(),
-            body.attachments,
-            body.skills,
-        )?)
+        let mut prompt = valid_prompt(body.text.as_deref().unwrap_or_default(), body.attachments, body.skills)?;
+        if prompt.skills.is_empty() && let Some(text) = crate::reception::requested(&app, None, body.reception_notes, &prompt.text) { prompt.text = text; }
+        Some(prompt)
     } else {
         None
     };

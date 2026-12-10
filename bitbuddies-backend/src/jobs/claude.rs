@@ -33,7 +33,7 @@ fn prompt(value: &Value) -> Option<String> {
 
 pub(super) struct Target {
     pub folder: PathBuf,
-    prompt: String,
+    pub(super) prompt: String,
 }
 
 impl Target {

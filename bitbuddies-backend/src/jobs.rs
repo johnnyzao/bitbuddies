@@ -23,9 +23,11 @@ use crate::{
     api::{ApiError, ApiResult, App, bad_input, error, not_found},
     config::setting_os,
     office::unique_id,
+    remote::Access,
     sources::{clean, now},
 };
 use axum::{
+    Extension,
     Json,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode, header},
@@ -129,6 +131,7 @@ fn require_antigravity(state: &App) -> Result<(), ApiError> {
 /// Starts an Antigravity session over ACP in the project folder.
 pub async fn antigravity_start(
     State(state): State<Arc<App>>,
+    remote: Option<Extension<Access>>,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     require_antigravity(&state)?;
@@ -144,6 +147,7 @@ pub async fn antigravity_start(
         .filter(|text| !text.is_empty() && text.len() <= 20_000 && !text.contains('\0'))
         .ok_or_else(bad_input)?
         .to_owned();
+    let prompt = crate::reception::requested(&state, remote.as_deref(), body["receptionNotes"] == true, &prompt).unwrap_or(prompt);
     let settings = crate::antigravity::models::TurnSettings::parse(body.get("settings"))
         .map_err(|_| bad_input())?;
     let id = unique_id();
@@ -297,17 +301,19 @@ pub async fn attach(
 
 pub async fn spawn(
     State(state): State<Arc<App>>,
+    remote: Option<Extension<Access>>,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     require_spawn(&state)?;
     let bridge = state.config.docker;
-    let target = Target::from_request(&body, bridge).ok_or_else(bad_input)?;
+    let mut target = Target::from_request(&body, bridge).ok_or_else(bad_input)?;
     let ids = upload_ids(body.get("attachments")).ok_or_else(bad_input)?;
     let images = crate::messages::images::parse(body.get("images"))?;
     if !images.is_empty() {
         if !ids.is_empty() || body["inOffice"] != true { return Err(bad_input()); }
-        return start_claude_images(state, target.display_folder(), &body, images);
+        return start_claude_images(state, target.display_folder(), &body, images, remote.as_deref());
     }
+    if let Some(text) = crate::reception::requested(&state, remote.as_deref(), body["inOffice"] == true && body["receptionNotes"] == true && target.prompt.len() <= 6_500, &target.prompt) { target.prompt = text; }
     let folder = target.display_folder();
     let id = unique_id();
     let view = queued_view(&id, bridge, json!({"folder":folder}));
@@ -361,9 +367,11 @@ pub async fn spawn(
     Ok((StatusCode::CREATED, Json(view)))
 }
 
-fn start_claude_images(state: Arc<App>, folder: String, body: &Value, images: Vec<crate::messages::images::Image>) -> Result<(StatusCode, Json<Value>), ApiError> {
+fn start_claude_images(state: Arc<App>, folder: String, body: &Value, images: Vec<crate::messages::images::Image>, remote: Option<&Access>) -> Result<(StatusCode, Json<Value>), ApiError> {
     let text = body["prompt"].as_str().unwrap_or_default();
     if !claude_images::valid_text(text) { return Err(bad_input()); }
+    let prompt = crate::reception::requested(&state, remote, body["receptionNotes"] == true, text);
+    let text = prompt.as_deref().unwrap_or(text);
     let id = format!("ci-{}", unique_id());
     let bridge = state.config.docker;
     let view = queued_view(&id, bridge, json!({"folder":folder}));

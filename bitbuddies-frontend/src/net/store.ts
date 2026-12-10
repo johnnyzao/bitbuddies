@@ -234,9 +234,9 @@ export class OfficeStore {
     return errorText(await optionalJson(response)) ?? tr("Couldn't save the character (error {0}).", [response.status]);
   }
 
-  async sendMessage(agentId: string, text: string, images?: MessageImage[], settings?: MessageSettings): Promise<ServerMessage> {
+  async sendMessage(agentId: string, text: string, images?: MessageImage[], settings?: MessageSettings, receptionNotes = false): Promise<ServerMessage> {
     if (this.mock) return this.stageDemoMessage(agentId, text || tr('Image attachment'));
-    const response = await request('/api/messages', 'POST', { agentId, text, ...(images?.length && { images }), ...(settings && { settings }) });
+    const response = await request('/api/messages', 'POST', { agentId, text, ...(images?.length && { images }), ...(settings && { settings }), ...(receptionNotes && { receptionNotes }) });
     const body = await optionalJson(response);
     if (response.status === 201 && body && typeof body === 'object') return { message: body as OutboxMessage };
     const detail = errorText(body);

@@ -10,8 +10,8 @@ import './popup-shell.css';
 export type PopupOrigin = { rect: Rect; approach: OfficeSurfaceWorld['approach']; track?: () => Rect | null };
 
 export type PopupShellOptions = {
-  /** `unfold` dives into the surface and unfolds the window out of it (the Intelligence Center). */
-  motion?: 'wall' | 'unfold';
+  /** `unfold` dives into the office surface. `external` lets the caller drive the shell and its prop together. */
+  motion?: 'wall' | 'unfold' | 'external';
   /** Window parts that fade in after the unfold and fade out before the shrink. */
   content?: () => readonly Element[];
 };
@@ -60,6 +60,7 @@ export class PopupShell {
     } else {
       this.el.setAttribute('open', '');
     }
+    if (this.options.motion === 'external') return;
     let motion: Animation | undefined;
     if (origin && typeof this.el.animate === 'function' && this.options.motion === 'unfold') {
       const target = this.el.getBoundingClientRect();
@@ -96,7 +97,7 @@ export class PopupShell {
       else this.el.removeAttribute('open');
     };
     // Like the planning board, an interrupted approach returns immediately.
-    if (immediate || typeof this.el.animate !== 'function' || (this.origin && (this.motion || this.contentMotion.length) && !this.el.dataset.closing)) {
+    if (immediate || this.options.motion === 'external' || typeof this.el.animate !== 'function' || (this.origin && (this.motion || this.contentMotion.length) && !this.el.dataset.closing)) {
       this.returnCamera?.(0);
       this.reset();
       this.clearOrigin();
