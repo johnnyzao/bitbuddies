@@ -46,9 +46,9 @@ Os controlos permitem ajustar o volume e as categorias de sons sem alterar o mot
 
 ## Multimédia no website
 
-Os clips `planeamento`, `revisao` e `centro-de-chats` em `website/assets/shots/` são gravações do cliente BitBuddies em cenário de demonstração. A página Farol é um anexo HTML fictício da Sala de Revisão, e a conversa do Centro de chats usa uma transcrição de exemplo. Os MP4 foram comprimidos com FFmpeg e os posters WebP são fotogramas das mesmas gravações. Não incluem dados de sessões reais.
+Os clips `planeamento`, `revisao` e `centro-de-chats` em `website/assets/shots/` são gravações do cliente BitBuddies em cenário de demonstração. A página Farol é um anexo HTML fictício da Sala de Revisão, e a conversa do Centro de chats usa uma transcrição de exemplo. Os MP4 foram comprimidos com FFmpeg. Os posters WebP dos três clips usam capturas de demonstração em modo claro, tal como o README. Não incluem dados de sessões reais.
 
-A imagem `website/assets/shots/inteligencia.webp` é uma conversão sem perdas da captura de demonstração [da Central de Inteligência no README](https://github.com/johnnyzao/bitbuddies/blob/af485bf5e0cc709d96015c08b849eba5e1c40af6/docs/images/readme/inteligencia.png), em modo Revisão cruzada.
+A imagem `website/assets/shots/inteligencia.webp` reutiliza a captura de demonstração [da Central de Inteligência no README](images/readme/inteligencia.png), em modo Revisão cruzada.
 
 O vídeo `website/assets/shots/turno-do-dia.mp4` combina uma entrada de 1,2 s derivada de `website/assets/shots/turno-da-noite.gif` com os 21 s completos de `BitBuddies-Turno-do-Dia.mp4`, fornecido pelo autor do projeto. A faísca do GIF aciona a aproximação ao circuito e a passagem para o filme original, preservando o seu áudio e os 60 fps. O poster WebP é o primeiro fotograma da entrada, reenquadrado em 16:9. O [script de renderização](../scripts/render-website-ignition.py) recebe o vídeo original e o diretório de saída e usa Pillow e FFmpeg para gerar ambos os recursos em 1280 × 720.
 
@@ -56,6 +56,6 @@ O vídeo `website/assets/shots/turno-do-dia.mp4` combina uma entrada de 1,2 s de
 
 A [folha de passagem de trabalho](../bitbuddies-frontend/src/ui/work-transfer-sheet.svg) é pixel art original de 16 × 16, criada por GPT-6.2 Astra para as propostas do BitBuddies. A [captura do sinal](images/readme/passar-trabalho-sinal.png) usa um cenário sintético em Chrome do teste de passagem de trabalho, com um pedido fictício ao lado.
 
-A vista geral em `docs/images/readme/escritorio.png` foi atualizada com uma captura do cliente BitBuddies no Chrome, em modo de demonstração e sem decoração sazonal.
+A vista geral em `docs/images/readme/escritorio.png` foi capturada no Chrome em modo claro e sem decoração sazonal, com sessões fictícias dos três motores. Os botões de simulação não aparecem na captura.
 
 A imagem `docs/images/readme/centro-de-chats.webp` foi capturada no Chrome com o cliente BitBuddies em modo de demonstração e uma transcrição fictícia. Os projetos, agentes e dados do painel Sessão são simulados. A imagem da TV da Sala de Revisão reutiliza o poster do vídeo de demonstração do website.

@@ -44,16 +44,16 @@
 
 Cada sessão aparece como uma personagem na sala do projeto. Abre a ficha de um agente para veres o que está a fazer e acompanha os acontecimentos recentes na **Fita de bits**.
 
-[![Vista noturna do escritório em simulação, com um atalho por motor na barra superior. No Circuito de bits, a Íris do Antigravity CLI está no projeto app-mobile.](docs/images/readme/escritorio.png)](docs/images/readme/escritorio.png)
+[![Vista geral do escritório em modo claro, com um atalho por motor na barra superior. No Circuito de bits, a Íris do Antigravity CLI está no projeto app-mobile.](docs/images/readme/escritorio.png)](docs/images/readme/escritorio.png)
 
-As capturas desta visita usam o modo de demonstração e dados fictícios. Clica numa imagem para a ver em tamanho original.
+As capturas desta visita usam o modo claro e dados de demonstração. Clica numa imagem para a ver em tamanho original.
 
 <details>
 <summary>🚦 Um agente à espera de ti</summary>
 
 Quando a integração permite, responde na ficha do agente sem procurar o terminal onde apareceu o pedido.
 
-[![Ficha de um agente com um pedido de aprovação simulado no modo Noite.](docs/images/readme/sessao.png)](docs/images/readme/sessao.png)
+[![Ficha de um agente com um pedido de aprovação simulado e um atalho por motor na barra superior.](docs/images/readme/sessao.png)](docs/images/readme/sessao.png)
 
 </details>
 
@@ -96,7 +96,7 @@ O livro em cima da mesa abre a **Central de Projetos**. [Ver a sala no mapa](doc
 
 Liga a TV da sala para abrir uma entrega. Podes experimentar uma página HTML dentro do ecrã ou num separador novo, comparar capturas e marcar a entrega como revista.
 
-[![A página interativa Farol aberta na TV da Sala de Revisão, com um botão para mudar o tema.](website/assets/shots/revisao.webp)](website/assets/shots/revisao.webp)
+[![Duas versões de uma imagem sobrepostas na TV da Sala de Revisão, separadas por um divisor ajustável.](website/assets/shots/revisao.webp)](website/assets/shots/revisao.webp)
 
 As imagens podem ser comparadas lado a lado. Com as mesmas dimensões, também podes sobrepô-las ou destacar apenas os píxeis que mudaram. [Ver os píxeis alterados](docs/images/readme/revisao-ecra.png) · [Ver a TV a abrir](https://johnnyzao.github.io/bitbuddies/#p4-room-review)
 
