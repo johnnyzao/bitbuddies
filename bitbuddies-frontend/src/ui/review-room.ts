@@ -1,7 +1,7 @@
 import { tr } from '../../../shared/i18n';
-import type { DeliveryAttachment, DeliveryInfo } from '../../../shared/types';
+import type { DeliveryAttachment, DeliveryInfo, PreviewInfo } from '../../../shared/types';
 import type { Rect } from '../art/api';
-import { access, onAccessChange } from '../net/access';
+import { access, onAccessChange, ownerAccess } from '../net/access';
 import type { OfficeStore } from '../net/store';
 import type { ReviewScreenWorld } from '../world';
 import { ChoiceMenu, type ChoiceOption } from './component-motion';
@@ -11,10 +11,12 @@ import { mountOfficeSurface } from './office-surface-launch';
 import { safeLocalStorage } from './prefs';
 import { createReviewCrt } from './review-crt';
 import { mountImageComparison } from './review-image-comparison';
+import { reviewPreviewKey, reviewPreviewLabel, reviewWebPreview } from './review-web-preview';
 import './review-room.css';
 
 const REVIEW_KEY = 'bitbuddies:reviewed-deliveries';
 const REFRESH_MS = 60_000;
+const PREVIEW_REFRESH_MS = 5_000;
 
 function isVisual(attachment: DeliveryAttachment): boolean {
   return attachment.kind === 'image' || attachment.kind === 'page';
@@ -94,7 +96,10 @@ export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, sto
   }] : [];
   let status: 'idle' | 'loading' | 'loaded' | 'error' = store.mock ? 'loaded' : 'idle';
   let request: AbortController | null = null;
-  let displayed: DeliveryInfo | undefined;
+  let displayed = '';
+  let webPreviews: PreviewInfo[] = [];
+  let webRequest: AbortController | undefined;
+  let webTimer: ReturnType<typeof setTimeout> | undefined;
   let attachmentMenu: ChoiceMenu | undefined;
   let origin: Rect | null = null;
   let closing = false;
@@ -109,6 +114,16 @@ export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, sto
 
   const describeChoice = (delivery: DeliveryInfo) =>
     [reviewed.has(delivery.id) ? tr("Reviewed") : null, delivery.agentName, delivery.headline].filter(Boolean).join(' · ');
+  const reviewOptions = (): ChoiceOption[] => [
+    ...deliveries.map(delivery => ({ value: delivery.id, label: describeChoice(delivery) })),
+    ...webPreviews.map(item => ({ value: reviewPreviewKey(item.id), label: reviewPreviewLabel(item) })),
+  ];
+
+  const stopWebRefresh = () => {
+    clearTimeout(webTimer);
+    webRequest?.abort();
+    webRequest = undefined;
+  };
 
   const finishOpening = () => {
     picture.inert = false;
@@ -122,6 +137,7 @@ export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, sto
     origin = null;
     closing = false;
     dialog.close();
+    stopWebRefresh();
     content.replaceChildren();
     launch.hidden = !position;
     if (after) after();
@@ -139,11 +155,17 @@ export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, sto
 
   const renderDelivery = () => {
     const delivery = selected();
-    if (delivery && content.firstChild && JSON.stringify(displayed) === JSON.stringify(delivery)) return;
-    displayed = delivery;
+    const web = webPreviews.find(item => reviewPreviewKey(item.id) === choices.value);
+    const signature = JSON.stringify(delivery ?? web);
+    if (content.firstChild && displayed === signature) return;
+    displayed = signature ?? '';
     attachmentMenu?.close(false, true);
     attachmentMenu = undefined;
     content.replaceChildren();
+    if (web) {
+      content.append(...reviewWebPreview(web));
+      return;
+    }
     if (!delivery) return;
     const attachments = delivery.attachments.filter(isVisual);
     const first = attachments.find(attachment => attachment.kind === 'page') ?? attachments[0];
@@ -152,7 +174,7 @@ export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, sto
     const updateMark = () => {
       const done = reviewed.has(delivery.id);
       mark.textContent = done ? tr("Mark as pending again") : tr("Mark as reviewed");
-      choices.setOptions(deliveries.map(item => ({ value: item.id, label: describeChoice(item) })), delivery.id);
+      choices.setOptions(reviewOptions(), delivery.id);
     };
     updateMark();
     mark.addEventListener('click', () => {
@@ -191,7 +213,7 @@ export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, sto
     );
     attachmentChoice.setValue(first.kind !== 'page' && pair.length ? 'comparison' : first.id);
     attachmentMenu = attachmentChoice;
-    const attachmentPicker = h('div', { class: 'ui-review-picker', hidden: attachments.length < 2 },
+    const attachmentPicker = h('div', { class: 'ui-review-picker', hidden: attachmentOptions.length < 2 },
       h('span', { text: tr("Attachment") }), attachmentChoice.el);
     const show = () => {
       external.hidden = attachmentChoice.value === 'comparison';
@@ -215,20 +237,50 @@ export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, sto
   const render = (preferredDelivery?: string | null) => {
     updatePending();
     if (!dialog.open) return;
-    picker.hidden = !deliveries.length;
-    message.hidden = deliveries.length > 0;
-    if (!deliveries.length) {
+    const options = reviewOptions();
+    picker.hidden = !options.length;
+    message.hidden = options.length > 0;
+    if (!options.length) {
       message.textContent = status === 'error' ? tr("Could not load deliveries.")
         : status === 'loading' ? tr("Loading delivery records…")
         : tr("Agent screenshots and previews appear here when included in a delivery.");
     }
-    const previous = preferredDelivery && deliveries.some(delivery => delivery.id === preferredDelivery)
+    const previous = preferredDelivery && options.some(item => item.value === preferredDelivery)
       ? preferredDelivery : choices.value;
-    choices.setOptions(
-      deliveries.map(delivery => ({ value: delivery.id, label: describeChoice(delivery) })),
-      deliveries.some(delivery => delivery.id === previous) ? previous : undefined,
-    );
+    choices.setOptions(options, options.some(item => item.value === previous) ? previous : undefined);
     renderDelivery();
+  };
+
+  const refreshWeb = async () => {
+    if (webRequest || !dialog.open || !available() || !ownerAccess()) return;
+    const current = new AbortController();
+    webRequest = current;
+    try {
+      const response = await fetch('/api/previews', { cache: 'no-store', credentials: 'same-origin',
+        signal: AbortSignal.any([current.signal, AbortSignal.timeout(10_000)]) });
+      if (current.signal.aborted) return;
+      const body = response.ok ? await response.json() as { previews: PreviewInfo[] } : undefined;
+      if (current.signal.aborted) return;
+      const next = body?.previews ?? [];
+      if (JSON.stringify(webPreviews) !== JSON.stringify(next)) {
+        webPreviews = next;
+        render();
+      }
+    } catch {
+      // Keep the last known selection through a transient connection failure.
+    } finally {
+      if (webRequest === current) {
+        webRequest = undefined;
+        webTimer = setTimeout(() => { if (!document.hidden) void refreshWeb(); else watchWhenVisible(); }, PREVIEW_REFRESH_MS);
+      }
+    }
+  };
+
+  const watchWhenVisible = () => {
+    if (dialog.open && available() && ownerAccess()) {
+      if (!document.hidden) void refreshWeb();
+      else webTimer = setTimeout(watchWhenVisible, PREVIEW_REFRESH_MS);
+    }
   };
 
   const refresh = async () => {
@@ -259,6 +311,13 @@ export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, sto
   };
 
   const syncAccess = () => {
+    if (!available() || !ownerAccess()) {
+      stopWebRefresh();
+      if (webPreviews.length) {
+        webPreviews = [];
+        render();
+      }
+    }
     if (available()) {
       if (status === 'idle') void refresh();
       return;
@@ -284,6 +343,7 @@ export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, sto
     render(world.activeDelivery());
     crt.play(origin, false, finishOpening);
     void refresh();
+    void refreshWeb();
   };
   launch.addEventListener('click', () => { if (position) open(position); });
   world.onPosition(next => {

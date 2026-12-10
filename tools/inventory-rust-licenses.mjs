@@ -95,6 +95,17 @@ function winapiNotices(crate, id, result) {
   return { origin, source: `${winapiOrigin}/tree/${winapiVersion}`, files: licenseFiles(origin).filter(f => ['LICENSE-MIT', 'LICENSE-APACHE'].includes(f.file)) };
 }
 
+function grassCompilerNotice(crate) {
+  const origin = 'https://github.com/connorskees/grass';
+  const revision = 'e0bb9e2eabfc3a58e42b03089cd7b22c68d09d0b';
+  if (crate.name !== 'grass_compiler' || crate.version !== '0.13.4'
+      || crate.repository !== origin || crate.license !== 'MIT') return;
+  const directory = join(workspace, 'tools', 'rust-license-overrides', 'grass_compiler-0.13.4');
+  const bytes = readFileSync(join(directory, 'LICENSE'));
+  return { directory, sourceRevision: `${origin}/tree/${revision}`,
+    files: [{ file: 'LICENSE', bytes: bytes.length, sha256: sha(bytes) }] };
+}
+
 function makePackage(target, result) {
   const output = resolve(values.package);
   assert(!existsSync(output), 'Use a fresh notice directory for each binary.');
@@ -104,17 +115,21 @@ function makePackage(target, result) {
     const crate = result.packages.get(id);
     if (!linked || !crate.source) continue;
     assert(crate.license || crate.license_file, `Missing license declaration: ${id}`);
-    let files = licenseFiles(crate), source = crate, sourceRevision;
+    let files = licenseFiles(crate), source = crate, sourceRevision, noticeDirectory;
     if (!files.length) {
       const companion = winapiNotices(crate, id, result);
       if (companion) ({ files, origin: source, source: sourceRevision } = companion);
+      else {
+        const upstream = grassCompilerNotice(crate);
+        if (upstream) ({ files, sourceRevision, directory: noticeDirectory } = upstream);
+      }
     }
     assert(files.length, `No copyright or license file for ${id}`);
     const directory = `${crate.name}-${crate.version}`;
     assert(safeNoticePath(directory));
     for (const file of files) {
       assert(!file.missing && safeNoticePath(file.file), `Unsafe or missing notice: ${id}/${file.file}`);
-      const path = resolve(dirname(source.manifest_path), file.file);
+      const path = resolve(noticeDirectory ?? dirname(source.manifest_path), file.file);
       assert.equal(sha(readFileSync(path)), file.sha256, path);
       staged.push({ from: path, to: join(output, directory, file.file) });
     }

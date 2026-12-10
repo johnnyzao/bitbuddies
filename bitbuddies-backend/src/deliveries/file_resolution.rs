@@ -26,7 +26,7 @@ const PRIVATE_FOLDERS: &[&str] = &[
 ];
 const PRIVATE_WORDS: &[&str] = &["secret", "credential", "password", "senha", "token"];
 
-pub(super) fn protected_path(path: &Path) -> bool {
+pub(crate) fn protected_path(path: &Path) -> bool {
     let mut previous_is_config = false;
     path.components().any(|part| {
         let Component::Normal(component) = part else {

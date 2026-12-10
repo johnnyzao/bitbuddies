@@ -8,6 +8,10 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- A Sala de Revisão compila automaticamente os estilos Sass ligados a entregas estáticas. Para apps com um script de build, `preview open --build` executa-o e publica a cópia estática sem manter um servidor de desenvolvimento.
+
+- A **Sala de Revisão** abre entregas HTML de projetos conhecidos com os estilos, imagens e fontes referenciados, mesmo quando estão noutra pasta do mesmo projeto. O seletor da TV também mostra os servidores de desenvolvimento registados no escritório, com atualização a quente e indicação quando deixam de responder.
+
 - O piloto de escritórios pessoais permite escolher um executor no Centro de chats, mostra a máquina da conversa e recusa um acesso a outro escritório. As previews têm nome próprio e exigem o mesmo login que as abriu. O modo pessoal não usa a conta de IA nem a ponte do dono.
 
 - A planta do escritório pessoal mostra os agentes dos executores ligados à mesma conta BitBuddies. Ao escolher um agente de outra máquina, o chat, o terminal, as entregas e a pré-visualização abrem nessa máquina. Se ela ficar offline, o escritório principal continua operacional.

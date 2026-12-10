@@ -17,6 +17,8 @@
 !scripts/build-circuit-scene.mjs
 !tools/build-identity-gallery.mjs
 !tools/inventory-rust-licenses.mjs
+!tools/rust-license-overrides/
+!tools/rust-license-overrides/**
 !circuit/
 !circuit/Dockerfile
 !circuit/*.mjs

@@ -231,6 +231,15 @@ impl Bridge {
                 let roots = self.delivery_roots.clone();
                 let profiles = self.claude_profiles.clone();
                 let project = job["project"].as_str().map(str::to_owned);
+                if job["compileSass"] == true {
+                    let project = project.as_deref().ok_or("preview project unavailable")?;
+                    let root = crate::project_association::local_root()
+                        .and_then(|root| crate::project_association::project_folder(&root, project))
+                        .ok_or("project folder unavailable")?;
+                    let bytes = crate::review_sass::compile(&root, Path::new(&path)).await
+                        .map_err(|_| "could not compile preview stylesheet")?;
+                    return Ok(json!({"data": STANDARD.encode(bytes)}));
+                }
                 tokio::task::spawn_blocking(move || {
                     let bytes = if let Some(project) = project {
                         let root = crate::project_association::local_root()

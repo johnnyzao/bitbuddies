@@ -32,6 +32,7 @@ mod pty;
 mod previews;
 mod quota;
 mod remote;
+mod review_sass;
 mod replay;
 mod sources;
 mod stats;
@@ -78,6 +79,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("remote") => return Ok(host_remote::run(args)?),
         Some("docker") => return host_docker::run(args),
         Some("preview") => return previews::run(args),
+        Some("review-sass-worker") => return review_sass::worker(args),
         None => {}
         Some(command) => return Err(format!("Unknown BitBuddies command: {command}").into()),
     }

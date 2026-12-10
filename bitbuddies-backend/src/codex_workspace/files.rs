@@ -50,9 +50,13 @@ pub(crate) fn authorized_preview(path: &str) -> Option<&str> {
 }
 
 pub(crate) fn redirect_to_preview(prefix: &str) -> Result<Response, ApiError> {
+    redirect_to_preview_at(prefix, "view")
+}
+
+pub(crate) fn redirect_to_preview_at(prefix: &str, resource: &str) -> Result<Response, ApiError> {
     let signature = preview_signature(prefix).ok_or_else(not_found)?;
     let token = URL_SAFE_NO_PAD.encode(signature.finalize().into_bytes());
-    Ok(Redirect::temporary(&format!("{prefix}/preview-assets/{token}/view")).into_response())
+    Ok(Redirect::temporary(&format!("{prefix}/preview-assets/{token}/{resource}")).into_response())
 }
 
 // The sandbox uses an opaque origin. Each preview gets a signed URL for its assets.

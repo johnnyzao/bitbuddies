@@ -939,6 +939,8 @@ pub(crate) fn instructions(exe: &str, office: u16, session: Option<&str>) -> Str
          {exe} preview open --port PORT --label \"SHORT NAME\"{office}{session}\n\
          For a static HTML delivery in the project's .runtime/previews/ directory, publish it without running a server:\n\
          {exe} preview open --dir \"PREVIEW DIRECTORY\" --label \"SHORT NAME\"{office}{session}\n\
+         For an app with an npm build script, run this from its project folder to build and publish in one step:\n\
+         {exe} preview open --build --dir dist --label \"SHORT NAME\"{office}{session}\n\
          Run the same command after updating static files. Do it without being asked, then tell the user the page is open beside the chat. This only shows \
          the page to the user: keep checking your work with your own browser or tests. Do not register servers \
          without a page, such as an API. If the command fails, carry on and give the user the address.{note}"
@@ -950,7 +952,7 @@ pub(crate) fn instructions(exe: &str, office: u16, session: Option<&str>) -> Str
 /// Claude Code and Codex name their session to the commands they run, so `--session` is optional there.
 pub fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = args.collect();
-    let usage = "preview open (--port PORT | --dir DIRECTORY) [--label TEXT] [--project NAME] [--session ID] [--office PORT] | preview close ID [--office PORT]";
+    let usage = "preview open (--port PORT | --dir DIRECTORY | --build [--dir OUTPUT]) [--label TEXT] [--project NAME] [--session ID] [--office PORT] | preview close ID [--office PORT]";
     let option = |name: &str| args.windows(2).find(|pair| pair[0] == name).map(|pair| pair[1].clone());
     let port = option("--office")
         .or_else(|| crate::config::setting("BITBUDDIES_PORT").ok())
@@ -960,10 +962,20 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error:
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let (url, body) = match args.first().map(String::as_str) {
         Some("open") => {
-            let (url, mut body) = match (option("--port"), option("--dir")) {
-                (Some(port), None) => (base, json!({"port": port.parse::<u16>()?})),
-                (None, Some(dir)) => {
+            let build = args.get(1).is_some_and(|arg| arg == "--build");
+            let (url, mut body) = match (option("--port"), option("--dir"), build) {
+                (Some(port), None, false) => (base, json!({"port": port.parse::<u16>()?})),
+                (None, Some(dir), false) => {
                     let (mut body, project) = static_site::collect(std::path::Path::new(&dir))?;
+                    runtime.block_on(static_site::prepare_styles(std::path::Path::new(&dir), std::path::Path::new(&project), &mut body))?;
+                    body["project"] = json!(project);
+                    (format!("{base}/static"), body)
+                }
+                (None, output, true) => {
+                    let output = output.as_deref().unwrap_or("dist");
+                    let output = std::path::Path::new(output);
+                    let (mut body, project) = static_site::build_project(output)?;
+                    runtime.block_on(static_site::prepare_styles(output, std::path::Path::new(&project), &mut body))?;
                     body["project"] = json!(project);
                     (format!("{base}/static"), body)
                 }

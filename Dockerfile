@@ -39,6 +39,7 @@ FROM node:24-alpine@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b533
 WORKDIR /app
 COPY Cargo.lock ./
 COPY tools/inventory-rust-licenses.mjs ./tools/inventory-rust-licenses.mjs
+COPY tools/rust-license-overrides ./tools/rust-license-overrides
 COPY --from=server /app/target/bitbuddies-cargo-target /app/target/bitbuddies-cargo-metadata.json ./metadata/
 RUN --mount=from=server,source=/usr/local/cargo/registry/src,target=/usr/local/cargo/registry/src \
     --mount=from=server,source=/app/target/release/bitbuddies-backend,target=/tmp/bitbuddies-backend \
