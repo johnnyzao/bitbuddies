@@ -44,6 +44,8 @@ O pedido, os anexos e o ditado são tratados no mesmo formulário, com validaç�
 
 Os controlos permitem ajustar o volume e as categorias de sons sem alterar o motor de áudio.
 
-## Vídeos no website
+## Multimédia no website
 
 Os clips `planeamento`, `revisao` e `centro-de-chats` em `website/assets/shots/` são gravações do cliente BitBuddies em cenário de demonstração. A página Farol é um anexo HTML fictício da Sala de Revisão, e a conversa do Centro de chats usa uma transcrição de exemplo. Os MP4 foram comprimidos com FFmpeg e os posters WebP são fotogramas das mesmas gravações. Não incluem dados de sessões reais.
+
+A imagem `website/assets/shots/inteligencia.webp` é uma conversão sem perdas da captura de demonstração [da Central de Inteligência no README](https://github.com/johnnyzao/bitbuddies/blob/af485bf5e0cc709d96015c08b849eba5e1c40af6/docs/images/readme/inteligencia.png), em modo Revisão cruzada.

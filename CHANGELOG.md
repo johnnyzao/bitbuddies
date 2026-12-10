@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- A secção Salas do website passa a destacar a Sala de Inteligência, com uma captura da Central em Revisão cruzada e uma explicação breve de como coordenar vários agentes.
+
 - No website, a identificação dos pisos fica no diorama e a legenda por baixo do vídeo do Centro de chats deixa de aparecer.
 
 - No painel **Sessão** do Centro de chats, **Alterações** lista os ficheiros que o Codex, o Claude Code ou o Antigravity (ACP) confirmaram ter alterado. As tentativas pendentes, falhadas ou recusadas não entram na lista.

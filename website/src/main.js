@@ -335,6 +335,10 @@ function applyStaticTranslations() {
   setText('planning-copy', c.p4.planningCopy);
   setText('review-title', c.p4.reviewTitle);
   setText('review-copy', c.p4.reviewCopy);
+  setText('intelligence-title', c.p4.intelligenceTitle);
+  setText('intelligence-copy', c.p4.intelligenceCopy);
+  document.getElementById('intelligence-shot').alt = c.p4.intelligenceShotAlt;
+  document.getElementById('intelligence-shot-link').setAttribute('aria-label', c.p4.intelligenceShotLink);
 
   setText('engines-title', c.engines.title);
   setText('engines-copy', c.engines.copy);

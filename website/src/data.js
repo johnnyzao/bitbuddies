@@ -657,6 +657,10 @@ export const I18N_DATA = {
       planningCopy: 'Abre o quadro, escreve uma nota e organiza o trabalho por secções.',
       reviewTitle: 'Sala de Revisão',
       reviewCopy: 'Liga a TV da sala e experimenta a página interativa sem sair da entrega.',
+      intelligenceTitle: 'Sala de Inteligência',
+      intelligenceCopy: 'Envia um pedido aos agentes que escolheres em modo Dividir tarefas, Conselho ou Revisão cruzada. Acompanha as respostas e aprovações no mesmo sítio e pede uma síntese ao coordenador.',
+      intelligenceShotAlt: 'Central de Inteligência em Revisão cruzada, com participantes selecionados, um coordenador e um pedido de aprovação.',
+      intelligenceShotLink: 'Abrir captura da Central de Inteligência em tamanho original',
     },
     engines: {
       title: 'Os três motores no mesmo escritório',
@@ -960,6 +964,10 @@ export const I18N_DATA = {
       planningCopy: 'Open the board, write a sticky note and organise work into sections.',
       reviewTitle: 'Review Room',
       reviewCopy: 'Turn on the TV and try an interactive page without leaving the delivery.',
+      intelligenceTitle: 'Intelligence Room',
+      intelligenceCopy: 'Send one request to the agents you choose in Split tasks, Council or Cross-review mode. Follow replies and approvals in one place and ask the coordinator for a summary.',
+      intelligenceShotAlt: 'Intelligence Center in Cross-review mode with selected participants, a coordinator and an approval request.',
+      intelligenceShotLink: 'Open the full-size Intelligence Center screenshot',
     },
     engines: {
       title: 'All three engines in the same office',

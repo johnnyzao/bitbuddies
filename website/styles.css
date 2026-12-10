@@ -1614,7 +1614,7 @@ kbd {
   background: #151c1f;
 }
 
-/* Feature recordings from the BitBuddies demo */
+/* Feature recordings and screenshots from the BitBuddies demo */
 .feature-demos {
   display: grid;
   gap: 14px;
@@ -1629,13 +1629,21 @@ kbd {
   border-color: var(--bb-action);
 }
 
-.feature-demo video {
+.feature-shot {
+  display: block;
+}
+
+.feature-demo video,
+.feature-shot img {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 8 / 5;
   background: #151c1f;
   border: 1px solid var(--bb-structure);
+}
+
+.feature-demo video {
+  aspect-ratio: 8 / 5;
 }
 
 .feature-demo p {
