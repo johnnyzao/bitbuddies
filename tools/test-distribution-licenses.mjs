@@ -40,11 +40,15 @@ for (const plugin of marketplace.plugins) {
     assert.equal(manifest.license, 'MIT');
     assert.equal(read(plugin.source + '/LICENSE'), notice);
     if (plugin.name === 'bitbuddies-permissions') {
-      assert.deepEqual(Object.keys(declarations.hooks), ['PermissionRequest']);
+      const command = '"${BITBUDDIES_INTEGRATION_BIN:-bitbuddies-backend}" bitbuddies-claude-permission-hook';
+      assert.deepEqual(Object.keys(declarations.hooks).sort(), ['PermissionRequest', 'SessionStart']);
+      assert.deepEqual(declarations.hooks.SessionStart, [{
+        hooks: [{ type: 'command', command, timeout: 5 }],
+      }]);
       const [handler] = declarations.hooks.PermissionRequest;
       assert.equal(handler.matcher, '*');
       assert.equal(handler.hooks.length, 1);
-      assert.equal(handler.hooks[0].command, '"${BITBUDDIES_INTEGRATION_BIN:-bitbuddies-backend}" bitbuddies-claude-permission-hook');
+      assert.equal(handler.hooks[0].command, command);
     } else {
       files.push('hooks/register.ts', `tests/${plugin.name}.test.ts`);
       assert.deepEqual(declarations.modules, ['./register.ts']);
