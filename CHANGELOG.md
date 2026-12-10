@@ -20,6 +20,8 @@ do meio (0.**3**.0).
 
 - No website, a identificação dos pisos fica no diorama e a legenda por baixo do vídeo do Centro de chats deixa de aparecer.
 
+- **Estou cansado…** é uma folha azul que salta e fica a pulsar por cima do agente de Codex, Claude Code ou Antigravity aos 400 000 tokens por sessão (ajustáveis nas Definições). O sinal é independente dos pedidos de aprovação e abre a revisão do contexto no chat. Continuar na sessão atual não lança outra. Depois de confirmar o destino, o escritório mostra os dois agentes a trocar umas palavras. O Boletim e **Próximo pedido** mantêm-se.
+
 - No painel **Sessão** do Centro de chats, **Alterações** lista os ficheiros que o Codex, o Claude Code ou o Antigravity (ACP) confirmaram ter alterado. As tentativas pendentes, falhadas ou recusadas não entram na lista.
 
 - Na **Pré-visualização web**, **Ajustar** permite experimentar texto, tamanho e tipo de letra, cor, espaçamento entre letras e opacidade em elementos compatíveis, desfazer a experiência e juntar ao pedido os valores antes/depois. **Comparar revisões** põe duas capturas lado a lado, sobrepõe-nas ou assinala os píxeis que mudaram. Os pontos do pedido podem ser marcados como revistos no mesmo separador.
@@ -123,7 +125,7 @@ do meio (0.**3**.0).
 
 - Na Central de Projetos, o seletor **Esforço** mostra os níveis suportados pelo modelo do Codex e aplica a escolha à nova conversa. Cada nível tem o seu efeito, de Fast neutro aos Bits de Ultra, sem estimativas fictícias de tempo ou consumo.
 - A ficha do agente e a Passagem de Turno mostram **O que falta**, com objetivo por projeto, revisão a verificar e resultados ligados às entregas. Um resultado de outra revisão não conta como verificado.
-- O Boletim ganha **Próximo pedido** (`P` ou `Alt+J`). O **Mini-Boletim** mostra a mesma fila no canto do escritório e pode ser destacado nos navegadores que suportam essa janela.
+- O Boletim mantém **Próximo pedido** (`P` ou `Alt+J`). O **Mini-Boletim** e a sua janela flutuante foram removidos.
 - O ecrã da **Sala de Revisão** passa a sobrepor capturas com o mesmo tamanho e a assinalar os píxeis alterados. Imagens de tamanhos diferentes continuam disponíveis lado a lado.
 - O protocolo v1 do BitBuddies Circuit passa a validar a versão e o catálogo antes de ligar. As visitas aceitam respostas até 256 KiB, com folga verificada para 100 moradas ocupadas. As credenciais fixas são apenas para o ensaio local. O ensaio com a instância B noutro computador foi aprovado. [Protocolo e verificação](docs/CIRCUIT-PROTOCOL.md)
 - As opções dos questionários dos agentes, incluindo «Outro», voltam a ter contraste legível em Dia e Noite. A opção com foco de teclado fica assinalada.

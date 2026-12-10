@@ -29,6 +29,7 @@ import { OfficeRoomCaptions } from './office-room-captions';
 import { OfficeRoomLandmarks } from './office-room-landmarks';
 import { OverlayOccupancy } from './overlay-occupancy';
 import type { Renderer } from './renderer';
+import type { WorkTransferPosition } from './work-transfer-marker-layout';
 
 const UI_FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif';
 const BUBBLE_FONT = `15px ${SHORT_LABEL_FONT}`;
@@ -60,6 +61,8 @@ export class Overlay {
   private ox = 0;
   private oy = 0;
   private zoom = 1;
+  private transferCandidates?: ReadonlyMap<string, number>;
+  private transferPositions: readonly WorkTransferPosition[] = [];
 
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
@@ -77,7 +80,15 @@ export class Overlay {
     this.headSignals = new OfficeHeadSignals(ctx, this.localInk, this.placed, BUBBLE_FONT);
     renderer.externalHeadSignals = true;
     this.actorMarks = new OfficeActorMarks(this.names, {
-      prepareSignals: badges => this.headSignals.prepare(badges, badge => this.signalLift(badge)),
+      prepareSignals: badges => {
+        this.headSignals.prepare(badges, badge => this.signalLift(badge));
+        if (this.transferCandidates?.size) {
+          const { top, right, bottom, left } = camera.insets;
+          this.transferPositions = this.headSignals.prepareTransfers(this.transferCandidates, renderer.heads, {
+            x: left, y: top, w: camera.viewW - left - right, h: camera.viewH - top - bottom,
+          });
+        }
+      },
       reserveBubble: badge => this.headSignals.reserve(badge),
       reservePlate: badge => this.placeLabel(badge),
       drawBubble: badge => this.headSignals.paintCaption(badge),
@@ -126,7 +137,8 @@ export class Overlay {
     return this.headSignals.hit(x, y);
   }
 
-  draw(now: number, opts: WorldOptions, sel: { agent: string | null; room: string | null; hover: string | null }): void {
+  draw(now: number, opts: WorldOptions, sel: { agent: string | null; room: string | null; hover: string | null },
+    transfers?: ReadonlyMap<string, number>): readonly WorkTransferPosition[] {
     const { ctx, camera } = this;
     const dpr = camera.dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -156,6 +168,8 @@ export class Overlay {
     this.headSignals.begin({ time: now, zoom, dark: this.renderer.night > .5,
       width: camera.viewW, height: camera.viewH, x: x => this.sx(x), y: y => this.sy(y) }, this.renderer.heads.values());
 
+    this.transferCandidates = transfers;
+    this.transferPositions = [];
     this.actorMarks.render(this.sim.people(), this.renderer.heads, {
       time: now, zoom, selected: sel.agent, hovered: sel.hover, visitor: this.sim.visitor,
       showNames: opts.showNames, bubbleMode: opts.bubbles, scale: this.k, originX: this.ox, originY: this.oy,
@@ -169,6 +183,7 @@ export class Overlay {
     }
     this.headSignals.commitIcons();
     ctx.textBaseline = 'alphabetic';
+    return this.transferPositions;
   }
 
   // "==References====External links==

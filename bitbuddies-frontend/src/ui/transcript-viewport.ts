@@ -63,6 +63,12 @@ export class TranscriptViewport {
   private readonly cardRows = new WeakMap<HTMLElement, HTMLElement>();
   latest = 0;
 
+  *dialogue(): IterableIterator<TerminalEntry> {
+    for (const item of this.log.values()) {
+      if (item.type === 'entry' && (item.entry.kind === 'user' || item.entry.kind === 'assistant')) yield item.entry;
+    }
+  }
+
   constructor(
     alert: HTMLElement,
     private readonly time: () => number,

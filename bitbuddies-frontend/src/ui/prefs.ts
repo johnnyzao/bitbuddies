@@ -20,6 +20,7 @@ export interface UiPrefs {
   /** Browser notification for alerts with hidden tab. */
   browserNotifications: boolean;
   chatSuggestions: boolean;
+  workTransferTokens: number;
   sidebarOpen: boolean;
   feedOpen: boolean;
   /** Hidden accounts in the sidebar (AccountInfo .id). */
@@ -36,6 +37,7 @@ export const DEFAULT_PREFS: UiPrefs = {
   sounds: DEFAULT_SOUND_SETTINGS,
   browserNotifications: false,
   chatSuggestions: false,
+  workTransferTokens: 400_000,
   sidebarOpen: true,
   feedOpen: true,
   hiddenAccounts: [],
@@ -73,6 +75,10 @@ export function connectOfficePreferences(
 
 type OptionDecoders = { [K in keyof UiPrefs]: (value: unknown) => UiPrefs[K] | undefined };
 const toggle = (input: unknown) => typeof input === 'boolean' ? input : undefined;
+export const MAX_WORK_TRANSFER_TOKENS = 100_000_000;
+export function workTransferTokens(input: unknown): number | undefined {
+  return typeof input === 'number' && Number.isInteger(input) && input >= 1 && input <= MAX_WORK_TRANSFER_TOKENS ? input : undefined;
+}
 function choice<T extends string>(...options: T[]): (input: unknown) => T | undefined {
   return input => options.find(option => option === input);
 }
@@ -87,6 +93,7 @@ const decode: OptionDecoders = {
   sounds: sanitizeSoundSettings,
   browserNotifications: toggle,
   chatSuggestions: toggle,
+  workTransferTokens,
   sidebarOpen: toggle,
   feedOpen: toggle,
   hiddenAccounts(input) {

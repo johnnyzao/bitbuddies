@@ -28,6 +28,7 @@ import { paintThinkingGlyph, syncThinkingPhase } from './terminal-rows';
 import { TermTabs } from './termtabs';
 import { TranscriptViewport } from './transcript-viewport';
 import { createAccountChip, updateAccountChip } from './widgets';
+import { WorkTransfer, transferAvailable } from './work-transfer';
 
 export { TERMINAL_DOM_LIMIT } from './transcript-viewport';
 export const TERMINAL_UNAVAILABLE_HINT = tr("The terminal is only available when BitBuddies runs with local access (bind 127.0.0.1)");
@@ -185,6 +186,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private readonly monitor: ChatMonitor;
   private readonly ring: ContextRing;
   private readonly preview: ChatPreview;
+  private readonly workTransfer: WorkTransfer;
   private readonly caption = h('strong', { class: 'ui-chat__session-title' });
   private readonly maximize: HTMLButtonElement;
   private readonly historyButton: HTMLButtonElement;
@@ -206,6 +208,8 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   /** `windowed`: the chat center fills its own browser tab (?view=chat) instead of floating over the office. */
   constructor(private readonly ctx: UiContext, pty?: PtyControl, options: { windowed?: boolean } = {}) {
     this.windowed = !!options.windowed;
+    this.workTransfer = new WorkTransfer(ctx);
+    this.closeInteractiveForTransfer = () => pty?.close();
     this.stream = new TranscriptStream({
       state: connection => this.setConnection(connection),
       snapshot: data => {
@@ -213,6 +217,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
         this.suggestionPrompt = data.entries.findLast(entry => entry.kind === 'user')?.text.slice(0, 3_000) ?? '';
         this.setConnection('open');
         this.viewport.snapshot(data);
+        if (this.latestAgent) this.workTransfer.suggest(this.latestAgent, this.viewport.dialogue());
         this.updateFooter();
       },
       append: entries => {
@@ -222,6 +227,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
           this.composer.clearSuggestion();
         }
         this.viewport.append(entries);
+        if (this.latestAgent && !this.workTransfer.el.hidden) this.workTransfer.suggest(this.latestAgent, this.viewport.dialogue());
         this.updateFooter();
       },
       completedTurn: turn => this.offerSuggestion(turn),
@@ -285,7 +291,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const frame = attachScrollbar(scroll, tr('Session conversation'));
     frame.el.classList.add('ui-chat__scroll');
     this.viewport.el.insertBefore(frame.el, next);
-    const conversation = h('div', { class: 'ui-chat__conversation' }, tools, this.viewport.el, foot);
+    const conversation = h('div', { class: 'ui-chat__conversation' }, tools, this.viewport.el, this.workTransfer.el, foot);
     const workspace = h('div', { class: 'ui-chat__workspace' }, conversation, this.monitor.el, this.preview.grip, this.preview.panel);
     if (this.windowed) conversation.prepend(bar, sessions, this.officeConnection!.el);
     this.el = h('section', { class: 'ui-term ui-chat-center', role: 'dialog', hidden: true, tabIndex: -1, attrs: { 'aria-label': tr('Chat center') } },
@@ -358,6 +364,16 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     return this.target !== undefined;
   }
 
+  private readonly closeInteractiveForTransfer: () => void;
+
+  openWorkTransfer(id: string, opener?: HTMLElement): void {
+    const agent = this.ctx.agent(id);
+    if (!agent || !transferAvailable(this.ctx, agent)) return;
+    this.closeInteractiveForTransfer();
+    this.open(id, opener);
+    if (this.isOpen && this.agentId === id) this.workTransfer.open(agent, this.viewport.dialogue());
+  }
+
   open(id: string, opener = focusedElement()): void {
     this.select({ type: 'live', id }, opener);
   }
@@ -383,6 +399,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   }
 
   close(): void {
+    this.workTransfer.close();
     if (!this.target) return;
     const document = this.el.ownerDocument;
     const restoreFocus = document.activeElement === document.body || this.el.contains(document.activeElement);
@@ -427,6 +444,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.tabs.render(live?.id ?? null);
     this.navigation.render(this.tabs.sessions, live ?? (target.type === 'live' ? this.latestAgent : undefined));
     this.actions?.render(live ?? null);
+    this.workTransfer.render(live);
     const composer = this.composer.render(live, target.id);
     this.permission?.render(live);
     const permission = this.permission?.visible ? this.permission.el : undefined;

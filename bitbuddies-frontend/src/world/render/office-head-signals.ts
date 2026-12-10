@@ -9,6 +9,7 @@ import { signalCrosses, signalMotion, signalSlots, signalTail, type SignalBox, t
 import { OfficeLabelHits } from './office-overlay-order';
 import type { OverlayOccupancy } from './overlay-occupancy';
 import type { HeadInfo } from './renderer';
+import { workTransferFootprint, workTransferPosition, type WorkTransferPosition } from './work-transfer-marker-layout';
 
 type Glyph = Exclude<IconName, 'coin'>;
 type Color = readonly [paper: string, rule: string, text: string];
@@ -108,6 +109,25 @@ export class OfficeHeadSignals {
       this.space.add(stable.x, Math.min(stable.y, visible.y), stable.w, Math.max(stable.y + stable.h, visible.y + visible.h) - Math.min(stable.y, visible.y));
       this.signals.set(cue, { cue, sprite, size, x, y: y - jump, stable, visible, reveal: motion.reveal, glint: motion.glint });
     }
+  }
+
+  prepareTransfers(candidates: ReadonlyMap<string, number>, heads: ReadonlyMap<string, HeadInfo>, view: SignalBox): WorkTransferPosition[] {
+    const { frame } = this;
+    const positions: WorkTransferPosition[] = [];
+    if (!candidates.size) return positions;
+    const byAgent = new Map(Array.from(this.signals.values(), signal => [signal.cue.ch.id, signal.stable] as const));
+    for (const [id, since] of candidates) {
+      const head = heads.get(id);
+      if (!head?.visible) continue;
+      const mark = workTransferPosition(id, frame.x(head.x), frame.y(head.y), frame.zoom >= 1.8 ? 32 : 24,
+        Math.max(0, frame.time - since), view, box => this.space.covers(box.x, box.y, box.w, box.h), byAgent.get(id));
+      if (!mark) continue;
+      const bounds = workTransferFootprint(mark.x, mark.y, mark.w);
+      this.space.add(bounds.x, bounds.y, bounds.w, bounds.h);
+      this.paths.push(bounds);
+      positions.push(mark);
+    }
+    return positions;
   }
 
   reserve(cue: OfficeActorBubble) {

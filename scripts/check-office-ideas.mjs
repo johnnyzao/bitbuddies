@@ -46,25 +46,12 @@ try {
   await page.locator('.ui-bulletin-next').click();
   await page.keyboard.press('Alt+j');
   assert.ok(await drawer.isVisible());
-  await tool('Mini-Boletim');
-  const mini = page.locator('#mini-bulletin');
-  await mini.waitFor();
-  assert.match(await mini.locator('.ui-mini-bulletin__count').innerText(), /[1-9]/);
-  const detach = mini.getByRole('button', { name: 'Destacar' });
-  if (await detach.isVisible()) {
-    await detach.click({ trial: true });
-    await detach.click();
-    await page.waitForFunction(() => window.documentPictureInPicture?.window?.document.querySelector('.ui-mini-bulletin__count')?.textContent);
-    await page.evaluate(() => window.documentPictureInPicture.window.close());
-    await mini.waitFor();
-  }
-  await mini.getByRole('button', { name: 'Abrir pedido' }).click();
   await drawer.locator('input[type="radio"]').first().check();
   const checks = drawer.getByRole('checkbox');
   if (await checks.count()) await checks.first().check();
   await drawer.getByRole('button', { name: /^✓ (Answer|Responder)$/ }).click();
   await drawer.waitFor({ state: 'hidden' });
-  assert.match(await mini.innerText(), /Não há decisões pendentes/);
+  await page.locator('.ui-bulletin-next').waitFor({ state: 'hidden' });
 
   const goals = page.locator('.ui-goal-agent');
   await goals.getByRole('button', { name: 'Registar objetivo' }).click();
@@ -90,13 +77,15 @@ try {
   assert.equal(await review.locator('.ui-review-compare__stage').evaluate(el => el.style.getPropertyValue('--review-wipe')), '74%');
   await review.getByRole('button', { name: 'Píxeis alterados' }).click();
   assert.match(await review.locator('.ui-review-compare__info').innerText(), /336 de .* píxeis alterados/);
-  assert.ok(await review.locator('#mini-bulletin').isVisible(), 'Mini bulletin follows the review dialog');
   await review.getByRole('button', { name: 'Voltar à sala' }).click();
   await review.waitFor({ state: 'hidden' });
   await page.setViewportSize({ width: 390, height: 740 });
-  assert.ok(await mini.isVisible());
+  await menu.click();
+  await page.locator('#office-tools').getByRole('button', { name: 'Passagem de Turno', exact: true }).waitFor();
+  assert.equal(await page.locator('#office-tools').getByRole('button', { name: 'Mini-Boletim', exact: true }).count(), 0);
+  assert.equal(await page.locator('#mini-bulletin').count(), 0);
   assert.deepEqual(errors, []);
-  console.log('Office ideas: shared goal, request shortcut, live queue, review overlay, pixel diff and portable mini bulletin passed.');
+  console.log('Office ideas: shared goal, request shortcut, live queue, review overlay, pixel diff and office tools passed.');
 
   const second = await newOfficePage();
   const office = second.page;

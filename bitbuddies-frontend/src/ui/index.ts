@@ -61,7 +61,6 @@ import { ICONS } from './icons';
 import { Notifier } from './notify';
 import { PERMISSION_FOCUS_EVENT } from './permission';
 import { focusNextRequest } from './request-queue';
-import { MiniBulletin } from './mini-bulletin';
 import { ProjectGoals } from './project-goals';
 import { connectOfficePreferences, PREFS_KEY, safeLocalStorage } from './prefs';
 import { ProjectIcons } from './project-icons';
@@ -70,6 +69,7 @@ import { ShiftHandoff } from './shift-handoff';
 import { Sidebar } from './sidebar';
 import { SoundControl } from './sound';
 import { TERMINAL_UNAVAILABLE_HINT, TerminalPanel } from './terminal';
+import { WorkTransferMarkers } from './work-transfer-markers';
 import { PtyPanel } from './pty';
 import { TimelapsePlayer } from './timelapse';
 import { TopBar } from './topbar';
@@ -368,6 +368,7 @@ function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fr
   const notifier = new Notifier(ctx, sound.board);
   const pty = new PtyPanel(ctx, () => terminal.close());
   const terminal = new TerminalPanel(ctx, pty, { windowed });
+  const transferMarkers = windowed ? undefined : new WorkTransferMarkers(ctx, world, (id, opener) => terminal.openWorkTransfer(id, opener));
   const history = new HistoryDialog(ctx, terminal);
   terminal.connectHistory(() => history.toggle());
   topbar.addPanelButton(history.button, tr("Session history"), true);
@@ -411,8 +412,6 @@ function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fr
   const goals = new ProjectGoals(ctx, id => deliveries.openById(id));
   const handoff = new ShiftHandoff(ctx, world.receptionDesk, delivery => deliveries.openDelivery(delivery), goals);
   topbar.addPanelButton(handoff.button, tr('Shift handoff'), true);
-  const miniBulletin = new MiniBulletin(ctx);
-  topbar.addPanelButton(miniBulletin.button, tr('Mini bulletin'), true);
   const link = typeof location === 'undefined' || windowed ? undefined : officeLink(new URL(location.href));
   if (link) {
     openOfficeLink(link.intent, {
@@ -435,16 +434,16 @@ function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fr
     if (store.agent(id)?.permission) root.dispatchEvent(new CustomEvent(PERMISSION_FOCUS_EVENT, { detail: id }));
   });
   const ambient = officeAmbientUi(ctx, () => interactiveDemoHref(new URL(location.href),
-    fromCircuit ? 'circuit' : circuit?.arrivedFromStreet ? 'native-circuit' : 'office'), miniBulletin);
+    fromCircuit ? 'circuit' : circuit?.arrivedFromStreet ? 'native-circuit' : 'office'));
   const timelapse = new TimelapsePlayer(ctx);
 
   return {
     drawer: { ctx, terminal, pty, goals },
     settings: { ctx, notifier, sound },
     timelapse, history, terminal, router, day,
-    elements: [timelapse.vignette, terminal.el, pty.el, timelapse.el, timelapse.badge, ...ambient.elements,
-      history.el, deliveries.el, goals.el, handoff.el, miniBulletin.el, renamer.el, ambient.startup.el],
-    components: [goals, terminal, pty, history, deliveries, handoff, miniBulletin, ambient.notices, ...ambient.repaint,
+    elements: [...(transferMarkers ? [transferMarkers.el] : []), timelapse.vignette, terminal.el, pty.el, timelapse.el, timelapse.badge, ...ambient.elements,
+      history.el, deliveries.el, goals.el, handoff.el, renamer.el, ambient.startup.el],
+    components: [...(transferMarkers ? [transferMarkers] : []), goals, terminal, pty, history, deliveries, handoff, ambient.notices, ...ambient.repaint,
       notifier, ambient.startup, timelapse, sound, day, ambient.releaseNotice],
     renderNotices: () => { notifier.render(); ambient.notices.render(); },
   };

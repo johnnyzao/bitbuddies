@@ -8,6 +8,14 @@ No escritório local, abre a Passagem de Turno no balcão da Receção ou em Mai
 
 O modo de demonstração usa eventos simulados e não atualiza a última consulta do escritório real. Os pedidos continuam sujeitos às permissões e à validade do fluxo original.
 
+## Passar o trabalho a uma sessão nova
+
+Esta ação vive no escritório, num sinal por cima do próprio agente, sem atalhos nem avisos na Receção. O limite inicial é 400 000 tokens acumulados de entrada e saída, com a leitura de cache contabilizada quando o motor a distingue. Em **Definições → Passar trabalho**, podes alterar o limite neste navegador. O limite é do BitBuddies e não depende da subscrição nem da janela de contexto do modelo.
+
+O sinal **Estou cansado…** é uma folha azul que dá o mesmo salto curto dos avisos do escritório e fica a pulsar. Se houver também um pedido de aprovação, os dois sinais aparecem separados. Carrega na folha para abrir o chat e rever o texto. O rascunho usa o último pedido, a última resposta disponível e os ficheiros registados como alterados. Podes substituir tudo. Só **Passar trabalho** envia o texto revisto para uma sessão nova do mesmo motor no mesmo projeto, usando a configuração de lançamento do escritório. A animação começa depois de o escritório identificar a sessão de destino e não bloqueia o trabalho. A sessão de origem continua disponível. **Continuar nesta sessão** retira o sinal daquele agente neste navegador e não lança outra sessão.
+
+No Codex e no Claude Code, o BitBuddies usa os totais já lidos por sessão. No Antigravity (`agy`), soma os registos de resposta do modelo no transcript nativo, tanto para sessões externas como para sessões ACP. Sem contagem disponível, o BitBuddies não estima os tokens. Uma revisão não envia mensagens nem altera permissões. Se a nova sessão não puder ser confirmada, consulta a lista de conversas. O BitBuddies não relança automaticamente um pedido incerto.
+
 ## Cruzar trabalho entre agentes
 
 Na ficha de um agente do projeto, escolhe **Registar objetivo** e indica a revisão e as verificações que faltam. Podes associar a entrega com a recomendação. Em cada verificação, **Registar resultado** pede a entrega do projeto que contém o resultado, a revisão efetivamente testada e se passou ou falhou. A Passagem de Turno mostra o mesmo objetivo e abre as entregas originais. Os objetivos são guardados no navegador do escritório local e não são partilhados com as visitas.

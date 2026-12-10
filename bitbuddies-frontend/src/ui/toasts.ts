@@ -4,7 +4,7 @@ import { createAvatar } from './avatar';
 import { Bulletin, type BulletinEntry } from './bulletin';
 import { admittedToBulletin, replyState } from './bulletin-reading';
 import type { UiComponent, UiContext } from './context';
-import { h, iconButton, setAttr, setHidden, setText } from './dom';
+import { h, iconButton, setHidden, setText } from './dom';
 import { ICONS } from './icons';
 import { bitbuddiesIcon } from '../art/bitbuddies-icons';
 import { focusPermission } from './permission';
@@ -29,14 +29,12 @@ export class Toasts implements UiComponent {
   private readonly bulletin = new Bulletin<Toast>();
   private readonly findAgent = (id: string) => this.ctx.agent(id);
   private readonly actions: HTMLElement;
-  private readonly pin: HTMLButtonElement;
 
-  constructor(private ctx: UiContext, private readonly mini: { pinned: boolean; toggle(): void }) {
+  constructor(private ctx: UiContext) {
     this.el = h('div', { class: 'ui-toasts', attrs: { 'aria-live': 'polite', 'aria-relevant': 'additions', 'aria-label': tr("Office bulletin") } });
     const next = h('button', { type: 'button', class: 'ui-btn ui-bulletin-next', text: tr('Next request'),
       attrs: { 'aria-keyshortcuts': 'P Alt+J' }, title: tr('Next request') + ' · P / Alt+J', on: { click: () => focusNextRequest(ctx) } });
-    this.pin = h('button', { type: 'button', class: 'ui-btn', text: tr('Mini bulletin'), attrs: { 'aria-pressed': 'false', 'aria-controls': 'mini-bulletin' }, on: { click: () => mini.toggle() } });
-    this.actions = h('div', { class: 'ui-bulletin-actions', hidden: true }, next, this.pin);
+    this.actions = h('div', { class: 'ui-bulletin-actions', hidden: true }, next);
     this.el.append(this.actions);
     ctx.store.on('notice', (n) => this.push(n));
   }
@@ -55,7 +53,6 @@ export class Toasts implements UiComponent {
 
   render(): void {
     setHidden(this.actions, officeRequestQueue(this.ctx).length === 0);
-    setAttr(this.pin, 'aria-pressed', String(this.mini.pinned));
     for (const card of this.bulletin.entries()) {
       const state = replyState(card.notice, this.findAgent);
       if (state === 'retire') this.dismiss(card);

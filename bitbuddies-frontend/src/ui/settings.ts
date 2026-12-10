@@ -6,6 +6,7 @@ import { h, iconButton, setHidden } from './dom';
 import { ICONS } from './icons';
 import { notificationState, type Notifier } from './notify';
 import { PopupShell } from './popup-shell';
+import { MAX_WORK_TRANSFER_TOKENS, workTransferTokens } from './prefs';
 import { mountSettingsFields } from './settings-fields';
 import { SettingsActions, writeLanguagePreference } from './settings-actions';
 import { SoundSettingsGroup } from './settings-sound';
@@ -32,6 +33,9 @@ export class SettingsDialog implements UiComponent {
   private logoutBtn: HTMLButtonElement;
   private about?: AboutGroup;
   private readonly actions: SettingsActions;
+  private readonly transferLimit = h('input', { class: 'ui-rename__input', type: 'number', attrs: {
+    id: 'ui-work-transfer-tokens', min: '1', max: String(MAX_WORK_TRANSFER_TOKENS), step: '1',
+  } });
   private anchor: HTMLElement | null = null;
 
   constructor(
@@ -115,6 +119,11 @@ export class SettingsDialog implements UiComponent {
     );
 
     this.about = owner ? new AboutGroup(owner.ctx) : undefined;
+    this.transferLimit.addEventListener('change', () => {
+      const value = workTransferTokens(this.transferLimit.valueAsNumber);
+      if (value !== undefined) ctx.updatePrefs({ workTransferTokens: value });
+      else this.transferLimit.value = String(ctx.prefs.workTransferTokens);
+    });
 
     const close = iconButton(ICONS.close, tr("Close settings"), () => this.hide(), 'ui-icon-btn--sm');
     const body = h(
@@ -129,6 +138,10 @@ export class SettingsDialog implements UiComponent {
       ),
       owner ? h('div', { class: 'ui-set-group' }, h('h3', { text: tr("Alerts") }), this.fields.alerts) : null,
       owner ? h('div', { class: 'ui-set-group' }, h('h3', { text: tr('Chat center') }), this.fields.suggestions) : null,
+      owner ? h('div', { class: 'ui-set-group' }, h('h3', { text: tr('Pass work') }),
+        h('div', { class: 'ui-set' }, h('div', { class: 'ui-set__text' },
+          h('label', { class: 'ui-set__label', attrs: { for: this.transferLimit.id }, text: tr('Token threshold per session') }),
+          h('span', { class: 'ui-set__hint', text: tr('Agents suggest passing work when they reach this many accumulated tokens.') })), this.transferLimit)) : null,
       this.soundGroup?.el,
       owner ? languageGroup : null,
       owner ? this.demoGroup : null,
@@ -186,6 +199,7 @@ export class SettingsDialog implements UiComponent {
       notificationPending: this.actions.notificationPending,
     });
     this.soundGroup?.render();
+    if (this.transferLimit !== document.activeElement) this.transferLimit.value = String(this.ctx.prefs.workTransferTokens);
     setHidden(this.demoGroup, this.ctx.store.mock || remote);
     setHidden(this.remoteGroup, !remote);
     this.logoutBtn.disabled = this.actions.logoutPending;

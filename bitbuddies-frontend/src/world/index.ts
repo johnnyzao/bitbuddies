@@ -31,6 +31,7 @@ import { OfficeCanvasViewport, officeHit, officeMenuRoom, officeRoomAt, putCamer
 import { VISITOR_ID, visitorInfo } from './sim/visitor';
 import type { ReviewDelivery } from './social/gathering';
 import { browserStorage } from './social/wallet';
+import type { WorkTransferPosition } from './render/work-transfer-marker-layout';
 
 export * from './api';
 export type { WorldDebug } from './debug';
@@ -75,6 +76,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
   intelligenceTerminal: OfficeSurfaceWorld;
   receptionDesk: OfficeSurfaceWorld;
   reviewScreen: ReviewScreenWorld;
+  trackWorkTransferMarkers(candidates: ReadonlyMap<string, number>, position: (markers: readonly WorkTransferPosition[]) => void): () => void;
   setOfficePlayer(player: OfficePlayer | null): void;
   getOfficePlayerPosition(): OfficePlayerPosition | null;
   focusVisitor(): void;
@@ -97,6 +99,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
   /** Rendering and pointer updates pause while the canvas is covered by another scene. */
   let suspended = false;
   const surfacePositions = new Map<() => Rect | null, (rect: Rect | null) => void>();
+  let workTransfer: { candidates: ReadonlyMap<string, number>; position: (markers: readonly WorkTransferPosition[]) => void } | undefined;
   let reviewPending = false;
   const abort = new AbortController();
 
@@ -233,7 +236,8 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
       current.renderer.frame(now, dt, options);
       interaction.scanPointer();
       o.onDaylight?.(current.renderer.night);
-      current.overlay.draw(now, options, interaction.marks());
+      const markers = current.overlay.draw(now, options, interaction.marks(), playback ? undefined : workTransfer?.candidates);
+      workTransfer?.position(markers);
       current.renderer.pruneHeads();
       // Playback never sends positional sound cues.
       if (soundCbs.size && !playback) current.cues.update(now, (c) => soundCbs.forEach((cb) => cb(c)));
@@ -278,6 +282,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
 
   const selectTimeline = (next: WorldPlayback | null) => {
     playback = next;
+    if (playback) workTransfer?.position([]);
     clock.replayAt = next?.clock() ?? 0;
     pendingSnapshot = null;
     current = scene.selectTimeline(next);
@@ -317,6 +322,14 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
     onSelect: cb => interaction.onSelect(cb),
     onHover: cb => interaction.onHover(cb),
     onAgentNotice: cb => { noticeCbs.add(cb); return () => void noticeCbs.delete(cb); },
+    trackWorkTransferMarkers: (candidates, position) => {
+      const link = { candidates, position };
+      workTransfer = link;
+      return () => {
+        if (workTransfer === link) workTransfer = undefined;
+        position([]);
+      };
+    },
     focusAgent: (id, opts) => lens.focusAgent(id, opts),
     focusRoom: id => lens.focusRoom(id),
     overview: () => lens.restoreOverview(),
@@ -388,6 +401,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
         resetPlayerMovement();
         frames.pause();
         for (const listener of surfacePositions.values()) listener(null);
+        workTransfer?.position([]);
         clock.suspend(Date.now());
         interaction.resetHover(true);
         return;
@@ -413,6 +427,8 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
       noticeCbs.clear();
       for (const listener of surfacePositions.values()) listener(null);
       surfacePositions.clear();
+      workTransfer?.position([]);
+      workTransfer = undefined;
     },
     get debug() {
       return current.debug;

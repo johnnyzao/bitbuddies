@@ -514,6 +514,10 @@ fn read_sessions_with_brain(dir: &Path, at: u64, brain: Option<&Path>) -> Vec<Se
             // A repeated status-line invocation is a presence refresh, not agent work.
             data.last = data.status_since;
             data.model = row.model;
+            if let Some((input, output)) = brain.and_then(|brain| external::tokens(brain, &row.id)) {
+                data.tokens_in = input;
+                data.tokens_out = output;
+            }
             let mut size = 0;
             if row.acp {
                 data.acp = true;
@@ -1130,7 +1134,7 @@ mod tests {
             fs::create_dir_all(&logs).unwrap();
             fs::write(logs.join("transcript.jsonl"), concat!(
                 r#"{"step_index":1,"type":"USER_INPUT","source":"USER_EXPLICIT","content":"Earlier terminal message"}"#, "\n",
-                r#"{"step_index":2,"type":"PLANNER_RESPONSE","source":"MODEL","content":"Earlier reply"}"#, "\n"
+                r#"{"step_index":2,"type":"PLANNER_RESPONSE","source":"MODEL","content":"Earlier reply","input_tokens":25000,"cache_read_tokens":400000,"output_tokens":153}"#, "\n"
             )).unwrap();
             let row = json!({
                 "id": id, "cwd": "C:/Projects/bitbuddies", "state": "working", "model": "Gemini",
@@ -1152,6 +1156,7 @@ mod tests {
             assert!(sessions[0].data.acp);
             assert_eq!(sessions[0].data.entries.len(), 2);
             assert_eq!(sessions[0].data.entries[0]["text"], "Earlier terminal message");
+            assert_eq!((sessions[0].data.tokens_in, sessions[0].data.tokens_out), (425_000, 153));
             assert_eq!(sessions[0].data.skills.len(), 1);
             assert_eq!(sessions[0].data.last_prompt.as_deref(), Some("Follow up"));
             assert_eq!(sessions[0].data.activities.len(), 1);
@@ -1248,7 +1253,7 @@ mod tests {
             fs::create_dir_all(&logs).unwrap();
             fs::write(logs.join("transcript.jsonl"), concat!(
                 r#"{"step_index":1,"type":"USER_INPUT","source":"USER_EXPLICIT","content":"Hello"}"#, "\n",
-                r#"{"step_index":2,"type":"PLANNER_RESPONSE","source":"MODEL","content":"Hi"}"#, "\n"
+                r#"{"step_index":2,"type":"PLANNER_RESPONSE","source":"MODEL","content":"Hi","input_tokens":100,"cache_read_tokens":300,"output_tokens":7}"#, "\n"
             )).unwrap();
             let at = now();
             report(&dir, &json!({
@@ -1262,6 +1267,7 @@ mod tests {
             assert_eq!(sessions[0].agent.as_deref(), Some(".antigravity:external-test"));
             assert_eq!(sessions[0].data.entries[1]["text"], "Hi");
             assert_eq!(sessions[0].title().map(String::as_str), Some("Hello"));
+            assert_eq!((sessions[0].data.tokens_in, sessions[0].data.tokens_out), (400, 7));
             assert!(!sessions[0].data.acp);
 
             use std::io::Write;
@@ -1273,9 +1279,14 @@ mod tests {
                 transcript,
                 r#"{{"step_index":3,"type":"USER_INPUT","source":"USER_EXPLICIT","content":"Next"}}"#
             ).unwrap();
+            writeln!(
+                transcript,
+                r#"{{"step_index":4,"type":"PLANNER_RESPONSE","source":"MODEL","content":"Next reply","input_tokens":120,"output_tokens":8}}"#
+            ).unwrap();
             drop(transcript);
             let updated = read_sessions_with_brain(&dir, at, Some(&brain));
             assert_eq!(updated[0].data.entries[2]["text"], "Next");
+            assert_eq!((updated[0].data.tokens_in, updated[0].data.tokens_out), (520, 15));
 
             assert!(read_sessions_with_brain(&dir, at + PRESENCE_MS + 5_000, Some(&brain)).is_empty());
         });

@@ -123,6 +123,7 @@ Cada agente mantém a sua própria sessão. O BitBuddies distribui o pedido e, q
     <td>
       <b>Passagem de Turno.</b> Abre-a na Receção ou em <b>Mais ferramentas</b>. Mostra os pedidos por responder, a atividade por projeto e as entregas desde a última consulta, com atalhos para as sessões.<br /><br />
       O <b>Boletim</b> continua a reunir os pedidos pendentes. Usa <b>Próximo pedido</b> (<kbd>P</kbd> ou <kbd>Alt</kbd>+<kbd>J</kbd>) para passar ao seguinte. A janela flutuante do <b>Mini-Boletim</b> foi removida.
+      <br /><br />Quando uma sessão de <b>Codex</b>, <b>Claude Code</b> ou <b>Antigravity</b> atinge o limite de tokens, aparece uma folha azul pulsante por cima do agente, separada dos pedidos de aprovação. Abre o sinal <b>Estou cansado…</b> para rever o contexto antes de o passar a uma sessão nova do mesmo motor e projeto. O limite começa nos 400 000 tokens e pode ser alterado nas Definições. <a href="docs/images/readme/passar-trabalho-sinal.png">Ver o sinal no escritório</a> · <a href="docs/images/readme/passar-trabalho.png">Ver a revisão do contexto</a>.
     </td>
   </tr>
 </table>
