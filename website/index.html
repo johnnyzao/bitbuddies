@@ -37,7 +37,7 @@
     <nav class="site-nav" aria-label="Secções da página">
       <a href="#sec-p4-rooms" class="nav-link" data-jump="sec-p4-rooms" data-nav="rooms">Salas</a>
       <a href="#sec-engines" class="nav-link" data-jump="sec-engines" data-nav="agents">Agentes</a>
-      <a href="#sec-central" class="nav-link" data-jump="sec-central" data-nav="central">Central</a>
+      <a href="#sec-central" class="nav-link" data-jump="sec-central" data-nav="central">Chats</a>
       <a href="#sec-day" class="nav-link" data-jump="sec-day" data-nav="day">O meu dia</a>
       <a href="#sec-circuit" class="nav-link" data-jump="sec-circuit" data-nav="circuit">Circuit</a>
       <a href="#sec-faq" class="nav-link" data-jump="sec-faq" data-nav="faq">FAQ</a>
@@ -141,7 +141,6 @@
           <section id="sec-hero" class="page-section page-section--hero" data-floor="4" data-station="turno-noite">
             <div class="section-head">
               <span class="section-kicker" id="hero-kicker">PISO 4 · MIRADOURO</span>
-              <span class="sync-pill" id="hero-sync-pill">Sincronizado com o escritório à esquerda</span>
             </div>
 
             <div class="hero-status-pill" id="hero-status-pill">
@@ -211,14 +210,24 @@
           <section id="sec-p4-rooms" class="page-section page-section--alt" data-floor="4" data-station="planning-board">
             <div class="section-head">
               <span class="section-kicker" id="p4-kicker">PISO 4 · PLANEAMENTO &amp; REVISÃO</span>
-              <span class="sync-pill" id="p4-sync-pill">Quadro de Notas · Ecrã CRT</span>
             </div>
-            <h2 id="p4-title">Sala de Planeamento &amp; Sala de Revisão</h2>
-            <p class="section-copy" id="p4-copy">
-              No topo do edifício, o <strong>Quadro de Notas</strong> organiza tarefas em secções antes ou durante o trabalho, enquanto o <strong>Ecrã CRT</strong> da Sala de Revisão reúne entregas concluídas com comparação automática <em>Antes / Depois</em>.
-            </p>
-
-            <div id="p4-rooms-host" class="p4-rooms-grid"></div>
+            <h2 id="p4-title">Do plano à entrega</h2>
+            <div class="feature-demos">
+              <article id="p4-room-planning" class="feature-demo pixel-card">
+                <h3 id="planning-title">Sala de Planeamento</h3>
+                <p id="planning-copy">Abre o quadro, escreve uma nota e organiza o trabalho por secções.</p>
+                <video controls playsinline preload="none" width="960" height="600" poster="assets/shots/planeamento.webp" aria-describedby="planning-copy">
+                  <source src="assets/shots/planeamento.mp4" type="video/mp4">
+                </video>
+              </article>
+              <article id="p4-room-review" class="feature-demo pixel-card">
+                <h3 id="review-title">Sala de Revisão</h3>
+                <p id="review-copy">Liga a TV da sala e experimenta a página interativa sem sair da entrega.</p>
+                <video controls playsinline preload="none" width="960" height="600" poster="assets/shots/revisao.webp" aria-describedby="review-copy">
+                  <source src="assets/shots/revisao.mp4" type="video/mp4">
+                </video>
+              </article>
+            </div>
           </section>
 
           <!-- Section 2: Agentes & Os 3 Motores (P3) -->
@@ -257,18 +266,21 @@
             <div id="engine-cards-host" class="engine-cards-grid"></div>
           </section>
 
-          <!-- Section 3: Central de Projetos (P2) -->
-          <section id="sec-central" class="page-section page-section--alt" data-floor="2" data-station="projects-hub">
+          <!-- Section 3: Chat center (P2) -->
+          <section id="sec-central" class="page-section page-section--alt" data-floor="2" data-station="chat-center">
             <div class="section-head">
-              <span class="section-kicker" id="central-kicker">PISO 2 · CENTRAL DE PROJETOS</span>
-              <span class="sync-pill">Codex · Claude Code · Antigravity CLI</span>
+              <span class="section-kicker" id="central-kicker">PISO 2 · CENTRO DE CHATS</span>
             </div>
-            <h2 id="central-title">Central de Projetos para todos os motores</h2>
+            <h2 id="central-title">A tua estação de trabalho para agentes</h2>
             <p class="section-copy" id="central-copy">
-              Cada pasta em <code>~/Projects</code> transforma-se numa sala dedicada. Se tiveres sessões de <strong>Codex</strong>, <strong>Claude Code</strong> ou <strong>Antigravity CLI</strong> no mesmo projeto, partilham o espaço no mapa mantendo conversas e subagentes totalmente independentes.
+              O <strong>Centro de chats</strong> é uma alternativa ao chat do IDE e às apps do ChatGPT e do Claude quando trabalhas com agentes. Fala com Codex, Claude Code e Antigravity CLI, responde a pedidos de aprovação e abre páginas ao lado da conversa.
             </p>
-
-            <div id="central-hub-host" class="stack-cards"></div>
+            <figure class="feature-demo pixel-card">
+              <video controls playsinline preload="none" width="960" height="600" poster="assets/shots/centro-de-chats.webp" aria-describedby="central-caption">
+                <source src="assets/shots/centro-de-chats.mp4" type="video/mp4">
+              </video>
+              <figcaption class="shot-caption" id="central-caption">Um pedido e uma resposta de demonstração no Centro de chats com Claude Code.</figcaption>
+            </figure>
           </section>
 
           <!-- Section 4: O Meu Dia, Quotas & Telemóvel (P2) -->
@@ -289,21 +301,19 @@
           <section id="sec-circuit" class="page-section page-section--alt" data-floor="1" data-station="circuit-portal">
             <div class="section-head">
               <span class="section-kicker" id="circuit-kicker">PISO 1 · BITBUDDIES CIRCUIT</span>
-              <span class="sync-pill" id="circuit-stage-badge">Palco esquerdo: Piso 1</span>
             </div>
             <h2 id="circuit-title">BitBuddies Circuit</h2>
             <p class="section-copy" id="circuit-copy">
-              Uma rua partilhada mesmo à porta do teu escritório. Liga a tua morada na conta, vê quem está online noutras oficinas e faz visitas só de leitura sem nunca expor código nem terminais.
+              Uma rua partilhada à porta do escritório. Na aplicação, cada conta tem uma morada e pode receber visitas só de leitura, com acesso a salas e estados públicos, sem expor código nem terminais.
             </p>
 
-            <div id="circuit-host" class="stack-cards"></div>
+            <button type="button" class="btn-ice" id="btn-toggle-circuit" aria-controls="stage" aria-pressed="false">Entrar no Circuit →</button>
           </section>
 
-          <!-- Section 6: Arranque Rápido (P1 / Edifício completo) -->
-          <section id="sec-start" class="page-section" data-floor="1" data-station="reception-desk">
+          <!-- Basement: quick start, FAQ and footer -->
+          <section id="sec-start" class="page-section page-section--basement" data-floor="0" data-station="quick-start">
             <div class="section-head">
-              <span class="section-kicker" id="start-kicker">ARRANQUE RÁPIDO</span>
-              <span class="sync-pill" id="start-sync-pill">100% local · Sem conta obrigatória</span>
+              <span class="section-kicker" id="start-kicker">CAVE · ARRANQUE RÁPIDO</span>
             </div>
             <h2 id="start-title">Experimenta em dois minutos</h2>
             <p class="section-copy" id="start-copy">
@@ -314,10 +324,9 @@
           </section>
 
           <!-- Section 7: Dúvidas Frequentes (FAQ) + Rodapé -->
-          <section id="sec-faq" class="page-section page-section--alt" data-floor="1" data-station="reception-desk">
+          <section id="sec-faq" class="page-section page-section--alt page-section--basement" data-floor="0" data-station="help-desk">
             <div class="section-head">
-              <span class="section-kicker" id="faq-kicker">DÚVIDAS FREQUENTES</span>
-              <span class="sync-pill">FAQ</span>
+              <span class="section-kicker" id="faq-kicker">CAVE · DÚVIDAS FREQUENTES</span>
             </div>
             <h2 id="faq-title">Dúvidas frequentes</h2>
             <div id="faq-host" class="faq-list"></div>

@@ -6,6 +6,7 @@ import {
   ELEVATOR_X,
   ENGINE_PORTRAITS,
   FLOOR_BASE_Y,
+  OFFICE_FLOORS,
   REACTION_SPRITES,
   WORLD_H,
   WORLD_W,
@@ -1321,6 +1322,7 @@ export function renderBuildingFrame(ctx, state, assets, viewBounds = null) {
   const bLeft = 50;
   const bWidth = 370;
   const groundY = FLOOR_BASE_Y[1];
+  const basementY = FLOOR_BASE_Y[0];
   const seaY = groundY - 98;
 
   // 1. Infinite Sky, Stars, Moon, Clouds & Distant Ocean
@@ -1329,6 +1331,20 @@ export function renderBuildingFrame(ctx, state, assets, viewBounds = null) {
   // 2. Continuous Exterior Neighborhood, Coastal Cliff Lighthouse, Lamps & Calcada Portuguesa
   drawOfficeExterior(ctx, bounds, bLeft, bWidth, groundY, seaY, timeMs, night);
   drawCalcadaPortuguesa(ctx, bounds, groundY, night);
+
+  // The promenade ends at the soil line. Keep the basement cutaway inside the foundation.
+  const soilY = groundY + 18;
+  const soilBottom = Math.max(WORLD_H, bounds.bottom);
+  const soilWidth = bounds.right - bounds.left;
+  box(ctx, mixColor('#776460', '#211e23', night), bounds.left, soilY, soilWidth, soilBottom - soilY);
+  box(ctx, mixColor('#a28b77', '#383039', night), bounds.left, soilY, soilWidth, 3);
+  for (let y = soilY + 11; y < soilBottom; y += 14) {
+    for (let x = Math.floor(bounds.left / 23) * 23; x < bounds.right; x += 23) {
+      const offset = (y + Math.abs(x * 3)) % 13;
+      box(ctx, mixColor('#968276', '#302832', night), x + offset, y, 4 + offset % 5, 2);
+    }
+  }
+  box(ctx, mixColor('#4b515d', '#161a23', night), bLeft, soilY, bWidth, basementY - soilY + 18);
 
   // 3. Building Shell, Masonry Quoins, Roof Tiles, Chimney Smoke, Antenna & BITBUDDIES Sign
   const wallTint = mixColor('#d9e4ea', '#25333d', night);
@@ -1416,17 +1432,27 @@ export function renderBuildingFrame(ctx, state, assets, viewBounds = null) {
   drawMicroText(ctx, 'DIES', signX + 76, signY + 5, bulbCol(l2, false), 2, 1);
 
   // 4. Floor Shells, Azulejos, Baseboards, Floorboards & Strategically Placed Windows
-  const floors = [4, 3, 2, 1];
+  const floors = OFFICE_FLOORS;
   for (const fl of floors) {
     const fy = FLOOR_BASE_Y[fl];
     const ceilY = fy - 102;
-    box(ctx, fl === 4 ? mixColor('#cfe0e8', '#202d38', night) : wallTint, bLeft + 4, ceilY, bWidth - 8, 96);
+    const roomTint = fl === 0 ? mixColor('#a6b0bd', '#26303b', night)
+      : fl === 4 ? mixColor('#cfe0e8', '#202d38', night) : wallTint;
+    box(ctx, roomTint, bLeft + 4, ceilY, bWidth - 8, 96);
 
     // Subtle ceiling drop shadow
     ctx.fillStyle = 'rgba(21, 28, 31, 0.22)';
     ctx.fillRect(bLeft + 4, ceilY, bWidth - 8, 3);
 
-    if (fl <= 3) {
+    if (fl === 0) {
+      const mortar = mixColor('#8394a3', '#1c2730', night);
+      for (let y = ceilY + 8, row = 0; y < fy - 4; y += 11, row++) {
+        box(ctx, mortar, bLeft + 4, y, bWidth - 8, 1);
+        for (let x = bLeft + 16 + (row % 2) * 12; x < bLeft + bWidth - 4; x += 24) {
+          box(ctx, mortar, x, y, 1, 11);
+        }
+      }
+    } else if (fl <= 3) {
       drawAzulejoWainscot(ctx, bLeft + 4, fy - 28, bWidth - 8, 24, night);
       box(ctx, mixColor('#5a4136', '#211917', night), bLeft + 4, fy - 6, bWidth - 8, 2); // wood baseboard
     } else {
@@ -1462,7 +1488,7 @@ export function renderBuildingFrame(ctx, state, assets, viewBounds = null) {
     box(ctx, slabColor, bLeft, fy + 4, bWidth, 14);
     box(ctx, '#151c1f', bLeft, fy + 4, bWidth, 2);
 
-    // Crisp floor plaque beside elevator shaft (P4..P1)
+    // Crisp floor plaque beside elevator shaft (P4..P0)
     box(ctx, '#151c1f', 97, fy - 52, 13, 9);
     box(ctx, '#293843', 98, fy - 51, 11, 7);
     drawMicroText(ctx, `P${fl}`, 99, fy - 50, '#a9e9e9', 1, 1);
@@ -1707,14 +1733,14 @@ export function renderBuildingFrame(ctx, state, assets, viewBounds = null) {
     drawDeskAndMonitor(ctx, 364, fy, night, timeMs + 600, '#8dd1a1', 'antigravity');
   }
 
-  // --- PISO 2 (y = 388): Central de Projetos, O Meu Dia & Diário de Bordo + Telemóvel ---
+  // --- FLOOR 2: Chat Center, O Meu Dia & Diário de Bordo + Telemóvel ---
   {
     const fy = FLOOR_BASE_Y[2];
 
-    // Left: ~/Projects Wall Board + Colored Project Folders Cabinet + Monitor
+    // Left: chat board, session folders and monitor
     box(ctx, '#151c1f', 112, fy - 72, 38, 22);
     box(ctx, '#25333d', 114, fy - 70, 34, 18);
-    drawMicroText(ctx, '~/PRJ', 117, fy - 67, '#a9e9e9', 1, 1);
+    drawMicroText(ctx, 'CHATS', 117, fy - 67, '#a9e9e9', 1, 1);
     box(ctx, '#a9e9e9', 117, fy - 59, 8, 4);
     box(ctx, '#8dd1a1', 127, fy - 59, 8, 4);
     box(ctx, '#ffd16d', 137, fy - 59, 8, 4);
@@ -1905,14 +1931,27 @@ export function renderBuildingFrame(ctx, state, assets, viewBounds = null) {
     }
   }
 
+  // Basement stations: quick-start terminal and a reference shelf.
+  drawDeskAndMonitor(ctx, 180, basementY, night, timeMs, '#a9e9e9', 'codex');
+  box(ctx, '#151c1f', 292, basementY - 43, 56, 43);
+  box(ctx, '#3b4d58', 295, basementY - 40, 50, 37);
+  for (const y of [basementY - 33, basementY - 17]) {
+    box(ctx, '#212d38', 298, y - 5, 44, 13);
+    for (let i = 0; i < 7; i++) {
+      const h = 7 + (i * 3) % 5;
+      box(ctx, ['#687eaa', '#d2a374', '#a9e9e9'][i % 3], 300 + i * 6, y + 6 - h, 4, h);
+    }
+    box(ctx, '#4b6071', 296, y + 6, 48, 2);
+  }
+
   // 6. Working Pixel Elevator Shaft
   {
     const shaftX = ELEVATOR_X - 18;
     const shaftW = 36;
-    box(ctx, '#151c1f', shaftX, 52, shaftW, groundY - 50);
-    box(ctx, '#1f2b33', shaftX + 2, 54, shaftW - 4, groundY - 52);
-    box(ctx, '#3b4d58', shaftX + 5, 56, 2, groundY - 56);
-    box(ctx, '#3b4d58', shaftX + shaftW - 7, 56, 2, groundY - 56);
+    box(ctx, '#151c1f', shaftX, 52, shaftW, basementY - 50);
+    box(ctx, '#1f2b33', shaftX + 2, 54, shaftW - 4, basementY - 52);
+    box(ctx, '#3b4d58', shaftX + 5, 56, 2, basementY - 56);
+    box(ctx, '#3b4d58', shaftX + shaftW - 7, 56, 2, basementY - 56);
     box(ctx, '#687eaa', ELEVATOR_X, 56, 1, Math.max(0, elevator.y - 44 - 56));
 
     for (const fl of floors) {

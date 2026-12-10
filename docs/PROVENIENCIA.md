@@ -43,3 +43,7 @@ O pedido, os anexos e o ditado são tratados no mesmo formulário, com validaç�
 ## Controlos das definições de som
 
 Os controlos permitem ajustar o volume e as categorias de sons sem alterar o motor de áudio.
+
+## Vídeos no website
+
+Os clips `planeamento`, `revisao` e `centro-de-chats` em `website/assets/shots/` são gravações do cliente BitBuddies em cenário de demonstração. A página Farol é um anexo HTML fictício da Sala de Revisão, e a conversa do Centro de chats usa uma transcrição de exemplo. Os MP4 foram comprimidos com FFmpeg e os posters WebP são fotogramas das mesmas gravações. Não incluem dados de sessões reais.

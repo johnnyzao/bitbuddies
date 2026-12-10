@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- O website mostra o quadro de Planeamento, a TV de Revisão e o Centro de chats em gravações curtas do BitBuddies. A rua do Circuit fica no diorama, e o elevador desce agora à Cave, onde estão o arranque rápido e as perguntas frequentes.
+
 - As sessões iniciadas fora do BitBuddies passam a conversar com paridade no **Centro de chats** em todos os motores. No **Antigravity**, a porta ativa é escrita em `~/.bitbuddies/antigravity-hook.json`, e sessões externas paradas no prompt (ou com imagens/troca de modelo) são retomadas por `agy acp` (`session/resume`) preservando o histórico local do `brain`, enquanto turnos ativos no terminal continuam a receber texto pelo hook. No **Codex**, sessões externas em projetos conhecidos passam a aceitar imagens e escolha de modelo/esforço via `thread/resume` quando paradas. No **Claude Code**, sessões externas ligadas pelo plugin `bitbuddies-messages` aplicam `/model` e `/effort` antes de enviar a mensagem e recebem imagens gravadas em pasta privada no host para leitura com `Read`.
 
 - O **Antigravity** passa a permitir escolher **modelo e esforço** ao iniciar sessões na **Central de Projetos** e em **Novo chat**, e também durante conversas ACP abertas no **Centro de chats** (tanto fora como dentro do Docker, através da ponte do host). Modelos sem esforço, como os Orchestrator, escondem o seletor de esforço; sessões externas abertas no terminal continuam em modo de leitura para o modelo.

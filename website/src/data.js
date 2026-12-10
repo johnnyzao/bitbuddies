@@ -1,7 +1,7 @@
 // Official BitBuddies v4 content, approved pixel matrices, coordinates, section mappings and simulation data.
 
 export const WORLD_W = 480;
-export const WORLD_H = 560;
+export const WORLD_H = 660;
 export const CIRCUIT_W = 480;
 export const CIRCUIT_H = 270;
 
@@ -10,7 +10,10 @@ export const FLOOR_BASE_Y = {
   3: 268,
   2: 388,
   1: 508,
+  0: 628,
 };
+
+export const OFFICE_FLOORS = [4, 3, 2, 1, 0];
 
 export const ELEVATOR_X = 76; // Center X of the elevator shaft inside the building
 export const WALK_MIN_X = 104; // Just outside elevator doors
@@ -32,8 +35,9 @@ export const STATUS_META = {
 export const FLOOR_NAMES = {
   4: 'P4 · Miradouro',
   3: 'P3 · Agentes',
-  2: 'P2 · Central & O meu dia',
+  2: 'P2 · Chats & O meu dia',
   1: 'P1 · Receção',
+  0: 'Cave',
 };
 
 export const STATUS_META_I18N = {
@@ -52,8 +56,9 @@ export const FLOOR_NAMES_I18N = {
   en: {
     4: 'F4 · Lookout',
     3: 'F3 · Agents',
-    2: 'F2 · Hub & My day',
+    2: 'F2 · Chats & My day',
     1: 'F1 · Reception',
+    0: 'Basement',
   },
 };
 
@@ -428,12 +433,12 @@ export const STATIONS = [
     sectionId: 'agent-isilda',
   },
   {
-    id: 'projects-hub',
+    id: 'chat-center',
     floor: 2,
     x: 158,
     yOffset: -28,
     kicker: 'PISO 2 · CENTRAL',
-    label: 'Central de Projetos',
+    label: 'Centro de chats',
     sectionId: 'sec-central',
   },
   {
@@ -446,13 +451,22 @@ export const STATIONS = [
     sectionId: 'sec-day',
   },
   {
-    id: 'reception-desk',
-    floor: 1,
+    id: 'quick-start',
+    floor: 0,
     x: 180,
-    yOffset: -28,
-    kicker: 'PISO 1 · RECEÇÃO',
-    label: 'Receção · Arranque',
+    yOffset: -31,
+    hitHalfW: 33,
+    label: 'Arranque rápido',
     sectionId: 'sec-start',
+  },
+  {
+    id: 'help-desk',
+    floor: 0,
+    x: 320,
+    yOffset: -31,
+    hitHalfW: 33,
+    label: 'Dúvidas frequentes',
+    sectionId: 'sec-faq',
   },
   {
     id: 'circuit-portal',
@@ -468,14 +482,14 @@ export const STATIONS = [
 
 // Bidirectional mapping between right-page sections and left-diorama targets (top-to-bottom without jumping back up to P4)
 export const SECTION_STAGE_TARGETS = {
-  'sec-hero': { mode: 'office', floor: 4, x: 162, overview: false, label: 'P4 · Miradouro' },
-  'sec-p4-rooms': { mode: 'office', floor: 4, x: 310, overview: false, label: 'P4 · Planeamento & Revisão' },
-  'sec-engines': { mode: 'office', floor: 3, x: 244, overview: false, label: 'P3 · Agentes' },
-  'sec-central': { mode: 'office', floor: 2, x: 158, overview: false, label: 'P2 · Central de Projetos' },
-  'sec-day': { mode: 'office', floor: 2, x: 290, overview: false, label: 'P2 · O meu dia & Quotas' },
-  'sec-circuit': { mode: 'circuit', floor: 1, x: 180, overview: false, label: '01 · BitBuddies Circuit' },
-  'sec-start': { mode: 'office', floor: 1, x: 240, overview: true, label: 'Edifício completo · P1–P4' },
-  'sec-faq': { mode: 'office', floor: 1, x: 240, overview: true, label: 'Edifício completo · P1–P4' },
+  'sec-hero': { mode: 'office', floor: 4, x: 162 },
+  'sec-p4-rooms': { mode: 'office', floor: 4, x: 310 },
+  'sec-engines': { mode: 'office', floor: 3, x: 244 },
+  'sec-central': { mode: 'office', floor: 2, x: 158 },
+  'sec-day': { mode: 'office', floor: 2, x: 290 },
+  'sec-circuit': { mode: 'circuit' },
+  'sec-start': { mode: 'office', floor: 0, x: 180 },
+  'sec-faq': { mode: 'office', floor: 0, x: 320 },
 };
 
 export const CIRCUIT_HOUSES = [
@@ -561,56 +575,6 @@ export const INSTALL_MODES = {
   },
 };
 
-export const PLANNING_BOARD_SECTIONS = [
-  {
-    id: 'geral',
-    name: 'Geral',
-    notes: [
-      { color: 'amarelo', title: 'Alinhar Piso 4', text: 'Ligar Quadro e Ecrã CRT antes de abrir novas sessões.' },
-      { color: 'verde', title: 'Rever Dia / Noite', text: 'Validar contraste dos cartões e legendas em ambos os temas.' },
-      { color: 'azul', title: 'Entrega pronta', text: 'Anexar capturas Antes / Depois para revisão rápida.' },
-    ],
-  },
-  {
-    id: 'sprint',
-    name: 'Central & Motores',
-    notes: [
-      { color: 'azul', title: 'Pastas ~/Projects', text: 'Separar Codex, Claude Code e Antigravity CLI na mesma sala.' },
-      { color: 'amarelo', title: 'Permissões', text: 'Confirmar pedidos de terminal antes de executar testes.' },
-      { color: 'verde', title: 'Verificação final', text: 'Correr checks e marcar a entrega como revista no CRT.' },
-    ],
-  },
-];
-
-export const CENTRAL_HUB_PROJECTS = [
-  {
-    id: 'bitbuddies',
-    name: 'bitbuddies',
-    path: '~/Projects/bitbuddies',
-    swatch: '#a9e9e9',
-    tabs: [
-      { id: 'codex', engine: 'Codex', tagClass: 'engine-tag--codex', agent: 'Crisóstomo', topic: 'central-ui', state: 'A trabalhar' },
-      { id: 'claude', engine: 'Claude Code', tagClass: 'engine-tag--claude', agent: 'Urraca', topic: 'revisao-crt', state: 'Pronto' },
-      { id: 'antigravity', engine: 'Antigravity CLI', tagClass: 'engine-tag--antigravity', agent: 'Isilda', topic: 'cargo-check', state: 'Em curso' },
-    ],
-    readyHeadline: 'Conversa pronta em ~/Projects/bitbuddies',
-    readyPrompt: 'Rever os cartões da Central de Projetos e preparar entrega para a Sala de Revisão.',
-    readyNote: 'Cada separador mantém o contexto e os subagentes do respetivo motor totalmente independentes.',
-  },
-  {
-    id: 'quinas',
-    name: 'quinas',
-    path: '~/Projects/quinas',
-    swatch: '#8dd1a1',
-  },
-  {
-    id: 'conta-a-dois',
-    name: 'conta-a-dois',
-    path: '~/Projects/conta-a-dois',
-    swatch: '#ffd16d',
-  },
-];
-
 export const FAQ_ITEMS = [
   {
     q: 'Preciso de conta para usar o escritório?',
@@ -640,7 +604,7 @@ export const I18N_DATA = {
     nav: {
       rooms: 'Salas',
       agents: 'Agentes',
-      central: 'Central',
+      central: 'Chats',
       day: 'O meu dia',
       circuit: 'Circuit',
       faq: 'FAQ',
@@ -656,28 +620,26 @@ export const I18N_DATA = {
     stage: {
       hint: 'WASD / Clique',
       overviewBtn: 'Vista geral',
-      overviewStatus: 'Edifício completo · P1–P4',
+      overviewStatus: 'Edifício completo · Cave–P4',
       circuitStatus: '01 · BitBuddies Circuit',
       viewSection: 'Ver secção',
       scrollAria: 'Barra de scroll da página',
       circuitOwn: 'Tua porta',
       circuitOffline: 'Offline',
       circuitVisit: 'Visitar',
-      circuitStageBadgeIn: 'Palco esquerdo: Rua do Circuit',
-      circuitStageBadgeOut: 'Palco esquerdo: Piso 1 · Receção',
       stations: {
         'turno-noite': '01 · Turno da noite',
         'review-crt': 'Sala de Revisão',
         'planning-board': 'Sala de Planeamento',
-        'projects-hub': 'Central de Projetos',
+        'chat-center': 'Centro de chats',
         'my-day': 'O meu dia & Quotas',
-        'reception-desk': 'Receção · Arranque',
+        'quick-start': 'Arranque rápido',
+        'help-desk': 'Dúvidas frequentes',
         'circuit-portal': 'BitBuddies Circuit →',
       },
     },
     hero: {
       kicker: 'PISO 4 · MIRADOURO',
-      syncPill: 'Sincronizado com o escritório à esquerda',
       statusPill: 'Open source · 100% local · MIT',
       titlePrefix: 'Os teus agentes de',
       titleAnd: 'e',
@@ -701,31 +663,11 @@ export const I18N_DATA = {
     },
     p4: {
       kicker: 'PISO 4 · PLANEAMENTO & REVISÃO',
-      syncPill: 'Quadro de Notas · Ecrã CRT',
-      title: 'Sala de Planeamento & Sala de Revisão',
-      copy: 'No topo do edifício, o <strong>Quadro de Notas</strong> organiza tarefas em secções antes ou durante o trabalho, enquanto o <strong>Ecrã CRT</strong> da Sala de Revisão reúne entregas concluídas com comparação automática <em>Antes / Depois</em>.',
-      planningTag: 'QUADRO DE NOTAS',
+      title: 'Do plano à entrega',
       planningTitle: 'Sala de Planeamento',
-      viewFloor: 'Ver no Piso 4',
-      planningDesc: 'Quadro interativo com <strong>notas adesivas (post-its)</strong> em várias cores de papel, organizadas por <strong>secções</strong>, com zoom e pan (<em>Ajustar notas</em>, <em>100%</em>) para alinhar tarefas antes ou durante o trabalho dos agentes.',
-      fitNotes: 'Ajustar notas',
-      reviewTag: 'ECRÃ CRT',
+      planningCopy: 'Abre o quadro, escreve uma nota e organiza o trabalho por secções.',
       reviewTitle: 'Sala de Revisão',
-      reviewDesc: 'Ecrã CRT dedicado onde os agentes apresentam <strong>Entregas</strong> concluídas — pedido original, resposta do agente, capturas, páginas interativas anexadas, comparação automática <strong>Antes / Depois</strong> e botão <strong>Marcar como revista</strong>.',
-      badgeDone: 'Revista ✓',
-      badgeNew: 'Nova entrega',
-      reqLabel: 'Pedido:',
-      reqText: 'Alinhar cartões da Central de Projetos',
-      resLabel: 'Resposta:',
-      resText: 'Separadores por motor prontos com contraste validado em Dia/Noite.',
-      autoCompare: 'Comparação automática',
-      beforeAfter: 'Antes / Depois',
-      before: 'Antes',
-      after: 'Depois',
-      deliverySource: 'Entrega · Crisóstomo',
-      markPending: '↺ Marcar como pendente',
-      markReviewed: '✓ Marcar como revista',
-      sections: PLANNING_BOARD_SECTIONS,
+      reviewCopy: 'Liga a TV da sala e experimenta a página interativa sem sair da entrega.',
     },
     engines: {
       kicker: 'PISO 3 · AGENTES',
@@ -790,23 +732,10 @@ export const I18N_DATA = {
       },
     },
     central: {
-      kicker: 'PISO 2 · CENTRAL DE PROJETOS',
-      title: 'Central de Projetos para todos os motores',
-      copy: 'Cada pasta em <code>~/Projects</code> transforma-se numa sala dedicada. Se tiveres sessões de <strong>Codex</strong>, <strong>Claude Code</strong> ou <strong>Antigravity CLI</strong> no mesmo projeto, partilham o espaço no mapa mantendo conversas e subagentes totalmente independentes.',
-      winTitle: 'Central de Projetos',
-      sideHeading: 'PROJETOS',
-      filterAll: 'Todos ▾',
-      searchPlaceholder: 'Pesquisar projetos…',
-      sessionsPill: '3 sessões na sala',
-      composePlaceholder: 'Escreve uma tarefa para ~/Projects/bitbuddies…',
-      sendBtn: 'Enviar ↵',
-      caption: '<strong>Vista ilustrativa da Central de Projetos</strong> — Pré-visualização da janela aberta: pastas de <code>~/Projects</code> à esquerda (<code>bitbuddies</code>, <code>quinas</code> e <code>conta-a-dois</code>), separadores de conversa ativos com os selos <strong>Codex</strong>, <strong>Claude Code</strong> e <strong>Antigravity CLI</strong> e a área de conversa pronta na pasta selecionada.',
-      cards: [
-        { title: 'Uma sala por pasta', body: 'Cada repositório em <code>~/Projects</code> aparece como uma sala própria no mapa, independentemente do motor utilizado.' },
-        { title: 'Conversas independentes', body: 'Vários agentes de Codex, Claude Code e Antigravity CLI no mesmo projeto partilham a sala sem misturar contextos nem histórico.' },
-        { title: 'Subagentes &amp; visibilidade', body: 'Os subagentes surgem ligados ao agente principal e podes ocultar salas inativas sem encerrar sessões em curso.' },
-      ],
-      projects: CENTRAL_HUB_PROJECTS,
+      kicker: 'PISO 2 · CENTRO DE CHATS',
+      title: 'A tua estação de trabalho para agentes',
+      copy: 'O <strong>Centro de chats</strong> é uma alternativa ao chat do IDE e às apps do ChatGPT e do Claude quando trabalhas com agentes. Fala com Codex, Claude Code e Antigravity CLI, responde a pedidos de aprovação e abre páginas ao lado da conversa.',
+      caption: 'Um pedido e uma resposta de demonstração no Centro de chats com Claude Code.',
     },
     day: {
       kicker: 'PISO 2 · O MEU DIA & QUOTAS',
@@ -824,27 +753,13 @@ export const I18N_DATA = {
     circuit: {
       kicker: 'PISO 1 · BITBUDDIES CIRCUIT',
       title: 'BitBuddies Circuit',
-      copy: 'Uma rua partilhada mesmo à porta do teu escritório. Liga a tua morada na conta, vê quem está online noutras oficinas e faz visitas só de leitura sem nunca expor código nem terminais.',
-      barTitle: 'BitBuddies Circuit · Rua partilhada',
-      stateIn: 'Palco esquerdo ativo: Rua do Circuit',
-      stateOut: 'Palco esquerdo ativo: Piso 1 · Escritório',
-      btnBack: '← Voltar ao escritório (620 ms)',
-      btnEnter: 'Alternar para o Circuit (620 ms) →',
-      shotCaption: '<strong>BitBuddies Circuit</strong> — Fachadas em arco com moradas próprias, passeio de pedra clara e visitas só de leitura.',
-      exploreTitle: 'Explorar moradas na rua (sincronizado com o escritório esquerdo)',
-      visibleRooms: 'Salas visíveis:',
-      livePresence: 'Presença em direto:',
-      offlineNote: 'Sem estados publicados enquanto offline.',
-      cards: [
-        { title: 'Morada na conta', body: 'Usa uma conta dedicada para manter a mesma morada em qualquer computador, sem alterar o escritório local.' },
-        { title: 'Visitas só de leitura', body: 'Na tua porta voltas ao escritório local. Noutras portas abertas vês apenas salas e estados públicos — nunca código nem terminais.' },
-        { title: 'Privacidade offline', body: 'Estar offline conserva a morada e as salas partilhadas, mas oculta de imediato nomes e estados em direto.' },
-      ],
+      copy: 'Uma rua partilhada à porta do escritório. Na aplicação, cada conta tem uma morada e pode receber visitas só de leitura, com acesso a salas e estados públicos, sem expor código nem terminais.',
+      btnEnter: 'Entrar no Circuit →',
+      btnBack: '← Voltar ao escritório',
       houses: CIRCUIT_HOUSES,
     },
     start: {
-      kicker: 'ARRANQUE RÁPIDO',
-      syncPill: '100% local · Sem conta obrigatória',
+      kicker: 'CAVE · ARRANQUE RÁPIDO',
       title: 'Experimenta em dois minutos',
       copy: 'Testa imediatamente com o simulador <code>?mock=1</code> no navegador ou liga o servidor Rust e a ponte Docker às tuas sessões locais.',
       copyBtn: 'Copiar comandos',
@@ -853,10 +768,10 @@ export const I18N_DATA = {
       cardLeftTitle: 'Modo demonstração',
       cardLeftBody: '<strong>Node.js 22.12+</strong> e npm. Corre no navegador em <code>?mock=1</code> sem Rust, Docker nem contas.',
       cardRightTitle: 'Servidor Rust &amp; Pastas',
-      cardRightBody: '<strong>Rust + Cargo estável</strong>. A Central lê <code>~/Projects</code> (configurável por <code>BITBUDDIES_PROJECTS_DIR</code>).',
+      cardRightBody: '<strong>Rust + Cargo estável</strong>. O BitBuddies lê <code>~/Projects</code> (configurável por <code>BITBUDDIES_PROJECTS_DIR</code>).',
     },
     faq: {
-      kicker: 'DÚVIDAS FREQUENTES',
+      kicker: 'CAVE · DÚVIDAS FREQUENTES',
       title: 'Dúvidas frequentes',
       items: FAQ_ITEMS,
     },
@@ -1001,7 +916,7 @@ export const I18N_DATA = {
     nav: {
       rooms: 'Rooms',
       agents: 'Agents',
-      central: 'Hub',
+      central: 'Chats',
       day: 'My day',
       circuit: 'Circuit',
       faq: 'FAQ',
@@ -1017,28 +932,26 @@ export const I18N_DATA = {
     stage: {
       hint: 'WASD / Click',
       overviewBtn: 'Overview',
-      overviewStatus: 'Full building · F1–F4',
+      overviewStatus: 'Full building · Basement–F4',
       circuitStatus: '01 · BitBuddies Circuit',
       viewSection: 'View section',
       scrollAria: 'Page scrollbar',
       circuitOwn: 'Your door',
       circuitOffline: 'Offline',
       circuitVisit: 'Visit',
-      circuitStageBadgeIn: 'Left stage: Circuit Street',
-      circuitStageBadgeOut: 'Left stage: Floor 1 · Reception',
       stations: {
         'turno-noite': '01 · Night shift',
         'review-crt': 'Review Room',
         'planning-board': 'Planning Room',
-        'projects-hub': 'Projects Hub',
+        'chat-center': 'Chat Center',
         'my-day': 'My day & Quotas',
-        'reception-desk': 'Reception · Start',
+        'quick-start': 'Quick start',
+        'help-desk': 'FAQ',
         'circuit-portal': 'BitBuddies Circuit →',
       },
     },
     hero: {
       kicker: 'FLOOR 4 · LOOKOUT',
-      syncPill: 'Synced with the office on the left',
       statusPill: 'Open source · 100% local · MIT',
       titlePrefix: 'Your',
       titleAnd: 'and',
@@ -1062,50 +975,11 @@ export const I18N_DATA = {
     },
     p4: {
       kicker: 'FLOOR 4 · PLANNING & REVIEW',
-      syncPill: 'Sticky Board · CRT Screen',
-      title: 'Planning Room & Review Room',
-      copy: 'At the top of the building, the <strong>Sticky Board</strong> organizes tasks in sections before or during work, while the Review Room <strong>CRT Screen</strong> gathers completed deliveries with automatic <em>Before / After</em> comparison.',
-      planningTag: 'STICKY BOARD',
+      title: 'From plan to delivery',
       planningTitle: 'Planning Room',
-      viewFloor: 'View on Floor 4',
-      planningDesc: 'Interactive cork board with colored <strong>sticky notes</strong> grouped by <strong>sections</strong>, zoom and pan controls (<em>Fit notes</em>, <em>100%</em>) to align tasks before or while agents work.',
-      fitNotes: 'Fit notes',
-      reviewTag: 'CRT SCREEN',
+      planningCopy: 'Open the board, write a sticky note and organise work into sections.',
       reviewTitle: 'Review Room',
-      reviewDesc: 'Dedicated CRT screen where agents present finished <strong>Deliveries</strong> — original prompt, agent summary, screenshots, interactive previews, automatic <strong>Before / After</strong> comparison and <strong>Mark as reviewed</strong> button.',
-      badgeDone: 'Reviewed ✓',
-      badgeNew: 'New delivery',
-      reqLabel: 'Request:',
-      reqText: 'Align Projects Hub cards',
-      resLabel: 'Reply:',
-      resText: 'Per-engine tabs ready with validated Day/Night contrast.',
-      autoCompare: 'Automatic comparison',
-      beforeAfter: 'Before / After',
-      before: 'Before',
-      after: 'After',
-      deliverySource: 'Delivery · Crisóstomo',
-      markPending: '↺ Mark as pending',
-      markReviewed: '✓ Mark as reviewed',
-      sections: [
-        {
-          id: 'geral',
-          name: 'General',
-          notes: [
-            { color: 'amarelo', title: 'Align Floor 4', text: 'Connect Board and CRT Screen before opening new sessions.' },
-            { color: 'verde', title: 'Review Day / Night', text: 'Verify card and caption contrast in both themes.' },
-            { color: 'azul', title: 'Delivery ready', text: 'Attach Before / After shots for quick inspection.' },
-          ],
-        },
-        {
-          id: 'sprint',
-          name: 'Hub & Engines',
-          notes: [
-            { color: 'azul', title: '~/Projects folders', text: 'Keep Codex, Claude Code and Antigravity CLI in one room.' },
-            { color: 'amarelo', title: 'Permissions', text: 'Approve terminal requests before running tests.' },
-            { color: 'verde', title: 'Final check', text: 'Run checks and mark delivery reviewed on the CRT.' },
-          ],
-        },
-      ],
+      reviewCopy: 'Turn on the TV and try an interactive page without leaving the delivery.',
     },
     engines: {
       kicker: 'FLOOR 3 · AGENTS',
@@ -1170,40 +1044,10 @@ export const I18N_DATA = {
       },
     },
     central: {
-      kicker: 'FLOOR 2 · PROJECTS HUB',
-      title: 'Projects Hub for every engine',
-      copy: 'Every folder under <code>~/Projects</code> turns into a dedicated room. Sessions from <strong>Codex</strong>, <strong>Claude Code</strong> or <strong>Antigravity CLI</strong> in the same project share the room on the map while keeping threads and subagents independent.',
-      winTitle: 'Projects Hub',
-      sideHeading: 'PROJECTS',
-      filterAll: 'All ▾',
-      searchPlaceholder: 'Search projects…',
-      sessionsPill: '3 sessions in room',
-      composePlaceholder: 'Write a task for ~/Projects/bitbuddies…',
-      sendBtn: 'Send ↵',
-      caption: '<strong>Projects Hub illustration</strong> — Open window preview: <code>~/Projects</code> folders on the left (<code>bitbuddies</code>, <code>quinas</code> and <code>conta-a-dois</code>), active conversation tabs with <strong>Codex</strong>, <strong>Claude Code</strong> and <strong>Antigravity CLI</strong> badges, and ready compose area.',
-      cards: [
-        { title: 'One room per folder', body: 'Every repository in <code>~/Projects</code> becomes its own room on the map, regardless of engine.' },
-        { title: 'Independent threads', body: 'Multiple Codex, Claude Code and Antigravity CLI agents in the same project share space without mixing context or history.' },
-        { title: 'Subagents &amp; visibility', body: 'Subagents appear attached to their parent agent and you can hide quiet rooms without stopping running sessions.' },
-      ],
-      projects: [
-        {
-          id: 'bitbuddies',
-          name: 'bitbuddies',
-          path: '~/Projects/bitbuddies',
-          swatch: '#a9e9e9',
-          tabs: [
-            { id: 'codex', engine: 'Codex', tagClass: 'engine-tag--codex', agent: 'Crisóstomo', topic: 'central-ui', state: 'Working' },
-            { id: 'claude', engine: 'Claude Code', tagClass: 'engine-tag--claude', agent: 'Urraca', topic: 'revisao-crt', state: 'Ready' },
-            { id: 'antigravity', engine: 'Antigravity CLI', tagClass: 'engine-tag--antigravity', agent: 'Isilda', topic: 'cargo-check', state: 'Running' },
-          ],
-          readyHeadline: 'Thread ready in ~/Projects/bitbuddies',
-          readyPrompt: 'Review Projects Hub cards and prepare delivery for the Review Room.',
-          readyNote: 'Each tab keeps its engine context and subagents completely separate.',
-        },
-        CENTRAL_HUB_PROJECTS[1],
-        CENTRAL_HUB_PROJECTS[2],
-      ],
+      kicker: 'FLOOR 2 · CHAT CENTER',
+      title: 'Your workspace for agents',
+      copy: 'The <strong>Chat Center</strong> is an alternative to IDE chat and the ChatGPT and Claude apps when working with agents. Talk to Codex, Claude Code and Antigravity CLI, respond to approval requests and open pages alongside the conversation.',
+      caption: 'A sample request and reply in the Chat Center with Claude Code.',
     },
     day: {
       kicker: 'FLOOR 2 · MY DAY & QUOTAS',
@@ -1221,22 +1065,9 @@ export const I18N_DATA = {
     circuit: {
       kicker: 'FLOOR 1 · BITBUDDIES CIRCUIT',
       title: 'BitBuddies Circuit',
-      copy: 'A shared street right outside your office door. Link your account address, see who is online in other workshops and pay read-only visits without exposing code or terminals.',
-      barTitle: 'BitBuddies Circuit · Shared street',
-      stateIn: 'Left stage active: Circuit Street',
-      stateOut: 'Left stage active: Floor 1 · Office',
-      btnBack: '← Back to office (620 ms)',
-      btnEnter: 'Switch to Circuit (620 ms) →',
-      shotCaption: '<strong>BitBuddies Circuit</strong> — Arched shopfronts with custom addresses, stone promenade and read-only visits.',
-      exploreTitle: 'Explore street addresses (synced with the left diorama)',
-      visibleRooms: 'Visible rooms:',
-      livePresence: 'Live presence:',
-      offlineNote: 'No live statuses published while offline.',
-      cards: [
-        { title: 'Account address', body: 'Use a dedicated account to keep the same street address across machines without changing your local office.' },
-        { title: 'Read-only visits', body: 'At your own door you return to your local office. Open doors only show public rooms and statuses — never code or terminals.' },
-        { title: 'Offline privacy', body: 'Going offline keeps your address and shared room list while immediately hiding live agent names and states.' },
-      ],
+      copy: 'A shared street at your office door. In the app, each account has an address and can welcome read-only visits that show public rooms and statuses, without exposing code or terminals.',
+      btnEnter: 'Enter the Circuit →',
+      btnBack: '← Back to the office',
       houses: [
         {
           id: 'tu',
@@ -1294,8 +1125,7 @@ export const I18N_DATA = {
       ],
     },
     start: {
-      kicker: 'QUICK START',
-      syncPill: '100% local · No account required',
+      kicker: 'BASEMENT · QUICK START',
       title: 'Try it in two minutes',
       copy: 'Test right away in your browser with the <code>?mock=1</code> simulator or connect the Rust server and Docker bridge to your local sessions.',
       copyBtn: 'Copy commands',
@@ -1329,10 +1159,10 @@ export const I18N_DATA = {
       cardLeftTitle: 'Demo mode',
       cardLeftBody: '<strong>Node.js 22.12+</strong> and npm. Runs in the browser at <code>?mock=1</code> without Rust, Docker or accounts.',
       cardRightTitle: 'Rust server &amp; Folders',
-      cardRightBody: '<strong>Stable Rust + Cargo</strong>. The Hub reads <code>~/Projects</code> (configurable via <code>BITBUDDIES_PROJECTS_DIR</code>).',
+      cardRightBody: '<strong>Stable Rust + Cargo</strong>. BitBuddies reads <code>~/Projects</code> (configurable via <code>BITBUDDIES_PROJECTS_DIR</code>).',
     },
     faq: {
-      kicker: 'FAQ',
+      kicker: 'BASEMENT · FAQ',
       title: 'Frequently asked questions',
       items: [
         {

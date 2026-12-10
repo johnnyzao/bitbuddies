@@ -6,6 +6,7 @@ import {
   FLOOR_NAMES_I18N,
   I18N_DATA,
   INITIAL_AGENTS,
+  OFFICE_FLOORS,
   REACTION_SPRITES,
   SECTION_STAGE_TARGETS,
   STATIONS,
@@ -96,9 +97,6 @@ const state = {
   // Interactive page controls
   engineFilter: 'all', // 'all' | 'crisostomo' | 'urraca' | 'isilda'
   installTab: 'mock',
-  planningSection: 'geral',
-  planningZoom: 'fit', // 'fit' | '100'
-  reviewMarked: false,
   focusedP4Room: null, // 'planning' | 'review' | null
 
   // Agents on Floor 3
@@ -166,11 +164,8 @@ const btnMobileAct = document.getElementById('btn-mobile-interact');
 
 const pageScrollbar = attachAutoHideScrollbar(pagePaneEl, pageScrollFrameEl, pageScrollRailEl, pageScrollThumbEl);
 
-const p4RoomsHost = document.getElementById('p4-rooms-host');
 const engineCardsHost = document.getElementById('engine-cards-host');
-const centralHubHost = document.getElementById('central-hub-host');
 const dayHost = document.getElementById('day-host');
-const circuitHost = document.getElementById('circuit-host');
 const arranqueHost = document.getElementById('arranque-host');
 const faqHost = document.getElementById('faq-host');
 
@@ -320,7 +315,6 @@ function applyStaticTranslations() {
 
   // Hero
   setText('hero-kicker', c.hero.kicker);
-  setText('hero-sync-pill', c.hero.syncPill);
   setText('hero-status-text', c.hero.statusPill);
   setText('hero-title-prefix', c.hero.titlePrefix);
   setText('hero-title-and', c.hero.titleAnd);
@@ -338,9 +332,11 @@ function applyStaticTranslations() {
 
   // P4 & Section Headers
   setText('p4-kicker', c.p4.kicker);
-  setText('p4-sync-pill', c.p4.syncPill);
   setText('p4-title', c.p4.title);
-  setHtml('p4-copy', c.p4.copy);
+  setText('planning-title', c.p4.planningTitle);
+  setText('planning-copy', c.p4.planningCopy);
+  setText('review-title', c.p4.reviewTitle);
+  setText('review-copy', c.p4.reviewCopy);
 
   setText('engines-kicker', c.engines.kicker);
   setText('engines-title', c.engines.title);
@@ -361,6 +357,7 @@ function applyStaticTranslations() {
   setText('central-kicker', c.central.kicker);
   setText('central-title', c.central.title);
   setHtml('central-copy', c.central.copy);
+  setText('central-caption', c.central.caption);
 
   setText('day-kicker', c.day.kicker);
   setText('day-sync-pill', c.day.syncPill);
@@ -372,7 +369,6 @@ function applyStaticTranslations() {
   setText('circuit-copy', c.circuit.copy);
 
   setText('start-kicker', c.start.kicker);
-  setText('start-sync-pill', c.start.syncPill);
   setText('start-title', c.start.title);
   setHtml('start-copy', c.start.copy);
 
@@ -437,11 +433,9 @@ function setLanguage(lang) {
   }
 
   applyStaticTranslations();
-  renderP4Rooms();
+  updateCircuitButton();
   renderEngineCards();
-  renderCentralHub();
   renderDaySection();
-  renderCircuitSection();
   renderArranque();
   renderFaq();
   updateFloorHud();
@@ -460,12 +454,6 @@ function updateFloorHud() {
     } else {
       stageStatusLabel.textContent = floorNames[state.visitor.floor] || 'BitBuddies';
     }
-  }
-  const circuitBadge = document.getElementById('circuit-stage-badge');
-  if (circuitBadge) {
-    circuitBadge.textContent = state.mode === 'circuit'
-      ? c.stage.circuitStageBadgeIn
-      : c.stage.circuitStageBadgeOut;
   }
 }
 
@@ -533,15 +521,17 @@ function switchDioramaMode(forcedDir = null, afterCallback = null) {
       state.camY = 162;
     } else {
       state.mode = 'office';
-      state.visitor.floor = 1;
-      state.visitor.x = 344;
-      state.elevator.floor = 1;
-      state.elevator.y = FLOOR_BASE_Y[1];
+      Object.assign(state.visitor, {
+        floor: 1, x: 344, targetX: null, inElevator: false, queuedFloor: null, queuedX: null,
+      });
+      Object.assign(state.elevator, {
+        floor: 1, y: FLOOR_BASE_Y[1], phase: 'idle', phaseMs: 0, targetFloor: 1, doorOpen: 0,
+      });
       state.camX = 235;
       state.camY = FLOOR_BASE_Y[1] - 46;
     }
     updateFloorHud();
-    updateCircuitStageUI();
+    updateCircuitButton();
     if (afterCallback) afterCallback();
   }, stageEl).then(() => {
     state.isPulsing = false;
@@ -561,27 +551,15 @@ function switchDioramaMode(forcedDir = null, afterCallback = null) {
 function syncStageToTarget(target, customX = null) {
   if (!target) return;
   if (target.mode === 'circuit') {
-    if (state.mode !== 'circuit') {
-      switchDioramaMode('in');
-    }
+    switchDioramaMode('in');
     return;
   }
 
-  const applyOfficeTarget = () => {
-    if (target.overview) {
-      if (state.visitor.floor !== target.floor) {
-        goToFloorAndPoint(target.floor, customX ?? target.x);
-      }
-      setOverview(true);
-    } else {
-      goToFloorAndPoint(target.floor, customX ?? target.x);
-    }
-  };
-
-  if (state.mode === 'circuit') {
-    switchDioramaMode('out', applyOfficeTarget);
+  const goToTarget = () => goToFloorAndPoint(target.floor, customX ?? target.x);
+  if (state.mode === 'circuit' || state.isPulsing) {
+    switchDioramaMode('out', goToTarget);
   } else {
-    applyOfficeTarget();
+    goToTarget();
   }
 }
 
@@ -660,6 +638,14 @@ pagePaneEl.addEventListener('scroll', () => {
 }, { passive: true });
 
 // ---------- Navigation & Elevator State Machine ----------
+
+function changeFloorFromStage(delta) {
+  const floor = state.visitor.floor + delta;
+  if (!OFFICE_FLOORS.includes(floor)) return;
+  goToFloorAndPoint(floor, state.visitor.x);
+  if (floor === 0) scrollToRightTarget('sec-start');
+  if (floor === 1 && delta > 0) scrollToRightTarget('sec-circuit');
+}
 
 function clampWalkX(x) {
   return Math.max(WALK_MIN_X, Math.min(WALK_MAX_X, x));
@@ -822,7 +808,7 @@ function stepVisitorAndElevator(dtMs) {
       el.phaseMs = 0;
     } else {
       el.y += Math.sign(dy) * step;
-      for (const fl of [1, 2, 3, 4]) {
+      for (const fl of OFFICE_FLOORS) {
         if (Math.abs(el.y - FLOOR_BASE_Y[fl]) < 45) el.floor = fl;
       }
     }
@@ -979,7 +965,7 @@ function syncOverlays() {
         badge = document.createElement('button');
         badge.type = 'button';
         badge.className = 'station-badge';
-        badge.addEventListener('click', () => handleCircuitHouseSelect(house.id, true));
+        badge.addEventListener('click', () => handleCircuitHouseSelect(house.id));
         overlayEl.append(badge);
         circuitBadgeMap.set(house.id, badge);
       }
@@ -1000,9 +986,9 @@ function syncOverlays() {
       if (h) {
         proximityBar.hidden = false;
         proximityText.textContent = `${h.handle} (${h.status})`;
-        btnProximity.onclick = () => handleCircuitHouseSelect(h.id, true);
+        btnProximity.onclick = () => handleCircuitHouseSelect(h.id);
         btnMobileAct.hidden = false;
-        btnMobileAct.onclick = () => handleCircuitHouseSelect(h.id, true);
+        btnMobileAct.onclick = () => handleCircuitHouseSelect(h.id);
         return;
       }
     }
@@ -1153,25 +1139,22 @@ function handleStationClickFromStage(stationId) {
   }
   if (st.roomFocus) {
     state.focusedP4Room = st.roomFocus;
-    renderP4Rooms();
+    highlightRoomSelection();
   }
   goToFloorAndPoint(st.floor, st.x);
   if (st.sectionId) {
-    scrollToRightTarget(st.sectionId);
+    const roomId = st.roomFocus && 'p4-room-' + st.roomFocus;
+    scrollToRightTarget(roomId || st.sectionId);
   }
 }
 
-function handleCircuitHouseSelect(houseId, fromStage = false) {
+function handleCircuitHouseSelect(houseId) {
   const house = getCircuitHouses().find((h) => h.id === houseId);
   if (!house) return;
   state.selectedHouseId = house.id;
   if (state.mode === 'circuit') {
     state.visitor.circuitTargetX = house.x;
     state.visitor.circuitTargetY = 194;
-  }
-  renderCircuitSection();
-  if (fromStage) {
-    scrollToRightTarget('sec-circuit');
   }
 }
 
@@ -1279,172 +1262,10 @@ function renderQuotaTrackHtml() {
   return `<div class="quota-track">${Array.from({ length: 10 }, () => '<span class="quota-cell"><span class="quota-fill"></span><span class="quota-flash"></span></span>').join('')}</div>`;
 }
 
-// ---------- Section 1b: Piso 4 — Sala de Planeamento & Sala de Revisão ----------
-
-function renderP4Rooms() {
-  if (!p4RoomsHost) return;
-  const p4 = copyStr().p4;
-  const activeSec = p4.sections.find((s) => s.id === state.planningSection) || p4.sections[0];
-  const isFitZoom = state.planningZoom === 'fit';
-  const zoomPct = isFitZoom ? '92%' : '100%';
-
-  p4RoomsHost.innerHTML = `
-    <article id="p4-room-planning" class="engine-client-card p4-room-card ${state.focusedP4Room === 'planning' ? 'is-selected-agent' : ''}">
-      <div class="engine-client-topbar">
-        <div class="engine-client-title">
-          <span class="engine-tag engine-tag--planning">${escapeHtml(p4.planningTag)}</span>
-          <span>${escapeHtml(p4.planningTitle)}</span>
-        </div>
-        <button type="button" class="btn-ghost" data-p4-station="planning-board" style="padding:3px 8px;font-size:0.86rem;">
-          ${escapeHtml(p4.viewFloor)}
-        </button>
-      </div>
-
-      <div class="engine-client-body">
-        <p class="p4-room-desc">${p4.planningDesc}</p>
-
-        <div class="planning-board-mini" aria-label="${escapeHtml(p4.planningTitle)}">
-          <div class="planning-mini-toolbar">
-            <div class="planning-mini-sections" role="tablist">
-              ${p4.sections.map((sec) => `
-                <button type="button" class="planning-sec-btn ${sec.id === activeSec.id ? 'is-active' : ''}" data-plan-sec="${sec.id}">
-                  ${escapeHtml(sec.name)}
-                </button>
-              `).join('')}
-            </div>
-            <div class="planning-mini-zoom-tools">
-              <button type="button" class="planning-tool-btn ${isFitZoom ? 'is-active' : ''}" data-plan-zoom="fit">${escapeHtml(p4.fitNotes)}</button>
-              <button type="button" class="planning-tool-btn ${!isFitZoom ? 'is-active' : ''}" data-plan-zoom="100">100%</button>
-              <span class="planning-zoom-readout">${zoomPct}</span>
-            </div>
-          </div>
-
-          <div class="planning-mini-canvas ${isFitZoom ? 'is-fit' : 'is-full'}">
-            <div class="planning-notes-grid">
-              ${activeSec.notes.map((note) => `
-                <div class="planning-note-card" data-paper="${escapeHtml(note.color)}">
-                  <strong>${escapeHtml(note.title)}</strong>
-                  <span>${escapeHtml(note.text)}</span>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-
-          <div class="planning-mini-tray" aria-hidden="true">
-            <i></i><i></i><i></i>
-          </div>
-        </div>
-      </div>
-    </article>
-
-    <article id="p4-room-review" class="engine-client-card p4-room-card ${state.focusedP4Room === 'review' ? 'is-selected-agent' : ''}">
-      <div class="engine-client-topbar">
-        <div class="engine-client-title">
-          <span class="engine-tag engine-tag--review">${escapeHtml(p4.reviewTag)}</span>
-          <span>${escapeHtml(p4.reviewTitle)}</span>
-        </div>
-        <button type="button" class="btn-ghost" data-p4-station="review-crt" style="padding:3px 8px;font-size:0.86rem;">
-          ${escapeHtml(p4.viewFloor)}
-        </button>
-      </div>
-
-      <div class="engine-client-body">
-        <p class="p4-room-desc">${p4.reviewDesc}</p>
-
-        <div class="review-crt-mini ${state.reviewMarked ? 'is-reviewed' : ''}" aria-label="${escapeHtml(p4.reviewTitle)}">
-          <div class="review-crt-glass">
-            <div class="review-crt-header">
-              <strong>${escapeHtml(p4.reviewTitle)}</strong>
-              <span class="review-crt-badge ${state.reviewMarked ? 'is-done' : ''}">
-                ${escapeHtml(state.reviewMarked ? p4.badgeDone : p4.badgeNew)}
-              </span>
-            </div>
-
-            <div class="review-crt-body">
-              <div class="review-delivery-meta">
-                <div><span class="review-meta-label">${escapeHtml(p4.reqLabel)}</span> ${escapeHtml(p4.reqText)}</div>
-                <div><span class="review-meta-label">${escapeHtml(p4.resLabel)}</span> ${escapeHtml(p4.resText)}</div>
-                <div class="review-attach-row">
-                  <span class="review-attach-chip">antes.png</span>
-                  <span class="review-attach-chip">depois.png</span>
-                  <span class="review-attach-chip">central.html</span>
-                </div>
-              </div>
-
-              <div class="review-crt-compare">
-                <div class="review-compare-head">
-                  <span>${escapeHtml(p4.autoCompare)}</span>
-                  <span class="review-compare-tag">${escapeHtml(p4.beforeAfter)}</span>
-                </div>
-                <div class="review-compare-cols">
-                  <div class="review-compare-pane review-compare-pane--before">
-                    <span class="review-pane-label">${escapeHtml(p4.before)}</span>
-                    <div class="review-mini-ui">
-                      <span class="mini-bar is-dim" style="width:72%"></span>
-                      <span class="mini-bar is-warn" style="width:52%"></span>
-                      <span class="mini-bar is-dim" style="width:84%"></span>
-                    </div>
-                  </div>
-                  <div class="review-compare-pane review-compare-pane--after">
-                    <span class="review-pane-label">${escapeHtml(p4.after)}</span>
-                    <div class="review-mini-ui">
-                      <span class="mini-bar is-ice" style="width:86%"></span>
-                      <span class="mini-bar is-ok" style="width:76%"></span>
-                      <span class="mini-bar is-ice" style="width:92%"></span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="review-crt-footer">
-              <span class="review-crt-source">${escapeHtml(p4.deliverySource)}</span>
-              <button type="button" class="${state.reviewMarked ? 'btn-ghost' : 'btn-approve'} btn-review-mark" id="btn-p4-mark-reviewed">
-                ${escapeHtml(state.reviewMarked ? p4.markPending : p4.markReviewed)}
-              </button>
-            </div>
-          </div>
-          <span class="review-crt-led" aria-hidden="true"></span>
-        </div>
-      </div>
-    </article>
-  `;
-
-  p4RoomsHost.querySelectorAll('[data-p4-station]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const st = STATIONS.find((s) => s.id === btn.dataset.p4Station);
-      if (!st) return;
-      state.focusedP4Room = st.roomFocus || null;
-      renderP4Rooms();
-      if (state.mode === 'circuit') {
-        switchDioramaMode('out', () => goToFloorAndPoint(st.floor, st.x));
-      } else {
-        goToFloorAndPoint(st.floor, st.x);
-      }
-    });
-  });
-
-  p4RoomsHost.querySelectorAll('[data-plan-sec]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.planningSection = btn.dataset.planSec;
-      state.focusedP4Room = 'planning';
-      renderP4Rooms();
-    });
-  });
-
-  p4RoomsHost.querySelectorAll('[data-plan-zoom]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.planningZoom = btn.dataset.planZoom;
-      state.focusedP4Room = 'planning';
-      renderP4Rooms();
-    });
-  });
-
-  document.getElementById('btn-p4-mark-reviewed')?.addEventListener('click', () => {
-    state.reviewMarked = !state.reviewMarked;
-    state.focusedP4Room = 'review';
-    renderP4Rooms();
-  });
+function highlightRoomSelection() {
+  for (const room of ['planning', 'review']) {
+    document.getElementById('p4-room-' + room).classList.toggle('is-focused', state.focusedP4Room === room);
+  }
 }
 
 // ---------- Section 2: 3 Dedicated Engine Cards (P3) ----------
@@ -1827,106 +1648,6 @@ function renderEngineCards() {
   }
 }
 
-// ---------- Section 3: Central de Projetos (P2 — Illustrative Open Window Preview) ----------
-
-function renderCentralHub() {
-  const ce = copyStr().central;
-  const selected = ce.projects[0];
-  centralHubHost.innerHTML = `
-    <figure class="shot-frame shot-frame--large central-mockup-figure">
-      <div class="cp-mock-window" role="img" aria-label="${escapeHtml(ce.winTitle)}">
-        <div class="cp-mock-bar">
-          <div class="cp-mock-title">
-            <img src="assets/brand/icon-32.png" alt="" width="20" height="20" class="pixel-art">
-            <strong>${escapeHtml(ce.winTitle)}</strong>
-          </div>
-          <div class="cp-mock-bar-tools">
-            <span class="cp-mock-root-pill">~/Projects</span>
-            <span class="cp-mock-win-min" aria-hidden="true">−</span>
-          </div>
-        </div>
-
-        <div class="cp-mock-body">
-          <aside class="cp-mock-sidebar">
-            <div class="cp-mock-side-head">
-              <span>${escapeHtml(ce.sideHeading)}</span>
-              <span class="cp-mock-count">3</span>
-              <span class="cp-mock-filter">${escapeHtml(ce.filterAll)}</span>
-            </div>
-            <div class="cp-mock-search">
-              <span class="cp-mock-search-dot" aria-hidden="true"></span>
-              <span>${escapeHtml(ce.searchPlaceholder)}</span>
-            </div>
-            <div class="cp-mock-folders">
-              ${ce.projects.map((proj, idx) => `
-                <div class="cp-mock-folder ${idx === 0 ? 'is-active' : ''}">
-                  <span class="cp-mock-folder-ico" style="--folder-col:${proj.swatch};" aria-hidden="true"></span>
-                  <div class="cp-mock-folder-meta">
-                    <strong>${escapeHtml(proj.name)}</strong>
-                    <small>${escapeHtml(proj.path)}</small>
-                  </div>
-                  <span class="cp-mock-arrow" aria-hidden="true">›</span>
-                </div>
-              `).join('')}
-            </div>
-          </aside>
-
-          <div class="cp-mock-chat">
-            <div class="cp-mock-chat-head">
-              <div class="cp-mock-chat-identity">
-                <span class="cp-mock-folder-ico cp-mock-folder-ico--lg" style="--folder-col:${selected.swatch};" aria-hidden="true"></span>
-                <div>
-                  <small class="cp-mock-path">${escapeHtml(selected.path)}</small>
-                  <strong>${escapeHtml(selected.name)}</strong>
-                </div>
-              </div>
-              <span class="cp-mock-room-pill">${escapeHtml(ce.sessionsPill)}</span>
-            </div>
-
-            <div class="cp-mock-tabs">
-              ${selected.tabs.map((tab, idx) => `
-                <div class="cp-mock-tab ${idx === 0 ? 'is-active' : ''}">
-                  <span class="engine-tag ${tab.tagClass}">${escapeHtml(tab.engine)}</span>
-                  <span class="cp-mock-tab-agent">${escapeHtml(tab.agent)} · ${escapeHtml(tab.topic)}</span>
-                </div>
-              `).join('')}
-            </div>
-
-            <div class="cp-mock-transcript">
-              <div class="cp-mock-ready-card">
-                <div class="cp-mock-avatar">
-                  <canvas class="js-agent-portrait" data-agent="crisostomo" data-cast="0" width="48" height="52"></canvas>
-                </div>
-                <div class="cp-mock-ready-copy">
-                  <strong>${escapeHtml(selected.readyHeadline)}</strong>
-                  <p>${escapeHtml(selected.readyPrompt)}</p>
-                  <small>${escapeHtml(selected.readyNote)}</small>
-                </div>
-              </div>
-            </div>
-
-            <div class="cp-mock-compose">
-              <span class="cp-mock-compose-placeholder">${escapeHtml(ce.composePlaceholder)}</span>
-              <span class="cp-mock-send-pill">${escapeHtml(ce.sendBtn)}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <figcaption class="shot-caption">${ce.caption}</figcaption>
-    </figure>
-
-    <div class="three-col-grid">
-      ${ce.cards.map((card) => `
-        <div class="pixel-card">
-          <h3>${card.title}</h3>
-          <p>${card.body}</p>
-        </div>
-      `).join('')}
-    </div>
-  `;
-}
-
 // ---------- Section 4: O Meu Dia, Diário de Bordo & Telemóvel (P2) ----------
 
 function renderDaySection() {
@@ -1955,110 +1676,18 @@ function renderDaySection() {
   `;
 }
 
-// ---------- Section 5: BitBuddies Circuit (P1 / Rua Partilhada) ----------
+// ---------- Circuit ----------
 
-function updateCircuitStageUI() {
-  const ci = copyStr().circuit;
-  const btn = document.getElementById('btn-toggle-circuit');
-  if (btn) {
-    btn.textContent = state.mode === 'circuit' ? ci.btnBack : ci.btnEnter;
-  }
-  const stageIndicator = document.getElementById('circuit-live-state');
-  if (stageIndicator) {
-    stageIndicator.textContent = state.mode === 'circuit' ? ci.stateIn : ci.stateOut;
-  }
-  updateFloorHud();
+const circuitButton = document.getElementById('btn-toggle-circuit');
+
+function updateCircuitButton() {
+  const { btnBack, btnEnter } = copyStr().circuit;
+  const inCircuit = state.mode === 'circuit';
+  circuitButton.textContent = inCircuit ? btnBack : btnEnter;
+  circuitButton.setAttribute('aria-pressed', String(inCircuit));
 }
 
-function renderCircuitSection() {
-  const ci = copyStr().circuit;
-  const houses = ci.houses;
-  const house = houses.find((h) => h.id === state.selectedHouseId) || houses[1];
-
-  circuitHost.innerHTML = `
-    <div class="circuit-hero-bar">
-      <div style="display:flex;align-items:center;gap:12px;">
-        <img src="assets/brand/animated.png" alt="BitBuddies Circuit" width="38" height="38" class="pixel-art" style="flex:none;">
-        <div>
-          <strong style="font-family:var(--bb-font-display);font-size:1.02rem;display:block;">${escapeHtml(ci.barTitle)}</strong>
-          <span id="circuit-live-state" style="font-size:0.86rem;color:var(--bb-muted);">
-            ${escapeHtml(state.mode === 'circuit' ? ci.stateIn : ci.stateOut)}
-          </span>
-        </div>
-      </div>
-      <button type="button" class="btn-ice" id="btn-toggle-circuit">
-        ${escapeHtml(state.mode === 'circuit' ? ci.btnBack : ci.btnEnter)}
-      </button>
-    </div>
-
-    <figure class="shot-frame">
-      <img src="assets/shots/circuit.png" alt="BitBuddies Circuit street">
-      <figcaption class="shot-caption">${ci.shotCaption}</figcaption>
-    </figure>
-
-    <div class="pixel-card">
-      <h3>${escapeHtml(ci.exploreTitle)}</h3>
-      <div class="house-cards-grid" style="margin-bottom:10px;">
-        ${houses.map((h) => `
-          <button type="button" class="house-btn ${h.id === house.id ? 'is-active' : ''}" data-house="${h.id}">
-            <strong style="font-family:var(--bb-font-display);font-size:0.94rem;">${escapeHtml(h.handle)} · ${escapeHtml(h.status)}</strong>
-            <span style="font-size:0.82rem;color:var(--bb-muted);">${escapeHtml(h.address)}</span>
-          </button>
-        `).join('')}
-      </div>
-
-      <div class="pixel-card" style="background:var(--bb-surface);border-color:var(--bb-action);">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-          <h3 style="margin:0;">${escapeHtml(house.handle)} — ${escapeHtml(house.address)}</h3>
-          <span class="section-kicker">${escapeHtml(house.status)}</span>
-        </div>
-        <p style="margin-top:6px;">${escapeHtml(house.note)}</p>
-        <p style="margin-top:6px;"><strong>${escapeHtml(ci.visibleRooms)}</strong> ${house.rooms.map((r) => `<code>${escapeHtml(r)}</code>`).join(' · ')}</p>
-        ${house.agents && house.agents.length ? `
-          <p style="margin-top:6px;"><strong>${escapeHtml(ci.livePresence)}</strong> ${house.agents.map((a) => `${escapeHtml(a.name)} (${escapeHtml(a.state)})`).join(' · ')}</p>
-        ` : `<p style="margin-top:6px;"><em>${escapeHtml(ci.offlineNote)}</em></p>`}
-      </div>
-    </div>
-
-    <div class="three-col-grid">
-      ${ci.cards.map((card) => `
-        <div class="pixel-card">
-          <h3>${card.title}</h3>
-          <p>${card.body}</p>
-        </div>
-      `).join('')}
-    </div>
-  `;
-
-  document.getElementById('btn-toggle-circuit')?.addEventListener('click', () => {
-    const dir = state.mode === 'circuit' ? 'out' : 'in';
-    switchDioramaMode(dir, () => {
-      if (dir === 'out') {
-        goToFloorAndPoint(1, 180);
-      }
-    });
-  });
-
-  circuitHost.querySelectorAll('[data-house]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const id = btn.dataset.house;
-      state.selectedHouseId = id;
-      const targetHouse = getCircuitHouses().find((h) => h.id === id);
-      if (state.mode !== 'circuit') {
-        switchDioramaMode('in', () => {
-          if (targetHouse) {
-            state.visitor.circuitTargetX = targetHouse.x;
-            state.visitor.circuitTargetY = 194;
-          }
-        });
-      } else if (targetHouse) {
-        state.visitor.circuitTargetX = targetHouse.x;
-        state.visitor.circuitTargetY = 194;
-      }
-      renderCircuitSection();
-    });
-  });
-}
+circuitButton.addEventListener('click', () => switchDioramaMode());
 
 // ---------- Section 6: Arranque Rápido ----------
 
@@ -2167,7 +1796,7 @@ worldCanvas.addEventListener('click', (e) => {
   if (state.mode === 'circuit') {
     for (const h of getCircuitHouses()) {
       if (Math.abs(pt.x - h.x) < 36 && pt.y > 88 && pt.y < 185) {
-        handleCircuitHouseSelect(h.id, true);
+        handleCircuitHouseSelect(h.id);
         return;
       }
     }
@@ -2192,8 +1821,8 @@ worldCanvas.addEventListener('click', (e) => {
     }
   }
 
-  let clickedFloor = 1;
-  for (const fl of [4, 3, 2, 1]) {
+  let clickedFloor = OFFICE_FLOORS.at(-1);
+  for (const fl of OFFICE_FLOORS) {
     const fy = FLOOR_BASE_Y[fl];
     if (pt.y <= fy + 14) { clickedFloor = fl; break; }
   }
@@ -2204,6 +1833,7 @@ worldCanvas.addEventListener('click', (e) => {
       3: 'sec-engines',
       2: 'sec-central',
       1: 'sec-circuit',
+      0: pt.x >= 250 ? 'sec-faq' : 'sec-start',
     };
     if (floorSectionMap[clickedFloor]) {
       scrollToRightTarget(floorSectionMap[clickedFloor]);
@@ -2243,30 +1873,26 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyE') {
     if (state.mode === 'circuit' && state.nearHouseId) {
-      handleCircuitHouseSelect(state.nearHouseId, true);
+      handleCircuitHouseSelect(state.nearHouseId);
     } else if (state.mode === 'office' && state.nearStationId) {
       handleStationClickFromStage(state.nearStationId);
     }
     return;
   }
 
-  if (['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
+  if (/^Digit[0-4]$/.test(e.code)) {
     const fl = Number(e.code.replace('Digit', ''));
-    const floorSectionMap = { 4: 'sec-hero', 3: 'sec-engines', 2: 'sec-central', 1: 'sec-circuit' };
-    if (state.mode === 'circuit') {
-      switchDioramaMode('out', () => goToFloorAndPoint(fl, 180));
-    } else {
-      goToFloorAndPoint(fl, 180);
-    }
+    const floorSectionMap = { 4: 'sec-hero', 3: 'sec-engines', 2: 'sec-central', 1: 'sec-circuit', 0: 'sec-start' };
+    syncStageToTarget({ mode: 'office', floor: fl, x: 180 });
     scrollToRightTarget(floorSectionMap[fl]);
     return;
   }
 
   if (state.mode === 'office' && !e.repeat && (e.code === 'ArrowUp' || e.code === 'KeyW')) {
-    if (state.visitor.floor < 4) goToFloorAndPoint(state.visitor.floor + 1, state.visitor.x);
+    changeFloorFromStage(1);
   }
   if (state.mode === 'office' && !e.repeat && (e.code === 'ArrowDown' || e.code === 'KeyS')) {
-    if (state.visitor.floor > 1) goToFloorAndPoint(state.visitor.floor - 1, state.visitor.x);
+    changeFloorFromStage(-1);
   }
 
   keysDown.add(e.code);
@@ -2339,8 +1965,8 @@ document.querySelectorAll('.dpad-btn').forEach((btn) => {
     ev.preventDefault();
     keysDown.add(dir);
     if (state.mode === 'office') {
-      if (btn.dataset.dir === 'up' && state.visitor.floor < 4) goToFloorAndPoint(state.visitor.floor + 1, state.visitor.x);
-      if (btn.dataset.dir === 'down' && state.visitor.floor > 1) goToFloorAndPoint(state.visitor.floor - 1, state.visitor.x);
+      if (btn.dataset.dir === 'up') changeFloorFromStage(1);
+      if (btn.dataset.dir === 'down') changeFloorFromStage(-1);
     }
   };
   const release = () => keysDown.delete(dir);
@@ -2426,7 +2052,6 @@ function renderLoop(now) {
     hoveredHouseId: state.hoveredHouseId,
     nearHouseId: state.nearHouseId,
     selectedHouseId: state.selectedHouseId,
-    reviewMarked: state.reviewMarked,
     stations: STATIONS,
   };
 
