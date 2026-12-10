@@ -1038,8 +1038,25 @@ kbd {
   height: auto;
 }
 
-.hero-shot--video {
-  margin-top: 12px;
+.hero-cover {
+  display: block;
+  position: relative;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: #151c1f;
+  cursor: pointer;
+}
+
+.hero-cover-action {
+  position: absolute;
+  bottom: clamp(8px, 1.4vw, 18px);
+  left: clamp(8px, 1.4vw, 18px);
+  pointer-events: none;
+}
+
+.hero-cover:is(:hover, :focus-visible) .hero-cover-action {
+  box-shadow: 0 0 0 2px var(--bb-action-text), 0 0 0 4px var(--bb-action);
 }
 
 .hero-shot video {

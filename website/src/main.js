@@ -97,7 +97,7 @@ const state = {
   // Interactive page controls
   engineFilter: 'all', // 'all' | 'crisostomo' | 'urraca' | 'isilda'
   installTab: 'mock',
-  focusedP4Room: null, // 'planning' | 'review' | null
+  focusedP4Room: null,
 
   // Agents on Floor 3
   agents: structuredClone(INITIAL_AGENTS),
@@ -134,6 +134,7 @@ const assets = {
   visitorAtlas: createVisitorAtlas(),
   brandFrames: null,
   brandIcon: null,
+  intelligenceCube: null,
 };
 
 function loadImg(src) {
@@ -328,6 +329,7 @@ function applyStaticTranslations() {
   setText('hero-meta-a', c.hero.metaLineA);
   setText('hero-meta-b', c.hero.metaLineB);
   setText('hero-meta-c', c.hero.metaLineC);
+  setText('hero-play-label', c.hero.playPresentation);
 
   // P4 & Section Headers
   setText('p4-title', c.p4.title);
@@ -1064,6 +1066,7 @@ function syncOverlays() {
   }
 
   const stMap = copyStr().stage.stations;
+  const { sw, sh } = getStageMetrics();
   for (const st of STATIONS) {
     if (st.agentId) continue;
     let badge = stationBadgeMap.get(st.id);
@@ -1072,14 +1075,18 @@ function syncOverlays() {
       badge.type = 'button';
       badge.className = 'station-badge';
       badge.textContent = stMap[st.id] || st.label;
+      badge.dataset.station = st.id;
+      if (st.roomFocus) badge.setAttribute('aria-controls', 'p4-room-' + st.roomFocus);
       badge.addEventListener('click', () => handleStationClickFromStage(st.id));
       overlayEl.append(badge);
       stationBadgeMap.set(st.id, badge);
     }
-    const floorInFocus = !state.overview && Math.abs(FLOOR_BASE_Y[st.floor] - 46 - state.camY) < 96;
-    badge.hidden = !floorInFocus;
-    if (floorInFocus) {
-      const pos = worldToScreen(st.x, FLOOR_BASE_Y[st.floor] + st.yOffset - 26);
+    const fy = FLOOR_BASE_Y[st.floor];
+    const pos = worldToScreen(st.x, fy + st.yOffset - 26);
+    const floorInFocus = st.floor === state.visitor.floor || Math.abs(fy - 46 - state.camY) < 96;
+    const visible = !state.overview && floorInFocus && pos.x > 0 && pos.x < sw && pos.y > 18 && pos.y < sh;
+    badge.hidden = !visible;
+    if (visible) {
       badge.style.left = `${pos.x}px`;
       badge.style.top = `${pos.y}px`;
       badge.classList.toggle('is-near', state.nearStationId === st.id);
@@ -1258,8 +1265,10 @@ function renderQuotaTrackHtml() {
 }
 
 function highlightRoomSelection() {
-  for (const room of ['planning', 'review']) {
-    document.getElementById('p4-room-' + room).classList.toggle('is-focused', state.focusedP4Room === room);
+  for (const { roomFocus } of STATIONS) {
+    if (roomFocus) {
+      document.getElementById('p4-room-' + roomFocus).classList.toggle('is-focused', state.focusedP4Room === roomFocus);
+    }
   }
 }
 
@@ -1847,7 +1856,7 @@ stageEl.addEventListener('wheel', (e) => {
 // ---------- Keyboard Shortcuts ----------
 
 window.addEventListener('keydown', (e) => {
-  if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+  if (['INPUT', 'TEXTAREA', 'VIDEO'].includes(document.activeElement?.tagName)) return;
 
   if (e.code === 'KeyO') {
     setOverview(!state.overview);
@@ -1909,6 +1918,16 @@ document.querySelectorAll('.lang-btn').forEach((btn) => {
 
 document.getElementById('btn-copy-hero-prompt')?.addEventListener('click', (e) => {
   copyTextWithFeedback(copyStr().hero.promptText, e.currentTarget);
+});
+
+document.getElementById('hero-play').addEventListener('click', (event) => {
+  const video = document.getElementById('hero-presentation');
+  video.poster = video.dataset.poster;
+  video.src = video.dataset.src;
+  video.hidden = false;
+  event.currentTarget.hidden = true;
+  video.focus({ preventScroll: true });
+  void video.play().catch(() => { /* Native controls remain available if playback is blocked. */ });
 });
 
 document.querySelectorAll('[data-action="toggle-overview"]').forEach((btn) => {
@@ -2081,14 +2100,16 @@ async function init() {
   markActiveSection(state.activeSectionId);
   pageScrollbar.sync();
 
-  const [cast, frames, icon] = await Promise.all([
+  const [cast, frames, icon, intelligenceCube] = await Promise.all([
     loadImg('assets/agents/cast.png'),
     loadImg('assets/brand/frames.png'),
     loadImg('assets/brand/icon-16.png'),
+    loadImg('assets/brand/intelligence-cube.svg'),
   ]);
   assets.castAtlas = cast;
   assets.brandFrames = frames;
   assets.brandIcon = icon;
+  assets.intelligenceCube = intelligenceCube;
 
   state.lastInlineAnimMs = -999;
   tickInlinePixelCanvases(state.timeMs);

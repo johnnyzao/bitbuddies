@@ -8,11 +8,11 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
-- O vídeo de apresentação «BitBuddies — Turno do Dia» fica disponível na abertura do website, abaixo da animação do Turno da Noite.
+- Na abertura do website, a animação do Turno da Noite serve de capa ao vídeo «BitBuddies — Turno do Dia». O botão «Ver apresentação» abre o vídeo no mesmo sítio, com som.
 
 - O Centro de chats tem um piloto de sugestões de resposta em sessões Codex. A opção começa desligada nas Definições. Quando há uma sugestão no campo, Tab insere-a como rascunho sem a enviar.
 
-- A secção Salas do website passa a destacar a Sala de Inteligência, com uma captura da Central em Revisão cruzada e uma explicação breve de como coordenar vários agentes.
+- A secção Salas do website passa a destacar a Sala de Inteligência, com uma captura da Central em Revisão cruzada e uma explicação breve de como coordenar vários agentes. No diorama, o cubo junto ao Planeamento leva diretamente a esse destaque.
 
 - No website, a identificação dos pisos fica no diorama e a legenda por baixo do vídeo do Centro de chats deixa de aparecer.
 

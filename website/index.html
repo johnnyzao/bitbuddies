@@ -197,13 +197,16 @@
               <span id="hero-meta-c">Windows · macOS · Linux</span>
             </p>
 
-            <figure class="hero-shot">
-              <img src="assets/shots/turno-da-noite.gif" alt="Dois companheiros em pixel art testam um circuito numa oficina noturna com vista de telhados e lua">
-            </figure>
-            <div class="hero-shot hero-shot--video" id="turno-do-dia">
-              <video controls playsinline preload="none" width="1280" height="720" poster="assets/shots/turno-do-dia.webp" aria-label="BitBuddies — Turno do Dia">
-                <source src="assets/shots/turno-do-dia.mp4" type="video/mp4">
-              </video>
+            <div class="hero-shot" id="turno-do-dia">
+              <button type="button" class="hero-cover" id="hero-play" aria-controls="hero-presentation">
+                <img src="assets/shots/turno-da-noite.gif" width="1440" height="480" alt="">
+                <span class="hero-cover-action btn-ice">
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 1h2v2h2v2h2v2H7v2H5v2H3z"/></svg>
+                  <span id="hero-play-label">Ver apresentação · 21 s</span>
+                </span>
+              </button>
+              <video id="hero-presentation" controls playsinline preload="none" width="1280" height="720"
+                data-src="assets/shots/turno-do-dia.mp4" data-poster="assets/shots/turno-do-dia.webp" aria-label="BitBuddies — Turno do Dia" hidden></video>
             </div>
           </section>
 
@@ -230,7 +233,7 @@
                   <img src="assets/brand/intelligence-cube.svg" width="28" height="26" alt="" aria-hidden="true">
                   <span id="intelligence-title">Sala de Inteligência</span>
                 </h3>
-                <p id="intelligence-copy">Clica no cubo de vidro sobre a mesa para abrir a Central. Envia um pedido aos agentes que escolheres em modo Dividir tarefas, Conselho ou Revisão cruzada, acompanha as respostas e aprovações e pede uma síntese ao coordenador.</p>
+                <p id="intelligence-copy">Na aplicação, o cubo de vidro sobre a mesa abre a Central. Envia um pedido aos agentes que escolheres em modo Dividir tarefas, Conselho ou Revisão cruzada, acompanha as respostas e aprovações e pede uma síntese ao coordenador.</p>
                 <a class="feature-shot" id="intelligence-shot-link" href="assets/shots/inteligencia.webp" aria-label="Abrir captura da Central de Inteligência em tamanho original">
                   <img id="intelligence-shot" src="assets/shots/inteligencia.webp" width="1440" height="810" loading="lazy" decoding="async" alt="Central de Inteligência em Revisão cruzada, com participantes selecionados, um coordenador e um pedido de aprovação.">
                 </a>

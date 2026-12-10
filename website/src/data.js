@@ -16,6 +16,7 @@ export const FLOOR_BASE_Y = {
 export const OFFICE_FLOORS = [4, 3, 2, 1, 0];
 
 export const ELEVATOR_X = 76; // Center X of the elevator shaft inside the building
+export const INTELLIGENCE_DESK_X = 320;
 export const WALK_MIN_X = 104; // Just outside elevator doors
 export const WALK_MAX_X = 408; // Right interior wall
 
@@ -390,6 +391,16 @@ export const STATIONS = [
     roomFocus: 'review',
   },
   {
+    id: 'intelligence-desk',
+    floor: 4,
+    x: INTELLIGENCE_DESK_X,
+    yOffset: -62,
+    hitHalfW: 19,
+    label: 'Sala de Inteligência',
+    sectionId: 'sec-p4-rooms',
+    roomFocus: 'intelligence',
+  },
+  {
     id: 'planning-board',
     floor: 4,
     x: 368,
@@ -621,6 +632,7 @@ export const I18N_DATA = {
       stations: {
         'turno-noite': '01 · Turno da noite',
         'review-crt': 'Sala de Revisão',
+        'intelligence-desk': 'Sala de Inteligência',
         'planning-board': 'Sala de Planeamento',
         'chat-center': 'Centro de chats',
         'my-day': 'O meu dia & Quotas',
@@ -648,6 +660,7 @@ export const I18N_DATA = {
       metaLineA: '100% local',
       metaLineB: 'Nada sai da tua máquina',
       metaLineC: 'Windows · macOS · Linux',
+      playPresentation: 'Ver apresentação · 21 s',
       shotCaptionStrong: 'Turno da noite',
       shotCaptionRest: '— Os dois bits testam um circuito na oficina de topo. Faz scroll nesta página para percorrer cada piso do edifício em direto.',
     },
@@ -658,7 +671,7 @@ export const I18N_DATA = {
       reviewTitle: 'Sala de Revisão',
       reviewCopy: 'Liga a TV da sala e experimenta a página interativa sem sair da entrega.',
       intelligenceTitle: 'Sala de Inteligência',
-      intelligenceCopy: 'Clica no cubo de vidro sobre a mesa para abrir a Central. Envia um pedido aos agentes que escolheres em modo Dividir tarefas, Conselho ou Revisão cruzada, acompanha as respostas e aprovações e pede uma síntese ao coordenador.',
+      intelligenceCopy: 'Na aplicação, o cubo de vidro sobre a mesa abre a Central. Envia um pedido aos agentes que escolheres em modo Dividir tarefas, Conselho ou Revisão cruzada, acompanha as respostas e aprovações e pede uma síntese ao coordenador.',
       intelligenceShotAlt: 'Central de Inteligência em Revisão cruzada, com participantes selecionados, um coordenador e um pedido de aprovação.',
       intelligenceShotLink: 'Abrir captura da Central de Inteligência em tamanho original',
     },
@@ -928,6 +941,7 @@ export const I18N_DATA = {
       stations: {
         'turno-noite': '01 · Night shift',
         'review-crt': 'Review Room',
+        'intelligence-desk': 'Intelligence Room',
         'planning-board': 'Planning Room',
         'chat-center': 'Chat Center',
         'my-day': 'My day & Quotas',
@@ -955,6 +969,7 @@ export const I18N_DATA = {
       metaLineA: '100% local',
       metaLineB: 'Nothing leaves your machine',
       metaLineC: 'Windows · macOS · Linux',
+      playPresentation: 'Watch the video · 21 s',
       shotCaptionStrong: 'Night shift',
       shotCaptionRest: '— Both bits test a circuit in the rooftop workshop. Scroll down this page to ride through every floor of the building live.',
     },
@@ -965,7 +980,7 @@ export const I18N_DATA = {
       reviewTitle: 'Review Room',
       reviewCopy: 'Turn on the TV and try an interactive page without leaving the delivery.',
       intelligenceTitle: 'Intelligence Room',
-      intelligenceCopy: 'Click the glass cube on the table to open the Center. Send a request to the agents you choose in Split tasks, Council or Cross-review mode, follow replies and approvals, and ask the coordinator for a summary.',
+      intelligenceCopy: 'In the app, the glass cube on the table opens the Center. Send a request to the agents you choose in Split tasks, Council or Cross-review mode, follow replies and approvals, and ask the coordinator for a summary.',
       intelligenceShotAlt: 'Intelligence Center in Cross-review mode with selected participants, a coordinator and an approval request.',
       intelligenceShotLink: 'Open the full-size Intelligence Center screenshot',
     },

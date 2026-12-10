@@ -6,6 +6,7 @@ import {
   ELEVATOR_X,
   ENGINE_PORTRAITS,
   FLOOR_BASE_Y,
+  INTELLIGENCE_DESK_X,
   OFFICE_FLOORS,
   REACTION_SPRITES,
   WORLD_H,
@@ -1616,21 +1617,15 @@ export function renderBuildingFrame(ctx, state, assets, viewBounds = null) {
     box(ctx, '#293843', 292, fy - 14, 8, 13);
     dot(ctx, reviewed ? '#8dd1a1' : '#a9e9e9', 294, fy - 12);
 
-    // Tall Bookshelf / Component Rack (x = 308..334)
-    contactShadow(ctx, 307, fy - 1, 28, 2);
-    box(ctx, '#5a4136', 308, fy - 42, 26, 42);
-    box(ctx, '#3b2b25', 310, fy - 40, 22, 38);
-    for (const sy of [fy - 32, fy - 20, fy - 9]) {
-      box(ctx, '#896141', 310, sy, 22, 2);
-    }
-    // Pixel books & boxes on shelves
-    box(ctx, '#c6595b', 312, fy - 39, 3, 7);
-    box(ctx, '#a9e9e9', 315, fy - 38, 3, 6);
-    box(ctx, '#ffd16d', 319, fy - 39, 4, 7);
-    box(ctx, '#687eaa', 325, fy - 37, 4, 5);
-    box(ctx, '#8dd1a1', 312, fy - 27, 5, 7);
-    box(ctx, '#bd792b', 320, fy - 26, 9, 6);
-    box(ctx, '#4b6071', 313, fy - 16, 15, 7);
+    // Intelligence desk with the approved 28 × 26 px glass cube.
+    const deskX = INTELLIGENCE_DESK_X;
+    contactShadow(ctx, deskX - 18, fy - 1, 36, 2);
+    const deskLeg = mixColor('#5a4136', '#332827', night);
+    box(ctx, deskLeg, deskX - 15, fy - 12, 3, 12);
+    box(ctx, deskLeg, deskX + 13, fy - 12, 3, 12);
+    box(ctx, mixColor('#a67454', '#533d34', night), deskX - 18, fy - 16, 36, 5);
+    box(ctx, mixColor('#d2a374', '#8e6655', night), deskX - 18, fy - 16, 36, 1);
+    if (assets.intelligenceCube) ctx.drawImage(assets.intelligenceCube, deskX - 13, fy - 42);
 
     // Quadro da Sala de Planeamento (right solid wall x = 342..394, sticky notes organized by sections)
     box(ctx, '#151c1f', 342, fy - 62, 52, 36);
