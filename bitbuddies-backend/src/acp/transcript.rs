@@ -1,7 +1,7 @@
 //! Turns ACP `session/update` notifications into office terminal entries.
-use crate::sources::clean;
+use crate::sources::{clean, file_changes::FileChanges};
 use serde_json::{Value, json};
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 const ENTRY_LIMIT: usize = 200;
 const TEXT_LIMIT: usize = 20_000;
@@ -10,6 +10,7 @@ const OUTPUT_LIMIT: usize = 4_000;
 
 #[derive(Default)]
 pub(super) struct Log {
+    cwd: String,
     entries: VecDeque<Value>,
     skills: Vec<Value>,
     turn_options: Option<Value>,
@@ -19,12 +20,24 @@ pub(super) struct Log {
     /// The assistant entry that receives the next text chunk.
     open: Option<String>,
     finished: HashSet<String>,
+    pending_edits: HashMap<String, PendingEdit>,
+    file_changes: FileChanges,
     next: u64,
     revision: u64,
     saved: u64,
 }
 
+#[derive(Default)]
+struct PendingEdit {
+    editing: bool,
+    paths: FileChanges,
+}
+
 impl Log {
+    pub fn for_workspace(cwd: String) -> Self {
+        Self { cwd, ..Self::default() }
+    }
+
     pub fn dirty(&self) -> bool {
         self.revision != self.saved
     }
@@ -44,6 +57,9 @@ impl Log {
         let mut value = json!({"entries":self.entries,"truncated":self.truncated,"prompt":self.prompt,"activity":self.activity,"skills":self.skills});
         if let Some(options) = &self.turn_options {
             value["turnOptions"] = options.clone();
+        }
+        if !self.file_changes.paths().is_empty() {
+            value["changedFiles"] = json!(self.file_changes.paths());
         }
         value
     }
@@ -165,11 +181,46 @@ impl Log {
         }
         let failed = update["status"] == "failed";
         if !(failed || update["status"] == "completed") || !self.finished.insert(id.clone()) {
+            if !self.finished.contains(&id) {
+                self.track_edit(&id, update);
+            }
             return;
+        }
+        if !failed {
+            self.track_edit(&id, update);
+        }
+        if let Some(edit) = self.pending_edits.remove(&id).filter(|_| !failed) {
+            for path in edit.paths.paths().iter().rev() {
+                self.file_changes.record(&self.cwd, path);
+            }
         }
         let text = tool_output(update);
         self.push(json!({"kind":"result","id":format!("{id}:result"),"at":at,"toolUseId":id,
             "text":if text.is_empty() {"(no output)"} else {&text},"error":failed,"truncated":false}));
+    }
+
+    fn track_edit(&mut self, id: &str, update: &Value) {
+        let diffs = update["content"].as_array().into_iter().flatten().take(32)
+            .filter(|item| item["type"] == "diff")
+            .filter_map(|item| item["path"].as_str());
+        let mut diffs = diffs.peekable();
+        let editing = matches!(update["kind"].as_str(), Some("edit" | "delete" | "move"));
+        if let Some(edit) = self.pending_edits.get_mut(id) {
+            edit.editing |= editing;
+        } else if (editing || diffs.peek().is_some()) && self.pending_edits.len() < 64 {
+            self.pending_edits.insert(id.to_owned(), PendingEdit { editing, ..PendingEdit::default() });
+        }
+        let Some(edit) = self.pending_edits.get_mut(id) else { return };
+        if edit.editing {
+            for path in update["locations"].as_array().into_iter().flatten().take(32)
+                .filter_map(|location| location["path"].as_str())
+            {
+                edit.paths.record(&self.cwd, path);
+            }
+        }
+        for path in diffs {
+            edit.paths.record(&self.cwd, path);
+        }
     }
 
     fn plan(&mut self, update: &Value, at: u64) {
@@ -274,6 +325,30 @@ fn tool_output(update: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn publishes_acp_diff_paths_after_success_even_when_the_tool_is_not_an_edit() {
+        let mut log = Log::for_workspace("C:/Projects/work".into());
+        let call = |id, kind, path| json!({"sessionUpdate":"tool_call","toolCallId":id,"kind":kind,
+            "status":"in_progress","locations":[{"path":path}]});
+        let diff = |id, status, path| json!({"sessionUpdate":"tool_call_update","toolCallId":id,"status":status,
+            "content":[{"type":"diff","path":path,"oldText":"before","newText":"after"}]});
+        let finish = |id, status| json!({"sessionUpdate":"tool_call_update","toolCallId":id,"status":status});
+        log.update(&call("read", "read", "/C:/Projects/work/read.txt"), 1);
+        log.update(&finish("read", "completed"), 2);
+        log.update(&call("edit", "other", "/C:/Projects/work/real.txt"), 3);
+        log.update(&diff("edit", "in_progress", "/C:/Projects/work/real.txt"), 4);
+        log.update(&diff("failed", "in_progress", "/C:/Projects/work/failed.txt"), 5);
+        assert!(log.snapshot()["changedFiles"].is_null());
+        log.update(&finish("failed", "failed"), 6);
+        log.update(&finish("edit", "completed"), 7);
+        log.update(&call("second", "edit", "src/real.txt"), 8);
+        log.update(&finish("second", "completed"), 9);
+        log.update(&diff("outside", "completed", "/C:/Projects/other/outside.txt"), 10);
+        log.turn_end(11);
+        assert_eq!(log.snapshot()["activity"]["kind"], "done");
+        assert_eq!(log.snapshot()["changedFiles"], json!(["src/real.txt", "real.txt"]));
+    }
 
     #[test]
     fn publishes_the_latest_session_skill_catalog_without_recording_transcript_entries() {

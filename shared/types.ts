@@ -181,6 +181,9 @@ export interface AgentInfo {
   activity?: Activity;
 
   recent: Activity[];
+
+  /** Latest confirmed file edits, as paths relative to the session working directory. */
+  changedFiles?: string[];
   tasks: TaskItem[];
 
   shells?: ShellJob[];
@@ -557,6 +560,8 @@ export interface RecentSession {
 
   open: boolean;
   agentId?: string;
+
+  changedFiles?: string[];
 
   /** Set only when the BitBuddies registry links this session to a request from the person's Dot. */
   dot?: DotOrigin;

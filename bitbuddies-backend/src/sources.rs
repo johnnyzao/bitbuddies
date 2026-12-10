@@ -24,6 +24,7 @@ mod codex_github;
 mod codex_output;
 mod codex_presence;
 mod context_usage;
+pub(crate) mod file_changes;
 #[cfg(test)]
 mod github_history_tests;
 mod history_records;
@@ -33,6 +34,7 @@ pub(crate) use claude_fork::ForkContext;
 pub(crate) use codex_output::{CommandOutput, Process};
 pub(crate) use codex_presence::CodexPresence;
 use history_records::{ClaudeEntry, ClaudeRecord, CodexItem, CodexRecord};
+use file_changes::FileChanges;
 pub(crate) use context_usage::ContextUsage;
 use history_window::{claude_checkpoint, read_parts};
 pub use shell_events::shell_outcome;
@@ -123,6 +125,7 @@ pub struct Transcript {
     pub entries: Vec<Value>,
     pub(crate) response_ends: HashMap<String, bool>,
     pub activities: Vec<Value>,
+    pub(crate) file_changes: FileChanges,
     /// Local command directories are kept out of the published activity stream.
     push_workdirs: HashMap<String, String>,
     pub(crate) usage: Option<QuotaObservation>,
@@ -250,6 +253,9 @@ impl Session {
         }
         if let Some(agent) = &self.agent {
             value["agentId"] = json!(agent);
+        }
+        if !self.data.file_changes.paths().is_empty() {
+            value["changedFiles"] = json!(self.data.file_changes.paths());
         }
         value
     }
@@ -1353,6 +1359,7 @@ fn parse_window(
         entry_limit,
         title_priority: 0,
         activities: VecDeque::new(),
+        claude_edits: HashMap::new(),
         paginated: false,
         shells: HashMap::new(),
         github: HashMap::new(),
@@ -1443,6 +1450,7 @@ struct Parser {
     entry_limit: usize,
     title_priority: u8,
     activities: VecDeque<Value>,
+    claude_edits: HashMap<String, String>,
     paginated: bool,
     shells: HashMap<String, Shell>,
     github: HashMap<String, github::Call>,
@@ -2199,6 +2207,15 @@ impl Parser {
                     }
                 }
                 ClaudeEntry::Call { name, id, input } => {
+                    if record.speaker == Some("assistant")
+                        && matches!(name, "Edit" | "MultiEdit" | "Write" | "NotebookEdit")
+                        && self.claude_edits.len() < 128
+                        && let Some(id) = id.filter(|id| id.len() <= 200)
+                        && let Some(path) = input[if name == "NotebookEdit" { "notebook_path" } else { "file_path" }]
+                            .as_str().filter(|path| path.len() <= 2_000)
+                    {
+                        self.claude_edits.insert(id.to_owned(), path.to_owned());
+                    }
                     self.tool(name, input, id.unwrap_or(&key), at)
                 }
                 ClaudeEntry::Result {
@@ -2207,6 +2224,9 @@ impl Parser {
                     failed,
                 } => {
                     if record.speaker == Some("user") {
+                        if let Some(path) = self.claude_edits.remove(call).filter(|_| !failed) {
+                            self.data.file_changes.record(&self.data.cwd, &path);
+                        }
                         let fields = &row["toolUseResult"];
                         self.tasks.receipt(call, fields, output, failed);
                         if !self.shell_result(call, fields, output, at, failed) {
@@ -2394,6 +2414,10 @@ impl Parser {
         if row["type"] == "compacted" {
             self.data.context.compacted(at, None, None, None);
         }
+        let payload = &row["payload"];
+        if row["type"] == "event_msg" && payload["type"] == "patch_apply_end" && payload["success"] == true {
+            self.codex_changed_files(&payload["changes"]);
+        }
         match CodexRecord::from_row(row, self.paginated) {
             CodexRecord::Plan(payload) => self.tasks.plan(payload),
             CodexRecord::Item(item) => {
@@ -2491,6 +2515,9 @@ impl Parser {
 
     fn codex_item(&mut self, item: &Value, id: &str, at: u64) {
         let id = item["id"].as_str().unwrap_or(id);
+        if matches!(item["type"].as_str(), Some("FileChange" | "file_change")) && item["status"] == "completed" {
+            self.codex_changed_files(&item["changes"]);
+        }
         match CodexItem::from_item(item) {
             CodexItem::Message(speaker, text) => {
                 let text = if speaker == "user" {
@@ -2545,6 +2572,18 @@ impl Parser {
             }
             CodexItem::Plan(value) => self.tasks.plan(value),
             CodexItem::Ignore => {}
+        }
+    }
+
+    fn codex_changed_files(&mut self, changes: &Value) {
+        if let Some(changes) = changes.as_object() {
+            for path in changes.keys().take(128) {
+                self.data.file_changes.record(&self.data.cwd, path);
+            }
+        } else if let Some(changes) = changes.as_array() {
+            for path in changes.iter().take(128).filter_map(|change| change["path"].as_str()) {
+                self.data.file_changes.record(&self.data.cwd, path);
+            }
         }
     }
 }

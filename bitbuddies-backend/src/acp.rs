@@ -315,7 +315,7 @@ impl Engine {
         let record = AcpRecord::open(&id, &display_path(&folder), opened.model)
             .ok_or("could not record the Antigravity session")?;
         let (sender, receiver) = mpsc::channel(MAX_QUEUE);
-        let mut log = Log::default();
+        let mut log = Log::for_workspace(display_path(&folder));
         connection.restore_skills(&id, &mut log);
         log.set_turn_options(
             models::from_acp(&opened.models, &opened.config_options)
@@ -437,7 +437,7 @@ impl Engine {
         let record = AcpRecord::open_external(session, &display_path(&folder), opened.model)
             .ok_or("could not record the Antigravity session")?;
         let (sender, receiver) = mpsc::channel(MAX_QUEUE);
-        let mut log = Log::default();
+        let mut log = Log::for_workspace(display_path(&folder));
         connection.restore_skills(session, &mut log);
         log.set_turn_options(
             models::from_acp(&opened.models, &opened.config_options)

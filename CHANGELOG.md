@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- No painel **Sessão** do Centro de chats, **Alterações** lista os ficheiros que o Codex, o Claude Code ou o Antigravity (ACP) confirmaram ter alterado. As tentativas pendentes, falhadas ou recusadas não entram na lista.
+
 - Na **Pré-visualização web**, **Ajustar** permite experimentar texto, tamanho e tipo de letra, cor, espaçamento entre letras e opacidade em elementos compatíveis, desfazer a experiência e juntar ao pedido os valores antes/depois. **Comparar revisões** põe duas capturas lado a lado, sobrepõe-nas ou assinala os píxeis que mudaram. Os pontos do pedido podem ser marcados como revistos no mesmo separador.
 
 - No painel de **Pré-visualização web**, **Pedir alterações** deixa marcar um elemento, uma área (incluindo canvas) ou a vista inteira. Revê os comentários e o contexto de cada marcação e junta-os à mensagem da mesma sessão. Podes anexar e retirar uma captura no compositor quando a sessão aceitar imagens. Se não puderes enviar por ali, o resumo pode ser copiado.

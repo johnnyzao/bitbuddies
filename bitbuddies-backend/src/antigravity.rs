@@ -534,6 +534,11 @@ fn read_sessions_with_brain(dir: &Path, at: u64, brain: Option<&Path>) -> Vec<Se
                     }
                     data.skills = log["skills"].as_array().cloned().unwrap_or_default();
                     data.last_prompt = text(&log["prompt"], 200);
+                    if let Some(paths) = log["changedFiles"].as_array() {
+                        for path in paths.iter().take(12).rev().filter_map(Value::as_str) {
+                            data.file_changes.record(&data.cwd, path);
+                        }
+                    }
                     if log["activity"].is_object() {
                         data.activities = vec![log["activity"].clone()];
                     }
@@ -1211,6 +1216,7 @@ mod tests {
             fs::write(dir.join(format!("session-{key}.json")), row.to_string()).unwrap();
             fs::write(lease(&dir, key), b"1").unwrap();
             let log = json!({"entries":[{"kind":"user","id":"user-1","at":1,"text":"Hello"}],
+                "changedFiles":["src/edited.txt","tests/edited.txt","../outside.txt"],
                 "truncated":false,"prompt":"Hello","activity":{"id":"user-1","kind":"prompt","icon":"💬","text":"New instruction","at":1}});
             fs::write(transcript_path(&dir, key), log.to_string()).unwrap();
             let session = read_sessions(&dir, now()).pop().unwrap();
@@ -1219,6 +1225,7 @@ mod tests {
             assert_eq!(session.data.entries.len(), 1);
             assert_eq!(session.data.last_prompt.as_deref(), Some("Hello"));
             assert_eq!(session.data.activities[0]["kind"], "prompt");
+            assert_eq!(session.history()["changedFiles"], json!(["src/edited.txt", "tests/edited.txt"]));
             fs::remove_file(lease(&dir, key)).unwrap();
             assert!(read_sessions(&dir, now()).is_empty());
         });

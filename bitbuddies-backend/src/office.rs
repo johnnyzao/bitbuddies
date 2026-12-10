@@ -284,6 +284,9 @@ impl Office {
                 agent["projectInferred"] =
                     json!(session.data.project_evidence.inferred().is_some());
             }
+            if !session.data.file_changes.paths().is_empty() {
+                agent["changedFiles"] = json!(session.data.file_changes.paths());
+            }
             if let Some(job) = &session.data.claude_job_id {
                 agent["claudeJobId"] = json!(job);
             }

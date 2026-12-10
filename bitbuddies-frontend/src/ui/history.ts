@@ -21,7 +21,7 @@ const mostRecentFirst = (left: RecentSession, right: RecentSession) => right.las
 const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 
 function decodeSession(value: unknown): RecentSession[] {
-  const { account, sessionId, lastAt, project, projectDir, title, firstAt, size, agentId, provider, open, dot } = asRecord(value);
+  const { account, sessionId, lastAt, project, projectDir, title, firstAt, size, agentId, provider, open, dot, changedFiles } = asRecord(value);
   const who = text(account);
   const id = text(sessionId);
   const changedAt = number(lastAt);
@@ -33,6 +33,7 @@ function decodeSession(value: unknown): RecentSession[] {
   const origin = asRecord(dot);
   const dotName = text(origin.name);
   const dotRequest = text(origin.requestId);
+  const files = Array.isArray(changedFiles) ? changedFiles.slice(0, 12).map(text).filter(file => file !== undefined) : [];
   return [{
     account: who,
     sessionId: id,
@@ -45,6 +46,7 @@ function decodeSession(value: unknown): RecentSession[] {
     ...(path && { project: path }),
     ...(start !== undefined && { firstAt: start }),
     ...(active && { agentId: active }),
+    ...(files.length > 0 && { changedFiles: files }),
     ...(dotName && dotRequest && { dot: { name: dotName, requestId: dotRequest } }),
   }];
 }

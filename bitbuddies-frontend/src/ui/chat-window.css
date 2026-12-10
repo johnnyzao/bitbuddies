@@ -228,7 +228,8 @@ html.is-chat-window #world { display: none; }
 .ui-chat__member .ui-avatar { inline-size: 28px; block-size: 28px; }
 .ui-chat__member .ui-chat__engine { inline-size: 15px; block-size: 15px; }
 .ui-chat__member strong { font-size: 15px; }
-.ui-chat__session-edit { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px/1.5 var(--font-mono); }
+.ui-chat__session-edits { list-style: none; margin: 0; padding: 0; }
+.ui-chat__session-edit { overflow-wrap: anywhere; font: 11px/1.5 var(--font-mono); }
 
 @media (max-width: 1000px) {
   .ui-chat-center.is-window .ui-chat__monitor { position: absolute; inset: 0 0 0 auto; z-index: 7; inline-size: min(var(--chat-panel), 92vw); }

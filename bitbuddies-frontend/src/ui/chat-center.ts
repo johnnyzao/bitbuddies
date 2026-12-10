@@ -283,12 +283,10 @@ export class ChatMonitor {
     const provider = agent || archive ? providerOf(agent ?? archive) : undefined;
     const engine = [provider && PROVIDER_NAME[provider], agent?.model].filter(Boolean).join(' · ');
     const canReview = this.ctx.store.mock || !!this.ctx.store.snapshot?.meta.terminal;
-    const edits = agent?.recent.filter(event => !event.error && (event.kind === 'edit' || event.kind === 'write')).slice(0, 4) ?? [];
-    const added = agent?.stats.linesAdded;
-    const removed = agent?.stats.linesRemoved;
+    const changedFiles = (agent ? agent.changedFiles : archive?.changedFiles) ?? [];
     const signature = JSON.stringify([agent?.id, agent?.name, agent?.seed, agent?.parts, agent?.status, archive?.sessionId,
       folder, project, agent?.gitBranch, engine, title, agent ? null : connection, account?.name, reading, canReview,
-      team.map(person => [person.id, person.name, person.title, person.status]), edits, added, removed, main?.context, connectors]);
+      team.map(person => [person.id, person.name, person.title, person.status]), changedFiles, main?.context, connectors]);
     if (this.signature === signature) return;
     this.signature = signature;
     const section = (heading: string, ...content: HTMLElement[]) => h('section', { class: 'ui-chat__monitor-section' },
@@ -327,10 +325,9 @@ export class ChatMonitor {
     if (team.length) parts.push(section(tr('Team'), ...team.map(person => h('button', {
       type: 'button', class: 'ui-chat__member bb-press', on: { click: () => this.open(person.id) },
     }, identity(person)))));
-    if (added || removed || edits.length) {
-      const diff = [added ? '+' + count.format(added) : '', removed ? '−' + count.format(removed) : ''].filter(Boolean).join(' ');
-      parts.push(section([tr('Changes'), diff].filter(Boolean).join(' · '), ...edits.map(event =>
-        h('p', { class: 'ui-chat__session-edit', text: event.text, title: event.text }))));
+    if (changedFiles.length) {
+      parts.push(section(tr('Changes'), h('ul', { class: 'ui-chat__session-edits' }, ...changedFiles.map(path =>
+        h('li', { class: 'ui-chat__session-edit', text: path })))));
     }
     if (canReview && this.reviewLink) parts.push(section(tr('Shortcuts'), this.reviewLink));
     this.body.replaceChildren(...parts);

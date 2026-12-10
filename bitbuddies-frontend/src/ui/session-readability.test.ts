@@ -43,6 +43,15 @@ describe('saved office settings', () => {
 });
 
 describe('reopening sessions', () => {
+  it('keeps confirmed file paths when a conversation is reopened from history', () => {
+    const [closed, unchanged] = parseRecentSessions({ sessions: [
+      { sessionId: 'closed', account: '.claude', lastAt: 20, changedFiles: ['src/note.txt', null, '', 'tests/note.txt'] },
+      { sessionId: 'unchanged', account: '.claude', lastAt: 10 },
+    ] });
+    expect(closed.changedFiles).toEqual(['src/note.txt', 'tests/note.txt']);
+    expect(unchanged.changedFiles).toBeUndefined();
+  });
+
   it('normalizes labels, groups by a local midnight, and searches provider, project and account together', () => {
     const current = new Date(2026, 8, 24, 0, 2).getTime();
     const earlier = new Date(2026, 8, 23, 23, 58).getTime();
