@@ -41,13 +41,3 @@ Este roadmap acompanha o BitBuddies na pasta `bitbuddies`.
 - **Fase 3 · alojamento.** Contentores e estado separados, SSO com identidades de teste, Circuit privado e cópia/importação do estado e dos históricos Codex verificados em laboratório. Falta escolher servidor e fornecedor SSO, verificar com contas reais, migrar uma cópia real de ida e volta e medir duas builds representativas em paralelo.
 
 [Guião do segundo computador](docs/RUST-PORT.md#ensaio-a-partir-de-outro-computador) · [Piloto alojado e limites](docs/ESCRITORIO-ALOJADO.md) · [Histórico, decisões e ensaios](docs/HISTORICO-PREVIEWS-E-ESCRITORIO-REMOTO.md#v2-servidor-remoto--escritório-remoto-e-alojado)
-
-## External
-
-Tarefas de outros projetos, sem alterações previstas no BitBuddies.
-
-| ID | Trabalho | Estado | Notas |
-| --- | --- | --- | --- |
-| EXT-SKILLS-PARTILHADAS | Partilhar as skills próprias entre Claude Code, Codex e Antigravity (`agy`) | Concluído · verificado nos três agentes locais | 34 skills próprias em `~/.agents/skills/`. Codex e `agy` descobrem a fonte comum diretamente e o Claude Code usa ligações NTFS. As adaptações ficaram na fonte comum e os plugins mantiveram-se separados. Os três motores listaram o mesmo catálogo sem duplicados e invocaram a mesma skill de teste. Inventário e manutenção em `~/.agents/skills-catalog.md`. Sem alterações ao produto BitBuddies. |
-| EXT-VIDEO-FUNNY-MOMENTS | Testar faster-whisper e DeepFilterNet nos funny moments do Johnny | Por fazer | Escolher um excerto em PT-PT com duas pessoas e som de jogo. Reaproveitar o faster-whisper do VoiceStudio e comparar com o fluxo atual o tempo até ter legendas utilizáveis. Se houver uma faixa de microfone separada, comparar o áudio original com DeepFilterNet e confirmar que a fala e as reações continuam naturais. Só testar WhisperX se o alinhamento ou a distinção de falantes ainda der trabalho. Manter a seleção dos cortes e o timing da piada manuais. [Publicação original](https://x.com/0xnicc0/status/2129576707933749582?s=19) |
-| EXT-MOTION-TEASER | Rever a skill `/motion-teaser` do Claude Code | Encerrado no BitBuddies · fora de âmbito | A primeira demo de 12 s do Quinas, «Juntos, fazemos história.», teve feedback positivo. A revisão continua fora deste roadmap: testar a passagem do logótipo para o traço com uma segunda marca e confirmar a entrega de prévia navegável, fonte editável e MP4 com o renderer de `motion-design-docs`. [Referência visual](https://www.tiktok.com/@_rx1_18/video/7714895841546292510) |
