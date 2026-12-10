@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { resolve, join, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { createServer as createVite, createLogger } from 'vite';
 
 const origin = new URL(process.argv[2] ?? 'http://127.0.0.1:5847/').origin;
 const at = Date.now();
@@ -44,18 +45,20 @@ const fixture = createServer((request, response) => {
     </script>`);
 });
 let browser;
-let registration;
+let vite;
+const registrations = [];
 const host = { 'x-bitbuddies-preview': '1' };
 const selections = [];
+const registerPreview = async (data) => {
+  const response = await fetch(origin + '/api/host/previews', { method: 'POST',
+    headers: { ...host, 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  assert.equal(response.status, 201);
+  registrations.push(await response.json());
+};
 try {
   fixture.listen(0, '127.0.0.1');
   await once(fixture, 'listening');
-  const register = await fetch(origin + '/api/host/previews', { method: 'POST',
-    headers: { ...host, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ port: fixture.address().port, project: room.path, label: 'Siren fixture' }),
-  });
-  assert.equal(register.status, 201);
-  registration = await register.json();
+  await registerPreview({ port: fixture.address().port, project: room.path, label: 'Siren fixture' });
   browser = await chromium.launch({ channel: 'chrome', headless: true,
     env: { ...process.env, TEMP: scratch, TMP: scratch, TMPDIR: scratch } });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-US' });
@@ -239,12 +242,103 @@ try {
   await mode('Add to message').click();
   assert.match(await field.inputValue(), /^Keep this narrow-layout draft\.[\s\S]+Move this in the narrow layout\./);
   assert.equal(await field.evaluate(node => node === document.activeElement), true);
-  console.log('Preview review: scoped requests, reversible adjustments and before/after values, revision overlay and pixel comparison, and reviewed points passed.');
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mode('Compare revisions').click();
+  await comparison.getByLabel('Before screenshot', { exact: true }).setInputFiles(await picture('#ff0000', 'before.png'));
+  await comparison.getByRole('button', { name: 'Save in this browser' }).first().click();
+  await comparison.getByText('Screenshot saved in this browser.').waitFor();
+  const before = comparison.getByLabel('Saved before screenshot');
+  await before.waitFor();
+  const first = await before.locator('option').nth(1).getAttribute('value');
+  await comparison.getByLabel('After screenshot', { exact: true }).setInputFiles(await picture('#00ff00', 'after.png'));
+  await comparison.getByRole('button', { name: 'Save in this browser' }).last().click();
+  await comparison.getByText('Screenshot saved in this browser.').waitFor();
+  await before.locator('option').nth(2).waitFor({ state: 'attached' });
+  await switchTo(agents[1].id);
+  await open();
+  await mode('Compare revisions').click();
+  await before.waitFor({ state: 'hidden' });
+  await switchTo(agents[0].id);
+  await page.reload();
+  const launch = async (url) => {
+    const urlField = chat.getByRole('textbox', { name: 'Preview URL' });
+    if (!await urlField.isVisible()) await chat.getByRole('button', { name: 'Open preview URL' }).click();
+    await urlField.fill(url);
+    await urlField.press('Enter');
+  };
+  await launch('https://outside.example:5173/nope');
+  await chat.getByText('Paste the URL of a preview registered for this conversation.').waitFor();
+  await launch(`http://localhost:${fixture.address().port}/from-paste?light=night#canvas`);
+  await siren.waitFor();
+  assert.equal(await siren.evaluate(() => location.pathname + location.search + location.hash), '/from-paste?light=night#canvas');
+  await mode('Compare revisions').click();
+  await before.locator('option').nth(2).waitFor({ state: 'attached' });
+  const saved = await before.locator('option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
+  assert.ok(saved.includes(first));
+  await before.selectOption(first);
+  await comparison.getByLabel('Saved after screenshot').selectOption(saved.find(id => id !== first));
+  await comparison.getByRole('button', { name: 'Changed pixels', exact: true }).click();
+  await comparison.getByText('144 of 144 pixels changed.').waitFor();
+  await comparison.getByRole('button', { name: 'Close comparison' }).click();
+
+  const viteRoot = join(scratch, 'vite');
+  await mkdir(viteRoot);
+  const component = join(viteRoot, 'caption.ts');
+  const good = value => `export const caption: string = ${JSON.stringify(value)};`;
+  await writeFile(component, good('Build ready'));
+  await writeFile(join(viteRoot, 'index.html'), '<button id="counter">0</button><output></output><script type="module" src="/main.js"></script>');
+  await writeFile(join(viteRoot, 'main.js'), `import { caption } from './caption.ts';
+    const label = document.querySelector('output'); label.textContent = caption;
+    document.querySelector('button').onclick = event => event.currentTarget.textContent = +event.currentTarget.textContent + 1;
+    if (import.meta.hot) import.meta.hot.accept('./caption.ts', next => { if (next) label.textContent = next.caption; });`);
+  vite = await createVite({ configFile: false, root: viteRoot, cacheDir: join(viteRoot, 'cache'), customLogger: createLogger('silent'),
+    server: { host: '127.0.0.1', port: 0, allowedHosts: true }, optimizeDeps: { noDiscovery: true, include: [] } });
+  await vite.listen();
+  const vitePort = vite.httpServer.address().port;
+  await registerPreview({ port: vitePort, session: agents[0].sessionId, project: room.path, label: 'Vite fixture' });
+  await switchTo(agents[1].id);
+  await panel.waitFor({ state: 'hidden' });
+  await launch(`http://localhost:${vitePort}/?fixture=1`);
+  await chat.getByText('Paste the URL of a preview registered for this conversation.').waitFor();
+  assert.equal(await panel.isVisible(), false, 'a pasted address cannot open another session’s preview');
+  await switchTo(agents[0].id);
+  await chat.locator('.ui-chat-preview__card').filter({ hasText: 'Vite fixture' }).waitFor();
+  await launch(`http://localhost:${vitePort}/?fixture=1`);
+  const buildPanel = panel.locator('.ui-chat-preview__diagnostic');
+  const counter = frame.getByRole('button', { name: '0' });
+  await frame.getByText('Build ready', { exact: true }).waitFor();
+  await counter.evaluate(() => console.error('Fixture runtime error, not a build diagnostic'));
+  assert.equal(await panel.getAttribute('data-state'), 'ready');
+  await counter.click();
+  await mode('Compare revisions').click();
+  await before.waitFor({ state: 'hidden' });
+  await comparison.getByRole('button', { name: 'Close comparison' }).click();
+  await writeFile(component, 'export const caption: string = ;');
+  await buildPanel.waitFor();
+  assert.match(await buildPanel.textContent(), /expression|syntax|unexpected|parse/i);
+  await frame.locator('vite-error-overlay').waitFor();
+  assert.equal(await panel.getAttribute('data-state'), 'compile-error');
+  await frame.locator('vite-error-overlay').evaluate(overlay => overlay.click());
+  await frame.locator('vite-error-overlay').waitFor({ state: 'detached' });
+  await panel.waitFor();
+  assert.equal(await panel.getAttribute('data-state'), 'compile-error', 'dismissing the overlay does not repair the build');
+  await writeFile(component, good('Build recovered'));
+  await frame.getByText('Build recovered', { exact: true }).waitFor();
+  await buildPanel.waitFor({ state: 'hidden' });
+  assert.equal(await frame.locator('#counter').textContent(), '1', 'Vite hot recovery must not reload the page');
+  await vite.close();
+  vite = undefined;
+  await panel.getByText('The server stopped', { exact: true }).waitFor({ timeout: 20_000 });
+  assert.equal(await panel.getAttribute('data-state'), 'offline');
+  assert.equal(await buildPanel.isVisible(), false);
+  console.log('Preview review passed: scoped requests, comparison and browser history, eligible URLs, Vite diagnosis and hot recovery, and a stopped server.');
 } finally {
   try { await browser?.close(); }
   finally {
     try {
-      if (registration) {
+      await vite?.close();
+      for (const registration of registrations) {
         const closed = await fetch(`${origin}/api/host/previews/${encodeURIComponent(registration.id)}/close`,
           { method: 'POST', headers: { ...host, 'Content-Type': 'application/json' }, body: '{}' });
         assert.ok(closed.status === 204 || closed.status === 404, 'fixture preview teardown must succeed');

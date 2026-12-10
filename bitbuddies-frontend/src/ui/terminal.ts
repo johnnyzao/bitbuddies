@@ -274,7 +274,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.maximize = iconButton(ICONS.maximize, tr('Expand to full screen'), () => this.changeSize(), 'ui-icon-btn--sm ui-term__max');
     this.historyButton = iconButton(ICONS.clock, tr('Session history'), () => this.showHistory?.(), 'ui-icon-btn--sm ui-chat__history');
     const heading = h('div', { class: 'ui-chat__heading' }, this.headingTitle, identity);
-    const viewTools = h('div', { class: 'ui-chat__tools-actions' }, this.viewport.search.button, this.monitor.button);
+    const viewTools = h('div', { class: 'ui-chat__tools-actions' }, this.preview.urlButton, this.viewport.search.button, this.monitor.button);
     const bar = h('div', { class: 'ui-term__bar' }, this.windowed ? null : symbol, heading, this.reconnecting, this.actions?.el,
       this.windowed ? this.windowActions : null, this.windowed ? viewTools : null, this.maximize, this.windowed ? null : close);
     const sessions = h('div', { class: 'ui-chat__sessions' }, this.tabs.el, this.navigation.compact, this.historyButton);
@@ -291,7 +291,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const frame = attachScrollbar(scroll, tr('Session conversation'));
     frame.el.classList.add('ui-chat__scroll');
     this.viewport.el.insertBefore(frame.el, next);
-    const conversation = h('div', { class: 'ui-chat__conversation' }, tools, this.viewport.el, this.workTransfer.el, foot);
+    const conversation = h('div', { class: 'ui-chat__conversation' }, tools, this.preview.urlForm, this.viewport.el, this.workTransfer.el, foot);
     const workspace = h('div', { class: 'ui-chat__workspace' }, conversation, this.monitor.el, this.preview.grip, this.preview.panel);
     if (this.windowed) conversation.prepend(bar, sessions, this.officeConnection!.el);
     this.el = h('section', { class: 'ui-term ui-chat-center', role: 'dialog', hidden: true, tabIndex: -1, attrs: { 'aria-label': tr('Chat center') } },
@@ -480,7 +480,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   }
 
   private previewScope(target: Target): PreviewScope | undefined {
-    if (target.type === 'archive') return { sessionId: target.session.sessionId };
+    if (target.type === 'archive') return { sessionId: target.session.sessionId, archiveProject: target.session.project };
     const agent = target.type === 'live' ? this.latestAgent : undefined;
     return agent && { sessionId: agent.sessionId, folder: agent.kind === 'main' ? this.ctx.store.room(agent.roomId)?.path : undefined };
   }

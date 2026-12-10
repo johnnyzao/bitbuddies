@@ -6,6 +6,7 @@
   const targets = new Map();
   let capturedRoute = route();
   let capturedRevision;
+  let buildDiagnostic;
   const tell = () => {
     const revision = meta('bitbuddies-preview-revision', 120);
     if (capturedRoute !== route() || capturedRevision !== revision) {
@@ -20,7 +21,48 @@
       revision,
       back: history?.canGoBack === true,
       forward: history?.canGoForward === true,
+      buildDiagnostic,
     }, office);
+  };
+  const reportBuild = message => {
+    const next = typeof message === 'string' ? message.slice(0, 360).trim() || undefined : undefined;
+    if (next === buildDiagnostic) return;
+    buildDiagnostic = next;
+    tell();
+  };
+  // Only subscribe to the Vite client the page already loaded, on this preview's origin.
+  // A missing module, ordinary console errors and HTTP failures are not compiler diagnostics.
+  const listenVite = async () => {
+    try {
+      const source = Array.from(document.querySelectorAll('script[type="module"][src]'), node => URL.parse(node.src))
+        .find(url => url?.origin === location.origin && url.pathname.endsWith('/@vite/client'));
+      if (!source) return;
+      const { createHotContext, ErrorOverlay } = await import(source.href);
+      if (typeof createHotContext !== 'function') return;
+      const hot = createHotContext('/.bitbuddies/preview-build-diagnostic');
+      const readOverlay = () => {
+        const element = document.querySelector('vite-error-overlay');
+        if (typeof ErrorOverlay !== 'function' || !(element instanceof ErrorOverlay)) return;
+        const root = element.shadowRoot;
+        if (['.plugin', '.file', '.frame'].some(part => root?.querySelector(part)?.textContent?.trim())) {
+          return root.querySelector('.message-body')?.textContent;
+        }
+      };
+      // The first error may arrive before the bridge subscribes. Leave Vite's overlay intact.
+      const initial = readOverlay();
+      if (initial) reportBuild(initial);
+      let errors = 0;
+      let updatingAt = -1;
+      hot.on('vite:error', ({ err }) => {
+        if (!err || typeof err.message !== 'string' || !(err.plugin || err.loc || err.id || err.frame)) return;
+        errors++;
+        reportBuild(err.message);
+      });
+      hot.on('vite:beforeUpdate', () => { updatingAt = errors; });
+      hot.on('vite:afterUpdate', () => {
+        if (updatingAt === errors) reportBuild(readOverlay());
+      });
+    } catch { /* Unsupported client or blocked module. The page retains its normal overlay. */ }
   };
   // `navigation` covers this frame only: unlike `window.history`, it can never move the office.
   const moves = {
@@ -148,4 +190,6 @@
     if (capturedRevision !== meta('bitbuddies-preview-revision', 120)) tell();
   }).observe(document.head, { subtree: true, childList: true, attributes: true, attributeFilter: ['content'] });
   tell();
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', listenVite, { once: true });
+  else void listenVite();
 })

@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- No Centro de chats, é possível colar o URL de uma pré-visualização já registada na conversa. O painel distingue um diagnóstico de compilação do Vite de um servidor indisponível. As capturas de comparação podem ser guardadas manualmente neste navegador por projeto, conversa e pré-visualização.
+
 - A Sala de Revisão compila automaticamente os estilos Sass ligados a entregas estáticas. Para apps com um script de build, `preview open --build` executa-o e publica a cópia estática sem manter um servidor de desenvolvimento.
 
 - A **Sala de Revisão** abre entregas HTML de projetos conhecidos com os estilos, imagens e fontes referenciados, mesmo quando estão noutra pasta do mesmo projeto. O seletor da TV também mostra os servidores de desenvolvimento registados no escritório, com atualização a quente e indicação quando deixam de responder.

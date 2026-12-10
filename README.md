@@ -76,7 +76,7 @@ Abre uma conversa existente ou começa um **Novo chat** por projeto e motor. O C
 
 [![Centro de chats em simulação, com projetos à esquerda, um diálogo com Claude Code e o painel Sessão à direita.](docs/images/readme/centro-de-chats.webp)](docs/images/readme/centro-de-chats.webp)
 
-Quando um agente disponibiliza uma **Pré-visualização web**, abre a página ao lado da conversa. Usa **Pedir alterações** para apontar o que queres mudar, **Ajustar** para experimentar mudanças reversíveis e **Comparar revisões** para comparar duas capturas escolhidas por ti. A experiência não edita o código nem envia capturas automaticamente.
+Quando um agente disponibiliza uma **Pré-visualização web**, abre a página ao lado da conversa pelo cartão ou usa **Abrir URL de pré-visualização** para colar um endereço já registado nessa conversa. Se o Vite comunicar um erro de compilação, o painel mostra o diagnóstico sem esconder a página. Usa **Pedir alterações** para apontar o que queres mudar, **Ajustar** para experimentar mudanças reversíveis e **Comparar revisões** para comparar duas capturas escolhidas por ti. Podes guardar as capturas manualmente neste navegador e voltar a escolhê-las ao reabrir a mesma pré-visualização na mesma conversa. A experiência não edita o código nem envia capturas automaticamente.
 
 [Ver uma conversa em vídeo no website](https://johnnyzao.github.io/bitbuddies/#sec-central)
 

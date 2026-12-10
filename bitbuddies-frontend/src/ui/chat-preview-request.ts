@@ -10,6 +10,7 @@ import {
 type Binding = {
   session: string;
   preview: string;
+  project?: string;
   label: string;
   address: string;
   route?: string;
@@ -104,7 +105,7 @@ export class PreviewRequest {
     const frameChanged = this.binding?.frame !== binding?.frame;
     const routeChanged = this.binding?.route !== binding?.route;
     this.binding = binding;
-    this.revisions.bind(binding?.session, binding?.preview);
+    this.revisions.bind(binding?.session, binding?.preview, binding?.project);
     if (changed) {
       this.open = false;
       this.rebuild();
