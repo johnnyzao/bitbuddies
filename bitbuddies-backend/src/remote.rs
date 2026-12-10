@@ -36,6 +36,16 @@ use session::{LIFETIME_MS, Sessions};
 pub(crate) const COOKIE: &str = "bitbuddies_remote";
 const LOGIN: &str = include_str!("assets/login.html");
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PreviewOwner([u8; 32]);
+
+impl PreviewOwner {
+    pub(crate) fn from_gateway(proof: &[u8]) -> Self {
+        use sha2::{Digest, Sha256};
+        Self(Sha256::digest(proof).into())
+    }
+}
+
 #[derive(Clone)]
 pub struct Access {
     pub permissions: bool,
@@ -48,7 +58,7 @@ pub struct Access {
 }
 
 impl Access {
-    fn full() -> Self {
+    pub(crate) fn full() -> Self {
         Self { permissions: true, terminal: true, messages: true, spawn: true, full: true }
     }
 
@@ -63,7 +73,7 @@ impl Access {
         remote.is_some_and(|access| access.full)
     }
 
-    fn allows(&self, path: &str, method: &Method) -> bool {
+    pub(crate) fn allows(&self, path: &str, method: &Method) -> bool {
         let read = matches!(*method, Method::GET | Method::HEAD);
         if self.full {
             return !host_only(path);
@@ -262,6 +272,14 @@ impl Remote {
     pub(crate) fn preview_listener(&self) -> (IpAddr, u16, Option<tokio_native_tls::TlsAcceptor>) {
         let tls = self.cert.as_deref().and_then(|dir| identity(dir).ok());
         (self.addrs.ip(), self.public_port, tls)
+    }
+
+    pub(crate) fn preview_owner(&self, headers: &HeaderMap, secure: bool) -> Option<PreviewOwner> {
+        let host: Authority = headers.get(header::HOST)?.to_str().ok()?.parse().ok()?;
+        if !self.access.full || !self.allowed_host(&host) || secure != self.cert.is_some() {
+            return None;
+        }
+        self.sessions.active_proof(token(headers)?, now()).map(PreviewOwner)
     }
 
     fn allowed_host(&self, host: &Authority) -> bool {
@@ -724,6 +742,74 @@ mod tests {
     use crate::tests::{Fixture, json_body, request};
     use axum::body::Body;
     use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn preview_access_stays_with_the_browser_that_requested_the_link() {
+        let fixture = Fixture::new();
+        let (state, local) = fixture.app();
+        let remote = Arc::new(Remote {
+            user: "fixture".into(),
+            password: Password { params: Params::new(10, 8, 1, 32).unwrap(), salt: vec![0; 16], hash: [0; 32] },
+            sessions: Sessions::load(&fixture.root, &[71; 32], "fixture", "fixture-hash", now()),
+            addrs: "127.0.0.1:5480".parse().unwrap(),
+            http_addr: None,
+            public_port: 5480,
+            access: Access::full(),
+            audit: Audit::new(fixture.root.join("remote-audit.jsonl")),
+            hosts: HashSet::new(),
+            cert: None,
+            attempts: Mutex::default(),
+            login_slots: Semaphore::new(2),
+        });
+        state.previews.serve_remote(remote.clone());
+        let first = format!("{COOKIE}={}", remote.sessions.issue(now()).unwrap());
+        let other = format!("{COOKIE}={}", remote.sessions.issue(now()).unwrap());
+        let fixture_page = base64::engine::general_purpose::STANDARD.encode("<h1>Signed preview fixture</h1>");
+        let local_publish = Request::builder().method(Method::POST).uri("/api/host/previews/static")
+            .header(header::HOST, format!("127.0.0.1:{}", fixture.config.port))
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(crate::previews::HOST_HEADER, "1")
+            .body(Body::from(json!({"name":"access","project":"fixture","files":{"index.html":fixture_page}}).to_string()))
+            .unwrap();
+        let published = local.clone().oneshot(local_publish).await.unwrap();
+        assert_eq!(published.status(), StatusCode::CREATED);
+        let published = json_body(published).await;
+        let id = published["id"].as_str().unwrap();
+        let owner = local.layer(middleware::from_fn_with_state(
+            (remote, "127.0.0.1".parse::<IpAddr>().unwrap()), gate,
+        ));
+        let call = |path: &str, cookie: &str| Request::builder().method(Method::POST).uri(path)
+            .header(header::HOST, "127.0.0.1:5480")
+            .header(header::ORIGIN, "http://127.0.0.1:5480")
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from("{}")).unwrap();
+        let link = owner.clone().oneshot(call(&format!("/api/previews/{id}/link"), &first)).await.unwrap();
+        assert_eq!(link.status(), StatusCode::OK);
+        let link = json_body(link).await;
+        let url = link["url"].as_str().unwrap();
+        let base = format!("http://127.0.0.1:{}", published["port"].as_u64().unwrap());
+        let client = reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+        for cookie in ["", other.as_str()] {
+            let refused = client.get(url).header(header::COOKIE, cookie).send().await.unwrap();
+            assert_eq!(refused.headers()[header::LOCATION], "http://127.0.0.1:5480/");
+            assert!(!refused.headers().contains_key(header::SET_COOKIE));
+        }
+        let valid = client.get(url).header(header::COOKIE, &first).send().await.unwrap();
+        assert_eq!(valid.headers()[header::LOCATION], "/");
+        let preview = valid.headers()[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap();
+        let signed_in = format!("{first}; {preview}");
+        let page = client.get(&base).header(header::COOKIE, &signed_in).send().await.unwrap();
+        assert!(page.text().await.unwrap().contains("Signed preview fixture"));
+        let replay = client.get(url).header(header::COOKIE, &first).send().await.unwrap();
+        assert!(!replay.headers().contains_key(header::SET_COOKIE));
+        let signed_out = owner.clone().oneshot(call("/api/remote/logout", &first)).await.unwrap();
+        assert_eq!(signed_out.status(), StatusCode::OK);
+        let expired = client.get(&base).header(header::COOKIE, &signed_in).send().await.unwrap();
+        assert_eq!(expired.headers()[header::LOCATION], "http://127.0.0.1:5480/");
+        let closed = owner.oneshot(call(&format!("/api/previews/{id}/close"), &other)).await.unwrap();
+        assert_eq!(closed.status(), StatusCode::NO_CONTENT);
+    }
 
     #[tokio::test]
     async fn remote_without_permission_access_cannot_read_or_resolve_a_pending_request() {

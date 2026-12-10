@@ -378,6 +378,11 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.select({ type: 'live', id }, opener);
   }
 
+  openSessionPreview(id: string, session: string): Promise<boolean> {
+    if (this.agentId !== id) return Promise.resolve(false);
+    return this.preview.openForSession(session);
+  }
+
   openStartingCodex(launch: StartingCodexChat, opener = focusedElement()): void {
     this.select({ type: 'starting-codex', id: launch.id, launch }, opener);
   }
@@ -596,7 +601,9 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     setHidden(this.room, !roomLabel);
     if (this.windowed) setText(this.composerProject,
       [officeRoom?.name ?? (archive ? sessionProjectName(archive) : starting?.project), agent?.gitBranch].filter(Boolean).join(' · '));
-    setHidden(this.composerLocation, !this.ctx.store.mock && !access().local);
+    const executor = access().executor;
+    setText(this.composerLocation, executor ?? tr('This computer'));
+    setHidden(this.composerLocation, !this.ctx.store.mock && !access().local && !executor);
     setAttr(this.el, 'aria-label', archive ? tr("Session {0} terminal", [name]) : tr("{0}'s terminal", [name]));
     this.el.classList.toggle('is-gone', !starting && !archive && !live);
   }

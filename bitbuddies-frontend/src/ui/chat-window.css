@@ -10,6 +10,8 @@ html.is-chat-window #world { display: none; }
 }
 /* Only the chat, its dialogs and the interactive terminal stay; the office chrome is not shown here. */
 .ui-root.is-chat-window > :not(.ui-chat-window, .ui-term, dialog, .ui-sr) { display: none !important; }
+.ui-root.is-chat-window > .ui-deliv-root:has(:popover-open, dialog[open]) { display: contents !important; }
+.ui-root.is-chat-window > .ui-executor-plant__outcome:not([hidden]) { display: block !important; }
 
 .ui-root.is-chat-window .ui-chat-center.is-window {
   inset: 0 0 0 var(--chat-side) !important;

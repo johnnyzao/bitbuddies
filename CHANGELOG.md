@@ -8,6 +8,16 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- O piloto de escritórios pessoais permite escolher um executor no Centro de chats, mostra a máquina da conversa e recusa um acesso a outro escritório. As previews têm nome próprio e exigem o mesmo login que as abriu. O modo pessoal não usa a conta de IA nem a ponte do dono.
+
+- A planta do escritório pessoal mostra os agentes dos executores ligados à mesma conta BitBuddies. Ao escolher um agente de outra máquina, o chat, o terminal, as entregas e a pré-visualização abrem nessa máquina. Se ela ficar offline, o escritório principal continua operacional.
+
+- O operador pode acrescentar ou revogar executores sem reiniciar o gateway. Revogar corta as ligações em curso para essa máquina. A migração de escritórios pode importar os históricos Codex para um perfil distinto e atualizar os caminhos dos projetos sem copiar credenciais.
+
+- No **acesso remoto**, o Claude Code arranca em segundo plano sem abrir a aplicação no computador do escritório. Os links para `localhost` nas respostas abrem a pré-visualização registada, quando existe, e não o serviço local de quem lê. O Circuit não salta para um endereço do host e as entregas em ficheiro podem ser descarregadas diretamente do visualizador.
+
+- As **pré-visualizações estáticas** em `.runtime/previews/` podem ser publicadas com `bitbuddies-backend preview open --dir DIRETÓRIO`, sem deixar um servidor a correr. Republicar o mesmo diretório atualiza a página aberta no Centro de chats. No acesso remoto, o link de uso único só abre na sessão autenticada que o pediu, e terminar sessão fecha o acesso à página nos pedidos seguintes.
+
 - No Caderno da Receção, um bilhete com três traços de tinta abre o resumo ao centro sem zoom. O painel mais largo agrupa as notas por área e recolhe as ações de cada nota em **Rever**.
 
 - O Caderno da Receção recolhe resultados concretos das conversas enviadas pelo BitBuddies, sem um pedido extra ao agente. Podes rever cada nota, passá-la para amanhã e copiar o resumo do dia. Os terminais externos mantêm o fluxo manual.

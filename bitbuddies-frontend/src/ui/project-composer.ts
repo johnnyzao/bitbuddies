@@ -192,7 +192,7 @@ export class ProjectComposer {
     void dictationAvailable().then((available) => {
       this.dictationEnabled = available;
       if (!this.dictation.busy) this.dictation.el.disabled = !available || this.input.disabled;
-      if (!available) this.dictation.el.title = tr("Dictation is unavailable on this computer.");
+      if (!available) this.dictation.el.title = tr("Dictation is unavailable.");
     });
   }
 

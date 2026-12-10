@@ -34,6 +34,8 @@ import './on-call.css';
 import './component-motion.css';
 
 import type { OfficeStore, OfficeViewStore } from '../net/store';
+import { parseExecutorAction, type ExecutorPlant } from '../net/executor-plant';
+import { ExecutorPlantMenu } from './executor-plant';
 import { attachOfficeShortcuts } from './office-shortcuts';
 import { OfficeRenderQueue } from './office-render-queue';
 import { OfficeSelection } from './office-selection';
@@ -86,7 +88,8 @@ function isTypingTarget(target: EventTarget | null): boolean {
 type OfficeWorld = ReturnType<typeof import('../world').createWorld>;
 type CircuitEntry = { readonly active: boolean; readonly arrivedFromStreet: boolean; show(): Promise<void> };
 type UiSource =
-  | { kind: 'owner'; store: OfficeStore; fromCircuit: boolean; circuit?: CircuitEntry; chatWindow?: { agent: string | null } }
+  | { kind: 'owner'; store: OfficeStore; fromCircuit: boolean; circuit?: CircuitEntry; plant?: ExecutorPlant;
+    chatWindow?: { agent: string | null; params?: URLSearchParams } }
   | { kind: 'visit'; store: OfficeViewStore; visit: OfficeVisitUi };
 
 /** Mount the office chrome against one scene. Only the owner source can mount private tools. */
@@ -97,6 +100,8 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
   const chatWindow = source.kind === 'owner' ? source.chatWindow : undefined;
   const lifetime = new AbortController();
   const { signal } = lifetime;
+  const plant = source.kind === 'owner' ? source.plant : undefined;
+  const executorMenu = plant ? new ExecutorPlantMenu(plant, signal) : undefined;
   installControlFeedback(root);
   const preferences = connectOfficePreferences(
     store.mock ? null : safeLocalStorage(),
@@ -204,12 +209,14 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
   } : undefined);
   sidebar = new Sidebar(ctx);
   if (owner && source.kind === 'owner') tools = mountOfficeTools(owner, world, topbar, source.fromCircuit, circuit, !!chatWindow);
+  if (executorMenu) topbar.addPanelButton(executorMenu.button, tr('Other computers'), true);
   drawer = new Drawer(ctx, tools?.drawer);
   const feed = new FeedPanel(ctx);
   settings = new SettingsDialog(ctx, tools?.settings);
   help = new HelpDialog(!!visit, signal);
   root.classList.add('ui-root', 'layout-on-call');
   root.append(topbar.el, topbar.footer, sidebar.el, feed.el, drawer.el, settings.el, help.el, live, ...(tools?.elements ?? []));
+  if (executorMenu) root.append(executorMenu.el);
   area = new FreeArea(world, { root, topbar: topbar.el, summary: topbar.summary, sidebar: sidebar.el, drawer: drawer.el, feed: feed.el }, () => ({
     sidebar: panels.isOpen('sidebar'),
     feed: panels.isOpen('feed'),
@@ -221,7 +228,7 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
   root.addEventListener('office-arrival', () => { loadProjectIcons(); applyLayout(); invalidate(); }, { signal });
 
   const components: UiComponent[] = [topbar, sidebar, drawer, feed, settings, ...(tools?.components ?? [])];
-  if (chatWindow && tools && owner) mountChatWindow(owner, topbar, tools, chatWindow.agent, components);
+  if (chatWindow && tools && owner) mountChatWindow(owner, topbar, tools, chatWindow.agent, components, chatWindow.params);
 
   // ---------------------------------------------------------------- pooled rendering by frame
   const rendering = new OfficeRenderQueue({
@@ -260,7 +267,12 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
 
   trackOfficeDraws(root, store, clock, invalidate, signal);
   const offAccess = owner && onAccessChange(invalidate);
-  const offSelect = world.onSelect(target => selection.accept(target));
+  const offSelect = world.onSelect(target => {
+    if (target && plant?.isProjected(target.type, target.id)) {
+      if (target.type === 'agent') executorMenu?.openSession(target.id);
+      world.select(null);
+    } else selection.accept(target);
+  });
   signal.addEventListener('abort', () => { offAccess?.(); offSelect(); }, { once: true });
   narrowMq?.addEventListener('change', () => {
     applyLayout();
@@ -317,7 +329,8 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
 type OfficeTools = ReturnType<typeof mountOfficeTools>;
 
 /** ?view=chat: the chat center fills the tab, with the sessions sidebar beside it. */
-function mountChatWindow(ctx: UiContext, topbar: TopBar, tools: OfficeTools, requested: string | null, components: UiComponent[]): void {
+function mountChatWindow(ctx: UiContext, topbar: TopBar, tools: OfficeTools, requested: string | null,
+  components: UiComponent[], params?: URLSearchParams): void {
   const { root, store } = ctx;
   root.classList.add('is-chat-window');
   document.title = tr('Chats') + ' · BitBuddies';
@@ -343,7 +356,26 @@ function mountChatWindow(ctx: UiContext, topbar: TopBar, tools: OfficeTools, req
   tools.terminal.addBarControl(iconButton(ICONS.sidebar, tr('Sessions'), openSessions, 'ui-chat-launch__sessions'));
   root.append(chats.el);
   components.push(chats);
+  const strict = params?.has('executor-action');
+  const intent = params && parseExecutorAction(params);
+  const outcome = (text: string) => root.append(h('p', { class: 'ui-executor-plant__outcome', text, role: 'status' }));
   const first = () => {
+    if (strict) {
+      if (newChatRequested || tools.terminal.isOpen) return;
+      const agent = requested ? store.agent(requested) : undefined;
+      if (!intent || !agent || agent.sessionId !== intent.session || !access().executor || !access().terminal) {
+        outcome(tr('The requested session is unavailable on this computer.'));
+        return;
+      }
+      if (intent.action === 'terminal') tools.router.open(agent.id);
+      else if (intent.action === 'deliveries') tools.deliveries.openForSession(agent);
+      else {
+        tools.terminal.open(agent.id);
+        if (intent.action === 'preview') void tools.terminal.openSessionPreview(agent.id, agent.sessionId)
+          .then(opened => { if (!opened && tools.terminal.agentId === agent.id) outcome(tr('No web preview is registered for this session.')); });
+      }
+      return;
+    }
     const id = newChatRequested ? undefined : initialChatAgent(store.snapshot?.agents ?? [], requested);
     if (id && !tools.terminal.isOpen) tools.router.open(id);
   };
@@ -444,7 +476,7 @@ function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fr
   return {
     drawer: { ctx, terminal, pty, goals },
     settings: { ctx, notifier, sound },
-    timelapse, history, terminal, router, day,
+    timelapse, history, terminal, router, day, deliveries,
     elements: [...(transferMarkers ? [transferMarkers.el] : []), timelapse.vignette, terminal.el, pty.el, timelapse.el, timelapse.badge, ...ambient.elements,
       history.el, deliveries.el, goals.el, notebook.el, renamer.el, ambient.startup.el],
     components: [...(transferMarkers ? [transferMarkers] : []), goals, terminal, pty, history, deliveries, notebook, ambient.notices, ...ambient.repaint,

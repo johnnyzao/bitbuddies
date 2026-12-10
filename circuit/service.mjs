@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
+import { readFileSync, renameSync, statSync, writeFileSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addresses, addressSet, atDoor, initialOffices, levelFor, reachableStep, spawnFor } from './geometry.mjs';
@@ -187,7 +187,8 @@ export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = 
     }
     return addressId;
   }
-  const visitable = id => ledger.has(id) && (!accounts || rooms.has(id));
+  const member = id => accounts?.isMember?.(id) ?? true;
+  const visitable = id => ledger.has(id) && member(id) && (!accounts || rooms.has(id));
   function setOfficeSharing(id, enabled) {
     if (enabled === rooms.has(id)) return true;
     if (enabled && !ensureAddress(id)) return false;
@@ -217,16 +218,18 @@ export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = 
   }
   function frame(id, input) {
     const at = clock();
-    for (const [peer, last] of clients) if (!last.ownOffice && at - last.at >= presenceTtl) clients.delete(peer);
-    for (const [id, live] of liveOffices) if (at - live.at >= officeTtl) liveOffices.delete(id);
+    for (const [peer, last] of clients) {
+      if (!member(peer) || (!last.ownOffice && at - last.at >= presenceTtl)) clients.delete(peer);
+    }
+    for (const [id, live] of liveOffices) if (!member(id) || at - live.at >= officeTtl) liveOffices.delete(id);
     const addressId = ensureAddress(id);
     if (!addressId) return null;
 
     const previous = clients.get(id);
-    const visitClosed = previous?.visitClosed === true;
+    const visitClosed = previous?.visitClosed === true || Boolean(previous?.visit && !visitable(previous.visit));
     const requested = input.position;
     let position = previous?.position ?? spawnFor(addressId);
-    let visit = previous?.visit, notice = visitClosed ? 'visit_unavailable' : undefined;
+    let visit = visitClosed ? undefined : previous?.visit, notice = visitClosed ? 'visit_unavailable' : undefined;
     let ownOffice = previous?.ownOffice ?? false;
     let corrected = !previous || visitClosed;
     let credit = 0;
@@ -352,7 +355,8 @@ export function loadTlsConfig(env = process.env) {
 
 export function createCircuitServer(config) {
   const accounts = config.accountPath ? createAccounts({
-    path: config.accountPath, capacity: addresses.length, sendCode: config.sendCode, google: config.google, now: config.now,
+    path: config.accountPath, capacity: addresses.length, sendCode: config.sendCode,
+    google: config.google, members: config.members, now: config.now,
   }) : undefined;
   const circuit = createCircuit({ ...config, accounts });
   const handler = async (request, response) => {
@@ -455,10 +459,27 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const config = process.env.BITBUDDIES_CIRCUIT_CREDENTIALS_FILE;
   const accountPath = process.env.BITBUDDIES_CIRCUIT_ACCOUNTS;
   const ledgerPath = process.env.BITBUDDIES_CIRCUIT_LEDGER;
+  const companyMembers = process.env.BITBUDDIES_CIRCUIT_MEMBERS;
   if (Boolean(config) === Boolean(accountPath) || !ledgerPath || resolve(config ?? accountPath) === resolve(ledgerPath)) {
     throw new Error('Use either Circuit accounts or test credentials, with a separate address ledger');
   }
   if (config && !loopbackBind(host)) throw new Error('Circuit test credentials require a loopback bind address');
+  if (config && companyMembers) throw new Error('A company city requires Circuit accounts');
+  // Reload the private roster periodically so removed members cannot use old sessions.
+  // A busy street must not read the file once for every peer in each frame.
+  let roster = new Set(), rosterAt = -Infinity;
+  const members = companyMembers ? email => {
+    const now = performance.now();
+    if (now - rosterAt >= 500) {
+      rosterAt = now;
+      try {
+        const info = statSync(companyMembers);
+        const list = info.isFile() && info.size <= 65536 && JSON.parse(readFileSync(companyMembers, 'utf8'));
+        roster = new Set(Array.isArray(list) ? list : []);
+      } catch { roster = new Set(); }
+    }
+    return roster.has(email);
+  } : undefined;
   const settings = config ? { credentials: JSON.parse(readFileSync(config, 'utf8')) } : {
     accountPath, google: circuitGoogle({
       clientId: process.env.BITBUDDIES_CIRCUIT_GOOGLE_CLIENT_ID, clientSecret: process.env.BITBUDDIES_CIRCUIT_GOOGLE_CLIENT_SECRET,
@@ -468,7 +489,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       from: process.env.BITBUDDIES_CIRCUIT_MAIL_FROM,
     }),
   };
-  const server = createCircuitServer({ ...settings, ledgerPath, tls });
+  const server = createCircuitServer({ ...settings, ledgerPath, tls, members });
   server.listen(port, host, () => {
     const suffix = tls ? ' (TLS)' : '';
     process.stdout.write('Circuit lab listening on ' + host + ':' + server.address().port + suffix + '\n');

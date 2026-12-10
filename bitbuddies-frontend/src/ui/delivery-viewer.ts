@@ -1,5 +1,6 @@
 import { tr } from '../../../shared/i18n';
 import type { DeliveryAttachment } from '../../../shared/types';
+import { onHost } from '../net/access';
 import { fileUrl, responseError } from './delivery-feed';
 import { h, iconButton } from './dom';
 import { ICONS } from './icons';
@@ -16,6 +17,7 @@ export class DeliveryViewer {
   private readonly name = h('span', { class: 'ui-deliv-viewer__title' });
   private readonly counter = h('span', { class: 'ui-deliv-viewer__count' });
   private readonly external = h('a', { class: 'ui-btn ui-deliv-viewer__open', text: tr('Open'), attrs: { target: '_blank', rel: 'noopener' } });
+  private readonly download = h('a', { class: 'ui-btn ui-deliv-viewer__open', text: tr('Download'), hidden: true });
   private readonly previous = iconButton(ICONS.chevronLeft, tr('Previous'), () => this.move(-1), 'ui-deliv-viewer__nav');
   private readonly next = iconButton(ICONS.chevronRight, tr('Next'), () => this.move(1), 'ui-deliv-viewer__nav');
   private items: readonly DeliveryAttachment[] = [];
@@ -26,7 +28,7 @@ export class DeliveryViewer {
   constructor(private readonly mayRead: () => boolean) {
     const toolbar = h('div', { class: 'ui-deliv-viewer__bar' });
     const labels = h('div', { class: 'ui-deliv-viewer__label' }, this.name, this.counter);
-    toolbar.append(this.previous, labels, this.next, this.external,
+    toolbar.append(this.previous, labels, this.next, this.external, this.download,
       iconButton(ICONS.close, tr('Close'), () => this.close(), 'ui-icon-btn--sm'));
     this.el = h('dialog', { class: 'ui-deliv-viewer', attrs: { 'aria-label': tr('Attachment') } }, toolbar, this.body);
     this.shell = new PopupShell(this.el, () => this.close());
@@ -80,6 +82,9 @@ export class DeliveryViewer {
     this.counter.textContent = count > 1 ? tr('{0} of {1}', [this.cursor + 1, count]) : '';
     this.previous.hidden = this.next.hidden = count < 2;
     this.external.href = fileUrl(item);
+    this.download.hidden = onHost() || item.kind === 'page';
+    this.download.href = this.external.href;
+    this.download.download = item.name;
     this.presentation = new AbortController();
     this.body.append(this.media(item, this.presentation.signal));
   }

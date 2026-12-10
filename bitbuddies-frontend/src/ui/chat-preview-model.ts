@@ -49,4 +49,4 @@ export function linkPath(route: string): string {
 
 /** The address the person recognises: their own localhost on the office machine, the office port elsewhere. */
 export const previewAddress = (preview: Pick<PreviewInfo, 'port' | 'target'>, host: boolean, hostname: string): string =>
-  host ? `localhost:${preview.target}` : `${hostname}:${preview.port}`;
+  host && preview.target !== undefined ? `localhost:${preview.target}` : `${hostname}:${preview.port}`;

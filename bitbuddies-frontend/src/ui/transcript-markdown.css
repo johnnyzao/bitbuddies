@@ -32,8 +32,9 @@
   text-underline-offset: 3px;
 }
 
-a:where(.ui-md__link) { text-decoration: underline; cursor: pointer; }
-.ui-md__link:not(a) { text-decoration: underline dotted; cursor: help; }
+:is(a, button):where(.ui-md__link) { text-decoration: underline; cursor: pointer; }
+button.ui-md__link { border: 0; padding: 0; background: none; font: inherit; text-align: inherit; }
+span.ui-md__link { text-decoration: underline dotted; cursor: help; }
 
 .ui-md__code {
   font: inherit;

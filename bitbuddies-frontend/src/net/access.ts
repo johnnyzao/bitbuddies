@@ -100,15 +100,21 @@ export async function loadAccess(fetchImpl: typeof fetch = fetch, go: Navigate =
 
 export async function remoteLogout(fetchImpl: typeof fetch = fetch, go: Navigate = openLogin): Promise<boolean> {
   let succeeded: boolean;
+  let destination = '/login';
   try {
-    succeeded = (await fetchImpl('/api/remote/logout', {
+    const response = await fetchImpl('/api/remote/logout', {
       method: 'POST', credentials: 'same-origin', cache: 'no-store',
       headers: { 'Content-Type': 'application/json' }, body: '{}',
-    })).ok;
+    });
+    succeeded = response.ok;
+    if (succeeded && response.headers.get('content-type')?.includes('application/json')) {
+      const body = await response.json().catch(() => undefined);
+      if (body?.signOut === '/office-sign-out') destination = body.signOut;
+    }
   } catch {
     return false;
   }
-  if (succeeded) go('/login');
+  if (succeeded) go(destination);
   return succeeded;
 }
 

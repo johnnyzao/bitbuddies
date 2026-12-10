@@ -582,7 +582,11 @@ async fn run_codex(state: Arc<App>, bin: PathBuf, agent: String) {
             m.reserve(now());
             (m.id.clone(), m.target.session.clone(), home, m.text.clone())
         };
-        let failure = queue_codex(&bin, &home, &session, &text).await.err();
+        let failure = if crate::personal_executor::codex_available(&bin).await {
+            queue_codex(&bin, &home, &session, &text).await.err()
+        } else {
+            Some("Sign in to Codex on this executor first.")
+        };
         if let Some(m) = state
             .messages
             .lock()
@@ -676,6 +680,7 @@ pub(crate) async fn queue_codex(
         return Err("invalid message or Codex session");
     }
     let mut command = tokio::process::Command::new(bin);
+    crate::personal_executor::scope_codex(&mut command);
     command
         .args([
             "queue",

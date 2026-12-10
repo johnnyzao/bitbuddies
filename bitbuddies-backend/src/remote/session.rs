@@ -143,8 +143,12 @@ impl Sessions {
     }
 
     pub(super) fn is_active(&self, encoded: &str, at: u64) -> bool {
-        self.keys.authenticate(encoded, at)
-            .is_some_and(|ticket| !self.revocations.contains(&ticket.proof))
+        self.active_proof(encoded, at).is_some()
+    }
+
+    pub(super) fn active_proof(&self, encoded: &str, at: u64) -> Option<Signature> {
+        let ticket = self.keys.authenticate(encoded, at)?;
+        (!self.revocations.contains(&ticket.proof)).then_some(ticket.proof)
     }
 
     pub(super) fn end(&self, encoded: &str, at: u64) -> io::Result<()> {

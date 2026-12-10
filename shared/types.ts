@@ -430,18 +430,22 @@ export interface OfficeSnapshot {
 /** Whether the dev server behind a preview answers: not yet, now, or no longer. */
 export type PreviewState = 'starting' | 'ready' | 'offline';
 
-/** A dev server that an agent shows in the office, on a port of its own. */
+/** A dev server or a static site that an agent shows in the office on its own port. */
 export interface PreviewInfo {
+  /** Public origin when the preview is behind the personal office gateway. */
+  origin?: string;
   id: string;
   /** The office port where the page opens. */
   port: number;
-  /** The port of the dev server on the machine where the agent runs. */
-  target: number;
+  /** The port on the agent machine. Absent when the office serves a static snapshot. */
+  target?: number;
   label: string;
   project?: string | null;
   /** The session that registered it. */
   session?: string | null;
   created: number;
+  /** Changes when the agent republishes this static site. */
+  revision?: number;
   state: PreviewState;
 }
 
@@ -463,6 +467,8 @@ export interface AccessInfo {
 
   /** Whether this browser runs on the office machine, where host actions such as opening a folder happen. */
   onHost?: boolean;
+  /** Name of the selected personal executor, supplied by the office gateway. */
+  executor?: string;
 }
 
 /** A session event with the room and agent names known when it was published. */

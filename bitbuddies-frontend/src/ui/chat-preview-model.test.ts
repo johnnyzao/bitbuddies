@@ -38,5 +38,6 @@ describe('chat previews', () => {
   it('name the address the person can use', () => {
     expect(previewAddress(preview(), true, 'office.local')).toBe('localhost:5173');
     expect(previewAddress(preview(), false, 'office.local')).toBe('office.local:4800');
+    expect(previewAddress(preview({ target: undefined, revision: 1 }), true, 'localhost')).toBe('localhost:4800');
   });
 });

@@ -1,6 +1,7 @@
 import { tr } from '../../../shared/i18n';
 import type { AccountInfo, Provider } from '../../../shared/types';
 import { ChatOfficeConnection } from './chat-office-connection';
+import { chatExecutor } from './chat-executor';
 import { attachScrollbar, ChoiceMenu, type ChoiceOption } from './component-motion';
 import type { UiContext } from './context';
 import { h, iconButton, setHidden, setText } from './dom';
@@ -74,7 +75,7 @@ export class ChatLaunchView {
     folderGlyph.innerHTML = PROJECT_CENTER_ICON;
     const form = h('div', { class: 'ui-chat__composer ui-chat-launch__composer' },
       h('div', { class: 'ui-chat__composer-strip' }, h('span', { class: 'ui-chat-launch__project' }, folderGlyph, this.projects.el),
-        h('span', { class: 'ui-chat__composer-location', text: tr('This computer') })), composer);
+        chatExecutor(ctx.signal)), composer);
     const content = h('div', { class: 'ui-chat-launch__body' }, mark, h('h1', { text: tr('What shall we do?') }),
       h('p', { class: 'ui-chat-window__tag', text: tr('From bits to buddies.') }), cards, form, this.note, this.offlineNote, feedback, cleanup);
     this.el = h('section', { class: 'ui-term ui-chat-center is-window ui-chat-launch', hidden: true, attrs: { 'aria-label': tr('New chat') } },

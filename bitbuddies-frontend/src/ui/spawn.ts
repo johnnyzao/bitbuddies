@@ -1,13 +1,13 @@
 // Drafts a launch request. The operation owns permissions and all communication with the host.
 import { tr } from '../../../shared/i18n';
-import { access } from '../net/access';
+import { access, onHost } from '../net/access';
 import type { UiContext } from './context';
 import { DictationButton, dictationAvailable, writeDictation } from './dictation';
 import { h, iconButton, setHidden, setText } from './dom';
 import { ICONS } from './icons';
 import { safeLocalStorage } from './prefs';
 import { SpawnPopover, attachSpawnEditorKeys } from './spawn-popover';
-import { createSpawnOperation, spawnRequest, type SpawnOperation } from './spawn-operation';
+import { claudeLaunchError, createSpawnOperation, spawnRequest, type SpawnOperation } from './spawn-operation';
 import { shortPath, spawnFolders, SpawnProjectChoice, type FolderOption } from './spawn-projects';
 
 export { shortPath, spawnFolders, type FolderOption } from './spawn-projects';
@@ -62,6 +62,7 @@ export class SpawnPanel {
   private readonly dictate: DictationButton;
   private readonly submitBtn: HTMLButtonElement;
   private readonly status: HTMLElement;
+  private readonly launchHint = h('p', { class: 'ui-rename__hint' });
   private readonly popover: SpawnPopover;
   private readonly operation: SpawnOperation;
   private readonly projects = new SpawnProjectChoice();
@@ -126,7 +127,7 @@ export class SpawnPanel {
         h('span', { class: 'bb-field' }, this.prompt),
         h('div', { class: 'ui-spawn__tools' }, this.dictate.el, attachBtn, this.fileInput),
         this.fileList,
-        h('p', { class: 'ui-rename__hint', text: tr("Instantly starts a Claude Code session in the background on the computer, in the chosen folder; permissions come here. A folder Claude Code doesn't know yet opens in the Claude app and waits for Enter there. Attachments go to ~/.bitbuddies/attachments and the request includes their paths.") }),
+        this.launchHint,
         this.submitBtn,
         this.status,
       ),
@@ -153,6 +154,9 @@ export class SpawnPanel {
     }
     void this.loadFolders();
     void this.checkDictation();
+    setText(this.launchHint, onHost()
+      ? tr("Starts Claude Code in the chosen folder on the office computer. If needed, the Claude app opens there and waits for Enter.")
+      : tr("Starts Claude Code in the background on the office computer. Choose a folder that Claude Code already trusts. The desktop app will not open."));
     if (!this.operation.busy) setText(this.status, '');
     this.popover.show(trigger);
   }
@@ -279,7 +283,7 @@ export class SpawnPanel {
     const request = this.operation.begin({
       folder, prompt: this.prompt.value, files: [...this.files.keys()],
     }, step => {
-      if (step.phase === 'start') this.say(tr("Starting on the computer…"));
+      if (step.phase === 'start') this.say(tr("Starting on the office computer…"));
       else if (step.total === 1) this.say(tr("Sending the attachment…"));
       else this.say(tr("Sending attachments ({0} of {1})…", [step.done, step.total]));
     });
@@ -291,7 +295,7 @@ export class SpawnPanel {
         const running = info.how === 'cli';
         this.say(
           running
-            ? tr("The session has started on this computer. The office will show it after receiving activity.")
+            ? tr("The session has started on the office computer. It will appear here when there is activity.")
             : info.note
               ? tr("The Claude app opened. Press Enter there to start the session manually. Automatic start reported: {0}.", [info.note])
               : tr("The Claude app is ready. Press Enter there to start the session."),
@@ -301,9 +305,9 @@ export class SpawnPanel {
         this.clearFiles();
         rememberedFolder(folder);
         this.ctx.announce(running ? tr("New agent running.") : tr("The new session is open in Claude."));
-      } else this.say(info.error ? tr("Didn't open: {0}", [info.error]) : tr("The host did not confirm the launch."), true);
+      } else this.say(info.error ? tr("Didn't open: {0}", [claudeLaunchError(info.error)]) : tr("The host did not confirm the launch."), true);
     } catch (err) {
-      this.say(tr("Didn't open: {0}", [(err as Error).message]), true);
+      this.say(tr("Didn't open: {0}", [claudeLaunchError((err as Error).message)]), true);
     } finally {
       this.submitBtn.disabled = false;
     }

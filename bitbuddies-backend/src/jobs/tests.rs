@@ -1,4 +1,6 @@
 use crate::tests::{Fixture, json_body, request};
+use crate::remote::Access;
+use axum::Extension;
 use axum::http::{Method, StatusCode};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::json;
@@ -113,6 +115,39 @@ async fn launch_redeems_only_valid_batches_in_the_order_selected() {
             ]
         }])
     );
+}
+
+#[tokio::test]
+async fn remote_claude_starts_require_background_launch_even_when_the_client_disables_it() {
+    let mut fixture = Fixture::new();
+    fixture.config.spawn = true;
+    fixture.config.docker = true;
+    let (_, local) = fixture.app();
+    let poll = |path| request(&local, Method::POST, path, Some(json!({})));
+    let old = "/api/host/spawn/poll";
+    let supported = "/api/host/spawn/poll?claude_office=1";
+    poll(old).await;
+
+    for (full, in_office, helper) in [(true, None, old), (false, Some(false), supported)] {
+        let remote = local.clone().layer(Extension(Access {
+            permissions: false, messages: false, terminal: false, spawn: true, full,
+        }));
+        let mut body = json!({"folder":"C:/synthetic/project","prompt":"Demo"});
+        if let Some(in_office) = in_office { body["inOffice"] = json!(in_office); }
+        let queued = request(&remote, Method::POST, "/api/spawn", Some(body)).await;
+        assert_eq!(queued.status(), StatusCode::CREATED);
+        let ticket = json_body(queued).await;
+        let claims = json_body(poll(helper).await).await;
+        if helper == old {
+            assert_eq!(claims["spawns"], json!([]));
+            let path = format!("/api/spawn/{}", ticket["id"].as_str().unwrap());
+            let status = json_body(request(&remote, Method::GET, &path, None).await).await;
+            assert_eq!(status["error"], "claude office host helper unavailable");
+        } else {
+            assert_eq!(claims["spawns"][0]["id"], ticket["id"]);
+            assert_eq!(claims["spawns"][0]["inOffice"], true);
+        }
+    }
 }
 
 #[tokio::test]

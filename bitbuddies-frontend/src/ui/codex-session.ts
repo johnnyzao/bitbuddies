@@ -60,7 +60,7 @@ export class CodexSession {
     if (changed) this.composer.checkDictation();
 
     const reason = this.problem || this.workspace.refreshError || tab.error ||
-      (!this.workspace.ready ? tr("Codex is not available on this computer yet.") : '');
+      (!this.workspace.ready ? tr("Codex is not available on the office computer yet.") : '');
     setText(this.feedback, reason);
     setHidden(this.feedback, !reason);
     this.close.disabled = !ready || tab.status !== 'idle';

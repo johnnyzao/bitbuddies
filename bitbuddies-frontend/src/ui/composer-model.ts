@@ -59,7 +59,7 @@ const explanations = {
   subagent: () => tr("Address your message to the main session instead of the subagent."),
   ended: () => tr("Session ended"),
   disabled: (channel: Channel) => guidance[channel].elsewhere(),
-  remote: () => tr("Open BitBuddies from this computer at http://localhost or 127.0.0.1 to send a message."),
+  remote: () => tr("Open BitBuddies at http://localhost or 127.0.0.1 on the office computer to send a message."),
 } satisfies Record<Admission, (channel: Channel) => string>;
 
 export function composerMode(recipient: AgentInfo | undefined, environment: ComposerEnv): ComposerMode {

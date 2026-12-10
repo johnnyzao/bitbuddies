@@ -10,6 +10,20 @@ export type HostLaunchReply = {
 };
 
 type LaunchRequest = { folder: string; prompt: string; files: readonly File[] };
+
+export function claudeLaunchError(reason: string): string {
+  switch (reason) {
+    case 'claude workspace not trusted':
+      return tr('Claude Code does not trust this folder yet. Open Claude Code in that folder on the office computer and confirm that you trust it.');
+    case 'claude background launch not confirmed':
+      return tr('Claude Code did not confirm that the session started in the background.');
+    case 'Claude Code CLI unavailable':
+      return tr('The Claude Code command-line tool is not available on the office computer.');
+    case 'claude office host helper unavailable':
+      return tr('The helper on the office computer does not support starting Claude Code without opening the desktop app. Update the helper and try again.');
+    default: return reason;
+  }
+}
 type Progress =
   | { phase: 'upload'; done: number; total: number }
   | { phase: 'start' };

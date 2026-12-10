@@ -1,0 +1,39 @@
+.ui-executor-plant {
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: min(40rem, calc(100dvh - 2rem));
+}
+
+.ui-executor-plant > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.ui-executor-plant__body,
+.ui-executor-plant__body > section,
+.ui-executor-plant__session {
+  display: grid;
+  gap: .5rem;
+}
+
+.ui-executor-plant__session + .ui-executor-plant__session {
+  margin-top: .5rem;
+}
+
+.ui-executor-plant__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
+.ui-executor-plant__outcome {
+  position: fixed;
+  z-index: 20;
+  inset: auto 1rem 1rem auto;
+  max-width: min(25rem, calc(100vw - 2rem));
+  padding: .6rem .9rem;
+  color: var(--bitbuddies-color-text);
+  background: var(--bitbuddies-color-surface);
+  border: 1px solid var(--bitbuddies-color-text-muted);
+}

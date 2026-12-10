@@ -23,7 +23,9 @@ mod jobs;
 mod messages;
 mod reception;
 mod office;
+mod office_gateway;
 mod permissions;
+mod personal_executor;
 mod profile_discovery;
 mod project_association;
 mod pty;
@@ -84,12 +86,26 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 #[tokio::main]
 async fn serve() -> Result<(), Box<dyn Error>> {
-    let config = Arc::new(config::Config::load()?);
-    if !config.docker && !config.demo && std::env::var_os("BITBUDDIES_DATA_DIR").is_none() {
+    let mut config = config::Config::load()?;
+    personal_executor::configure(&mut config)?;
+    if let Some(binary) = config.codex_bin.as_deref()
+        && !personal_executor::codex_available(binary).await
+    {
+        config.codex_bin = None;
+    }
+    let config = Arc::new(config);
+    if !personal_executor::enabled() && !config.docker && !config.demo && std::env::var_os("BITBUDDIES_DATA_DIR").is_none() {
         antigravity::ensure_installed(config.port);
     }
     let listener = TcpListener::bind((config.host, config.port)).await?;
     let state = api::App::new(config.clone(), listener.local_addr()?.port());
+    if let Some(gateway) = office_gateway::Gateway::load()? {
+        if !personal_executor::enabled() {
+            return Err("Personal office gateway ingress requires a personal executor.".into());
+        }
+        state.previews.serve_gateway(gateway.clone());
+        gateway.serve(api::router(state.clone())).await?;
+    }
     if config.local {
         tokio::spawn(circuit::publish(state.clone()));
     }
@@ -130,10 +146,10 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     println!("BitBuddies {} available at http://{address}/", config::VERSION);
     match remote::Remote::load(&config.data) {
         Ok(Some(server)) => {
-            let (bind, port, tls) = server.preview_listener();
-            state.previews.serve_remote(bind, port, tls);
-            if let Err(error) = remote::start(server, api::router(state.clone())).await {
+            if let Err(error) = remote::start(server.clone(), api::router(state.clone())).await {
                 eprintln!("Remote access unavailable ({error}).");
+            } else {
+                state.previews.serve_remote(server);
             }
         }
         Ok(None) => {}

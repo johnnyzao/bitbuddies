@@ -69,7 +69,9 @@ export interface RemoteInteriorPeer {
   appearance?: unknown;
 }
 
-export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewStore, 'mock' | 'snapshot' | 'on'>, o: CreateWorldOptions = {}): WorldApi & {
+export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewStore, 'mock' | 'snapshot'> & {
+  on(event: 'snapshot', listener: (snapshot: OfficeSnapshot) => void): () => void;
+}, o: CreateWorldOptions = {}): WorldApi & {
   debug: WorldDebug;
   meetingBoard: OfficeSurfaceWorld;
   planningBook: OfficeSurfaceWorld;

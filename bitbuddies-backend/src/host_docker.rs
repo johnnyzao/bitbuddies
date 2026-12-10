@@ -195,7 +195,7 @@ fn ports() -> io::Result<Vec<Value>> {
 
 /// Previews open on ports of their own. They follow the remote listener when it is set up, and
 /// otherwise the local binding of the office.
-fn preview_ports(range: Option<&str>, remote: bool) -> io::Result<Value> {
+fn preview_ports(range: Option<&str>, remote: bool) -> io::Result<Vec<Value>> {
     let range = range.unwrap_or("4800-4849").trim();
     let valid = range.split_once('-').is_some_and(|(first, last)| {
         matches!((first.parse::<u16>(), last.parse::<u16>()), (Ok(first), Ok(last)) if first >= 1024 && last >= first && last - first < 1000)
@@ -203,20 +203,19 @@ fn preview_ports(range: Option<&str>, remote: bool) -> io::Result<Value> {
     if !valid {
         return Err(error("Invalid BITBUDDIES_PREVIEW_PORTS."));
     }
-    let bind = if remote {
-        config::setting("BITBUDDIES_REMOTE_BIND").unwrap_or_else(|_| "127.0.0.1".into())
-    } else {
-        config::setting("BITBUDDIES_BIND").unwrap_or_else(|_| "127.0.0.1".into())
-    };
-    let bind: IpAddr = bind
+    let read = |key| config::setting(key).unwrap_or_else(|_| "127.0.0.1".into())
         .trim_matches(['[', ']'])
-        .parse()
-        .map_err(|_| error("Invalid preview binding."))?;
-    let host = match bind {
-        IpAddr::V6(address) => format!("[{address}]"),
-        IpAddr::V4(address) => address.to_string(),
-    };
-    Ok(json!(format!("{host}:{range}:{range}")))
+        .parse::<IpAddr>()
+        .map_err(|_| error("Invalid preview binding."));
+    let local = read("BITBUDDIES_BIND")?;
+    let remote = remote.then(|| read("BITBUDDIES_REMOTE_BIND")).transpose()?;
+    Ok(crate::previews::bindings(local, remote).into_iter().map(|bind| {
+        let host = match bind {
+            IpAddr::V6(address) => format!("[{address}]"),
+            IpAddr::V4(address) => address.to_string(),
+        };
+        json!(format!("{host}:{range}:{range}"))
+    }).collect())
 }
 
 fn generate(root: &Path, home: &Path) -> io::Result<()> {
@@ -279,7 +278,7 @@ fn generate(root: &Path, home: &Path) -> io::Result<()> {
             .push(mount(tls, "/remote-tls"));
         published = ports()?;
     }
-    published.push(preview_ports(previews.as_deref(), tls.is_some())?);
+    published.extend(preview_ports(previews.as_deref(), tls.is_some())?);
     service["ports"] = json!(published);
     let path = root.join(OVERRIDE);
     let raw = optional(&path)?;
@@ -603,7 +602,9 @@ mod preview_port_tests {
     #[test]
     fn previews_publish_their_whole_port_range() {
         let published = super::preview_ports(Some("4800-4849"), false).unwrap();
-        assert!(published.as_str().unwrap().ends_with(":4800-4849:4800-4849"));
+        assert!(!published.is_empty() && published.iter().all(|binding| {
+            binding.as_str().unwrap().ends_with(":4800-4849:4800-4849")
+        }));
         assert!(super::preview_ports(Some("80-90"), false).is_err());
         assert!(super::preview_ports(Some("4800"), false).is_err());
     }

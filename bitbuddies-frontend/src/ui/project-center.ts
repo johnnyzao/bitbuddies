@@ -319,10 +319,10 @@ export class ProjectCenter {
     const codexError = failed?.error === 'This reasoning level is no longer available for the Codex model.'
       ? tr("This reasoning level is no longer available for the Codex model.")
       : failed?.error === 'Could not load Codex reasoning levels.' ? tr("Could not load Codex reasoning levels.") : failed?.error;
-    const reason = (this.chat && !this.workspace.available() ? tr('New chats can only be started on this computer.') : '') ||
+    const reason = (this.chat && !this.workspace.available() ? tr('Starting new chats requires owner access to the office.') : '') ||
       this.problem || (this.connected ? this.workspace.refreshError : '') || codexError ||
       (pending ? tr("Starting the {0} session…", [ENGINE_NAME[engine]]) :
-        project && data && !this.engineAvailable(engine) ? tr("{0} is not available on this computer yet.", [ENGINE_NAME[engine]]) : '');
+        project && data && !this.engineAvailable(engine) ? tr("{0} is not available on the office computer yet.", [ENGINE_NAME[engine]]) : '');
     setText(this.title, this.projectLabel(project));
     setText(this.path, this.projectPath(project));
     setHidden(this.path, !this.path.textContent || mock);

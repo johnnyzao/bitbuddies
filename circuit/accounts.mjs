@@ -102,13 +102,14 @@ function readAccounts(path, capacity) {
   return state.accounts;
 }
 
-export function createAccounts({ path, capacity, sendCode, google, now = Date.now }) {
+export function createAccounts({ path, capacity, sendCode, google, members, now = Date.now }) {
   if (typeof sendCode !== 'function') throw new Error('Circuit account delivery is not configured');
   let accounts = readAccounts(path, capacity);
   const challenges = new Map(), enrollments = new Map(), mailBudget = new Map();
   let sent = [];
   const codeKey = randomBytes(32);
   const codeDigest = (id, code) => createHmac('sha256', codeKey).update(id + ':' + code).digest();
+  const member = email => !members || members(email) === true;
   const profile = ({ id, name, appearance, wardrobe }) => ({
     id,
     name,
@@ -129,9 +130,10 @@ export function createAccounts({ path, capacity, sendCode, google, now = Date.no
   function authenticate(header) {
     if (typeof header !== 'string' || !header.startsWith('Bearer ') || !secret.test(header.slice(7))) return undefined;
     const hash = digest(header.slice(7));
-    return accounts.find(row => row.session?.hash === hash && now() < row.session.until);
+    return accounts.find(row => row.session?.hash === hash && now() < row.session.until && member(row.email));
   }
   function logIn(account) {
+    if (!member(account.email)) return failure(403, 'not_company_member');
     const session = token();
     const result = { ...account, session: { hash: digest(session), until: now() + sessionLifetime } };
     save(accounts.some(row => row.id === account.id)
@@ -177,6 +179,7 @@ export function createAccounts({ path, capacity, sendCode, google, now = Date.no
         catch { return failure(401, 'invalid_google_flow'); }
         const email = identity && normalizeEmail(identity.email);
         if (!email || typeof identity.sub !== 'string' || !googleId.test(identity.sub)) return failure(401, 'invalid_google_flow');
+        if (!member(email)) return failure(403, 'not_company_member');
         const known = accounts.find(row => row.googleSub === identity.sub);
         if (known) return logIn(known);
         if (!identity.authoritative) return failure(403, 'google_email_not_authoritative');
@@ -185,6 +188,7 @@ export function createAccounts({ path, capacity, sendCode, google, now = Date.no
       case 'request-code': {
         const email = exact(input, 'email') && normalizeEmail(input.email);
         if (!email) return failure(400, 'invalid_email');
+        if (!member(email)) return failure(403, 'not_company_member');
         const recent = mailBudget.get(email) ?? [];
         if (sent.length >= 12 || recent.length >= 4 || at - (recent.at(-1) ?? -Infinity) < 30_000) {
           return failure(429, 'code_rate_limited');
@@ -203,6 +207,7 @@ export function createAccounts({ path, capacity, sendCode, google, now = Date.no
         }
         const row = typeof input.challenge === 'string' && challenges.get(input.challenge);
         if (!row) return failure(401, 'invalid_code');
+        if (!member(row.email)) return failure(403, 'not_company_member');
         if (!timingSafeEqual(row.hash, codeDigest(input.challenge, input.code))) {
           if (--row.attempts <= 0) challenges.delete(input.challenge);
           return failure(401, 'invalid_code');
@@ -219,6 +224,7 @@ export function createAccounts({ path, capacity, sendCode, google, now = Date.no
         const key = typeof input.ticket === 'string' && secret.test(input.ticket) && digest(input.ticket);
         const row = key && enrollments.get(key);
         if (!row) return failure(401, 'enrollment_expired');
+        if (!member(row.email)) { enrollments.delete(key); return failure(403, 'not_company_member'); }
         if (row.googleSub) {
           const known = googleAccount(row.email, row.googleSub);
           if (known) { enrollments.delete(key); return known; }
@@ -277,7 +283,8 @@ export function createAccounts({ path, capacity, sendCode, google, now = Date.no
   return {
     handle,
     authorize: header => authenticate(header)?.id,
-    name: id => accounts.find(row => row.id === id)?.name,
-    appearance: id => accounts.find(row => row.id === id)?.appearance,
+    isMember: id => accounts.some(row => row.id === id && member(row.email)),
+    name: id => accounts.find(row => row.id === id && member(row.email))?.name,
+    appearance: id => accounts.find(row => row.id === id && member(row.email))?.appearance,
   };
 }

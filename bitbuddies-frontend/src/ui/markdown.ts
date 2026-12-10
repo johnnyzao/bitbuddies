@@ -1,3 +1,6 @@
+import { tr } from '../../../shared/i18n';
+import { isLoopbackHostname, onHost, ownerAccess } from '../net/access';
+import { openPreviewTab, registeredPreviewLink } from '../net/preview-client';
 import { h } from './dom';
 import { tokenizeBlocks } from './markdown-blocks';
 import { scanInline } from './markdown-inline';
@@ -92,12 +95,40 @@ class TranscriptMarkup {
       case 'code': return h('code', { class: 'ui-md__code', text: node.text });
       case 'link': {
         const { href: original, text } = node;
-        const href = webLink(original) ?? this.privateLink?.(original);
+        const web = webLink(original);
+        const url = web ? new URL(web) : undefined;
+        if (url && !onHost() && isLoopbackHostname(url.hostname)) return this.officeLink(url, text || original);
+        const href = web ?? this.privateLink?.(original);
         const description = { class: 'ui-md__link', text: text || original, title: original };
         return href ? h('a', { ...description, attrs: { href, target: '_blank', rel: 'noopener noreferrer' } })
           : h('span', description);
       }
     }
+  }
+
+  private officeLink(url: URL, text: string): HTMLElement {
+    const unavailable = tr('This address only opens on the office computer unless it is registered as a preview.');
+    const status = h('span', { role: 'status' });
+    let opening = false;
+    const button = h('button', { type: 'button', class: 'ui-md__link', text, title: url.href,
+      on: { click: async () => {
+        if (opening) return;
+        if (!ownerAccess()) {
+          status.textContent = ' ' + unavailable;
+          return;
+        }
+        opening = true;
+        status.textContent = '';
+        try {
+          if (!await openPreviewTab(() => registeredPreviewLink(url))) status.textContent = ' ' + unavailable;
+        } catch {
+          status.textContent = ' ' + tr('The page did not open');
+        } finally {
+          opening = false;
+        }
+      } },
+    });
+    return h('span', {}, button, status);
   }
 
   private list(node: Extract<MdBlock, { type: 'list' }>): HTMLElement {

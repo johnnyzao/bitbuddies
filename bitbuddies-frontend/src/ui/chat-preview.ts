@@ -3,6 +3,7 @@
 import type { PreviewInfo } from '../../../shared/types';
 import { tr } from '../../../shared/i18n';
 import { onHost, ownerAccess } from '../net/access';
+import { openPreviewTab, previewLink } from '../net/preview-client';
 import { applyIcon } from './circuit-icons';
 import { linkPath, previewAddress, previewFace, previewsFor, readPageReport, type PageReport, type PreviewFace, type PreviewScope } from './chat-preview-model';
 import { PreviewRequest } from './chat-preview-request';
@@ -23,22 +24,12 @@ const faceLabel = (face: PreviewFace): string => ({
   starting: tr('Starting'), ready: tr('Available'), updating: tr('Updating'), offline: tr('Unavailable'),
 })[face];
 
-const address = (preview: PreviewInfo): string => previewAddress(preview, onHost(), location.hostname);
+const address = (preview: PreviewInfo): string => preview.origin ?? previewAddress(preview, onHost(), location.hostname);
 
 function browserIcon(): HTMLElement {
   const icon = h('span', { class: 'ui-chat-preview__art', attrs: { 'aria-hidden': 'true' } });
   applyIcon(icon, ['activity', 'browser']);
   return icon;
-}
-
-/** Each opening needs a fresh address: it works once and for this preview only. */
-async function openLink(id: string, path: string): Promise<string> {
-  const response = await fetch(`/api/previews/${encodeURIComponent(id)}/link`, {
-    method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(10_000),
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }),
-  });
-  if (!response.ok) throw new Error(String(response.status));
-  return (await response.json() as { url: string }).url;
 }
 
 /** Reads the previews while a conversation is open. It keeps asking only when there is one to watch. */
@@ -151,7 +142,7 @@ class PreviewCard {
   private load(): void {
     if (this.loaded || !this.visible || this.thumb.hidden) return;
     this.loaded = true;
-    openLink(this.id, '/').then(url => {
+    previewLink(this.id, '/').then(url => {
       this.thumb.replaceChildren(h('iframe', { tabIndex: -1, attrs: { src: url, sandbox: 'allow-scripts allow-same-origin', scrolling: 'no', referrerpolicy: 'no-referrer' } }));
     }, () => { setHidden(this.thumb, true); });
   }
@@ -185,6 +176,7 @@ export class ChatPreview {
   private root?: HTMLElement;
   private shown: PreviewInfo[] = [];
   private selected?: string;
+  private staticRevision?: number;
   private open = false;
   private full = false;
   private narrow = false;
@@ -283,7 +275,9 @@ export class ChatPreview {
     if (this.selected && !preview) this.forget();
     if (preview) {
       if (preview.state !== 'ready') this.wasReady = this.failed = false;
-      else if (this.open && !this.reloading && !this.failed && (!this.wasReady || !this.frame)) {
+      else if (this.open && !this.reloading && !this.failed && (
+        !this.wasReady || !this.frame || preview.revision !== this.staticRevision
+      )) {
         this.wasReady = true;
         void this.load();
       }
@@ -304,6 +298,17 @@ export class ChatPreview {
   stop(): void {
     this.feed.stop();
     this.forget();
+  }
+
+  async openForSession(session: string): Promise<boolean> {
+    if (!ownerAccess() || this.scope?.sessionId !== session) return false;
+    await this.feed.refresh();
+    if (this.scope?.sessionId !== session) return false;
+    const preview = this.feed.read().filter(item => item.session === session).sort((a, b) => b.created - a.created)[0];
+    if (!preview) return false;
+    if (!this.open || this.selected !== preview.id) this.toggle(preview.id);
+    this.ctx.invalidate();
+    return true;
   }
 
   escape(): boolean {
@@ -341,6 +346,7 @@ export class ChatPreview {
   }
 
   private forget(): void {
+    this.staticRevision = undefined;
     this.turn++;
     this.request.bind(undefined);
     clearTimeout(this.reloadTimer);
@@ -415,12 +421,13 @@ export class ChatPreview {
   private async load(): Promise<void> {
     const id = this.selected;
     if (!id) return;
+    this.staticRevision = this.shown.find(item => item.id === id)?.revision;
     const turn = ++this.turn;
     clearTimeout(this.reloadTimer);
     this.reloading = true;
     this.bridged = false;
     try {
-      const url = await openLink(id, linkPath(this.page.route));
+      const url = await previewLink(id, linkPath(this.page.route));
       if (turn !== this.turn) return;
       this.origin = new URL(url).origin;
       const frame = h('iframe', { attrs: { title: tr('Previewed page'), src: url, sandbox: SANDBOX, allow: 'autoplay; clipboard-write; fullscreen; gamepad', referrerpolicy: 'no-referrer' } });
@@ -484,18 +491,11 @@ export class ChatPreview {
     const preview = this.shown.find(item => item.id === id);
     if (!preview) return;
     const route = this.selected === id ? this.page.route : '/';
-    if (onHost()) {
+    if (onHost() && preview.target !== undefined) {
       open(`http://localhost:${preview.target}${route}`, '_blank', 'noopener');
       return;
     }
-    // The tab opens inside the click, before the address exists, so the browser does not block it.
-    const tab = open('about:blank', '_blank');
-    openLink(id, linkPath(route)).then(url => {
-      if (!tab) return;
-      tab.opener = null;
-      tab.location.replace(url);
-    }, () => {
-      tab?.close();
+    void openPreviewTab(() => previewLink(id, linkPath(route))).catch(() => {
       this.ctx.announce(tr('The page did not open'));
     });
   }

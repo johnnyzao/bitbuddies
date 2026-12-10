@@ -202,25 +202,27 @@ try {
     await page.goto(reopened.url + '/?view=circuit');
     await page.locator('.scene[data-connected=true]').waitFor();
     await page.locator('#roof-labels').getByRole('button', { name: 'Boreal · escritório', exact: true }).click();
-    const visit = page.getByRole('button', { name: 'Visitar Boreal', exact: true });
-    await visit.waitFor();
+    const visitButton = page.getByRole('button', { name: 'Visitar Boreal', exact: true });
+    await visitButton.waitFor();
     const [observed] = await Promise.all([
       page.waitForResponse(async response => {
         if (!response.ok() || response.url() !== reopened.url + '/api/circuit/frame') return false;
         return Boolean((await response.json()).visit?.interior?.agents?.length);
       }),
-      visit.click(),
+      visitButton.click(),
     ]);
-    await page.locator('#bitbuddies-circuit-visit').waitFor();
-    await page.getByText('Atividade em direto', { exact: true }).waitFor();
+    const visit = page.locator('#ui[data-office-visit]');
+    await visit.waitFor();
+    await visit.getByTitle('Atividade em direto', { exact: true }).waitFor();
     const live = (await observed.json()).visit.interior;
     assert.deepEqual(live.rooms.map(room => room.name), ['Fixture project']);
     assert.doesNotMatch(JSON.stringify(live), /Private fixture|c1060000|"path"|"recent"|"terminal"|"sessionId"/);
     assert.equal(await page.getByText(/Private fixture conversation/).count(), 0);
     await b.close();
-    await page.getByText(/sem atividade em direto/).waitFor();
-    await page.getByRole('button', { name: 'Voltar à rua', exact: true }).click();
-    await page.locator('#bitbuddies-circuit-visit').waitFor({ state: 'detached' });
+    await visit.getByTitle(/sem atividade em direto/).waitFor();
+    await visit.getByRole('button', { name: 'Menu de perfil', exact: true }).click();
+    await visit.getByRole('button', { name: 'Voltar à rua', exact: true }).click();
+    await visit.waitFor({ state: 'detached' });
     await page.goto('about:blank');
   } else {
     const move = (body) => post(reopened, '/api/circuit/frame', { v: 1, ...body }).then(payload);

@@ -1388,9 +1388,15 @@ fn run_local(app: Arc<App>, local: Option<Work>) {
             let mut next = local;
             while let Some(work) = next {
                 let reporter = Reporter::Local(Arc::downgrade(&app));
+                let mut binary = app.config.codex_bin.as_deref();
+                if let Some(candidate) = binary
+                    && !crate::personal_executor::codex_available(candidate).await
+                {
+                    binary = None;
+                }
                 let completion = app
                     .codex_processes
-                    .execute(app.config.codex_bin.as_deref(), app.config.claude_bin.as_deref(), work, reporter)
+                    .execute(binary, app.config.claude_bin.as_deref(), work, reporter)
                     .await;
                 next = app
                     .codex_workspace
@@ -2069,6 +2075,7 @@ impl Engine {
 
     async fn connect_with_home(bin: &FsPath, folder: &FsPath, home: Option<&FsPath>) -> EngineResult<Self> {
         let mut cmd = Command::new(bin);
+        crate::personal_executor::scope_codex(&mut cmd);
         cmd.args(["app-server", "--stdio"])
             .current_dir(folder)
             .env_remove("CODEX_THREAD_ID")

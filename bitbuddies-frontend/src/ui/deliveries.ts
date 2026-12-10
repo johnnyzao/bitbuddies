@@ -1,5 +1,5 @@
 import { tr } from '../../../shared/i18n';
-import type { DeliveryAttachment, DeliveryAttachmentKind, DeliveryInfo } from '../../../shared/types';
+import type { AgentInfo, DeliveryAttachment, DeliveryAttachmentKind, DeliveryInfo } from '../../../shared/types';
 import { access, onAccessChange } from '../net/access';
 import { createAvatar } from './avatar';
 import type { UiComponent, UiContext } from './context';
@@ -62,6 +62,7 @@ export class Deliveries implements UiComponent {
   private pendingNotification?: DeliveryInfo;
   private dismissal?: ReturnType<typeof setTimeout>;
   private interval?: ReturnType<typeof setInterval>;
+  private session?: Pick<AgentInfo, 'account' | 'provider' | 'sessionId'>;
 
   constructor(private readonly ctx: UiContext, private readonly terminal: TerminalControl) {
     this.button = iconButton(ICONS.delivery, tr("Completed work and its files"), () => {
@@ -125,11 +126,20 @@ export class Deliveries implements UiComponent {
   }
 
   openPanel(): void {
+    this.showPanel();
+  }
+
+  openForSession(session: Pick<AgentInfo, 'account' | 'provider' | 'sessionId'>): void {
+    this.showPanel(session);
+  }
+
+  private showPanel(session?: Pick<AgentInfo, 'account' | 'provider' | 'sessionId'>): void {
     if (!mayRead() || this.panelOpen) return;
+    this.session = session;
     this.writeList(this.feed.seenAt);
     const box = this.button.getBoundingClientRect();
-    this.tray.style.top = Math.round(box.bottom + 8) + 'px';
-    this.tray.style.right = Math.max(8, Math.round(innerWidth - box.right - 4)) + 'px';
+    this.tray.style.top = box.height ? Math.round(box.bottom + 8) + 'px' : '12px';
+    this.tray.style.right = box.width ? Math.max(8, Math.round(innerWidth - box.right - 4)) + 'px' : '12px';
     if (typeof this.tray.showPopover === 'function') this.tray.showPopover();
     else this.tray.classList.add('is-open');
     this.feed.markSeen();
@@ -203,12 +213,15 @@ export class Deliveries implements UiComponent {
   }
 
   private writeList(highlightAfter: number): void {
-    this.empty.hidden = this.feed.entries.length !== 0;
+    const session = this.session;
+    const rows = session ? this.feed.entries.filter(row => row.account === session.account
+      && row.sessionId === session.sessionId && (row.provider ?? 'claude') === (session.provider ?? 'claude')) : this.feed.entries;
+    this.empty.hidden = rows.length !== 0;
     const error = this.feed.error;
     this.empty.textContent = error ? tr("Couldn't load: {0}", [error])
-      : this.feed.hasLoaded ? tr('No deliveries in the last 7 days.') : tr('Loading deliveries…');
+      : this.feed.hasLoaded ? session ? tr('No deliveries for this session.') : tr('No deliveries in the last 7 days.') : tr('Loading deliveries…');
     const now = Date.now();
-    const items = this.feed.entries.map(delivery => h('li', {}, this.makeCard(delivery, now, delivery.finishedAt > highlightAfter)));
+    const items = rows.map(delivery => h('li', {}, this.makeCard(delivery, now, delivery.finishedAt > highlightAfter)));
     this.list.replaceChildren(...items);
   }
 

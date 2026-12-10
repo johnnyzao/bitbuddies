@@ -396,6 +396,8 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/previews/{id}/link", post(crate::previews::link))
         .route("/api/previews/{id}/close", post(crate::previews::close))
         .route("/api/host/previews", post(crate::previews::register))
+        .route("/api/host/previews/static", post(crate::previews::register_static)
+            .layer(DefaultBodyLimit::max(crate::previews::static_site::BODY_LIMIT)))
         .route("/api/host/previews/{id}/close", post(crate::previews::unregister))
         .route("/api/host/previews/poll", post(crate::previews::tunnel::poll))
         .route(
@@ -701,11 +703,12 @@ async fn health(
 async fn access(
     State(state): State<Arc<App>>,
     remote: Option<Extension<remote::Access>>,
+    executor: Option<Extension<crate::office_gateway::ExecutorName>>,
 ) -> Json<Value> {
     let owner = remote::Access::owner(remote.as_deref());
     // `onHost` says whether this browser runs on the machine of the office: actions such as
     // opening a folder or a preview happen there, so a remote client hides or adapts them.
-    Json(json!({"remote":remote.is_some(),"local":remote.is_none(),"owner":owner,
+    let mut access = json!({"remote":remote.is_some(),"local":remote.is_none(),"owner":owner,
             "onHost":remote.is_none(),
             "permissions":state.config.terminal && remote.as_ref().is_none_or(|r|r.permissions),
             "messages":state.config.messages && remote.as_ref().is_none_or(|r|r.messages),
@@ -713,7 +716,11 @@ async fn access(
             "spawn":state.config.spawn && remote.as_ref().is_none_or(|r|r.spawn),
             "antigravity":state.config.messages && (state.acp.is_some() || state.config.docker)
                 && remote.as_ref().is_none_or(|r|r.spawn),
-            "world":false}))
+            "world":false});
+    if let Some(Extension(executor)) = executor {
+        access["executor"] = json!(executor.0);
+    }
+    Json(access)
 }
 
 pub(crate) fn event(name: &str, data: &Value) -> Event {

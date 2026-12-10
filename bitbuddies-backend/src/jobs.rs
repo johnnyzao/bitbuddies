@@ -333,7 +333,8 @@ pub async fn spawn(
         let launch = Launch {
             target,
             attachments,
-            in_office: body["inOffice"] == true,
+            // A remote browser must never start the desktop app on the host.
+            in_office: remote.is_some() || body["inOffice"] == true,
         };
         if bridge {
             jobs.starts.start(&id, folder, Some(launch), at);
