@@ -1,8 +1,8 @@
 <p align="center">
-  <a href="docs/images/turno-da-noite.png">
+  <a href="https://johnnyzao.github.io/bitbuddies/#turno-do-dia">
     <picture>
       <source media="(prefers-reduced-motion: no-preference)" srcset="docs/images/turno-da-noite.gif" />
-      <img src="docs/images/turno-da-noite.png" width="100%" alt="O 0 gelo e o 1 escuro testam um circuito numa oficina em pixel art. Pela janela vêem-se telhados e uma lua crescente." />
+      <img src="docs/images/turno-da-noite.png" width="100%" alt="Ver a apresentação do BitBuddies. Os Bits 0 e 1 testam um circuito numa oficina em pixel art." />
     </picture>
   </a>
 </p>
@@ -12,115 +12,108 @@
 <p align="center">
   <strong>Dois bits, um beat.</strong><br />
   Uma sala por projeto. Uma personagem por agente.<br />
-  Acompanha as tuas sessões de Codex, Claude Code e Antigravity num escritório em pixel art.
+  Trabalha com Codex, Claude Code e Antigravity num escritório em pixel art.
 </p>
 
 <p align="center">
-  <sub>Em desenvolvimento · Instalação local · <a href="ROADMAP.md">Roadmap</a></sub>
+  <a href="https://johnnyzao.github.io/bitbuddies/#turno-do-dia">▶ Ver apresentação</a> ·
+  <a href="https://johnnyzao.github.io/bitbuddies/demo/?mock=1">🎮 Experimentar no navegador</a> ·
+  <a href="#arranque-local">🛠️ Instalar</a> ·
+  <a href="ROADMAP.md">🗺️ Roadmap</a>
 </p>
 
 <p align="center">
-  <a href="#em-ação">Ver em ação</a> ·
-  <a href="#salas-de-trabalho">Salas de trabalho</a> ·
-  <a href="#vida-no-escritório">Vida no escritório</a> ·
-  <a href="#demonstração">Experimentar</a> ·
-  <a href="#arranque-local">Ligar as tuas sessões</a> ·
-  <a href="#regras-do-escritório">Regras do escritório</a> ·
-  <a href="#integrações">Integrações</a> ·
-  <a href="#bitbuddies-circuit">Circuit</a> ·
-  <a href="#dúvidas-frequentes">Dúvidas frequentes</a>
+  <sub>Em desenvolvimento · Instalação local · <a href="https://johnnyzao.github.io/bitbuddies/">Visita guiada no website</a></sub>
 </p>
 
 ---
+
+### Escolhe o que queres ver
+
+| Quero… | Onde ir |
+| --- | --- |
+| Ver quem está a trabalhar ou à espera de mim | [O escritório em ação](#em-ação) |
+| Falar com agentes, rever pedidos ou abrir uma página ao lado da conversa | [Centro de chats](#centro-de-chats) |
+| Planear, rever entregas ou coordenar vários agentes | [Salas de trabalho](#salas-de-trabalho) |
+| Passear na rua partilhada | [BitBuddies Circuit](#bitbuddies-circuit) |
 
 ## Em ação
 
 ### O escritório, de relance
 
-[![Mapa do escritório em pixel art, com uma sala por projeto, a lista de agentes à esquerda e a Fita de bits em baixo.](docs/images/readme/escritorio.png)](docs/images/readme/escritorio.png)
+Cada sessão aparece como uma personagem na sala do projeto. Abre a ficha de um agente para veres o que está a fazer e acompanha os acontecimentos recentes na **Fita de bits**.
 
-Vê o trabalho de vários projetos no mesmo mapa. As personagens mostram o estado das sessões e a Fita de bits reúne os acontecimentos mais recentes.
+[![Escritório em pixel art com uma sala por projeto, a lista de agentes à esquerda e a Fita de bits em baixo.](docs/images/readme/escritorio.png)](docs/images/readme/escritorio.png)
 
-### Um agente à espera de ti
-
-[![Escritório no modo Noite com a ficha de um agente e os controlos de um pedido de aprovação simulado.](docs/images/readme/sessao.png)](docs/images/readme/sessao.png)
-
-Abre a ficha do agente para ver o que está a fazer e o que precisa de ti. Com a integração configurada, podes responder ao pedido sem ir à procura do terminal onde apareceu.
-
-### O dia em números
-
-[![Painel O meu dia com o tempo de espera, um gráfico de atividade por estado e uma distribuição por hora.](docs/images/readme/diario.png)](docs/images/readme/diario.png)
-
-Em **O meu dia**, vê quando houve agentes à tua espera e consulta a atividade por projeto ou por hora. O painel distingue o tempo em que pelo menos um agente esteve à espera da soma das esperas de todos.
+As capturas desta visita usam o modo de demonstração e dados fictícios. Clica numa imagem para a ver em tamanho original.
 
 <details>
-<summary>Ver o escritório no telemóvel</summary>
+<summary>🚦 Um agente à espera de ti</summary>
 
-<p><a href="docs/images/readme/movel.png"><img src="docs/images/readme/movel.png" width="372" alt="Escritório num ecrã estreito, com o mapa e a lista de projetos e agentes adaptados ao telemóvel." /></a></p>
+Quando a integração permite, responde na ficha do agente sem procurar o terminal onde apareceu o pedido.
 
-Num ecrã pequeno, abre o **Circuito de bits** para escolher um projeto ou um agente. Para aceder a partir de outro dispositivo, consulta a [configuração de acesso remoto por HTTPS](docs/RUST-PORT.md#integrações-opcionais).
+[![Ficha de um agente com um pedido de aprovação simulado no modo Noite.](docs/images/readme/sessao.png)](docs/images/readme/sessao.png)
 
 </details>
 
-As capturas do escritório foram feitas no modo de demonstração, com projetos, agentes e contas fictícias. Clica numa imagem para a abrir no tamanho original.
+<details>
+<summary>📊 O meu dia e o escritório no telemóvel</summary>
+
+Em **O meu dia**, vê quando houve agentes à tua espera e consulta a atividade por projeto ou por hora. O painel distingue o tempo em que pelo menos um agente esteve à espera da soma das esperas de todos.
+
+[![Painel O meu dia com tempo de espera, atividade por estado e distribuição por hora.](docs/images/readme/diario.png)](docs/images/readme/diario.png)
+
+Num ecrã pequeno, abre o **Circuito de bits** para escolher um projeto ou um agente. A partir de outro dispositivo, consulta a [configuração de acesso remoto por HTTPS](docs/RUST-PORT.md#integrações-opcionais).
+
+<p><a href="docs/images/readme/movel.png"><img src="docs/images/readme/movel.png" width="372" alt="Escritório num ecrã estreito, com mapa, projetos e agentes adaptados ao telemóvel." /></a></p>
+
+</details>
+
+## Centro de chats
+
+Abre uma conversa existente ou começa um **Novo chat** por projeto e motor. O Centro de chats reúne os pedidos de aprovação, o histórico e o painel **Sessão**, onde aparecem dados como o contexto, os conectores e as alterações confirmadas, quando o motor os fornece.
+
+[![Centro de chats em simulação, com projetos à esquerda, um diálogo com Claude Code e o painel Sessão à direita.](docs/images/readme/centro-de-chats.webp)](docs/images/readme/centro-de-chats.webp)
+
+Quando um agente disponibiliza uma **Pré-visualização web**, abre a página ao lado da conversa. Usa **Pedir alterações** para apontar o que queres mudar, **Ajustar** para experimentar mudanças reversíveis e **Comparar revisões** para comparar duas capturas escolhidas por ti. A experiência não edita o código nem envia capturas automaticamente.
+
+[Ver uma conversa em vídeo no website](https://johnnyzao.github.io/bitbuddies/#sec-central)
 
 ## Salas de trabalho
 
-O escritório não serve só para ver quem está ocupado. Além da receção, da copa e das salas de cada projeto, tem três salas comuns para o trabalho que acontece entre sessões: **planear**, **rever** e **coordenar** vários agentes ao mesmo tempo.
-
-| Sala | Para que serve |
-| --- | --- |
-| 🗂️ **Planeamento** | Notas adesivas por secção e acesso à Central de Projetos. Os agentes livres reúnem-se à mesa. |
-| 📺 **Revisão** | Comparar capturas antes e depois, abrir prévias HTML e marcar entregas como revistas. |
-| 🛰️ **Inteligência** | Enviar o mesmo pedido a vários agentes e pedir uma síntese a um coordenador. |
+Do plano à entrega, três salas para preparar tarefas, rever resultados e coordenar agentes. [Ver as salas em ação no website](https://johnnyzao.github.io/bitbuddies/#sec-p4-rooms)
 
 ### 🗂️ Sala de Planeamento
 
-<table>
-  <tr>
-    <td width="44%"><a href="docs/images/readme/planeamento.png"><img src="docs/images/readme/planeamento.png" alt="Sala de Planeamento em pixel art: quatro agentes reunidos à volta da mesa de carvalho, com o quadro de notas na parede." /></a></td>
-    <td width="56%"><a href="docs/images/readme/planeamento-quadro.png"><img src="docs/images/readme/planeamento-quadro.png" alt="Quadro da Sala de Planeamento aberto, com cinco notas adesivas coloridas na secção Geral e uma secção loja-virtual." /></a></td>
-  </tr>
-  <tr>
-    <td><b>Reuniões à mesa.</b> Quando há agentes disponíveis, fazem mini-reuniões à mesa ou trocam ideias de pé junto ao quadro. As conversas aparecem em balões no escritório.</td>
-    <td><b>O quadro de notas.</b> Clica no quadro e a câmara aproxima-se até abrir a superfície de notas. Cria notas em quatro cores, arrasta-as pela pega e organiza-as em secções. A secção <b>Geral</b> está sempre lá. As notas ficam guardadas no navegador.</td>
-  </tr>
-</table>
+Clica no quadro, cria notas de várias cores e organiza-as por secções. Podes arrastá-las pela pega. A secção **Geral** está sempre disponível e as notas guardam-se no navegador.
 
-O livro em cima da mesa abre a **Central de Projetos** com a mesma aproximação. Ao fechar, a câmara volta à vista anterior.
+[![Quadro da Sala de Planeamento com cinco notas adesivas de várias cores e duas secções.](docs/images/readme/planeamento-quadro.png)](docs/images/readme/planeamento-quadro.png)
+
+O livro em cima da mesa abre a **Central de Projetos**. [Ver a sala no mapa](docs/images/readme/planeamento.png) · [Ver a abertura do quadro](https://johnnyzao.github.io/bitbuddies/#p4-room-planning)
 
 ### 📺 Sala de Revisão
 
-<table>
-  <tr>
-    <td width="44%"><a href="docs/images/readme/revisao.png"><img src="docs/images/readme/revisao.png" alt="Sala de Revisão: dois agentes sentados num banco diante da televisão na parede, com um balão que diz «Olha, estão a dançar.»" /></a></td>
-    <td width="56%"><a href="docs/images/readme/revisao-ecra.png"><img src="docs/images/readme/revisao-ecra.png" alt="Ecrã da Sala de Revisão no modo Píxeis alterados: as zonas que mudaram entre duas capturas aparecem destacadas a amarelo, com a indicação «336 de 17 112 píxeis alterados»." /></a></td>
-  </tr>
-  <tr>
-    <td><b>Uma televisão para as entregas.</b> Uma luz âmbar junto à entrada avisa quando há entregas visuais por rever. Um agente pode apresentar a entrega no ecrã enquanto outro assiste do banco ou se aproxima para ver um detalhe. Nos tempos livres, a televisão também serve para conversar sobre o que está a dar.</td>
-    <td><b>Antes e depois, ao píxel.</b> Clica na televisão para abrir o ecrã. Escolhe a entrega e o anexo e compara as imagens <b>lado a lado</b>, em <b>sobreposição</b> ou só com os <b>píxeis alterados</b>. As prévias HTML abrem dentro do ecrã, com os estilos e os controlos interativos, ou num separador novo. No fim, <b>Marcar como revista</b>.</td>
-  </tr>
-</table>
+Liga a TV da sala para abrir uma entrega. Podes experimentar uma página HTML dentro do ecrã ou num separador novo, comparar capturas e marcar a entrega como revista.
 
-A sobreposição e os píxeis alterados precisam de imagens com o mesmo tamanho. Se os tamanhos forem diferentes, as imagens continuam disponíveis lado a lado.
+[![A página interativa Farol aberta na TV da Sala de Revisão, com um botão para mudar o tema.](website/assets/shots/revisao.webp)](website/assets/shots/revisao.webp)
+
+As imagens podem ser comparadas lado a lado. Com as mesmas dimensões, também podes sobrepô-las ou destacar apenas os píxeis que mudaram. [Ver os píxeis alterados](docs/images/readme/revisao-ecra.png) · [Ver a TV a abrir](https://johnnyzao.github.io/bitbuddies/#p4-room-review)
 
 ### 🛰️ Sala de Inteligência
 
-[![Cubo de vidro pixel art com um cérebro de bits em cima da mesa da Sala de Inteligência.](docs/images/readme/inteligencia-cubo.png)](docs/images/readme/inteligencia-cubo.png)
+Clica no cubo de vidro sobre a mesa para abrir a **Central de Inteligência**. Escolhe os participantes e um coordenador, envia um pedido e acompanha respostas, entregas e aprovações no mesmo sítio.
 
-[![Central de Inteligência em modo Revisão cruzada, com participantes selecionados, um pedido preparado, a escolha do coordenador e um cartão de aprovação na coluna direita.](docs/images/readme/inteligencia.png)](docs/images/readme/inteligencia.png)
+[![Central de Inteligência em Revisão cruzada, com participantes selecionados, uma aprovação pendente e o coordenador escolhido.](docs/images/readme/inteligencia.png)](docs/images/readme/inteligencia.png)
 
-Para abrir a **Central de Inteligência** na sala, clica no cubo de vidro com o cérebro de bits em cima da mesa. O cérebro sobe dentro do cubo enquanto a câmara se aproxima. A Central abre a partir do cubo e volta a recolher para ele ao fechar. A Central continua acessível pela barra do escritório e pelo botão **Enviar a todos** na Central de Projetos. Em ecrãs largos, ocupa **1440 × 810 px**, tal como a TV da Sala de Revisão.
-
-Escolhe os participantes, define um coordenador e envia o mesmo pedido a todas as sessões selecionadas num destes modos.
-
-| Modo | O que cada agente faz |
+| Modo | Como é usado |
 | --- | --- |
-| **Dividir tarefas** | Fica com a parte do seu projeto. O coordenador alinha dependências e sintetiza. |
-| **Conselho** | Partilha uma posição a partir do seu projeto. O coordenador consolida compromissos e decisões em aberto. |
-| **Revisão cruzada** | Revê o trabalho a partir do seu projeto. O coordenador reúne achados e o que ficou por verificar. |
+| **Dividir tarefas** | Cada agente trata da parte do seu projeto. O coordenador alinha as dependências. |
+| **Conselho** | Cada agente dá a sua perspetiva. O coordenador resume os compromissos e as decisões em aberto. |
+| **Revisão cruzada** | Cada agente revê o trabalho a partir do seu projeto. O coordenador reúne os achados e o que ficou por verificar. |
 
-As respostas, as entregas e os pedidos de aprovação que chegam são reais e aparecem na central. Quando quiseres, **Pedir síntese ao coordenador** envia-lhe as respostas recolhidas. Cada agente continua na sua sessão e no seu projeto. Nesta versão, os agentes ainda não conversam diretamente uns com os outros: as mensagens passam sempre pelo BitBuddies.
+Cada agente mantém a sua própria sessão. O BitBuddies distribui o pedido e, quando pedes uma síntese, envia ao coordenador as respostas recolhidas. Não há conversa direta automática entre agentes.
+
+[Ver o cubo na sala](docs/images/readme/inteligencia-cubo.png) · [Ir ao destaque no website](https://johnnyzao.github.io/bitbuddies/#p4-room-intelligence)
 
 ### 🧾 Passagem de Turno e Boletim
 
@@ -188,7 +181,7 @@ Ao escolher **Codex**, o botão **Esforço** mostra os níveis que o modelo do p
 
 Numa conversa do **Centro de Chats** que aceite mensagens, escreve `$` no **Codex** ou `/` no início da mensagem no **Claude Code** e no **Antigravity**. O seletor mostra as skills que essa conversa pode usar. Percorre a lista com as setas, escolhe com Enter ou Tab, acrescenta os argumentos e envia. No Claude Code, usa o plugin `bitbuddies-messages` 1.0.4 ou mais recente para incluir sessões em segundo plano sem terminal aberto. No Antigravity, a sessão precisa de ter sido iniciada pelo BitBuddies.
 
-Se a conversa tiver uma **Pré-visualização web**, abre-a ao lado do chat. Usa **Pedir alterações** para marcar o que queres mudar e **Ajustar** para experimentar mudanças reversíveis num elemento. **Comparar revisões** usa duas capturas que escolhas e permite assinalar os pontos revistos. A experiência não edita o código nem envia capturas automaticamente.
+Para abrir e rever páginas sem sair da conversa, vê o [Centro de chats](#centro-de-chats).
 
 ## Regras do escritório
 
@@ -219,6 +212,8 @@ Quando a integração permite responder no escritório, só podes decidir enquan
 [Detalhes sobre a associação de projetos e o replay](docs/RUST-PORT.md#integrações-opcionais)
 
 ## Demonstração
+
+[Abrir o simulador no navegador](https://johnnyzao.github.io/bitbuddies/demo/?mock=1), sem instalar nem criar conta. Se preferires correr a demonstração localmente, segue os passos abaixo.
 
 Na raiz do repositório, usa **Node.js 22.12 ou posterior** e npm.
 
@@ -260,6 +255,8 @@ Com Node.js, Rust e o Docker em execução, usa `npm run docker:up` na raiz do r
 | **Antigravity CLI** | Acompanhar sessões interativas e quotas, e iniciar conversas em segundo plano na Central de Projetos (`agy acp`), com transcrição no terminal e pedidos no Boletim. | [Configuração da barra de estado e do motor ACP](docs/RUST-PORT.md#antigravity-cli). |
 
 ## BitBuddies Circuit
+
+[Explorar a rua no diorama do website](https://johnnyzao.github.io/bitbuddies/#sec-circuit)
 
 [![Rua do Circuit em pixel art, com avatares, fachadas de escritórios ocupados e um minimapa.](docs/images/readme/circuit.png)](docs/images/readme/circuit.png)
 
