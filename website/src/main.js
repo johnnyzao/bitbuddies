@@ -425,10 +425,6 @@ function setLanguage(lang) {
     }
   }
 
-  for (const [id, badge] of stationBadgeMap) {
-    if (c.stage.stations[id]) badge.textContent = c.stage.stations[id];
-  }
-
   applyStaticTranslations();
   updateCircuitButton();
   renderEngineCards();
@@ -1065,7 +1061,7 @@ function syncOverlays() {
     }
   }
 
-  const stMap = copyStr().stage.stations;
+  const { stations: stMap, compactStations } = copyStr().stage;
   const { sw, sh } = getStageMetrics();
   for (const st of STATIONS) {
     if (st.agentId) continue;
@@ -1074,7 +1070,6 @@ function syncOverlays() {
       badge = document.createElement('button');
       badge.type = 'button';
       badge.className = 'station-badge';
-      badge.textContent = stMap[st.id] || st.label;
       badge.dataset.station = st.id;
       if (st.roomFocus) badge.setAttribute('aria-controls', 'p4-room-' + st.roomFocus);
       badge.addEventListener('click', () => handleStationClickFromStage(st.id));
@@ -1087,6 +1082,10 @@ function syncOverlays() {
     const visible = !state.overview && floorInFocus && pos.x > 0 && pos.x < sw && pos.y > 18 && pos.y < sh;
     badge.hidden = !visible;
     if (visible) {
+      const label = stMap[st.id] || st.label;
+      const displayLabel = (sw < 460 && compactStations[st.id]) || label;
+      if (badge.textContent !== displayLabel) badge.textContent = displayLabel;
+      if (badge.getAttribute('aria-label') !== label) badge.setAttribute('aria-label', label);
       badge.style.left = `${pos.x}px`;
       badge.style.top = `${pos.y}px`;
       badge.classList.toggle('is-near', state.nearStationId === st.id);

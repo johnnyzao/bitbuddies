@@ -12,11 +12,11 @@ do meio (0.**3**.0).
 
 - **Contexto** passa a mostrar a última leitura de `/context` do Claude Code, com as categorias estimadas, a reserva, a janela de compactação e a hora da leitura. O total medido continua separado e não é preciso enviar o comando pelo BitBuddies.
 
-- Na abertura do website, a animação do Turno da Noite serve de capa ao vídeo «BitBuddies — Turno do Dia». O botão «Ver apresentação» abre o vídeo no mesmo sítio, com som.
+- Na abertura do website, a animação do Turno da Noite serve de capa 16:9 ao vídeo «BitBuddies — Turno do Dia». Ao carregar em «Ver apresentação», a faísca entre os Bits aciona um zoom para o início do vídeo, na mesma moldura e com o áudio original.
 
 - O Centro de chats tem um piloto de sugestões de resposta em sessões Codex. A opção começa desligada nas Definições. Quando há uma sugestão no campo, Tab insere-a como rascunho sem a enviar.
 
-- A secção Salas do website passa a destacar a Sala de Inteligência, com uma captura da Central em Revisão cruzada e uma explicação breve de como coordenar vários agentes. No diorama, o cubo junto ao Planeamento leva diretamente a esse destaque.
+- A secção Salas do website passa a destacar a Sala de Inteligência, com uma captura da Central em Revisão cruzada e uma explicação breve de como coordenar vários agentes. No diorama, o cubo junto ao Planeamento leva diretamente a esse destaque, com a etiqueta perto da mesa.
 
 - No website, a identificação dos pisos fica no diorama e a legenda por baixo do vídeo do Centro de chats deixa de aparecer.
 
