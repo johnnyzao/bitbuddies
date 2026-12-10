@@ -2,6 +2,7 @@ import type { TerminalEntry, TerminalInit } from '../../../shared/types';
 import { parseAppend, parseInit } from '../ui/terminal-model';
 
 export type TranscriptConnection = 'connecting' | 'open' | 'reconnecting' | 'failed';
+export type CompletedTurn = { id: string; reply: string };
 interface TranscriptSource {
   readyState: number;
   addEventListener(type: string, listener: EventListener, options?: AddEventListenerOptions): void;
@@ -11,6 +12,7 @@ interface TranscriptListener {
   state(state: TranscriptConnection): void;
   snapshot(frame: TerminalInit): void;
   append(entries: TerminalEntry[]): void;
+  completedTurn?(turn: CompletedTurn | null): void;
 }
 
 export class TranscriptStream {
@@ -45,6 +47,16 @@ export class TranscriptStream {
     subscribe('append', event => {
       const entries = parseAppend((event as MessageEvent).data);
       if (entries.length) this.listener.append(entries);
+    });
+    subscribe('completed-turn', event => {
+      try {
+        const value = JSON.parse((event as MessageEvent).data);
+        if (value === null) this.listener.completedTurn?.(null);
+        else if (typeof value?.id === 'string' && /^[a-z\d_-]{1,128}$/i.test(value.id) &&
+          typeof value.reply === 'string' && value.reply.trim() && value.reply.length <= 10_000) {
+          this.listener.completedTurn?.({ id: value.id, reply: value.reply });
+        }
+      } catch { /* Invalid optional hints cannot interrupt the transcript. */ }
     });
     subscribe('error', () => {
       // EventSource does its own retry. Only a terminal failure enables the explicit retry affordance.

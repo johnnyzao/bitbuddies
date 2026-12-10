@@ -63,7 +63,7 @@ import { PERMISSION_FOCUS_EVENT } from './permission';
 import { focusNextRequest } from './request-queue';
 import { MiniBulletin } from './mini-bulletin';
 import { ProjectGoals } from './project-goals';
-import { connectOfficePreferences, safeLocalStorage } from './prefs';
+import { connectOfficePreferences, PREFS_KEY, safeLocalStorage } from './prefs';
 import { ProjectIcons } from './project-icons';
 import { SettingsDialog } from './settings';
 import { ShiftHandoff } from './shift-handoff';
@@ -104,6 +104,9 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
     invalidate,
     !!visit,
   );
+  if (!visit && !store.mock) window.addEventListener('storage', event => {
+    if (event.storageArea === safeLocalStorage() && (event.key === PREFS_KEY || event.key === null)) preferences.syncChatSuggestions();
+  }, { signal });
   const initial = preferences.read();
   const clock = new OfficeUiClock(() => Date.now());
   const narrowMq = typeof matchMedia === 'function' ? matchMedia('(max-width: 900px)') : null;

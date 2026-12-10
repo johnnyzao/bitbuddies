@@ -1104,6 +1104,8 @@ enum TerminalTarget {
     History(String, String, Option<sources::HistoryFile>),
 }
 
+type TerminalFrame = (Vec<Value>, bool, Option<sources::CompletedCodexTurn>, bool);
+
 impl TerminalTarget {
     fn id(&self) -> String {
         match self {
@@ -1112,12 +1114,12 @@ impl TerminalTarget {
         }
     }
 
-    fn indexed(&self, office: &Office) -> Option<(Vec<Value>, bool)> {
+    fn indexed(&self, office: &Office, suggestions: bool) -> Option<TerminalFrame> {
         if let Self::Agent(id) = self
             && id.starts_with("demo:")
         {
             let agent = office.agent(id)?;
-            return Some((office.demo.as_ref()?.terminal(agent, sources::now()), false));
+            return Some((office.demo.as_ref()?.terminal(agent, sources::now()), false, None, false));
         }
         let session = office.sessions.iter().find(|s| match self {
             Self::Agent(id) => s.agent.as_ref() == Some(id),
@@ -1125,13 +1127,24 @@ impl TerminalTarget {
                 &s.account == account && &s.id == id && has_history(s)
             }
         })?;
-        Some((session.data.entries.clone(), session.data.truncated))
+        let (turn, eligible) = match self {
+            Self::Agent(id) if suggestions && session.provider == Provider::Codex
+                && session.data.parent.is_none() => (
+                    session.data.completed_codex_turn.clone(),
+                    office.agent(id).is_some_and(|agent| {
+                        agent["canMessage"] == true && agent["permission"].is_null()
+                            && !matches!(agent["status"].as_str(), Some("offline" | "done" | "waiting"))
+                    }),
+                ),
+            _ => (None, false),
+        };
+        Some((session.data.entries.clone(), session.data.truncated, turn, eligible))
     }
 
-    async fn read(&mut self, state: &App) -> Option<(Vec<Value>, bool)> {
+    async fn read(&mut self, state: &App, suggestions: bool) -> Option<TerminalFrame> {
         {
             let office = state.office.lock().expect("office lock");
-            if let Some(indexed) = self.indexed(&office) {
+            if let Some(indexed) = self.indexed(&office, suggestions) {
                 return Some(indexed);
             }
         }
@@ -1149,25 +1162,27 @@ impl TerminalTarget {
         .await
         .ok()??;
         *fallback = Some(file);
-        Some(entries)
+        Some((entries.0, entries.1, None, false))
     }
 }
 
 async fn agent_terminal(
     State(state): State<Arc<App>>,
     Path(id): Path<String>,
+    remote: Option<Extension<remote::Access>>,
 ) -> Result<Response, ApiError> {
-    terminal(state, TerminalTarget::Agent(id)).await
+    let suggestions = state.config.messages && remote.as_ref().is_none_or(|access| access.messages);
+    terminal(state, TerminalTarget::Agent(id), suggestions).await
 }
 
 async fn history_terminal(
     State(state): State<Arc<App>>,
     Path((account, id)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
-    terminal(state, TerminalTarget::History(account, id, None)).await
+    terminal(state, TerminalTarget::History(account, id, None), false).await
 }
 
-async fn terminal(state: Arc<App>, mut target: TerminalTarget) -> Result<Response, ApiError> {
+async fn terminal(state: Arc<App>, mut target: TerminalTarget, suggestions: bool) -> Result<Response, ApiError> {
     ensure_terminal(&state)?;
     let permit = state
         .terminal_streams
@@ -1175,8 +1190,8 @@ async fn terminal(state: Arc<App>, mut target: TerminalTarget) -> Result<Respons
         .try_acquire_owned()
         .map_err(|_| error(StatusCode::TOO_MANY_REQUESTS, "too many open terminals"))?;
     let mut samples = state.samples.subscribe();
-    let (mut entries, mut truncated) = target
-        .read(&state)
+    let (mut entries, mut truncated, mut turn, mut eligible) = target
+        .read(&state, suggestions)
         .await
         .ok_or_else(|| error(StatusCode::NOT_FOUND, "session not found"))?;
     let id = target.id();
@@ -1185,25 +1200,33 @@ async fn terminal(state: Arc<App>, mut target: TerminalTarget) -> Result<Respons
         yield Ok::<_, Infallible>(Event::default().retry(Duration::from_secs(2)));
         yield Ok(event("init", &json!({"agentId":id,"entries":entries,"truncated":truncated})));
         while samples.changed().await.is_ok() {
-            let pair = target.read(&state).await;
-            let Some((next, next_truncated)) = pair else { break };
-            if next == entries && next_truncated == truncated { continue; }
-            let append_from = if next.starts_with(&entries) && next_truncated == truncated {
-                Some(entries.len())
-            } else if next_truncated {
-                entries.last().and_then(|last| next.iter().rposition(|entry| entry == last))
-                    .map(|position| position + 1)
-                    .filter(|&overlap| overlap < next.len() && entries.ends_with(&next[..overlap]))
-            } else {
-                None
-            };
-            if let Some(from) = append_from {
-                yield Ok(event("append", &json!(&next[from..])));
-            } else {
-                yield Ok(event("init", &json!({"agentId":id,"entries":next,"truncated":next_truncated})));
+            let pair = target.read(&state, suggestions).await;
+            let Some((next, next_truncated, next_turn, next_eligible)) = pair else { break };
+            if next != entries || next_truncated != truncated {
+                let append_from = if next.starts_with(&entries) && next_truncated == truncated {
+                    Some(entries.len())
+                } else if next_truncated {
+                    entries.last().and_then(|last| next.iter().rposition(|entry| entry == last))
+                        .map(|position| position + 1)
+                        .filter(|&overlap| overlap < next.len() && entries.ends_with(&next[..overlap]))
+                } else {
+                    None
+                };
+                if let Some(from) = append_from {
+                    yield Ok(event("append", &json!(&next[from..])));
+                } else {
+                    yield Ok(event("init", &json!({"agentId":id,"entries":next,"truncated":next_truncated})));
+                }
+                entries = next;
+                truncated = next_truncated;
             }
-            entries = next;
-            truncated = next_truncated;
+            let changed_turn = next_turn.as_ref().map(|turn| &turn.id) != turn.as_ref().map(|turn| &turn.id);
+            if changed_turn && next_eligible || eligible && !next_eligible {
+                // The client has the matching dialogue before this event. Initial history never emits one.
+                yield Ok(event("completed-turn", &json!(next_turn.as_ref().filter(|_| next_eligible))));
+            }
+            turn = next_turn;
+            eligible = next_eligible;
         }
     };
     Ok(sse(Sse::new(events).keep_alive(

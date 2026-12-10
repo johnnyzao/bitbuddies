@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- O Centro de chats tem um piloto de sugestões de resposta em sessões Codex. A opção começa desligada nas Definições. Quando há uma sugestão no campo, Tab insere-a como rascunho sem a enviar.
+
 - A secção Salas do website passa a destacar a Sala de Inteligência, com uma captura da Central em Revisão cruzada e uma explicação breve de como coordenar vários agentes.
 
 - No website, a identificação dos pisos fica no diorama e a legenda por baixo do vídeo do Centro de chats deixa de aparecer.

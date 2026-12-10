@@ -104,6 +104,10 @@
   cursor: default;
 }
 
+.ui-msg--terminal .ui-term__input.has-prediction::placeholder { color: var(--chat-muted, var(--ui-muted)); opacity: 1; }
+.ui-msg__prediction-hint { display: block; padding: 2px 6px 0; font-size: .72rem; color: var(--chat-muted, var(--ui-muted)); }
+.ui-msg__prediction-hint[hidden] { display: none; }
+
 .ui-msg--terminal .ui-msg__mic { grid-column: mic; }
 .ui-msg--terminal .ui-msg__send { grid-column: send; }
 .ui-msg--terminal .ui-term__prompt:has(.ui-msg__attach:not([hidden])) {

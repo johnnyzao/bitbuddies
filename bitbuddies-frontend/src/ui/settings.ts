@@ -128,6 +128,7 @@ export class SettingsDialog implements UiComponent {
         ...this.fields.office,
       ),
       owner ? h('div', { class: 'ui-set-group' }, h('h3', { text: tr("Alerts") }), this.fields.alerts) : null,
+      owner ? h('div', { class: 'ui-set-group' }, h('h3', { text: tr('Chat center') }), this.fields.suggestions) : null,
       this.soundGroup?.el,
       owner ? languageGroup : null,
       owner ? this.demoGroup : null,

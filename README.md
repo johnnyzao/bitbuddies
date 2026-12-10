@@ -172,6 +172,8 @@ Clica nas zonas do corpo ao espelho para mudar rosto, cabelo, roupa e acessório
 | **O meu dia** | Tempos de espera, atividade e consumo, quando há dados. |
 | **Reproduzir o dia** | O dia gravado em timelapse, no próprio mapa. |
 
+Em **Definições → Centro de chats**, podes ligar **Mostrar sugestões de resposta**. O piloto considera algumas respostas finais do Codex em português ou inglês e não envia a conversa a outro serviço. Quando aparece uma frase no campo vazio, carrega em Tab para a passar a rascunho. Clicar na frase só foca o campo. Podes começar a escrever para a ignorar e só o envio normal publica uma mensagem.
+
 Usa <kbd>/</kbd> para procurar um agente ou projeto, <kbd>O</kbd> para voltar à vista geral, <kbd>M</kbd> para abrir **O meu dia**, <kbd>L</kbd> para reproduzir o dia e <kbd>?</kbd> para consultar os atalhos.
 
 ### Central de Projetos

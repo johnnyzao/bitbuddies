@@ -71,6 +71,9 @@ export function mountSettingsFields(port: FieldPort, commands: { demo(): void; n
   const notificationsHint = tr("Show a desktop alert for requests that need your reply while this tab is in the background.");
   const notifications = optionSwitch(tr("Browser notifications"), notificationsHint, commands.notifications);
   const demo = optionSwitch(tr("Demo mode"), tr("Show demo characters in the same office as your live sessions."), commands.demo);
+  const suggestions = optionSwitch(tr('Show reply suggestions'),
+    tr('Local suggestions for selected Codex replies. Press Tab to insert one as a draft.'), () =>
+      port.change({ chatSuggestions: !port.read().chatSuggestions }));
 
   const bubbles = choose(port, 'bubbles', tr("Activity bubbles"), [
     ['all', tr("All")], ['important', tr("Important")], ['none', tr("None")],
@@ -89,12 +92,14 @@ export function mountSettingsFields(port: FieldPort, commands: { demo(): void; n
     theme: theme.row,
     office: [names.row, bubbles.row, liveliness.row, daylight.row],
     alerts: notifications.row,
+    suggestions: suggestions.row,
     demo: demo.row,
     render(state: SwitchReading) {
       const prefs = port.read();
       const denied = state.notifications === 'denied';
       const unsupported = state.notifications === 'unsupported';
       names.refresh(prefs.showNames);
+      suggestions.refresh(prefs.chatSuggestions);
       demo.refresh(state.demo, state.demoPending);
       const hint = unsupported ? tr("Desktop notifications are unavailable in this browser.")
         : denied ? tr("The browser blocked notifications. Allow them for this site and try again.")

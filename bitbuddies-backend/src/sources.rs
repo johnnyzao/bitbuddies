@@ -101,6 +101,12 @@ pub fn clean(text: &str, limit: usize) -> String {
         .collect()
 }
 
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub(crate) struct CompletedCodexTurn {
+    pub id: String,
+    pub reply: String,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Transcript {
     pub cwd: String,
@@ -124,6 +130,7 @@ pub struct Transcript {
     pub branch: Option<String>,
     pub entries: Vec<Value>,
     pub(crate) response_ends: HashMap<String, bool>,
+    pub(crate) completed_codex_turn: Option<CompletedCodexTurn>,
     pub activities: Vec<Value>,
     pub(crate) file_changes: FileChanges,
     /// Local command directories are kept out of the published activity stream.
@@ -2415,6 +2422,17 @@ impl Parser {
             self.data.context.compacted(at, None, None, None);
         }
         let payload = &row["payload"];
+        if row["type"] == "event_msg" {
+            match payload["type"].as_str() {
+                Some("task_started" | "turn_started" | "turn_aborted") => {
+                    self.data.completed_codex_turn = None;
+                }
+                Some("task_complete" | "turn_complete" | "turn_completed") => {
+                    self.data.completed_codex_turn = completed_codex_turn(payload);
+                }
+                _ => {}
+            }
+        }
         if row["type"] == "event_msg" && payload["type"] == "patch_apply_end" && payload["success"] == true {
             self.codex_changed_files(&payload["changes"]);
         }
@@ -2585,6 +2603,37 @@ impl Parser {
                 self.data.file_changes.record(&self.data.cwd, path);
             }
         }
+    }
+}
+
+fn completed_codex_turn(payload: &Value) -> Option<CompletedCodexTurn> {
+    let id = payload["turn_id"].as_str().filter(|id| valid_id(id))?;
+    if payload["root_turn_id"].as_str().is_some_and(|root| root != id)
+        || payload["status"].as_str().is_some_and(|status| status != "completed")
+        || !payload["error"].is_null()
+    {
+        return None;
+    }
+    let reply = clean(payload["last_agent_message"].as_str()?, 5_000);
+    (!reply.trim().is_empty()).then(|| CompletedCodexTurn { id: id.into(), reply })
+}
+
+#[test]
+fn codex_suggestion_requires_a_completed_root_reply() {
+    let event = json!({"turn_id":"root-1","root_turn_id":"root-1","last_agent_message":"Final text"});
+    assert_eq!(
+        completed_codex_turn(&event),
+        Some(CompletedCodexTurn { id: "root-1".into(), reply: "Final text".into() })
+    );
+    for (key, value) in [
+        ("root_turn_id", json!("other-turn")),
+        ("status", json!("aborted")),
+        ("error", json!("failed")),
+        ("last_agent_message", json!(" \n ")),
+    ] {
+        let mut rejected = event.clone();
+        rejected[key] = value;
+        assert!(completed_codex_turn(&rejected).is_none());
     }
 }
 

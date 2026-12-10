@@ -2,8 +2,9 @@ import type { AgentInfo, RecentSession } from '../../../shared/types';
 import { describeWaitingFor } from '../../../shared/activity';
 import { intlLocale, tr } from '../../../shared/i18n';
 import { access } from '../net/access';
-import { TranscriptStream, type TranscriptConnection } from '../net/transcript-stream';
+import { TranscriptStream, type CompletedTurn, type TranscriptConnection } from '../net/transcript-stream';
 import { ChatEngineBadge, ChatMonitor, ChatNavigation } from './chat-center';
+import { nextMessage, withSuggestionTurn } from './chat-suggestion';
 import { ChatOfficeConnection } from './chat-office-connection';
 import { ChatQuestion, TerminalQuestion, terminalChatQuestion } from './chat-question';
 import './chat-center.css';
@@ -194,6 +195,8 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private previousFocus?: HTMLElement | null;
   private latestAgent?: AgentInfo;
   private connection: TranscriptConnection = 'connecting';
+  private lastSuggestionTurn = '';
+  private suggestionPrompt = '';
   private readonly windowed: boolean;
   private readonly headingTitle = h('h2', { text: tr('Chat center') });
   private readonly composerProject = h('span', { class: 'ui-chat__composer-project' });
@@ -206,14 +209,22 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.stream = new TranscriptStream({
       state: connection => this.setConnection(connection),
       snapshot: data => {
+        this.composer.clearSuggestion();
+        this.suggestionPrompt = data.entries.findLast(entry => entry.kind === 'user')?.text.slice(0, 3_000) ?? '';
         this.setConnection('open');
         this.viewport.snapshot(data);
         this.updateFooter();
       },
       append: entries => {
+        const prompt = entries.findLast(entry => entry.kind === 'user');
+        if (prompt) {
+          this.suggestionPrompt = prompt.text.slice(0, 3_000);
+          this.composer.clearSuggestion();
+        }
         this.viewport.append(entries);
         this.updateFooter();
       },
+      completedTurn: turn => this.offerSuggestion(turn),
     });
     this.alert = h('div', { class: 'ui-term__alert', role: 'alert', hidden: true }, this.alertText, this.retry);
     this.viewport = new TranscriptViewport(this.alert, () => ctx.now(), () => this.readReply(), message => ctx.announce(message),
@@ -378,6 +389,8 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const opener = this.previousFocus;
     this.previousFocus = this.latestAgent = this.target = undefined;
     this.stream.close();
+    this.suggestionPrompt = '';
+    this.composer.clearSuggestion();
     this.footer.stop();
     this.stopMotion();
     this.monitor.cancelMotion();
@@ -419,6 +432,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const permission = this.permission?.visible ? this.permission.el : undefined;
     const question = permission ? undefined : this.question.render(live);
     const terminalQuestion = permission || question ? undefined : this.terminalQuestion.render(live);
+    if (!this.suggestionSession() || permission || question || terminalQuestion) this.composer.clearSuggestion();
     this.viewport.presentQuestion(permission ?? (question ? this.question.el : terminalQuestion), question?.questionUseId);
     const working = live?.status === 'working' && !live.permission && !this.ctx.store.replaying;
     const starting = target.type === 'starting-codex' && !target.launch.error;
@@ -495,9 +509,43 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.stream.open(url);
   }
 
+  private suggestionSession(): AgentInfo | undefined {
+    if (this.target?.type !== 'live' || this.connection !== 'open' || !this.ctx.prefs.chatSuggestions ||
+        (!this.ctx.store.mock && !access().messages) || this.ctx.store.replaying) return;
+    const agent = this.ctx.agent(this.target.id);
+    if (agent?.provider === 'codex' && agent.kind === 'main' && agent.canMessage && !agent.permission &&
+        !['waiting', 'offline', 'done'].includes(agent.status)) return agent;
+  }
+
+  private offerSuggestion(turn: CompletedTurn | null): void {
+    if (!turn) { this.composer.clearSuggestion(); return; }
+    const agent = this.suggestionSession();
+    if (!agent) return;
+    const key = JSON.stringify([agent.provider, agent.account, agent.sessionId, turn.id]);
+    if (key === this.lastSuggestionTurn) return;
+    this.lastSuggestionTurn = key;
+    this.composer.clearSuggestion();
+    const stamp = this.composer.suggestionStamp(agent.id);
+    if (stamp === undefined) return;
+    const prompt = this.suggestionPrompt;
+    const valid = () => {
+      const current = this.suggestionSession();
+      return current?.id === agent.id && current.account === agent.account && current.sessionId === agent.sessionId &&
+        this.composer.suggestionStamp(agent.id) === stamp;
+    };
+    void withSuggestionTurn(key, valid, () => {
+      const text = nextMessage(prompt, turn.reply);
+      if (text) this.composer.showSuggestion(agent.id, stamp, text);
+    }).catch(() => { /* An optional suggestion must never hold the composer. */ });
+  }
+
   private setConnection(state: TranscriptConnection): void {
     this.connection = state;
-    if (state !== 'open') this.viewport.setLiveThinking(false);
+    if (state !== 'open') {
+      this.suggestionPrompt = '';
+      this.viewport.setLiveThinking(false);
+      this.composer.clearSuggestion();
+    }
     setHidden(this.reconnecting, state !== 'reconnecting');
     setHidden(this.alert, state !== 'failed');
     if (state === 'failed') setText(this.alertText, this.target?.type === 'archive' ? archiveFailure() : agentFailure());

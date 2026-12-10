@@ -1,5 +1,6 @@
 // Connects the office's message field and dictation to a per-conversation outbox.
 import { MESSAGE_MAX } from '../../../shared/messages';
+import { tr } from '../../../shared/i18n';
 import type { AgentInfo, Provider } from '../../../shared/types';
 import {
   canSend,
@@ -15,6 +16,7 @@ import { DictationButton, DictationNotice, dictationAvailable, insertDictation, 
 import { composerControls, composerDictationStatus, mountComposerSurface, type ComposerVariant } from './composer-surface';
 import { access } from '../net/access';
 import { ProjectSkillPicker, type ProjectSkill, type SkillTrigger } from './project-skills';
+import { suggestionKey } from './chat-suggestion';
 
 export type { ComposerVariant } from './composer-surface';
 
@@ -44,6 +46,8 @@ export class MessageComposer {
   private canDictate = false;
   private readonly skills?: ProjectSkillPicker;
   private skillTrigger: SkillTrigger = '$';
+  private suggestion = '';
+  private suggestionRevision = 0;
 
   constructor(
     private ctx: UiContext,
@@ -67,6 +71,7 @@ export class MessageComposer {
       { compact: true, draftKey: () => this.agentId },
     );
     this.dictate.el.classList.add('ui-msg__mic');
+    this.dictate.el.addEventListener('click', () => this.clearSuggestion(), { capture: true });
     this.dictate.el.hidden = true;
     this.surface = mountComposerSurface(variant, this.dictate.el, dictationStatus, () => { void this.send(); });
     this.el = this.surface.element;
@@ -78,7 +83,7 @@ export class MessageComposer {
     const field = this.surface.field;
     if (variant === 'terminal') {
       field.id = 'chat-center-message';
-      this.images = new ChatImages(field, this.el, () => this.syncButton());
+      this.images = new ChatImages(field, this.el, () => { this.clearSuggestion(); this.syncButton(); });
       this.surface.row.before(this.images.list);
       this.surface.submit.before(this.images.input, this.images.button);
       this.surface.row.after(this.images.notice);
@@ -92,8 +97,10 @@ export class MessageComposer {
       this.el.append(this.skills.el);
     }
     field.addEventListener('keydown', event => this.onKey(event));
+    field.addEventListener('compositionstart', () => this.clearSuggestion());
     field.addEventListener('focus', () => this.resize());
     field.addEventListener('input', () => {
+      this.clearSuggestion();
       this.delivery.edit(this.agentId, field.value);
       this.resize();
       this.syncButton();
@@ -127,6 +134,7 @@ export class MessageComposer {
 
   private showDraft(key: string, available: boolean): void {
     if (!this.fieldBinding.switchTo(key, available)) return;
+    this.clearSuggestion();
     this.dictate.cancel();
     this.agentId = key;
     this.box.value = available ? this.delivery.draft(key) : '';
@@ -147,6 +155,27 @@ export class MessageComposer {
     if (!this.box.disabled) this.box.focus();
   }
 
+  suggestionStamp(key: string): number | undefined {
+    if (this.variant !== 'terminal' || key !== this.agentId || this.mode.kind !== 'ready' ||
+        !this.ctx.prefs.chatSuggestions || this.officeOffline || this.box.value ||
+        this.images?.has(key) || this.dictate.busy || this.delivery.busy(key)) return;
+    return this.suggestionRevision;
+  }
+
+  showSuggestion(key: string, stamp: number, text: string): void {
+    if (this.suggestionStamp(key) !== stamp || !text || text.length > 180) return;
+    this.suggestion = text;
+    this.surface.showSuggestion(text);
+    this.ctx.announce(tr('Suggestion available. Press Tab to insert it.'));
+  }
+
+  clearSuggestion(): void {
+    this.suggestionRevision++;
+    if (!this.suggestion) return;
+    this.suggestion = '';
+    this.surface.showSuggestion('');
+  }
+
   /** Adds context to the current draft. Only the normal composer can send it. */
   appendDraft(key: string, text: string): boolean {
     if (key !== this.agentId || this.mode.kind !== 'ready' || this.delivery.busy(key)) return false;
@@ -165,6 +194,19 @@ export class MessageComposer {
       e.preventDefault();
       e.stopPropagation();
       return;
+    }
+    if (this.suggestion && this.suggestionStamp(this.agentId) !== undefined) {
+      const prediction = suggestionKey(e);
+      if (prediction) {
+        e.preventDefault();
+        e.stopPropagation();
+        const text = this.suggestion;
+        this.clearSuggestion();
+        if (prediction === 'accept' && this.appendDraft(this.agentId, text)) {
+          this.ctx.announce(tr('Suggestion inserted in the draft.'));
+        }
+        return;
+      }
     }
     const key=composerKey(e);
     if(key.isolate)e.stopPropagation();
@@ -189,6 +231,7 @@ export class MessageComposer {
    * that agent's draft.
    */
   private insertDictated(key: string, text: string): void {
+    if (key === this.agentId) this.clearSuggestion();
     if (key === this.agentId && !this.box.disabled) {
       const box = this.box;
       const caret = writeDictation(box, text, MESSAGE_MAX);
@@ -239,6 +282,7 @@ export class MessageComposer {
     const agent = this.agentId;
     if (this.images?.has(agent) && !this.imageLimits.get(agent)?.bytes) return;
     const raw = this.box.value;
+    if (canSend(raw) || this.images?.has(agent)) this.clearSuggestion();
     await this.delivery.submit(agent, raw, this.provider, () => {
       if (this.agentId !== agent || this.box.value !== raw) return;
       this.box.value = '';

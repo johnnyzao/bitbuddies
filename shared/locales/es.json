@@ -1,4 +1,10 @@
 {
+  "Tab to insert the suggestion": "Tab para insertar la sugerencia",
+  "Suggestion: {0} Press Tab to insert it or Escape to ignore it.": "Sugerencia: {0} Pulsa Tab para insertarla o Escape para ignorarla.",
+  "Suggestion available. Press Tab to insert it.": "Sugerencia disponible. Pulsa Tab para insertarla.",
+  "Suggestion inserted in the draft.": "Sugerencia insertada en el borrador.",
+  "Show reply suggestions": "Mostrar sugerencias de respuesta",
+  "Local suggestions for selected Codex replies. Press Tab to insert one as a draft.": "Sugerencias locales para algunas respuestas de Codex. Pulsa Tab para insertarlas como borrador.",
   "Low effort": "Bajo",
   "Medium effort": "Medio",
   "High effort": "Alto",

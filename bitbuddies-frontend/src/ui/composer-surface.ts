@@ -63,13 +63,26 @@ export function mountComposerSurface(variant: ComposerVariant, microphone: HTMLB
   const hint = h('p', { class: 'ui-msg__hint', hidden: true });
   const tip = terminal ? null : h('p', { class: 'ui-msg__tip', text: composerTip() });
   const receipt = announcement('ui-msg__status');
-  const element = h('div', { class: 'ui-msg ui-msg--' + variant }, hint, row, dictationStatus, receipt, tip);
+  const shortcut = h('small', { class: 'ui-msg__prediction-hint', hidden: true, attrs: { 'aria-hidden': 'true' } },
+    tr('Tab to insert the suggestion'));
+  const element = h('div', { class: 'ui-msg ui-msg--' + variant }, hint, row, shortcut, dictationStatus, receipt, tip);
+  let placeholder = '';
+  let suggestion = '';
 
   return {
     element, field, submit, row,
+    showSuggestion(text: string) {
+      suggestion = text;
+      setAttr(field, 'placeholder', text || placeholder);
+      setAttr(field, 'aria-keyshortcuts', text ? 'Tab Escape' : null);
+      setAttr(field, 'aria-description', text ? tr('Suggestion: {0} Press Tab to insert it or Escape to ignore it.', [text]) : null);
+      field.classList.toggle('has-prediction', !!text);
+      setHidden(shortcut, !text);
+    },
     show({ input, row: visible, hint: explanation, tip: advice }: SurfaceState, microphoneVisible: boolean) {
       field.disabled = input.disabled;
-      setAttr(field, 'placeholder', input.placeholder);
+      placeholder = input.placeholder;
+      setAttr(field, 'placeholder', suggestion || placeholder);
       setAttr(field, 'aria-label', input.label);
       setTitle(field, input.title);
       row.classList.toggle('is-disabled', input.disabled);

@@ -1,0 +1,12 @@
+{
+  "pt-PT": {
+    "mobile": "Podes fazer a mesma verificação na versão móvel?",
+    "reload": "Podes verificar porque é que a lista só atualiza ao recarregar?",
+    "sync": "Podes resumir o que acontece em cada opção quando a ligação cai?"
+  },
+  "en": {
+    "mobile": "Can you run the same check on mobile?",
+    "reload": "Can you check why the list only updates after reloading?",
+    "sync": "Can you compare what each option does when the connection drops?"
+  }
+}

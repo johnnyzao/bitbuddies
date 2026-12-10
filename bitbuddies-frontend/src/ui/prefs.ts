@@ -19,6 +19,7 @@ export interface UiPrefs {
   sounds: SoundSettings;
   /** Browser notification for alerts with hidden tab. */
   browserNotifications: boolean;
+  chatSuggestions: boolean;
   sidebarOpen: boolean;
   feedOpen: boolean;
   /** Hidden accounts in the sidebar (AccountInfo .id). */
@@ -34,6 +35,7 @@ export const DEFAULT_PREFS: UiPrefs = {
   sound: false,
   sounds: DEFAULT_SOUND_SETTINGS,
   browserNotifications: false,
+  chatSuggestions: false,
   sidebarOpen: true,
   feedOpen: true,
   hiddenAccounts: [],
@@ -53,6 +55,13 @@ export function connectOfficePreferences(
   return {
     read: () => snapshot,
     start: apply,
+    syncChatSuggestions() {
+      if (!storage || visit) return;
+      const { chatSuggestions } = loadPrefs(storage);
+      if (snapshot.chatSuggestions === chatSuggestions) return;
+      snapshot = { ...snapshot, chatSuggestions };
+      invalidate();
+    },
     change(patch: Partial<UiPrefs>) {
       snapshot = { ...snapshot, ...patch };
       if (!visit) savePrefs(storage, snapshot);
@@ -77,6 +86,7 @@ const decode: OptionDecoders = {
   sound: toggle,
   sounds: sanitizeSoundSettings,
   browserNotifications: toggle,
+  chatSuggestions: toggle,
   sidebarOpen: toggle,
   feedOpen: toggle,
   hiddenAccounts(input) {
