@@ -44,7 +44,7 @@
 
 Cada sessão aparece como uma personagem na sala do projeto. Abre a ficha de um agente para veres o que está a fazer e acompanha os acontecimentos recentes na **Fita de bits**.
 
-[![Vista geral do escritório em simulação com Claude Code, Codex e Antigravity CLI no Circuito de bits. A Íris, do Antigravity, está no projeto data-pipeline e a Fita de bits mostra atividade recente.](docs/images/readme/escritorio.png)](docs/images/readme/escritorio.png)
+[![Vista noturna do escritório em simulação, com um atalho por motor na barra superior. No Circuito de bits, a Íris do Antigravity CLI está no projeto app-mobile.](docs/images/readme/escritorio.png)](docs/images/readme/escritorio.png)
 
 As capturas desta visita usam o modo de demonstração e dados fictícios. Clica numa imagem para a ver em tamanho original.
 
