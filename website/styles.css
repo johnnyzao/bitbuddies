@@ -1639,6 +1639,17 @@ kbd {
   border-color: var(--bb-action);
 }
 
+.feature-title-with-icon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.feature-title-with-icon img {
+  flex: none;
+  image-rendering: pixelated;
+}
+
 .feature-shot {
   display: block;
 }

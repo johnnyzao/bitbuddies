@@ -16,12 +16,12 @@ export function wallPanelTransform(source: Rect, target: DOMRectReadOnly): strin
   return `translate(${x}px, ${y}px) scale(${source.w / Math.max(1, target.width)}, ${source.h / Math.max(1, target.height)})`;
 }
 
-// The Intelligence Center unfolds from its table: the camera dives into the table, then the window grows
-// with a uniform scale out of a band as tall as the table, and the contents settle in the last third.
+// The Intelligence Center unfolds from the glass cube. The camera approaches first, then the
+// window grows out of a band as tall as the cube, with the contents settling in the last third.
 export const UNFOLD_DIVE = 3.2;
 export const UNFOLD_PANEL_DELAY_MS = Math.round(WALL_PANEL_OPEN_MS * .25);
 export const UNFOLD_PANEL_EASING = 'cubic-bezier(.3,.05,.15,1)';
-// Leaving: the contents fade first, then the window shrinks into the table while the camera returns.
+// Leaving: the contents fade first, then the window shrinks into the cube as the camera returns.
 export const UNFOLD_FADE_MS = 280;
 export const UNFOLD_SHRINK_MS = WALL_PANEL_CLOSE_MS - UNFOLD_FADE_MS;
 
@@ -62,15 +62,15 @@ export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (x:
 export const shrinkEase = cubicBezier(.25, .72, .24, 1);
 
 /**
- * One frame of the shrink toward the table. `table` is where the table is on screen right now, so the
- * window follows it while the camera returns; the window melts into it during the last 30 %.
+ * One frame of the shrink toward the source. It follows the source while the camera returns,
+ * then melts into it during the last 30 %.
  */
-export function shrinkFrame(panel: DOMRectReadOnly, table: Rect, progress: number): { transform: string; opacity: number } {
+export function shrinkFrame(panel: DOMRectReadOnly, source: Rect, progress: number): { transform: string; opacity: number } {
   const e = shrinkEase(progress);
-  const w = panel.width + (table.w - panel.width) * e;
-  const h = panel.height + (table.h - panel.height) * e;
-  const dx = (table.x + table.w / 2 - panel.left - panel.width / 2) * e;
-  const dy = (table.y + table.h / 2 - panel.top - panel.height / 2) * e;
+  const w = panel.width + (source.w - panel.width) * e;
+  const h = panel.height + (source.h - panel.height) * e;
+  const dx = (source.x + source.w / 2 - panel.left - panel.width / 2) * e;
+  const dy = (source.y + source.h / 2 - panel.top - panel.height / 2) * e;
   const sx = w / Math.max(1, panel.width);
   const sy = h / Math.max(1, panel.height);
   return {

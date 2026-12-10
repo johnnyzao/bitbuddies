@@ -4,6 +4,7 @@
 import { officeFixtureOrigin, withOfficeFixture } from './office-fixture-space';
 import { TILE, type ArtModule, type CharacterFrameRequest, type IconName, type Rect, type ScreenMode, type Sprite } from '../../art/api';
 import { isBitBuddiesProcessIcon } from '../../art/bitbuddies-processes';
+import { intelligenceCubeState, intelligenceCubeStrength, type CubeTransition } from '../../art/intelligence-cube';
 import type { SeasonalTheme, WorldOptions } from '../api';
 import type { WorldAssets } from '../assets';
 import type { Camera } from '../camera';
@@ -561,20 +562,29 @@ export class Renderer {
   }
 
   meetingBookRect(areaId: string): Rect | null {
-    const table = this.areas.get(areaId)?.furniture.find(item => item.kind === 'meeting_table');
-    const sprite = table && furnitureSprites(this.art, table)?.base;
-    const book = sprite?.rects?.book;
-    if (!table || !sprite || !book) return null;
-    const origin = officeFixtureOrigin(table, sprite);
-    return { ...book, x: origin.x + book.x, y: origin.y + book.y };
+    return this.meetingTableDetailRect(areaId, 'book');
   }
 
-  meetingTableRect(areaId: string): Rect | null {
+  intelligenceTerminalRect(areaId: string): Rect | null {
+    return this.meetingTableDetailRect(areaId, 'terminal');
+  }
+
+  private intelligenceCube: CubeTransition = { from: 0, to: 0, start: 0, duration: 0 };
+
+  setIntelligenceCube(open: boolean, duration: number): void {
+    const now = performance.now();
+    this.intelligenceCube = {
+      from: intelligenceCubeStrength(this.intelligenceCube, now), to: +open, start: now, duration,
+    };
+  }
+
+  private meetingTableDetailRect(areaId: string, detail: 'book' | 'terminal'): Rect | null {
     const table = this.areas.get(areaId)?.furniture.find(item => item.kind === 'meeting_table');
     const sprite = table && furnitureSprites(this.art, table)?.base;
-    if (!table || !sprite) return null;
+    const rect = sprite?.rects?.[detail];
+    if (!table || !sprite || !rect) return null;
     const origin = officeFixtureOrigin(table, sprite);
-    return { x: origin.x, y: origin.y, w: sprite.canvas.width, h: sprite.canvas.height };
+    return { ...rect, x: origin.x + rect.x, y: origin.y + rect.y };
   }
 
   private readonly signs = new OfficeSignContrast();
@@ -586,7 +596,9 @@ export class Renderer {
 
   private drawFurniture(f: FurnVis, area: AreaVis, scale: number, front: boolean, now: number, decoration: SeasonalFrame): void {
     const { ctx } = this;
-    const state = fixtureFrame(f.kind, f.id, now, this.sim);
+    const state = f.kind === 'meeting_table' && f.variant === 'intelligence'
+      ? intelligenceCubeState(this.intelligenceCube, performance.now(), this.lighting.night > .5)
+      : fixtureFrame(f.kind, f.id, now, this.sim);
     const fs = furnitureSprites(this.art, f, state);
     if (!fs) return;
     const s = front ? fs.front : fs.base;

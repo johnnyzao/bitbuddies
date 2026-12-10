@@ -72,7 +72,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
   debug: WorldDebug;
   meetingBoard: OfficeSurfaceWorld;
   planningBook: OfficeSurfaceWorld;
-  intelligenceTable: OfficeSurfaceWorld;
+  intelligenceTerminal: OfficeSurfaceWorld;
   receptionDesk: OfficeSurfaceWorld;
   reviewScreen: ReviewScreenWorld;
   setOfficePlayer(player: OfficePlayer | null): void;
@@ -309,6 +309,8 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
       },
   });
 
+  const intelligenceTerminal = officeSurface(() => current.renderer.intelligenceTerminalRect(INTELLIGENCE_ID));
+
   return {
     select: (sel, opts) => interaction.select(sel, !!opts?.focus),
     getSelection: () => interaction.selection,
@@ -417,7 +419,18 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
     },
     meetingBoard: officeSurface(() => current.renderer.whiteboardFrameRect(PLANNING_ID)),
     planningBook: officeSurface(() => current.renderer.meetingBookRect(PLANNING_ID)),
-    intelligenceTable: officeSurface(() => current.renderer.meetingTableRect(INTELLIGENCE_ID)),
+    intelligenceTerminal: {
+      ...intelligenceTerminal,
+      approach(target, duration, dive) {
+        const renderer = current.renderer;
+        const restore = intelligenceTerminal.approach(target, duration, dive);
+        renderer.setIntelligenceCube(true, duration * .57);
+        return ms => {
+          renderer.setIntelligenceCube(false, ms);
+          restore(ms);
+        };
+      },
+    },
     receptionDesk: officeSurface(() => {
       const desk = current.sim.building.core.find(area => area.id === RECEPTION_ID)?.furniture.find(item => item.kind === 'reception_desk');
       return desk ? { x: desk.tx * TILE, y: desk.ty * TILE - TILE, w: 2 * TILE, h: TILE } : null;

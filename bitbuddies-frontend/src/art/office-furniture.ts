@@ -1,6 +1,7 @@
 import { officeFurniture } from '../../../identity/assets/workspace/concept/catalogo/mobiliario-astra-escritorio.js';
 import { commonFurniture } from '../../../identity/assets/workspace/concept/catalogo/mobiliario-astra-comum.js';
 import type { FurnitureKind, FurnitureSprites, Rect, Sprite } from './api';
+import { drawIntelligenceCubeOnTable, INTELLIGENCE_CUBE_HEADROOM } from './intelligence-cube';
 import { FURNITURE } from './office-fixture-catalog';
 
 type Footprint = readonly [width: number, height: number, bottom: number];
@@ -45,7 +46,8 @@ export function officeFurnitureFit(kind: FurnitureKind, option?: string, state?:
   const count = DETAILS[kind] ?? 1;
   const value = Number.isFinite(seed) ? Math.floor(seed!) : 0;
   const detail = (value % count + count) % count;
-  const phase = Math.max(0, Math.min((definition.states ?? 1) - 1, Number.isFinite(state) ? Math.floor(state!) : 0));
+  const stateCount = (variant && definition.variantStates?.[variant]) || definition.states || 1;
+  const phase = Math.max(0, Math.min(stateCount - 1, Number.isFinite(state) ? Math.floor(state!) : 0));
   const footprint = (kind === 'plant_tall' ? TALL_PLANT[variant ?? '']?.[detail] : FIT[kind]?.[variant ?? '']) ?? FOOTPRINT[kind];
   return { variant, detail, phase, footprint };
 }
@@ -140,15 +142,18 @@ function draw(kind: FurnitureKind, fit: ReturnType<typeof officeFurnitureFit>): 
   const [native, painter] = layer(drawing.width, drawing.height);
   drawing.paint(painter, 0, 0, variant, phase, detail);
   glassOrDial(painter, kind);
-  const [canvas, ctx] = layer(width, height);
-  ctx.drawImage(native, 0, 0, width, height);
+  const intelligence = kind === 'meeting_table' && variant === 'intelligence';
+  const headroom = intelligence ? INTELLIGENCE_CUBE_HEADROOM : 0;
+  const [canvas, ctx] = layer(width, height + headroom);
+  ctx.drawImage(native, 0, headroom, width, height);
   const x = (n: number) => Math.round(n * width / drawing.width);
   const y = (n: number) => Math.round(n * height / drawing.height);
   const transform = (r: Rect): Rect => ({ x: x(r.x), y: y(r.y), w: Math.max(1, x(r.x + r.w) - x(r.x)), h: Math.max(1, y(r.y + r.h) - y(r.y)) });
   const areas = kind === 'desk' ? { screen: { x: monitorAt[detail] + 3, y: 2, w: 16, h: 7 } }
     : kind === 'meeting_table' && detail === 0 ? { book: meetingBook } : windows[kind];
-  const rects = areas && Object.fromEntries(Object.entries(areas).map(([id, r]) => [id, transform(r)]));
-  const ax = Math.floor(width / 2), ay = height - bottom;
+  const ax = Math.floor(width / 2), ay = height + headroom - bottom;
+  const rects = intelligence ? { terminal: drawIntelligenceCubeOnTable(ctx, ax, phase) }
+    : areas && Object.fromEntries(Object.entries(areas).map(([id, r]) => [id, transform(r)]));
   const base = { canvas, ax, ay, rects };
   const mask = foreground(kind, variant, phase);
   if (!mask.length) return { base };

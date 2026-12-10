@@ -106,9 +106,11 @@ A sobreposição e os píxeis alterados precisam de imagens com o mesmo tamanho.
 
 ### 🛰️ Sala de Inteligência
 
+[![Cubo de vidro pixel art com um cérebro de bits em cima da mesa da Sala de Inteligência.](docs/images/readme/inteligencia-cubo.png)](docs/images/readme/inteligencia-cubo.png)
+
 [![Central de Inteligência em modo Revisão cruzada, com participantes selecionados, um pedido preparado, a escolha do coordenador e um cartão de aprovação na coluna direita.](docs/images/readme/inteligencia.png)](docs/images/readme/inteligencia.png)
 
-A **Central de Inteligência** abre a partir da Sala de Inteligência, da barra do escritório ou do botão **Enviar a todos** na Central de Projetos. Quando a abres pela mesa da sala, a câmara aproxima-se e a Central desdobra-se. Ao fechar, a janela volta a recolher para a mesa. Em ecrãs largos, a Central ocupa **1440 × 810 px**, tal como a TV da Sala de Revisão.
+Para abrir a **Central de Inteligência** na sala, clica no cubo de vidro com o cérebro de bits em cima da mesa. O cérebro sobe dentro do cubo enquanto a câmara se aproxima. A Central abre a partir do cubo e volta a recolher para ele ao fechar. A Central continua acessível pela barra do escritório e pelo botão **Enviar a todos** na Central de Projetos. Em ecrãs largos, ocupa **1440 × 810 px**, tal como a TV da Sala de Revisão.
 
 Escolhe os participantes, define um coordenador e envia o mesmo pedido a todas as sessões selecionadas num destes modos.
 

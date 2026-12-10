@@ -8,7 +8,7 @@ export const INTELLIGENCE_ID = 'core:inteligencia';
 
 /**
  * The Intelligence room takes the first southern project slot, beside Planning, so it never covers a project.
- * It is built only from approved office fixtures: a briefing table, a monitor wall and the archive shelves.
+ * The briefing table carries the Intelligence Center's glass cube.
  */
 export function layoutIntelligence(): AreaLayout {
   const rect = slotRect(INTELLIGENCE_SLOT);
@@ -28,7 +28,7 @@ export function layoutIntelligence(): AreaLayout {
   b.furn('filing_cabinet', 14, 2);
   b.furn('floor_lamp', 14, 6);
   b.furn('plant_tall', 1, 6, 'monstera');
-  b.furn('meeting_table', 6, 7, 'standard', { dx: TILE / 2 });
+  b.furn('meeting_table', 6, 7, 'intelligence', { dx: TILE / 2 });
   b.block(9, 7, 1, 2);
   for (const x of [6, 8]) {
     b.seat('meeting_seat', 'office_chair_front', x, 6, 'down', 'blue', { dx: TILE / 2 });

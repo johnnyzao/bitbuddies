@@ -1,7 +1,7 @@
-.ui-meeting-launch.ic-table-launch { min-width: 0; min-height: 0; }
-.ic-table-launch::after { content: none; }
+.ui-meeting-launch.ic-terminal-launch { min-width: 0; min-height: 0; }
+.ic-terminal-launch::after { content: none; }
 @media (pointer: coarse) {
-  .ui-meeting-launch.ic-table-launch { min-width: 44px; min-height: 44px; }
+  .ui-meeting-launch.ic-terminal-launch { min-width: 44px; min-height: 44px; }
 }
 
 /* Brain of bits: body, 0 and 1 follow the palette roles in Day and Night. */

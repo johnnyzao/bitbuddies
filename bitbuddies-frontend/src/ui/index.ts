@@ -197,7 +197,7 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
   const owner = source.kind === 'owner' ? Object.assign(ctx, { store: source.store }) : undefined;
   topbar = new TopBar(ctx, owner && source.kind === 'owner' ? {
     ctx: owner, fromCircuit: source.fromCircuit, circuit, planningBook: world.planningBook,
-    intelligenceTable: world.intelligenceTable, focusVisitor: world.focusVisitor,
+    intelligenceTerminal: world.intelligenceTerminal, focusVisitor: world.focusVisitor,
     openChats: chatWindow ? undefined : () => {
       openNamedTab(CHAT_WINDOW_NAME, chatWindowUrl(undefined, owner.store.mock));
     },

@@ -96,6 +96,8 @@ A Sala de Planeamento fica do outro lado do corredor. A entrada central liga à 
 
 O livro aberto em cima da mesa é um atalho para a Central de Projetos. Usa a aproximação do quadro, centrada no livro, e devolve a câmara à vista anterior ao fechar. A Central continua acessível pela barra do escritório.
 
+Na Sala de Inteligência, o cubo de vidro aprovado (variante D do estudo «O que abre a Central?») substitui o monitor sobre a mesa. O cubo apoia-se na mesma linha do tampo e conserva as três faces translúcidas em Dia e em Noite. O cérebro de bits do menu sobe dois píxeis dentro do vidro durante a aproximação. O contorno de interação e a abertura e fecho da janela seguem o cubo. [Desenho na grelha nativa](../../../bitbuddies-frontend/src/art/intelligence-cube.ts)
+
 ### Cartões de quota
 
 As quotas aparecem a meio do espaço entre a câmara centrada e o controlo no canto direito. Um clique num ícone de quota abre o cartão da conta. Em ecrãs estreitos os ícones passam para a segunda fila, à direita da câmara. O Circuito de bits e a Fita de bits ficam sozinhos no rodapé.

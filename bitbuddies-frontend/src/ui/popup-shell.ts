@@ -136,7 +136,7 @@ export class PopupShell {
     }, () => {});
   }
 
-  /** Contents fade first; then the window follows the table on screen while the camera returns, and melts into it. */
+  /** Contents fade first, then the window follows the source on screen as the camera returns. */
   private leaveIntoSurface(finishClose: () => void): void {
     this.motion?.cancel();
     this.motion = undefined;

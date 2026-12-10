@@ -228,18 +228,18 @@ export class IntelligenceCenter {
     });
   }
 
-  mountTable(table: OfficeSurfaceWorld): void {
+  mountTerminal(terminal: OfficeSurfaceWorld): void {
     const label = tr('Intelligence Center');
     const launch = h('button', {
       type: 'button',
-      class: 'ui-meeting-launch ic-table-launch',
+      class: 'ui-meeting-launch ic-terminal-launch',
       title: label,
       hidden: true,
       attrs: { 'aria-label': label, 'aria-haspopup': 'dialog', 'aria-controls': this.el.id },
     });
     mountOfficeSurface(this.ctx.root, launch);
     let position: Rect | null = null;
-    table.onPosition(rect => {
+    terminal.onPosition(rect => {
       const previous = position;
       position = rect;
       setHidden(launch, !position);
@@ -254,7 +254,7 @@ export class IntelligenceCenter {
       launch.style.setProperty('--meeting-asset-h', `${height}px`);
     });
     launch.addEventListener('click', () => {
-      if (position) this.open({ rect: position, approach: table.approach, track: () => position });
+      if (position) this.open({ rect: position, approach: terminal.approach, track: () => position });
     });
   }
 

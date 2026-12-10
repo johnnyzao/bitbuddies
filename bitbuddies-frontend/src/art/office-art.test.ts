@@ -29,7 +29,8 @@ describe('office art contract', () => {
         expect(officeFurnitureFit(kind, variant, -1, NaN).phase).toBe(0);
         const fit = officeFurnitureFit(kind, variant, 100, -619);
         expect(fit.variant).toBe(variant);
-        expect(fit.phase).toBe((definition.states ?? 1) - 1);
+        const stateCount = (variant && definition.variantStates?.[variant]) || definition.states || 1;
+        expect(fit.phase).toBe(stateCount - 1);
         expect(fit.detail).toBeGreaterThanOrEqual(0);
         const [width, height, bottom] = fit.footprint;
         expect(width).toBeGreaterThan(0);

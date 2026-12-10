@@ -455,7 +455,11 @@ const meetingTable = sprite(91,33,(g,variant,seed) => {
     rect(oak,x,1,1,18);
     for(const y of [3,16]) rect(umber,x-1,y,2);
   }
-  if(seed%2){
+  if(variant==="intelligence"){
+    // Leave the middle of the worktop clear for the Intelligence Center's glass cube.
+    notebook(g,10,7,petrol);
+    stamp(72,4,cup);
+  } else if(seed%2){
     // Meeting of materials with samples of burel, enamel and ash.
     for(const [x,y,cover] of [[17,4,petrol],[25,8,clay],[37,5,blue],[56,9,brass]]) notebook(g,x,y,cover);
     stamp(72,4,cup);

@@ -1,3 +1,5 @@
+import { INTELLIGENCE_CUBE_PHASES } from './intelligence-cube';
+
 type Mount = 'floor' | 'wall';
 type Placement = 'solid' | 'seat' | 'wall';
 
@@ -8,9 +10,10 @@ export interface FurnitureDef {
   seat?: boolean;
   variants?: readonly string[];
   states?: number;
+  variantStates?: Readonly<Record<string, number>>;
 }
 
-type Finish = Pick<FurnitureDef, 'variants' | 'states'>;
+type Finish = Pick<FurnitureDef, 'variants' | 'states' | 'variantStates'>;
 
 function fixture(placement: Placement, w = 1, h = 1, finish?: Finish): FurnitureDef {
   const isWall = placement === 'wall';
@@ -53,7 +56,10 @@ const fixtures = {
   desk: solid(2, 1, worktops),
   desk_back: solid(2, 1, worktops),
   filing_cabinet: solid(),
-  meeting_table: solid(3, 2, finishes('standard', 'oak')),
+  meeting_table: solid(3, 2, {
+    ...finishes('standard', 'oak', 'intelligence'),
+    variantStates: { intelligence: INTELLIGENCE_CUBE_PHASES * 2 },
+  }),
   office_chair: seating(1, upholstery),
   office_chair_front: seating(1, upholstery),
   printer: solid(),

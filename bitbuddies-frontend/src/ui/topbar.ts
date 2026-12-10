@@ -78,12 +78,12 @@ export class TopBar implements UiComponent {
     fromCircuit: boolean;
     circuit?: { readonly arrivedFromStreet: boolean; show(): Promise<void> };
     planningBook: OfficeSurfaceWorld;
-    intelligenceTable: OfficeSurfaceWorld;
+    intelligenceTerminal: OfficeSurfaceWorld;
     focusVisitor(): void;
     openChats?: () => void;
   }) {
     const { visit, signal } = ctx;
-    const { fromCircuit, circuit, planningBook, intelligenceTable } = owner ?? {};
+    const { fromCircuit, circuit, planningBook, intelligenceTerminal } = owner ?? {};
     const mark = brandMark(32);
 
     this.counters = new OfficeCounterBoard(ctx);
@@ -137,7 +137,7 @@ export class TopBar implements UiComponent {
     if (owner) {
       this.intelligence = new IntelligenceCenter(owner.ctx);
       ctx.root.append(this.intelligence.el);
-      if (intelligenceTable) this.intelligence.mountTable(intelligenceTable);
+      if (intelligenceTerminal) this.intelligence.mountTerminal(intelligenceTerminal);
       this.projects = new ProjectCenter(owner.ctx, new CodexWorkspace(owner.ctx), draft => this.intelligence?.open(undefined, draft));
       ctx.root.append(this.projects.el);
       if (planningBook) this.projects.mountBook(planningBook);
