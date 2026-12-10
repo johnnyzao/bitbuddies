@@ -24,10 +24,6 @@ Este roadmap acompanha o BitBuddies na pasta `bitbuddies`.
 | V2-CLAUDE-CODE-MACOS | Suportar sessões externas do Claude Code em macOS | Futuro | Implementar e verificar num Mac o encerramento e a retoma de uma sessão externa de teste. Validar a identidade do processo, a recusa de registos desatualizados e a continuação do mesmo histórico. |
 | V2-SERVIDOR-REMOTO | Usar o escritório a partir de outra máquina e alojá-lo num servidor | Fase 1 em curso · acesso completo e previews feitos · ações do host inventariadas e por implementar · falta o ensaio de outra máquina | Três fases: previews no painel e cliente remoto completo; executores remotos com escolha de onde corre cada agente; escritório alojado em contentor por pessoa e cidade da empresa no Circuit. O painel de previews por proxy é o alicerce comum. [Proposta e critérios](#v2-servidor-remoto--escritório-remoto-e-alojado) |
 
-## Entregas concluídas
-
-- **V2-WEBSITE-FEATURES · Concluído e publicado.** A [visita ao BitBuddies](https://johnnyzao.github.io/bitbuddies/) liga o diorama às salas, ao Centro de chats, ao Circuit e à Cave. Inclui demonstrações e a apresentação com a faísca dos Bits. O [README](README.md) segue o mesmo percurso, com capturas e atalhos para a demonstração e a instalação.
-
 ## V2-CHAT-PREVIEW-LIVE · Pré-visualização web interativa
 
 Abrir uma página, protótipo ou jogo web que o agente está a construir dentro do Centro de chats, experimentar o que está a correr e pedir uma alteração apontando para aquilo que se vê. A pessoa continua na mesma conversa enquanto o agente trabalha e confirma o resultado no mesmo ecrã, na rota e no estado em que encontrou o problema. A pré-visualização fica ligada ao projeto e à sessão que a publicou.
