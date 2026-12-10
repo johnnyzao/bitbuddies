@@ -5,6 +5,7 @@ import { tr } from '../../../shared/i18n';
 import { onHost, ownerAccess } from '../net/access';
 import { applyIcon } from './circuit-icons';
 import { linkPath, previewAddress, previewFace, previewsFor, readPageReport, type PageReport, type PreviewFace, type PreviewScope } from './chat-preview-model';
+import { PreviewRequest } from './chat-preview-request';
 import type { UiContext } from './context';
 import { h, iconButton, setAttr, setHidden, setText, setTitle } from './dom';
 import { ICONS, type IconKey } from './icons';
@@ -177,6 +178,7 @@ export class ChatPreview {
   private readonly retryButton: HTMLButtonElement;
   private readonly cover: HTMLElement;
   private readonly stage: HTMLElement;
+  private readonly request: PreviewRequest;
   private readonly buttons: Record<'back' | 'forward' | 'reload' | 'external' | 'expand', HTMLButtonElement>;
   private readonly chatTab: HTMLButtonElement;
   private readonly pageTab: HTMLButtonElement;
@@ -197,8 +199,10 @@ export class ChatPreview {
   private wasReady = false;
   private turn = 0;
   private reloadTimer?: ReturnType<typeof setTimeout>;
+  private scope?: PreviewScope;
+  private writable = false;
 
-  constructor(private readonly ctx: UiContext, private readonly layoutChanged: () => void) {
+  constructor(private readonly ctx: UiContext, private readonly layoutChanged: () => void, append: (session: string, text: string) => boolean) {
     this.feed = new PreviewFeed(() => ctx.invalidate(), () => ctx.store.mock);
     const tool = (icon: IconKey, label: string, click: () => void) => iconButton(ICONS[icon], label, click, 'ui-icon-btn--sm');
     this.buttons = {
@@ -218,7 +222,21 @@ export class ChatPreview {
         tool('close', tr('Close the preview'), () => this.close())),
       h('div', { class: 'ui-chat-preview__tools' }, this.buttons.back, this.buttons.forward, this.buttons.reload, this.place, this.buttons.external),
       this.stage);
-    const tab = (label: string, view: 'chat' | 'page') => h('button', { type: 'button', text: label, on: { click: () => { this.view = view; this.sync(); } } });
+    this.request = new PreviewRequest(this.stage, (session, text) => {
+      if (this.scope?.sessionId !== session || !this.writable) return false;
+      if (this.full || this.narrow) {
+        this.full = false;
+        this.view = 'chat';
+        this.sync();
+      }
+      return append(session, text);
+    }, ctx.signal);
+    this.stage.before(this.request.controls);
+    const tab = (label: string, view: 'chat' | 'page') => h('button', { type: 'button', text: label, on: { click: () => {
+      if (view === 'chat') this.request.pause();
+      this.view = view;
+      this.sync();
+    } } });
     this.chatTab = tab(tr('Conversation'), 'chat');
     this.pageTab = tab(tr('Page'), 'page');
     this.tabs = h('nav', { class: 'ui-chat-preview__tabs', hidden: true, attrs: { 'aria-label': tr('Conversation and page') } }, this.chatTab, this.pageTab);
@@ -252,7 +270,10 @@ export class ChatPreview {
   get layout(): PreviewLayout { return { open: this.open, narrow: this.narrow }; }
 
   /** Paints the previews of this conversation and returns their cards with the moment each one appeared. */
-  render(scope: PreviewScope | undefined): { el: HTMLElement; at: number }[] {
+  render(scope: PreviewScope | undefined, writable: boolean): { el: HTMLElement; at: number }[] {
+    if (this.scope?.sessionId !== scope?.sessionId) this.forget();
+    this.scope = scope;
+    this.writable = writable;
     this.shown = previewsFor(this.feed.read(), scope);
     for (const [id, card] of this.cards) if (!this.shown.some(preview => preview.id === id)) {
       card.el.remove();
@@ -287,6 +308,7 @@ export class ChatPreview {
 
   escape(): boolean {
     if (!this.open || (this.narrow && this.view === 'chat')) return false;
+    if (this.request.escape()) return true;
     if (this.full && !this.narrow) {
       this.full = false;
       this.sync();
@@ -311,6 +333,7 @@ export class ChatPreview {
 
   /** Hides the page without unloading it, so opening it again finds it as it was. */
   private close(): void {
+    this.request.pause();
     this.open = this.full = false;
     this.view = 'chat';
     this.sync();
@@ -319,6 +342,7 @@ export class ChatPreview {
 
   private forget(): void {
     this.turn++;
+    this.request.bind(undefined);
     clearTimeout(this.reloadTimer);
     this.frame?.remove();
     this.frame = this.selected = undefined;
@@ -366,6 +390,12 @@ export class ChatPreview {
     this.buttons.reload.disabled = !live;
     this.buttons.external.disabled = !ready;
     setHidden(this.cover, live);
+    this.request.bind(this.scope && {
+      session: this.scope.sessionId, preview: preview.id, label: preview.label, address: address(preview),
+      route: this.bridged ? this.page.route : undefined, frame: this.frame, origin: this.origin,
+      available: live && !!this.frame && !this.reloading,
+      inspectable: this.bridged && this.page.annotation === true, writable: this.writable,
+    });
     if (live) return;
     const starting = preview.state === 'starting';
     setHidden(this.coverArt, !starting);
@@ -394,8 +424,18 @@ export class ChatPreview {
       if (turn !== this.turn) return;
       this.origin = new URL(url).origin;
       const frame = h('iframe', { attrs: { title: tr('Previewed page'), src: url, sandbox: SANDBOX, allow: 'autoplay; clipboard-write; fullscreen; gamepad', referrerpolicy: 'no-referrer' } });
-      // Only the first load: after that a blank error page would also count as a finished reload.
-      frame.addEventListener('load', () => this.settle(turn), { once: true });
+      frame.addEventListener('load', () => {
+        if (turn !== this.turn || this.frame !== frame) return;
+        // Every document must prove its own bridge. A navigation can leave the frame on a page
+        // that blocks our script, or at another origin.
+        const first = !frame.dataset.loaded;
+        frame.dataset.loaded = 'true';
+        this.bridged = false;
+        this.request.pageChanged();
+        if (first) this.settle(turn);
+        this.move('hello');
+        this.ctx.invalidate();
+      });
       if (this.frame) this.frame.replaceWith(frame);
       else this.stage.prepend(frame);
       this.frame = frame;
@@ -413,7 +453,7 @@ export class ChatPreview {
     this.ctx.invalidate();
   }
 
-  private move(step: 'back' | 'forward' | 'reload'): void {
+  private move(step: 'back' | 'forward' | 'reload' | 'hello'): void {
     if (this.origin) this.frame?.contentWindow?.postMessage({ bitbuddiesPreview: step }, this.origin);
   }
 
@@ -431,6 +471,7 @@ export class ChatPreview {
 
   private hear(event: MessageEvent): void {
     if (!this.frame || event.source !== this.frame.contentWindow || event.origin !== this.origin) return;
+    if (this.request.hear(event.data)) return;
     const report = readPageReport(event.data);
     if (!report) return;
     this.page = report;

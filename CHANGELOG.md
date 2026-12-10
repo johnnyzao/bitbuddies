@@ -8,6 +8,10 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- Na **Pré-visualização web**, **Ajustar** permite experimentar texto, tamanho e tipo de letra, cor, espaçamento entre letras e opacidade em elementos compatíveis, desfazer a experiência e juntar ao pedido os valores antes/depois. **Comparar revisões** põe duas capturas lado a lado, sobrepõe-nas ou assinala os píxeis que mudaram. Os pontos do pedido podem ser marcados como revistos no mesmo separador.
+
+- No painel de **Pré-visualização web**, **Pedir alterações** deixa marcar um elemento, uma área (incluindo canvas) ou a vista inteira. Revê os comentários e o contexto de cada marcação e junta-os à mensagem da mesma sessão. Podes anexar e retirar uma captura no compositor quando a sessão aceitar imagens. Se não puderes enviar por ali, o resumo pode ser copiado.
+
 - O website mostra o quadro de Planeamento, a TV de Revisão e o Centro de chats em gravações curtas do BitBuddies. A rua do Circuit fica no diorama, e o elevador desce agora à Cave, onde estão o arranque rápido e as perguntas frequentes.
 
 - As sessões iniciadas fora do BitBuddies passam a conversar com paridade no **Centro de chats** em todos os motores. No **Antigravity**, a porta ativa é escrita em `~/.bitbuddies/antigravity-hook.json`, e sessões externas paradas no prompt (ou com imagens/troca de modelo) são retomadas por `agy acp` (`session/resume`) preservando o histórico local do `brain`, enquanto turnos ativos no terminal continuam a receber texto pelo hook. No **Codex**, sessões externas em projetos conhecidos passam a aceitar imagens e escolha de modelo/esforço via `thread/resume` quando paradas. No **Claude Code**, sessões externas ligadas pelo plugin `bitbuddies-messages` aplicam `/model` e `/effort` antes de enviar a mensagem e recebem imagens gravadas em pasta privada no host para leitura com `Read`.

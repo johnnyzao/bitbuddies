@@ -184,6 +184,8 @@ Ao escolher **Codex**, o botão **Esforço** mostra os níveis que o modelo do p
 
 Numa conversa do **Centro de Chats** que aceite mensagens, escreve `$` no **Codex** ou `/` no início da mensagem no **Claude Code** e no **Antigravity**. O seletor mostra as skills que essa conversa pode usar. Percorre a lista com as setas, escolhe com Enter ou Tab, acrescenta os argumentos e envia. No Claude Code, usa o plugin `bitbuddies-messages` 1.0.4 ou mais recente para incluir sessões em segundo plano sem terminal aberto. No Antigravity, a sessão precisa de ter sido iniciada pelo BitBuddies.
 
+Se a conversa tiver uma **Pré-visualização web**, abre-a ao lado do chat. Usa **Pedir alterações** para marcar o que queres mudar e **Ajustar** para experimentar mudanças reversíveis num elemento. **Comparar revisões** usa duas capturas que escolhas e permite assinalar os pontos revistos. A experiência não edita o código nem envia capturas automaticamente.
+
 ## Regras do escritório
 
 ### Projetos, salas e sessões

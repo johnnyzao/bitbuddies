@@ -147,6 +147,17 @@ export class MessageComposer {
     if (!this.box.disabled) this.box.focus();
   }
 
+  /** Adds context to the current draft. Only the normal composer can send it. */
+  appendDraft(key: string, text: string): boolean {
+    if (key !== this.agentId || this.mode.kind !== 'ready' || this.delivery.busy(key)) return false;
+    const draft = [this.box.value.trimEnd(), text].filter(Boolean).join('\n\n');
+    if (!canSend(draft)) return false;
+    this.box.value = draft;
+    this.box.setSelectionRange(draft.length, draft.length);
+    this.box.dispatchEvent(new Event('input'));
+    return true;
+  }
+
   // ---------------------------------------------------------------- internos
 
   private onKey(e: KeyboardEvent): void {

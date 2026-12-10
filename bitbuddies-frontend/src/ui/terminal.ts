@@ -233,7 +233,12 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const open = (id: string) => ctx.terminals?.open(id);
     this.navigation = new ChatNavigation(open);
     this.monitor = new ChatMonitor(ctx, open, this.windowed);
-    this.preview = new ChatPreview(ctx, () => this.layout());
+    this.preview = new ChatPreview(ctx, () => this.layout(), (session, text) => {
+      const target = this.target;
+      if (!target || this.previewScope(target)?.sessionId !== session || !this.composer.appendDraft(target.id, text)) return false;
+      this.composer.focus();
+      return true;
+    });
     this.footer = new TranscriptFooter(() => this.updateFooter());
     this.composer = new MessageComposer(ctx, 'terminal', {
       onEscape: () => this.viewport.focus(), chooseModel: this.windowed, pauseWhenOfficeDisconnects: this.windowed,
@@ -409,7 +414,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.tabs.render(live?.id ?? null);
     this.navigation.render(this.tabs.sessions, live ?? (target.type === 'live' ? this.latestAgent : undefined));
     this.actions?.render(live ?? null);
-    this.composer.render(live, target.id);
+    const composer = this.composer.render(live, target.id);
     this.permission?.render(live);
     const permission = this.permission?.visible ? this.permission.el : undefined;
     const question = permission ? undefined : this.question.render(live);
@@ -419,7 +424,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const starting = target.type === 'starting-codex' && !target.launch.error;
     this.viewport.setLiveThinking((working && (this.connection === 'open' || (this.windowed && disconnected))) || (this.windowed && starting),
       live?.name ?? tr('The agent'));
-    this.viewport.presentCards(this.preview.render(this.previewScope(target)));
+    this.viewport.presentCards(this.preview.render(this.previewScope(target), composer === 'ready'));
     this.updateFooter(live);
     const title = target.type === 'archive' ? target.session.title?.trim() || tr('Untitled session')
       : target.type === 'starting-codex' ? target.launch.project : this.latestAgent?.title?.trim() || this.latestAgent?.name || '';

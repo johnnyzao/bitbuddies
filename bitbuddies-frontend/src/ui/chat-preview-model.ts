@@ -26,14 +26,15 @@ export interface PageReport {
   route: string;
   back: boolean;
   forward: boolean;
+  annotation?: boolean;
 }
 
 /** Reads what the previewed page says about itself. The page is the agent's code: nothing in it is trusted. */
 export function readPageReport(data: unknown): PageReport | undefined {
   if (typeof data !== 'object' || data === null) return;
-  const { bitbuddiesPreview: route, back, forward } = data as Record<string, unknown>;
+  const { bitbuddiesPreview: route, back, forward, annotation } = data as Record<string, unknown>;
   if (typeof route !== 'string' || !route.startsWith('/') || route.startsWith('//') || route.length > 2000) return;
-  return { route, back: back === true, forward: forward === true };
+  return { route, back: back === true, forward: forward === true, ...(annotation === true && { annotation: true }) };
 }
 
 /** The route as the office accepts it in a link: printable ASCII, without the fragment the server never sees. */
