@@ -364,6 +364,13 @@ function applyStaticTranslations() {
   setText('day-title', c.day.title);
   setHtml('day-copy', c.day.copy);
 
+  for (const [prefix, feature] of [['transfer', c.workTransfer], ['reception', c.reception]]) {
+    setText(prefix + '-title', feature.title);
+    setHtml(prefix + '-copy', feature.copy);
+    document.getElementById(prefix + '-shot').alt = feature.shotAlt;
+    document.getElementById(prefix + '-shot-link').setAttribute('aria-label', feature.shotLink);
+  }
+
   setText('circuit-title', c.circuit.title);
   setText('circuit-copy', c.circuit.copy);
 
@@ -637,7 +644,7 @@ function changeFloorFromStage(delta) {
   if (!OFFICE_FLOORS.includes(floor)) return;
   goToFloorAndPoint(floor, state.visitor.x);
   if (floor === 0) scrollToRightTarget('sec-start');
-  if (floor === 1 && delta > 0) scrollToRightTarget('sec-circuit');
+  if (floor === 1) scrollToRightTarget('sec-reception');
 }
 
 function clampWalkX(x) {
@@ -1835,7 +1842,7 @@ worldCanvas.addEventListener('click', (e) => {
       4: pt.x >= 228 ? 'sec-p4-rooms' : 'sec-hero',
       3: 'sec-engines',
       2: 'sec-central',
-      1: 'sec-circuit',
+      1: pt.x >= 312 ? 'sec-circuit' : 'sec-reception',
       0: pt.x >= 250 ? 'sec-faq' : 'sec-start',
     };
     if (floorSectionMap[clickedFloor]) {
@@ -1885,7 +1892,7 @@ window.addEventListener('keydown', (e) => {
 
   if (/^Digit[0-4]$/.test(e.code)) {
     const fl = Number(e.code.replace('Digit', ''));
-    const floorSectionMap = { 4: 'sec-hero', 3: 'sec-engines', 2: 'sec-central', 1: 'sec-circuit', 0: 'sec-start' };
+    const floorSectionMap = { 4: 'sec-hero', 3: 'sec-engines', 2: 'sec-central', 1: 'sec-reception', 0: 'sec-start' };
     syncStageToTarget({ mode: 'office', floor: fl, x: 180 });
     scrollToRightTarget(floorSectionMap[fl]);
     return;

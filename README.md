@@ -35,6 +35,7 @@
 | Ver quem está a trabalhar ou à espera de mim | [O escritório em ação](#em-ação) |
 | Falar com agentes, rever pedidos ou abrir uma página ao lado da conversa | [Centro de chats](#centro-de-chats) |
 | Planear, rever entregas ou coordenar vários agentes | [Salas de trabalho](#salas-de-trabalho) |
+| Copiar o resumo do dia ou passar contexto a outra sessão | [Caderno da Receção](#caderno-da-receção) · [Passar trabalho](#passar-trabalho) |
 | Passear na rua partilhada | [BitBuddies Circuit](#bitbuddies-circuit) |
 
 ## Em ação
@@ -115,18 +116,23 @@ Cada agente mantém a sua própria sessão. O BitBuddies distribui o pedido e, q
 
 [Ver o cubo na sala](docs/images/readme/inteligencia-cubo.png) · [Ir ao destaque no website](https://johnnyzao.github.io/bitbuddies/#p4-room-intelligence)
 
-### 🧾 Passagem de Turno e Boletim
+### Passar trabalho
 
-<table>
-  <tr>
-    <td width="52%"><a href="docs/images/readme/passagem-turno.png"><img src="docs/images/readme/passagem-turno.png" alt="Janela Passagem de Turno com um pedido de permissão por responder e o resumo da atividade agrupado por projeto." /></a></td>
-    <td>
-      <b>Passagem de Turno.</b> Abre-a na Receção ou em <b>Mais ferramentas</b>. Mostra os pedidos por responder, a atividade por projeto e as entregas desde a última consulta, com atalhos para as sessões.<br /><br />
-      O <b>Boletim</b> continua a reunir os pedidos pendentes. Usa <b>Próximo pedido</b> (<kbd>P</kbd> ou <kbd>Alt</kbd>+<kbd>J</kbd>) para passar ao seguinte. A janela flutuante do <b>Mini-Boletim</b> foi removida.
-      <br /><br />Quando uma sessão de <b>Codex</b>, <b>Claude Code</b> ou <b>Antigravity</b> atinge o limite de tokens, aparece uma folha azul pulsante por cima do agente, separada dos pedidos de aprovação. Abre o sinal <b>Estou cansado…</b> para rever o contexto antes de o passar a uma sessão nova do mesmo motor e projeto. O limite começa nos 400 000 tokens e pode ser alterado nas Definições. <a href="docs/images/readme/passar-trabalho-sinal.png">Ver o sinal no escritório</a> · <a href="docs/images/readme/passar-trabalho.png">Ver a revisão do contexto</a>.
-    </td>
-  </tr>
-</table>
+Quando uma sessão de **Codex**, **Claude Code** ou **Antigravity** atinge o limite de tokens, aparece o sinal azul **Estou cansado…** por cima do agente. Revê o contexto e escolhe **Continuar nesta sessão**, **Dispensar** se o trabalho já terminou, ou **Passar trabalho** a uma sessão nova do mesmo motor e projeto. O limite começa nos **400 000 tokens** e pode ser alterado nas Definições.
+
+[![Painel Passar trabalho com o contexto preparado para uma nova sessão.](docs/images/readme/passar-trabalho.png)](docs/images/readme/passar-trabalho.png)
+
+[Ver o sinal no escritório](docs/images/readme/passar-trabalho-sinal.png) · [Ver no website](https://johnnyzao.github.io/bitbuddies/#work-transfer)
+
+### Caderno da Receção
+
+Carrega no caderno sobre o balcão para abrir as notas. Nas conversas enviadas pelo BitBuddies, o próprio agente pode deixar um resultado concreto na mesma resposta, mesmo sem fechar a sessão. O caderno não faz outro pedido de IA e não recolhe respostas escritas diretamente no terminal.
+
+Escolhe o dia, revê ou exclui os pontos, e passa para amanhã o trabalho que quiseres reportar noutra data. **Copiar resumo do dia** junta os pontos por área num parágrafo em português, pronto a colar. O `!` só aparece quando há uma decisão à tua espera. No caderno, **Precisa de uma resposta** abre diretamente o pedido ou a ficha da sessão.
+
+[![Caderno da Receção com uma nota de exemplo e os botões Copiar resumo do dia, Editar nota e Passar para amanhã.](website/assets/shots/caderno-rececao.webp)](website/assets/shots/caderno-rececao.webp)
+
+[Ver no website](https://johnnyzao.github.io/bitbuddies/#sec-reception)
 
 ## Vida no escritório
 
@@ -159,10 +165,10 @@ Clica nas zonas do corpo ao espelho para mudar rosto, cabelo, roupa e acessório
 | --- | --- |
 | **Circuito de bits** | Os agentes agrupados por projeto e o estado de cada sessão. |
 | **Fita de bits** | Os acontecimentos à medida que chegam, sem sair do mapa. |
-| **Boletim** | Os pedidos que precisam da tua atenção, com acesso direto ao agente no mapa. |
+| **Boletim** | Os pedidos que precisam da tua atenção, com acesso direto ao agente no mapa. Usa **Próximo pedido** (<kbd>P</kbd> ou <kbd>Alt</kbd>+<kbd>J</kbd>) para passar ao seguinte. |
 | **Painel do agente** | A tarefa, a ação atual, **O que falta**, os comandos em curso e a conversa da sessão selecionada. |
 | **Centro de chats** | Abre pela barra ou pelo menu do perfil e acompanha as conversas num separador próprio ligado ao escritório. Podes começar um chat, consultar o histórico, responder a pedidos de permissão e ver os detalhes da sessão e das subscrições. O painel **Sessão** lista os ficheiros da pasta de trabalho cuja alteração foi confirmada pelo Codex, pelo Claude Code ou pelo Antigravity em ACP. |
-| **Passagem de Turno** | O resumo do que aconteceu desde a última consulta. |
+| **Caderno da Receção** | As notas de trabalho que podes rever e copiar como resumo do dia. |
 | **Diário de bordo** | O histórico registado pelo servidor e o replay das sessões disponíveis. |
 | **O meu dia** | Tempos de espera, atividade e consumo, quando há dados. |
 | **Reproduzir o dia** | O dia gravado em timelapse, no próprio mapa. |

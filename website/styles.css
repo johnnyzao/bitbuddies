@@ -1666,6 +1666,21 @@ kbd {
   border-color: var(--bb-action);
 }
 
+.feature-spotlight {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  align-items: center;
+  gap: 16px;
+}
+
+#work-transfer {
+  margin-top: 16px;
+}
+
+.feature-demo.feature-spotlight p {
+  margin-bottom: 0;
+}
+
 .feature-title-with-icon {
   display: flex;
   align-items: center;
