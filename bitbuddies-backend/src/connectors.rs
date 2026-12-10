@@ -1,7 +1,7 @@
 //! The MCP servers a session can reach, read from its provider's configuration.
 //!
-//! Only the name, transport, origin and on/off state leave this module. Commands, arguments,
-//! URLs, headers and environment variables can carry credentials and are never copied.
+//! Runtime readings also carry a public state and tool names. Commands, arguments,
+//! URLs, errors, schemas, headers and environment variables are never copied.
 
 use crate::{
     api::{ApiError, ApiResult, App, error},
@@ -25,14 +25,24 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The last inventory the host helper sent, for a server in Docker that cannot read it.
-pub(crate) type HostInventory = Mutex<Option<(Instant, u64, HashMap<Target, Arc<Vec<Connector>>>)>>;
+/// Configuration is keyed by profile and project; runtime must be keyed by the exact thread.
+pub(crate) type HostInventory = Mutex<Inventory>;
+#[derive(Default)]
+pub(crate) struct Inventory {
+    configured: Option<(Instant, u64, HashMap<Target, Arc<Vec<Connector>>>)>,
+    watched: HashMap<String, Instant>,
+    runtime: HashMap<String, (Instant, u64, Vec<RuntimeServer>)>,
+}
 const HOST_REPORT_TTL: Duration = Duration::from_secs(60);
+const RUNTIME_TTL: Duration = Duration::from_secs(25);
+const WATCH_TTL: Duration = Duration::from_secs(40);
 
 const CONFIG_LIMIT: u64 = 16 * 1024 * 1024;
 const SMALL_LIMIT: u64 = 1024 * 1024;
 pub(crate) const MAX_CONNECTORS: usize = 64;
 pub(crate) const MAX_TARGETS: usize = 256;
+pub(crate) const MAX_RUNTIME_THREADS: usize = 8;
+const MAX_TOOL_NAMES: usize = 16;
 
 /// The configuration a session reads: provider, profile folder on the host and project folder.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -81,6 +91,95 @@ impl Connector {
 fn clean_name(raw: &str) -> Option<String> {
     let name = raw.trim();
     ((1..=80).contains(&name.chars().count()) && !name.chars().any(char::is_control)).then(|| name.to_owned())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum RuntimeState { Starting, Connected, AuthenticationRequired, Failed, Disabled }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RuntimeServer {
+    name: String,
+    state: RuntimeState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tool_count: Option<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tools: Vec<String>,
+}
+
+fn tool_name(name: &str) -> bool {
+    (1..=128).contains(&name.len())
+        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+}
+
+impl RuntimeServer {
+    pub(crate) fn from_codex(row: &Value) -> Option<Self> {
+        let name = clean_name(row["name"].as_str()?)?;
+        let state = match row["runtimeStatus"].as_str()? {
+            "starting" => RuntimeState::Starting,
+            "connected" => RuntimeState::Connected,
+            "authenticationRequired" => RuntimeState::AuthenticationRequired,
+            "failed" => RuntimeState::Failed,
+            "disabled" => RuntimeState::Disabled,
+            _ => return None,
+        };
+        let catalog = (state == RuntimeState::Connected && row["toolsError"].is_null())
+            .then(|| row["tools"].as_object()).flatten();
+        Some(Self { name, state, tool_count: catalog.map(|tools| tools.len()),
+            tools: catalog.into_iter().flat_map(|tools| tools.keys()).filter(|name| tool_name(name))
+                .take(MAX_TOOL_NAMES).cloned().collect() })
+    }
+
+    fn valid(&self) -> bool {
+        clean_name(&self.name).as_deref() == Some(self.name.as_str())
+            && self.tools.len() <= MAX_TOOL_NAMES
+            && self.tools.iter().all(|name| tool_name(name))
+            && self.tool_count.is_none_or(|total| total >= self.tools.len() && self.state == RuntimeState::Connected)
+            && (self.tool_count.is_some() || self.tools.is_empty())
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct ThreadRuntime {
+    pub thread: String,
+    pub servers: Vec<RuntimeServer>,
+}
+
+impl ThreadRuntime {
+    fn valid(&self) -> bool {
+        crate::codex_workspace::valid_thread(&self.thread) && self.servers.len() <= MAX_CONNECTORS
+            && self.servers.iter().all(RuntimeServer::valid)
+            && self.servers.iter().map(|server| &server.name).collect::<BTreeSet<_>>().len() == self.servers.len()
+    }
+}
+
+impl Inventory {
+    fn request(&mut self, thread: &str) {
+        self.expire();
+        if self.watched.len() < MAX_RUNTIME_THREADS || self.watched.contains_key(thread) {
+            self.watched.insert(thread.to_owned(), Instant::now());
+        }
+    }
+
+    fn expire(&mut self) {
+        self.watched.retain(|_, at| at.elapsed() < WATCH_TTL);
+        self.runtime.retain(|thread, (at, _, _)| at.elapsed() < RUNTIME_TTL && self.watched.contains_key(thread));
+    }
+
+    fn observe(&mut self, report: ThreadRuntime) {
+        if self.watched.contains_key(&report.thread) {
+            self.runtime.insert(report.thread, (Instant::now(), now(), report.servers));
+        }
+    }
+}
+
+fn reading(connectors: &[Connector], at: u64, runtime: Option<(u64, &[RuntimeServer])>) -> Value {
+    let mut result = json!({"state":"ready","connectors":connectors,"readAt":at});
+    if let Some((at, servers)) = runtime.filter(|(_, servers)| !servers.is_empty()) {
+        result["runtime"] = json!({"readAt":at,"servers":servers});
+    }
+    result
 }
 
 pub(crate) fn collect(target: &Target) -> Vec<Connector> {
@@ -141,15 +240,22 @@ pub(crate) async fn for_agent(State(state): State<Arc<App>>, Route(id): Route<St
     if id.starts_with("demo:") {
         return Ok(Json(json!({"state":"ready","connectors":demo(),"readAt":now()})));
     }
-    let target = {
+    let (target, session_id) = {
         let office = state.office.lock().expect("office lock");
-        target(&state, &office, &id).ok_or_else(|| error(StatusCode::NOT_FOUND, "agent not found"))?
+        let configuration = target(&state, &office, &id).ok_or_else(|| error(StatusCode::NOT_FOUND, "agent not found"))?;
+        let thread = (configuration.provider == "codex").then(|| str_at(office.agent(&id).unwrap(), "sessionId"))
+            .filter(|thread| crate::codex_workspace::valid_thread(thread)).map(str::to_owned);
+        (configuration, thread)
     };
     if state.config.docker {
-        let report = state.host_connectors.lock().expect("host connectors");
-        let fresh = report.as_ref().filter(|(at, _, _)| at.elapsed() < HOST_REPORT_TTL);
+        let mut report = state.host_connectors.lock().expect("host connectors");
+        if let Some(thread) = session_id.as_deref() { report.request(thread); }
+        let runtime = session_id.as_ref().and_then(|thread| report.runtime.get(thread))
+            .map(|(_, at, servers)| (*at, servers.as_slice()));
+        let fresh = report.configured.as_ref().filter(|(at, _, _)| at.elapsed() < HOST_REPORT_TTL);
         return Ok(Json(match fresh.map(|(_, read_at, inventory)| (read_at, inventory.get(&target))) {
-            Some((read_at, Some(connectors))) => json!({"state":"ready","connectors":connectors.as_slice(),"readAt":read_at}),
+            Some((read_at, Some(connectors))) => reading(connectors, *read_at, runtime),
+            _ if runtime.is_some() => reading(&[], now(), runtime),
             Some((_, None)) => json!({"state":"pending","connectors":[]}),
             None => json!({"state":"unavailable","connectors":[]}),
         }));
@@ -157,13 +263,19 @@ pub(crate) async fn for_agent(State(state): State<Arc<App>>, Route(id): Route<St
     let connectors = tokio::task::spawn_blocking(move || collect(&target))
         .await
         .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "could not read connectors"))?;
-    Ok(Json(json!({"state":"ready","connectors":connectors,"readAt":now()})))
+    let runtime = match session_id {
+        Some(thread) => state.codex_processes.connector_readings(vec![thread]).await.pop(),
+        None => None,
+    };
+    Ok(Json(reading(&connectors, now(), runtime.as_ref().map(|report| (now(), report.servers.as_slice())))))
 }
 
 #[derive(Deserialize)]
 pub(crate) struct HostReport {
     #[serde(default)]
     reports: Vec<(Target, Vec<Connector>)>,
+    #[serde(default)]
+    runtime: Vec<ThreadRuntime>,
 }
 
 /// `POST /api/host/connectors`: the host helper sends what it read and learns what to read next.
@@ -174,7 +286,8 @@ pub(crate) async fn host_report(
     Json(body): Json<HostReport>,
 ) -> Result<Json<Value>, ApiError> {
     crate::api::host_helper_only(&state, remote.is_some(), &headers, "connectors")?;
-    if body.reports.len() > MAX_TARGETS
+    if body.reports.len() > MAX_TARGETS || body.runtime.len() > MAX_RUNTIME_THREADS
+        || body.runtime.iter().any(|report| !report.valid())
         || body.reports.iter().any(|(target, connectors)| {
             !target.valid() || connectors.len() > MAX_CONNECTORS || connectors.iter().any(|connector| !connector.valid())
         })
@@ -192,11 +305,15 @@ pub(crate) async fn host_report(
             .take(MAX_TARGETS)
             .collect()
     };
+    let mut host = state.host_connectors.lock().expect("host connectors");
+    host.expire();
     if !body.reports.is_empty() {
         let inventory = body.reports.into_iter().map(|(target, connectors)| (target, Arc::new(connectors))).collect();
-        *state.host_connectors.lock().expect("host connectors") = Some((Instant::now(), now(), inventory));
+        host.configured = Some((Instant::now(), now(), inventory));
     }
-    Ok(Json(json!({"targets":targets})))
+    for report in body.runtime { host.observe(report); }
+    let runtime_threads: BTreeSet<&str> = host.watched.keys().map(String::as_str).collect();
+    Ok(Json(json!({"targets":targets,"runtimeThreads":runtime_threads})))
 }
 
 fn transport_of(entry: &serde_json::Value) -> Option<String> {
@@ -465,6 +582,42 @@ mod tests {
     use serde_json::json;
 
     const SECRET: &str = "sk-live-do-not-leak";
+
+    #[test]
+    fn codex_runtime_exposes_only_known_states_and_public_tool_names() {
+        let rows = [
+            json!({"name":"good", "runtimeStatus":"connected", "httpUrl":SECRET,
+                "tools":{"public_reader":{"description":SECRET,"inputSchema":{"secret":SECRET}},"https://s/?secret":{}}}),
+            json!({"name":"bad", "runtimeStatus":"failed", "toolsError":SECRET, "tools":{"stale":{}}}),
+            json!({"name":"off", "runtimeStatus":"disabled", "authStatus":"bearerToken"}),
+            json!({"name":"waiting", "runtimeStatus":"starting"}),
+            json!({"name":"external", "runtimeStatus":null, "tools":{"cached":{}}}),
+        ];
+        let servers: Vec<_> = rows.iter().filter_map(RuntimeServer::from_codex).collect();
+        assert!(servers.iter().all(RuntimeServer::valid));
+        assert_eq!(json!(servers), json!([
+            {"name":"good","state":"connected","toolCount":2,"tools":["public_reader"]},
+            {"name":"bad","state":"failed"},{"name":"off","state":"disabled"},{"name":"waiting","state":"starting"}
+        ]));
+    }
+
+    #[test]
+    fn reported_runtime_is_keyed_by_the_requested_thread_and_expires() {
+        let one = "a0000000-0000-0000-0000-000000000001";
+        let two = "a0000000-0000-0000-0000-000000000002";
+        let reading = |thread: &str, state| ThreadRuntime { thread: thread.to_owned(), servers: vec![
+            RuntimeServer { name: "same-project".into(), state, tool_count: None, tools: Vec::new() }
+        ] };
+        let mut inventory = Inventory::default();
+        inventory.request(one);
+        inventory.observe(reading(one, RuntimeState::Connected));
+        inventory.observe(reading(two, RuntimeState::Failed));
+        assert_eq!(inventory.runtime[one].2[0].state, RuntimeState::Connected);
+        assert!(!inventory.runtime.contains_key(two));
+        inventory.runtime.get_mut(one).unwrap().0 -= RUNTIME_TTL;
+        inventory.expire();
+        assert!(inventory.runtime.is_empty());
+    }
 
     fn temp(label: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!("bitbuddies-connectors-{label}-{}", std::process::id()));

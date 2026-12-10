@@ -115,6 +115,7 @@ export class ChatMonitor {
   private reviewLink?: HTMLButtonElement;
   private revealing = false;
   private readonly connectors: ConnectorFeed;
+  private connectorOwner?: string;
 
   constructor(private readonly ctx: UiContext, private readonly open: (id: string) => void, private readonly windowed = false) {
     this.modes = { wide: true, compact: false };
@@ -232,6 +233,22 @@ export class ChatMonitor {
     this.flushReveal();
   }
 
+  private replaceBody(owner: string | undefined, ...parts: HTMLElement[]): void {
+    const same = !!owner && this.connectorOwner === owner;
+    const open = same ? new Set(Array.from(this.body.querySelectorAll<HTMLDetailsElement>('.ui-chat__conn[open]'),
+      row => row.dataset.connector)) : new Set<string | undefined>();
+    const active = same && this.body.contains(document.activeElement) ? document.activeElement : null;
+    const focused = active?.closest<HTMLElement>('.ui-chat__conn')?.dataset.connector;
+    const contextFocused = active?.matches('.ui-chat__context');
+    this.connectorOwner = owner;
+    this.body.replaceChildren(...parts);
+    if (contextFocused) this.body.querySelector<HTMLElement>('.ui-chat__context')?.focus({ preventScroll: true });
+    for (const row of this.body.querySelectorAll<HTMLDetailsElement>('.ui-chat__conn')) {
+      if (open.has(row.dataset.connector)) row.open = true;
+      if (focused && focused === row.dataset.connector) row.querySelector('summary')?.focus({ preventScroll: true });
+    }
+  }
+
   private paint(agent: AgentInfo | undefined, title: string, connection: string, archive?: RecentSession): void {
     const snapshot = this.ctx.store.snapshot;
     const accountId = agent?.account ?? archive?.account;
@@ -257,7 +274,7 @@ export class ChatMonitor {
     const member = (person: AgentInfo) => h('button', { type: 'button', class: 'ui-chat__member bb-press', on: { click: () => this.open(person.id) } },
       h('strong', { text: person.name }), h('small', { text: statusLabel(person.status) }));
     if (reading) this.quota.update(reading.five.view, reading.week.view, reading.five.resetLabel, reading.week.resetLabel, reading.primaryGroupLabel, reading.groups);
-    this.body.replaceChildren(
+    this.replaceBody(main?.id,
       section(tr('Session'), h('p', { text: title }), h('p', { text: connection }), ...(agent ? [h('p', { text: statusLabel(agent.status) })] : [])),
       ...(agent ? [
         section(tr('Account quota'), ...(reading && account ? [h('p', { text: `${account.name} · ${reading.name}` }),
@@ -330,6 +347,6 @@ export class ChatMonitor {
         h('li', { class: 'ui-chat__session-edit', text: path })))));
     }
     if (canReview && this.reviewLink) parts.push(section(tr('Shortcuts'), this.reviewLink));
-    this.body.replaceChildren(...parts);
+    this.replaceBody(main?.id, ...parts);
   }
 }

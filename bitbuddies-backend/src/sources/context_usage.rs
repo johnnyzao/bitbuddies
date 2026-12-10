@@ -3,6 +3,7 @@
 //! The reading is honest about its source: a provider that records only a total never gains a
 //! category breakdown here, and a limit is published only when the provider records it.
 
+use super::claude_context::{self, Breakdown};
 use serde_json::{Value, json};
 
 /// The most recent compaction the transcript recorded.
@@ -22,6 +23,8 @@ pub(crate) struct ContextUsage {
     pub limit: Option<u64>,
     pub measured_at: u64,
     pub compaction: Option<Compaction>,
+    claude_breakdown: Option<Breakdown>,
+    claude_breakdown_at: Option<u64>,
 }
 
 impl ContextUsage {
@@ -63,6 +66,23 @@ impl ContextUsage {
         self.compacted(at, metadata["preTokens"].as_u64(), metadata["postTokens"].as_u64(), automatic);
     }
 
+    /// Keep a manual report separate from the exact per-turn reading. A newer report
+    /// in an unknown format must not leave the old detail looking like the latest one.
+    pub fn claude_detail_event(&mut self, row: &Value, at: u64) {
+        if at == 0 || self.claude_breakdown_at.is_some_and(|read_at| at < read_at)
+        {
+            return;
+        }
+        if claude_context::is_command(row) {
+            self.claude_breakdown = row["content"].as_str().and_then(|text| claude_context::parse(text, at));
+        } else if row["type"] == "system" && row["subtype"] == "compact_boundary" {
+            self.claude_breakdown = None;
+        } else {
+            return;
+        }
+        self.claude_breakdown_at = Some(at);
+    }
+
     /// Codex: `last_token_usage` is the last call and `model_context_window` the model's window.
     pub fn codex_usage(&mut self, info: &Value, at: u64) {
         let last = &info["last_token_usage"];
@@ -76,7 +96,7 @@ impl ContextUsage {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.used.is_none() && self.compaction.is_none()
+        self.used.is_none() && self.compaction.is_none() && self.claude_breakdown.is_none()
     }
 
     /// The published shape: only counts and times, never transcript content.
@@ -100,6 +120,9 @@ impl ContextUsage {
                 last["automatic"] = json!(automatic);
             }
             view["lastCompaction"] = last;
+        }
+        if let Some(detail) = &self.claude_breakdown {
+            view["breakdown"] = json!(detail);
         }
         view
     }

@@ -8,6 +8,10 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- As **sessões Codex geridas pelo BitBuddies** mostram o estado observado dos conectores e, quando o Codex os fornece, o número e o nome das ferramentas. Nas sessões sem uma leitura do motor, continua a aparecer só a configuração.
+
+- **Contexto** passa a mostrar a última leitura de `/context` do Claude Code, com as categorias estimadas, a reserva, a janela de compactação e a hora da leitura. O total medido continua separado e não é preciso enviar o comando pelo BitBuddies.
+
 - Na abertura do website, a animação do Turno da Noite serve de capa ao vídeo «BitBuddies — Turno do Dia». O botão «Ver apresentação» abre o vídeo no mesmo sítio, com som.
 
 - O Centro de chats tem um piloto de sugestões de resposta em sessões Codex. A opção começa desligada nas Definições. Quando há uma sugestão no campo, Tab insere-a como rascunho sem a enviar.

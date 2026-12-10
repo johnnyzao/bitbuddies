@@ -114,6 +114,17 @@ export interface AgentStats {
   subagents: number;
 }
 
+export type ContextCategory = 'systemPrompt' | 'systemTools' | 'mcpTools' | 'mcpInstructions' | 'customAgents'
+  | 'memoryFiles' | 'skills' | 'messages' | 'freeSpace' | 'compactionReserve';
+
+/** An estimated point-in-time reading from Claude Code's native /context command. */
+export interface ContextBreakdown {
+  readAt: number;
+  categories: { kind: ContextCategory; tokens: number }[];
+  /** The reported compaction window, not a measured trigger or the model's full window. */
+  compactionWindow?: number;
+}
+
 /** How much of the model's context window the session occupies, from its own transcript. */
 export interface AgentContext {
   /** Tokens the last model call carried. Absent right after a compaction until the next call. */
@@ -122,6 +133,7 @@ export interface AgentContext {
   limit?: number;
   measuredAt: number;
   lastCompaction?: { at: number; before?: number; after?: number; automatic?: boolean };
+  breakdown?: ContextBreakdown;
 }
 
 /** An MCP server the session's configuration declares. Secrets never reach the browser. */
@@ -140,6 +152,15 @@ export interface ConnectorReading {
   state: 'ready' | 'pending' | 'unavailable';
   connectors: ConnectorInfo[];
   readAt?: number;
+  runtime?: { readAt: number; servers: ConnectorRuntime[] };
+}
+
+/** Observed by the agent's own engine, not inferred from its configuration. */
+export interface ConnectorRuntime {
+  name: string;
+  state: 'starting' | 'connected' | 'authenticationRequired' | 'failed' | 'disabled';
+  toolCount?: number;
+  tools?: string[];
 }
 
 /** The current office projection of a main session or subagent. */

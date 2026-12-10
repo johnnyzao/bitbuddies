@@ -16,6 +16,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+mod claude_context;
 mod claude_fork;
 #[cfg(test)]
 mod claude_history_tests;
@@ -1395,13 +1396,14 @@ fn parse_window(
             let Ok(json) = std::str::from_utf8(line) else {
                 return;
             };
-            if !["fork-context-ref", "assistant", "user", "last-prompt"]
+            if !["fork-context-ref", "assistant", "user", "last-prompt", "local_command", "compact_boundary"]
                 .iter()
                 .any(|marker| json.contains(marker))
             {
                 return;
             }
             if let Ok(row) = serde_json::from_slice::<Value>(line) {
+                parser.data.context.claude_detail_event(&row, time(&row, modified));
                 let key = row_id(&row, session, position);
                 parser.resume_claude(&row, &key);
             }
@@ -2287,6 +2289,7 @@ impl Parser {
         if row["type"] == "system" && row["subtype"] == "compact_boundary" {
             self.data.context.claude_compaction(&row["compactMetadata"], at);
         }
+        self.data.context.claude_detail_event(row, at);
         if let Some(cost) = row["totalCostUSD"].as_f64().filter(|cost| *cost >= 0.0) {
             self.data.cost_usd = Some((cost * 10_000.0).round() / 10_000.0);
         }

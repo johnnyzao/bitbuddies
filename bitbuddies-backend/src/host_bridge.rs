@@ -139,6 +139,7 @@ struct Bridge {
     client: Client,
     base: String,
     codex: Option<PathBuf>,
+    codex_processes: std::sync::Mutex<Arc<crate::codex_workspace::Processes>>,
     claude: Option<PathBuf>,
     /// Runs Antigravity sessions over ACP for the server in Docker.
     antigravity: Option<Arc<crate::acp::Engine>>,
@@ -193,6 +194,7 @@ impl Bridge {
             base,
             antigravity,
             codex: config::executable("BITBUDDIES_CODEX_BIN", "codex"),
+            codex_processes: Default::default(),
             claude: config::executable("BITBUDDIES_CLAUDE_BIN", "claude"),
             whisper: Whisper::find(&home),
             codex_profiles: profiles(Provider::Codex),
@@ -339,7 +341,7 @@ impl Bridge {
         if catalog.wait_for(Option::is_some).await.is_err() {
             return;
         }
-        let mut processes = std::sync::Arc::new(crate::codex_workspace::Processes::default());
+        let mut processes = self.codex_processes.lock().expect("bridge processes").clone();
         let mut generation = String::new();
         let bridge_id = crate::office::unique_id();
         let prefix = format!("{}/api/host/bitbuddies-codex", self.base);
@@ -365,6 +367,7 @@ impl Bridge {
                     && generation != id
                 {
                     processes = std::sync::Arc::default();
+                    *self.codex_processes.lock().expect("bridge processes") = processes.clone();
                     generation = id.to_owned();
                 }
                 let requests = serde_json::from_value::<Vec<skills::CatalogRequest>>(
@@ -497,24 +500,26 @@ impl Bridge {
     async fn report_connectors(&self) {
         let endpoint = format!("{}/api/host/connectors", self.base);
         let mut reports: Vec<(crate::connectors::Target, Vec<crate::connectors::Connector>)> = Vec::new();
+        let mut runtime_threads = Vec::new();
         loop {
+            let processes = self.codex_processes.lock().expect("bridge processes").clone();
+            let runtime = processes.connector_readings(runtime_threads).await;
             let reply = self
                 .client
                 .post(&endpoint)
                 .header(crate::codex_workspace::BRIDGE_HEADER, "connectors")
-                .json(&serde_json::json!({"reports": reports}))
+                .json(&serde_json::json!({"reports": reports, "runtime": runtime}))
                 .timeout(Duration::from_secs(3))
                 .send()
                 .await
                 .ok()
                 .filter(|reply| reply.status().is_success());
-            let targets: Vec<crate::connectors::Target> = match reply {
-                Some(reply) => read_reply(reply, 256 * 1024)
-                    .await
-                    .and_then(|body| serde_json::from_value(body["targets"].clone()).ok())
-                    .unwrap_or_default(),
-                None => Vec::new(),
+            let mut payload = match reply {
+                Some(reply) => read_reply(reply, 256 * 1024).await.unwrap_or_default(),
+                None => Default::default(),
             };
+            runtime_threads = serde_json::from_value(payload["runtimeThreads"].take()).unwrap_or_default();
+            let targets: Vec<crate::connectors::Target> = serde_json::from_value(payload["targets"].take()).unwrap_or_default();
             let first = reports.is_empty();
             reports = tokio::task::spawn_blocking(move || {
                 targets
@@ -809,6 +814,7 @@ mod tests {
             client: Client::builder().no_proxy().redirect(Policy::none()).build().unwrap(),
             base,
             codex: None,
+            codex_processes: Default::default(),
             claude: None,
             antigravity: None,
             whisper: None,

@@ -1,7 +1,7 @@
 import { intlLocale, tr } from '../../../shared/i18n';
-import type { AgentContext, AgentInfo, ConnectorInfo, ConnectorReading, Provider } from '../../../shared/types';
+import type { AgentContext, AgentInfo, ConnectorInfo, ConnectorReading, ConnectorRuntime, ContextBreakdown, ContextCategory, Provider } from '../../../shared/types';
 import { h, setHidden, setText } from './dom';
-import { formatClock } from './format';
+import { formatClock, formatDateTime } from './format';
 import { contextLevel, contextShare } from './chat-context-level';
 import { providerOf } from './provider';
 import './chat-context.css';
@@ -77,11 +77,38 @@ const section = (heading: HTMLElement, ...content: (HTMLElement | false | undefi
 const chip = (text: string, modifier = '') => h('span', { class: 'ui-chat__chip' + (modifier && ' ui-chat__chip--' + modifier), text });
 
 function contextNote(provider: Provider | undefined, context: AgentContext | undefined): string {
+  if (context?.breakdown && context.used === undefined && !context.lastCompaction) return tr('No measured total is available yet.');
   if (!context || (context.used === undefined && !context.lastCompaction)) return tr('This engine does not record how much of the context the session uses.');
   if (context.used === undefined) return tr('The occupancy returns with the first reply after the compaction.');
   if (!context.limit) return tr('The window size comes from the BitBuddies status line. With another status line, only the occupancy is known.');
   if (provider === 'claude') return tr('The Claude Code transcript gives only the total. For the breakdown, type /context in the session.');
   return tr('The engine records only the total. The breakdown by category is not available.');
+}
+
+function categoryName(kind: ContextCategory): string {
+  switch (kind) {
+    case 'systemPrompt': return tr('System prompt');
+    case 'systemTools': return tr('System tools');
+    case 'mcpTools': return tr('MCP tools');
+    case 'mcpInstructions': return tr('MCP server instructions');
+    case 'customAgents': return tr('Custom agents');
+    case 'memoryFiles': return tr('Memory files');
+    case 'skills': return tr('Skills');
+    case 'messages': return tr('Messages');
+    case 'freeSpace': return tr('Free space');
+    case 'compactionReserve': return tr('Compaction reserve');
+  }
+}
+
+function breakdownSection(reading: ContextBreakdown): HTMLElement {
+  const rows = reading.categories.map(({ kind, tokens: count }) =>
+    h('div', {}, h('dt', { text: categoryName(kind) }), h('dd', { text: tokens(count) })));
+  if (reading.compactionWindow !== undefined) rows.push(h('div', {},
+    h('dt', { text: tr('Auto-compaction window') }), h('dd', { text: tokens(reading.compactionWindow) })));
+  return h('div', { class: 'ui-chat__ctx-breakdown' },
+    h('h4', { text: tr('Estimated tokens by category') }),
+    h('p', { class: 'ui-chat__read', text: tr('Read from /context on {0}', [formatDateTime(reading.readAt)]) }),
+    h('dl', {}, ...rows));
 }
 
 /** The Context section of the session panel: total, limit, warnings and the last compaction. */
@@ -90,8 +117,10 @@ export function contextSection(agent: AgentInfo): HTMLElement {
   const level = contextLevel(context);
   const share = contextShare(context);
   const used = context?.used;
+  const breakdown = context?.breakdown;
   const heading = h('h3', {}, h('span', { text: tr('Context') }),
-    used !== undefined ? chip(tr('Total only'), 'partial') : chip(tr('Unavailable')));
+    breakdown ? chip(tr('Estimated detail'), 'partial')
+      : used !== undefined ? chip(tr('Total only'), 'partial') : chip(tr('Unavailable')));
   const total = h('p', { class: 'ui-chat__ctx-total' }, h('strong', { text: used !== undefined ? tokens(used) : '—' }),
     ...(context?.limit ? [h('span', { text: '/ ' + tokens(context.limit) })] : []),
     ...(share !== undefined ? [h('span', { class: 'ui-chat__ctx-share', text: percent.format(share) })] : []));
@@ -114,8 +143,9 @@ export function contextSection(agent: AgentInfo): HTMLElement {
   const node = section(heading, total, meter,
     !!context?.limit && h('p', { class: 'ui-chat__ctx-scale' }, h('span', { text: '0' }), h('span', { text: tokens(context.limit) })),
     banner, last,
-    h('p', { class: 'ui-chat__note', text: contextNote(providerOf(agent), context) }),
-    !!context?.measuredAt && used !== undefined && h('p', { class: 'ui-chat__read', text: tr('Read at {0} · end of the last reply', [formatClock(context.measuredAt, false)]) }));
+    (!breakdown || used === undefined || !context?.limit) && h('p', { class: 'ui-chat__note', text: contextNote(providerOf(agent), context) }),
+    !!context?.measuredAt && used !== undefined && h('p', { class: 'ui-chat__read', text: tr('Read at {0} · end of the last reply', [formatClock(context.measuredAt, false)]) }),
+    !!breakdown && breakdownSection(breakdown));
   node.classList.add('ui-chat__context');
   node.dataset.level = level;
   node.tabIndex = -1;
@@ -131,33 +161,58 @@ function originLabel(connector: ConnectorInfo): string {
   }
 }
 
-function connectorItem(connector: ConnectorInfo): HTMLElement {
-  const state = connector.enabled ? 'configured' : 'off';
-  const facts = [connector.transport?.toUpperCase(), tr('tools unknown')].filter(Boolean).join(' · ');
-  return h('li', {}, h('details', { class: 'ui-chat__conn', attrs: { 'data-state': state } },
-    h('summary', {},
-      h('span', { class: 'ui-chat__conn-glyph', text: connector.enabled ? '□' : '–', attrs: { 'aria-hidden': 'true' } }),
-      h('span', { class: 'ui-chat__conn-name', text: connector.name, title: connector.name }),
-      h('span', { class: 'ui-chat__conn-state', text: connector.enabled ? tr('Configured') : tr('Off') }),
-      h('span', { class: 'ui-chat__conn-meta' }, chip(originLabel(connector)), h('span', { text: facts }))),
-    h('div', { class: 'ui-chat__conn-body' },
-      h('p', { text: connector.enabled ? tr('The configuration does not list the tools. They are known only when the engine starts the server.')
-        : tr('Off: the agent does not use the tools of this connector.') }),
-      h('p', { text: tr('Declared in {0}.', [connector.file]) }))));
+function connectionLabel(state: ConnectorRuntime['state'] | 'configured'): string {
+  switch (state) {
+    case 'starting': return tr('Connecting…');
+    case 'connected': return tr('Connected');
+    case 'authenticationRequired': return tr('Authentication required');
+    case 'failed': return tr('Failed');
+    case 'disabled': return tr('Off');
+    case 'configured': return tr('Configured');
+  }
 }
 
-/** The Connectors section: what the configuration declares, never its secrets. */
+function connectorItem(name: string, connector?: ConnectorInfo, live?: ConnectorRuntime): HTMLElement {
+  const state = live?.state ?? (connector?.enabled === false ? 'disabled' : 'configured');
+  const facts = [connector?.transport?.toUpperCase(), live?.toolCount === undefined ? tr('tools unknown')
+    : live.toolCount === 0 ? tr('No tools') : live.toolCount === 1 ? tr('1 tool') : tr('{0} tools', [live.toolCount])].filter(Boolean).join(' · ');
+  const key = JSON.stringify([name, connector?.origin, connector?.file, connector?.plugin]);
+  return h('li', {}, h('details', { class: 'ui-chat__conn', attrs: { 'data-state': state, 'data-connector': key } },
+    h('summary', {},
+      h('span', { class: 'ui-chat__conn-glyph', text: state === 'connected' ? '✓' : state === 'failed' ? '×' : state === 'disabled' ? '–' : '□', attrs: { 'aria-hidden': 'true' } }),
+      h('span', { class: 'ui-chat__conn-name', text: name, title: name }),
+      h('span', { class: 'ui-chat__conn-state', text: connectionLabel(state) }),
+      h('span', { class: 'ui-chat__conn-meta' }, chip(connector ? originLabel(connector) : tr('Session')), h('span', { text: facts }))),
+    h('div', { class: 'ui-chat__conn-body' },
+      ...(live?.tools?.length ? [h('ul', { class: 'ui-chat__conn-tools' }, ...live.tools.map(name => h('li', { text: name })))] : []),
+      ...(!live?.tools?.length && live?.toolCount === undefined ? [h('p', { text: state === 'disabled'
+        ? tr('Off: the agent does not use the tools of this connector.')
+        : tr('The engine has not reported the tools for this connector.') })] : []),
+      ...(live?.toolCount === 0 ? [h('p', { text: tr('No tools') })] : []),
+      ...(connector ? [h('p', { text: tr('Declared in {0}.', [connector.file]) })] : []))));
+}
+
+/** Keep configuration-only rows distinct from a reading from this session's own engine. */
 export function connectorsSection(reading: ConnectorReading | undefined): HTMLElement {
   const connectors = reading?.state === 'ready' ? reading.connectors : [];
+  const actual = reading?.runtime;
+  const live = new Map(actual?.servers.map(server => [server.name, server]));
+  const counts = new Map<string, number>();
+  for (const { name } of connectors) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const rows = connectors.map(connector => connectorItem(connector.name, connector, counts.get(connector.name) === 1 ? live.get(connector.name) : undefined));
+  for (const [name, server] of live) if (counts.get(name) !== 1) rows.push(connectorItem(name, undefined, server));
   const heading = h('h3', {}, h('span', { text: tr('Connectors') }),
-    ...(reading?.state === 'ready' ? [chip(connectors.length === 1 ? tr('1 configured') : tr('{0} configured', [connectors.length]))] : []));
+    ...(reading?.state === 'ready' ? [chip(actual ? tr('{0} read from session', [live.size])
+      : connectors.length === 1 ? tr('1 configured') : tr('{0} configured', [connectors.length]))] : []));
   const status = !reading || reading.state === 'pending' ? tr('Reading the connectors…')
     : reading.state === 'unavailable' ? tr('The host helper has not reported the connectors yet.')
-      : !connectors.length ? tr('No connectors configured for this session.') : '';
+      : !rows.length ? tr('No connectors configured for this session.') : '';
   const node = section(heading,
     !!status && h('p', { class: 'ui-chat__note', text: status }),
-    !!connectors.length && h('p', { class: 'ui-chat__note', text: tr('Shows what is configured. Whether each one is connected or failed only the engine knows, and it does not say yet.') }),
-    !!connectors.length && h('ul', { class: 'ui-chat__conns' }, ...connectors.map(connectorItem)),
+    !!rows.length && h('p', { class: 'ui-chat__note', text: actual
+      ? tr('Codex reported the connection states at {0}. Configured means there is no reading for that connector.', [formatClock(actual.readAt)])
+      : tr('Shows what is configured. There is no connection reading for this session.') }),
+    !!rows.length && h('ul', { class: 'ui-chat__conns' }, ...rows),
     h('p', { class: 'ui-chat__secret', text: tr('Keys, tokens, headers and environment variables stay in BitBuddies and never reach the browser.') }));
   node.classList.add('ui-chat__connectors');
   return node;
@@ -182,13 +237,13 @@ export class ConnectorFeed {
     if (this.demo()) return DEMO;
     const entry = this.entries.get(agentId) ?? { fetched: 0, loading: false };
     this.entries.set(agentId, entry);
-    const fresh = entry.reading?.state === 'ready' ? 30_000 : 4_000;
+    const fresh = entry.reading?.state === 'ready' ? 8_000 : 4_000;
     if (!entry.loading && Date.now() - entry.fetched >= fresh) {
       entry.loading = true;
       void fetch(`/api/agents/${encodeURIComponent(agentId)}/connectors`, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
         .then(response => response.ok ? response.json() as Promise<ConnectorReading> : { state: 'unavailable', connectors: [] } as ConnectorReading)
         .then(reading => { entry.reading = reading; })
-        .catch(() => { entry.reading ??= { state: 'unavailable', connectors: [] }; })
+        .catch(() => { entry.reading = { state: 'unavailable', connectors: [] }; })
         .finally(() => { entry.loading = false; entry.fetched = Date.now(); this.changed(); });
     }
     return entry.reading;

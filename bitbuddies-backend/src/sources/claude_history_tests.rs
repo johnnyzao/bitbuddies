@@ -1,6 +1,71 @@
 use super::*;
 use crate::tests::Fixture;
 
+const CONTEXT_REPORT: &str = "<local-command-stdout> Context usage\n\
+⛀ ⛀ ⛁   Model fixture\n\
+⛶ ⛶ ⛶   Estimated tokens by category\n\
+⛶ ⛶ ⛶   ⛁ System prompt: 2.6k (0.6%)\n\
+⛶ ⛶ ⛶   ⛁ Memory files: 83 (<0.1%)\n\
+⛶ ⛶ ⛶   ⛁ Messages: 304 (0.1%)\n\
+⛶ ⛶ ⛶   ⛶ Free space: 364.1k (91%)\n\
+⛶ ⛝ ⛝   ⛝ Autocompact buffer: 33k (8%)\n\n\
+Auto-compact window:  auto (400k tokens)\n\n\
+Memory files · /memory\n/private/do-not-publish.md: 83 tokens</local-command-stdout>";
+
+fn context_report(timestamp: &str, content: &str) -> Value {
+    json!({"type":"system", "subtype":"local_command", "isDisplayOnly":true,
+        "timestamp":timestamp, "commandRun":{"command":"context", "args":"all"}, "content":content})
+}
+
+#[test]
+fn claude_context_projects_only_safe_estimates_even_from_a_replayed_prefix() {
+    let fixture = Fixture::new();
+    let path = fixture.root.join("context.jsonl");
+    let report = context_report("2026-12-10T10:00:00Z", CONTEXT_REPORT);
+    let assistant = json!({"type":"assistant", "timestamp":"2026-12-10T10:00:01Z",
+        "message":{"usage":{"input_tokens":16, "cache_read_input_tokens":8_000}}});
+    let prefix = format!("{report}\n{}\n", json!({"type":"other", "payload":"x".repeat(2000)}));
+    let tail = format!("{assistant}\n");
+    fs::write(&path, format!("{prefix}{tail}")).unwrap();
+    let data = parse_window(&path, Provider::Claude, 1, "test", tail.len() as u64, 500).unwrap();
+    let context = data.context.view(Some(1_000_000));
+    assert_eq!(context["used"], 8_016);
+    assert_eq!(context["limit"], 1_000_000);
+    assert_eq!(context["breakdown"], json!({
+        "readAt": time(&report, 1), "compactionWindow":400_000, "categories":[
+            {"kind":"systemPrompt", "tokens":2600}, {"kind":"memoryFiles", "tokens":83},
+            {"kind":"messages", "tokens":304}, {"kind":"freeSpace", "tokens":364_100},
+            {"kind":"compactionReserve", "tokens":33_000}
+        ]
+    }));
+    assert!(!context.to_string().contains("do-not-publish"));
+    assert!(!json!(data.entries).to_string().contains("do-not-publish"));
+}
+
+#[test]
+fn claude_context_ignores_impostors_and_discards_detail_after_an_unknown_report_or_compaction() {
+    let mut usage = ContextUsage::default();
+    let mut row = context_report("2026-12-10T10:00:00Z", CONTEXT_REPORT);
+    row["type"] = json!("user");
+    usage.claude_detail_event(&row, 5);
+    assert!(usage.is_empty());
+
+    row["type"] = json!("system");
+    usage.claude_detail_event(&row, 10);
+    assert_eq!(usage.view(None)["breakdown"]["readAt"], 10);
+    assert!(usage.view(None)["limit"].is_null());
+
+    let invalid = context_report("2026-12-10T10:00:00Z", "<local-command-stdout>changed</local-command-stdout>");
+    usage.claude_detail_event(&invalid, 9);
+    assert_eq!(usage.view(None)["breakdown"]["readAt"], 10);
+    usage.claude_detail_event(&invalid, 11);
+    assert!(usage.view(None)["breakdown"].is_null());
+
+    usage.claude_detail_event(&row, 12);
+    usage.claude_detail_event(&json!({"type":"system", "subtype":"compact_boundary"}), 13);
+    assert!(usage.view(None)["breakdown"].is_null());
+}
+
 #[test]
 fn fork_preface_is_not_a_delegation_and_the_instruction_keeps_its_part_id() {
     let rows = [

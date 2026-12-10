@@ -48,6 +48,8 @@ pub(crate) const POLL_BYTES: usize = crate::messages::BODY_LIMIT + 1024 * 1024;
 const MAX_REPLY: usize = 48_000;
 const TURN_TIMEOUT: Duration = Duration::from_secs(300);
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(90);
+// Listing real MCP connections can wait for discovery, even on an already loaded thread.
+const CONNECTOR_STATUS_TIMEOUT: Duration = Duration::from_secs(4);
 pub(crate) const BRIDGE_HEADER: &str = "x-bitbuddies-bridge";
 
 #[cfg(test)]
@@ -1693,6 +1695,32 @@ struct SessionProcess {
     files: Option<AttachmentFolder>,
 }
 
+impl Processes {
+    /// Ask only an already running engine that owns this thread, and never wait for a busy
+    /// turn or open another process to inspect the configuration of an external session.
+    pub(crate) async fn connector_readings(&self, threads: Vec<String>) -> Vec<crate::connectors::ThreadRuntime> {
+        use futures_util::{StreamExt, stream};
+        use std::collections::BTreeSet;
+        let threads: BTreeSet<_> = threads.into_iter().filter(|id| valid_thread(id))
+            .take(crate::connectors::MAX_RUNTIME_THREADS).collect();
+        if threads.is_empty() { return Vec::new(); }
+        let sessions: Vec<_> = self.sessions.lock().await.values().cloned().collect();
+        let mut seen = BTreeSet::new();
+        let engines: Vec<_> = sessions.into_iter().filter_map(|session| {
+            let guard = session.try_lock_owned().ok()?;
+            let thread = &guard.engine.as_ref()?.thread;
+            (threads.contains(thread) && seen.insert(thread.clone())).then_some(guard)
+        }).collect();
+        stream::iter(engines).map(|mut session| async move {
+            let engine = session.engine.as_mut()?;
+            let thread = engine.thread.clone();
+            let servers = tokio::time::timeout(CONNECTOR_STATUS_TIMEOUT, engine.connector_status()).await.ok()??;
+            Some(crate::connectors::ThreadRuntime { thread, servers })
+        }).buffer_unordered(crate::connectors::MAX_RUNTIME_THREADS)
+            .filter_map(std::future::ready).collect().await
+    }
+}
+
 struct AttachmentFolder {
     path: PathBuf,
     files: Vec<PathBuf>,
@@ -2013,6 +2041,20 @@ fn turn_params(thread: &str, input: Vec<Value>, effort: Option<effort::Effort>, 
 }
 
 impl Engine {
+    async fn connector_status(&mut self) -> Option<Vec<crate::connectors::RuntimeServer>> {
+        let reply = self.call("mcpServerStatus/list", json!({
+            "threadId": self.thread, "limit": crate::connectors::MAX_CONNECTORS, "detail": "toolsAndAuthOnly",
+        })).await.ok()?;
+        let rows = reply["data"].as_array()?;
+        let mut counts = BTreeMap::new();
+        for row in rows {
+            if let Some(name) = row["name"].as_str() { *counts.entry(name.trim()).or_insert(0) += 1; }
+        }
+        Some(rows.iter().take(crate::connectors::MAX_CONNECTORS)
+            .filter(|row| row["name"].as_str().is_some_and(|name| counts.get(name.trim()) == Some(&1)))
+            .filter_map(crate::connectors::RuntimeServer::from_codex).collect())
+    }
+
     async fn connect(bin: &FsPath, folder: &FsPath) -> EngineResult<Self> {
         Self::connect_with_home(bin, folder, None).await
     }

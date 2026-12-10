@@ -64,6 +64,18 @@
 .ui-chat__read, .ui-chat__hint { color: var(--chat-muted); font-size: 11.5px; }
 .ui-chat__hint { margin-block-start: 4px; }
 
+.ui-chat__ctx-breakdown { display: grid; gap: 4px; padding-block-start: 7px; border-block-start: 1px solid var(--chat-rule); }
+.ui-chat__ctx-breakdown :is(h4, p, dl, dd) { margin: 0; }
+.ui-chat__ctx-breakdown h4 { color: var(--chat-text); font-size: 12px; }
+.ui-chat__ctx-breakdown dl { font-size: 12px; }
+.ui-chat__ctx-breakdown dl > div {
+  display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 8px; padding-block: 3px;
+  border-block-end: 1px solid var(--chat-rule);
+}
+.ui-chat__ctx-breakdown dl > div:last-child { border-block-end: 0; }
+.ui-chat__ctx-breakdown dt { color: var(--chat-muted); overflow-wrap: anywhere; }
+.ui-chat__ctx-breakdown dd { color: var(--chat-text); font-variant-numeric: tabular-nums; }
+
 .ui-chat__conns { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .ui-chat__conn summary {
   display: grid; grid-template-columns: 14px minmax(0, 1fr) max-content; grid-template-areas: 'g n s' 'g m m';
@@ -86,8 +98,11 @@
   background: var(--chat-wash); color: var(--chat-muted); font-size: 11.5px;
 }
 .ui-chat-center .ui-chat__conn-body p { margin: 0 0 4px; }
-.ui-chat__conn[data-state='off'] .ui-chat__conn-glyph { border-color: var(--chat-muted); color: var(--chat-muted); }
-.ui-chat__conn[data-state='off'] .ui-chat__conn-name { color: var(--chat-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+.ui-chat__conn[data-state='disabled'] .ui-chat__conn-glyph { border-color: var(--chat-muted); color: var(--chat-muted); }
+.ui-chat__conn[data-state='disabled'] .ui-chat__conn-name { color: var(--chat-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+.ui-chat__conn[data-state='connected'] .ui-chat__conn-glyph { color: var(--bitbuddies-color-state-running); }
+.ui-chat__conn[data-state='failed'] .ui-chat__conn-glyph { color: var(--bitbuddies-color-state-blocked); }
+.ui-chat__conn-tools { margin: 0 0 4px; padding-inline-start: 16px; overflow-wrap: anywhere; }
 .ui-chat__secret { display: flex; gap: 6px; align-items: flex-start; color: var(--chat-muted); font-size: 11.5px; }
 .ui-chat__secret::before {
   content: ''; flex: none; inline-size: 10px; block-size: 12px; margin-block-start: 2px; background: var(--chat-muted);
