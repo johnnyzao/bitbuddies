@@ -44,6 +44,7 @@ try {
     };
     const reviewed = 'Continue the synthetic task from the reviewed text only.';
     const launches = [];
+    let dismissals = 0;
     let launched = false;
     await page.addInitScript(({ snapshot, id }) => {
       const RealEventSource = window.EventSource;
@@ -53,6 +54,9 @@ try {
           super();
           const path = new URL(url, location.href).pathname;
           if (path !== '/api/stream' && !path.includes('/terminal')) return new RealEventSource(url, options);
+          if (path === '/api/stream') window.transferFixtureDismiss = () => this.dispatchEvent(new MessageEvent('snapshot', {
+            data: JSON.stringify({ ...snapshot, rev: snapshot.rev + 1, agents: snapshot.agents.filter(agent => agent.id !== id) }),
+          }));
           setTimeout(() => {
             if (this.readyState === 2) return;
             this.readyState = 1;
@@ -98,6 +102,13 @@ try {
       return route.fulfill({ json: { id: 'agy-launch', status: 'queued' } });
     });
     await page.route(`${origin}/api/antigravity/sessions/agy-launch`, route => route.fulfill({ json: { id: 'agy-launch', status: 'opened', agentId: dest.id } }));
+    await page.route(`${origin}/api/agents/${src.id}/dismiss`, async route => {
+      assert.equal(route.request().method(), 'POST');
+      dismissals++;
+      if (dismissals === 1) return route.fulfill({ status: 500, json: { error: 'Synthetic dismissal failure' } });
+      await page.evaluate(() => window.transferFixtureDismiss());
+      await route.fulfill({ status: 204 });
+    });
 
     const ready = async () => {
       await page.waitForFunction(() => window.bitbuddies?.store.liveSnapshot?.agents.length === 3);
@@ -169,21 +180,48 @@ try {
     await page.keyboard.press('Escape');
     await button.waitFor({ state: 'hidden' });
 
-    await page.evaluate(() => {
+    const resetTransferDecision = () => page.evaluate(() => {
       for (const key of Object.keys(localStorage)) if (key.startsWith('bitbuddies:work-transfer:')) localStorage.removeItem(key);
     });
+    await resetTransferDecision();
     await page.reload();
     await ready();
     await button.click();
-    await review.locator('.ui-work-transfer__actions button').first().click();
+    await review.getByRole('button', { name: 'Continuar nesta sessão', exact: true }).click();
     await review.waitFor({ state: 'hidden' });
     await button.waitFor({ state: 'hidden' });
     assert.equal(launches.length, 1, 'Keeping the source session must not launch another');
     await page.reload();
     await ready();
     await button.waitFor({ state: 'hidden' });
+    assert.equal(dismissals, 0, 'Continuing must not dismiss the source session');
+
+    await resetTransferDecision();
+    await page.reload();
+    await ready();
+    await button.click();
+    const dismiss = review.getByRole('button', { name: 'Dispensar', exact: true });
+    const confirmDismissal = review.getByRole('button', { name: 'Confirmar?', exact: true });
+    await draft.fill('');
+    assert.equal(await dismiss.isEnabled(), true, 'A transfer draft is not required for dismissal');
+    await dismiss.click();
+    await confirmDismissal.waitFor();
+    assert.equal(dismissals, 0, 'The first click only asks for confirmation');
+    await draft.focus();
+    await dismiss.waitFor();
+    await dismiss.click();
+    await confirmDismissal.click();
+    await dismiss.waitFor();
+    assert.match(await review.getByRole('status').innerText(), /Synthetic dismissal failure/);
+    assert.equal(await review.isVisible(), true, 'A failed dismissal leaves the review open for a retry');
+    await dismiss.click();
+    await confirmDismissal.click();
+    await review.waitFor({ state: 'hidden' });
+    await button.waitFor({ state: 'hidden' });
+    assert.equal(dismissals, 2);
+    assert.equal(launches.length, 1, 'Dismissal must not launch another session');
     await page.close();
-    console.log(`${labels[provider]}: separate head marker, threshold, motion, keyboard review, exact launch and continued session passed.`);
+    console.log(`${labels[provider]}: separate head marker, threshold, motion, review, transfer, continue and dismiss passed.`);
   }
 } finally {
   try { await browser?.close(); }

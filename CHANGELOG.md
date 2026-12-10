@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- No painel **Passar trabalho**, podes **Dispensar** a sessão do escritório quando o trabalho já estiver feito, sem abrir outra conversa nem perder o histórico.
+
 - As **sessões Codex geridas pelo BitBuddies** mostram o estado observado dos conectores e, quando o Codex os fornece, o número e o nome das ferramentas. Nas sessões sem uma leitura do motor, continua a aparecer só a configuração.
 
 - **Contexto** passa a mostrar a última leitura de `/context` do Claude Code, com as categorias estimadas, a reserva, a janela de compactação e a hora da leitura. O total medido continua separado e não é preciso enviar o comando pelo BitBuddies.

@@ -16,6 +16,8 @@ O sinal **Estou cansado…** é uma folha azul que dá o mesmo salto curto dos a
 
 No Codex e no Claude Code, o BitBuddies usa os totais já lidos por sessão. No Antigravity (`agy`), soma os registos de resposta do modelo no transcript nativo, tanto para sessões externas como para sessões ACP. Sem contagem disponível, o BitBuddies não estima os tokens. Uma revisão não envia mensagens nem altera permissões. Se a nova sessão não puder ser confirmada, consulta a lista de conversas. O BitBuddies não relança automaticamente um pedido incerto.
 
+Se o trabalho já terminou, usa **Dispensar** ao lado de **Passar trabalho** e confirma. O agente sai do escritório sem encaminhar o rascunho nem abrir outra sessão. Podes reabrir a conversa no histórico.
+
 ## Cruzar trabalho entre agentes
 
 Na ficha de um agente do projeto, escolhe **Registar objetivo** e indica a revisão e as verificações que faltam. Podes associar a entrega com a recomendação. Em cada verificação, **Registar resultado** pede a entrega do projeto que contém o resultado, a revisão efetivamente testada e se passou ou falhou. A Passagem de Turno mostra o mesmo objetivo e abre as entregas originais. Os objetivos são guardados no navegador do escritório local e não são partilhados com as visitas.
