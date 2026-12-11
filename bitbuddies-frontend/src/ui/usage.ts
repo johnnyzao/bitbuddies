@@ -196,7 +196,6 @@ export class UsageCards {
     elements.accountId = account.id;
     const quota = readUsageCard(account, time);
     setAttr(card, 'data-provider', quota.provider);
-    setAttr(elements.chip, 'data-account-key', account.short);
     setVariant(card, 'is-', quota.state);
     updateUsagePortrait(card, elements.chip, quota.provider);
     updateUsagePortrait(elements.tip, elements.tipChip, quota.provider);

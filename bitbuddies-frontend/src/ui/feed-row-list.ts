@@ -5,7 +5,7 @@ import { h, KeyedList, setAttr, setHidden, setText, setTitle } from './dom';
 import { formatClock } from './format';
 import { shellDoneKind } from './model';
 import { createProjectIcon, paintProjectIcon } from './project-icons';
-import { createAccountChip, updateAccountChip } from './widgets';
+import { createAccountMark, updateAccountMark } from './widgets';
 
 export type FeedAgentMeta = Pick<AgentInfo, 'seed' | 'look' | 'kind' | 'account' | 'parts'>;
 type Location = Pick<FeedItem, 'agentId' | 'roomId'>;
@@ -24,7 +24,7 @@ function mountRow(meta: FeedAgentMeta | undefined) {
   const at = cell('time', 'time');
   const head = meta ? createAvatar(meta, 'xs') : createAvatarPlaceholder('xs');
   const author = cell('span', 'who');
-  const badge = createAccountChip('sm');
+  const badge = createAccountMark('sm');
   const project = cell('span');
   const symbol = createProjectIcon();
   const icon = cell('span', 'icon');
@@ -74,7 +74,7 @@ export function attachFeedRows(list: HTMLElement, ctx: OfficeViewContext, io: Fe
       row.label.write(description);
       paintProjectIcon(row.symbol, social ? undefined : ctx.projectIcons?.forRoom(event.roomId));
       setHidden(row.symbol, social);
-      updateAccountChip(row.badge, account ? ctx.account(account) : undefined, account ?? '');
+      updateAccountMark(row.badge, account ? ctx.account(account) : undefined, account ?? '');
       setHidden(row.badge, !account);
 
       const completion = shellDoneKind(event.activity);

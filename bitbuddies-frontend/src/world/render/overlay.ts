@@ -14,12 +14,14 @@ import type { Sim } from '../sim/sim';
 import { SHORT_LABEL_FONT, TITLE_FONT } from '../typography';
 import { AGENT_BIT_SLOT, LABEL_ICE, LABEL_INK, LABEL_PALE, drawAgentLabelBits } from './agent-label-bits';
 import { drawFxBanner } from './github-fx';
-import { paintOfficeAccountChip, paintOfficeAccountDot } from './office-account-marks';
+import { drawEngineMark } from '../../art/engine-mark';
+import { paintOfficeAccountDot } from './office-account-marks';
 import { OfficeActorMarks, type OfficeActorBubble as Bubble } from './office-actor-marks';
 import { OfficeInk } from './office-callout-layout';
 import {
   NAMEPLATE_FONT as LABEL_FONT, NAMEPLATE_IDLE_FILL, NAMEPLATE_IDLE_TEXT, OfficeNameplates,
-  PLATE_MARK_FONT as CHIP_FONT, hitWidth, showDefaultNameplates, type OfficeNameplate as Label,
+  NAMEPLATE_ENGINE_SIZE, NAMEPLATE_ENGINE_SLOT, PLATE_MARK_FONT,
+  hitWidth, showDefaultNameplates, type OfficeNameplate as Label,
 } from './office-nameplates';
 import { OfficeHeadSignals } from './office-head-signals';
 import { paintOfficeChatMark } from './office-chat-mark';
@@ -34,7 +36,7 @@ import type { WorkTransferPosition } from './work-transfer-marker-layout';
 const UI_FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif';
 const BUBBLE_FONT = `15px ${SHORT_LABEL_FONT}`;
 const FLOAT_FONT = `800 12px ${UI_FONT}`;
-const BADGE_FONT = CHIP_FONT;
+const BADGE_FONT = PLATE_MARK_FONT;
 const ROOM_FONT = `600 13px ${TITLE_FONT}`;
 const CORE_FONT = `600 12px ${TITLE_FONT}`;
 const CORE_FONT_SMALL = `600 10px ${TITLE_FONT}`;
@@ -255,7 +257,6 @@ export class Overlay {
 
   // =================================================================== etiquetas
 
-  /** Widths of the parts of the label. The "CODEX" seal (like the "SUB") only appears out of compact mode. */
   private placeLabel(label: Label): boolean {
     const { head } = label;
     if (!this.names.place(label, this.sx(head.x), this.sy(head.feetY), this.camera.viewW, this.freeNameplateSlot)) return false;
@@ -294,7 +295,7 @@ export class Overlay {
   private drawLabel(label: Label, selectedAge: number): void {
     const { ctx } = this;
     const { ch, x, y, w, h, focus } = label;
-    const { account, nameWidth, role, roleWidth, provider, providerWidth } = label.content;
+    const { engine, nameWidth, role, roleWidth } = label.content;
     const selected = focus === 'selected';
     const showingBits = focus !== 'idle';
     const baseWidth = w - AGENT_BIT_SLOT;
@@ -312,26 +313,20 @@ export class Overlay {
     }
 
     let pen = x + 4;
-    if (account) {
-      const codex = ch.info.provider === 'codex' || account.provider === 'codex';
-      paintOfficeAccountChip(ctx, pen, middle, account, codex, CHIP_FONT);
-      pen += 13;
+    if (engine) {
+      drawEngineMark(ctx, engine, pen, middle - NAMEPLATE_ENGINE_SIZE / 2, NAMEPLATE_ENGINE_SIZE);
+      pen += NAMEPLATE_ENGINE_SLOT;
     }
     this.paintNameplateName(ch.info.name, pen + 1, baseline, selected ? LABEL_INK : showingBits ? LABEL_PALE : NAMEPLATE_IDLE_TEXT);
     pen += nameWidth + 4;
     const badge = ch.appearance.lanyard ?? '#f2b33d';
     if (role) {
       this.paintTag(pen, y, roleWidth, h, role, badge, '#2a2000', 4);
-      pen += roleWidth + 3;
     } else if (ch.info.kind === 'sub') {
       ctx.beginPath();
       ctx.arc(x + baseWidth - 3, y + 3, 2.5, 0, 2 * Math.PI);
       ctx.fillStyle = badge;
       ctx.fill();
-    }
-    if (provider) {
-      this.paintTag(pen, y, providerWidth, h, provider, selected ? '#4b6071' : 'rgba(255,255,255,0.16)',
-        selected ? LABEL_PALE : '#e8ecf5', 3);
     }
     drawAgentLabelBits(ctx, x + baseWidth + 1, y, h, focus, selectedAge);
   }

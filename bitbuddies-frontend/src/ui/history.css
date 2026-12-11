@@ -73,7 +73,7 @@
 }
 
 .ui-hist__item:is(:hover, :focus-visible) { background-color: var(--ui-bg-hover); }
-.ui-hist__item .ui-acc-chip { grid-area: chip; margin-block-start: 1px; }
+.ui-hist__item .ui-account-mark { grid-area: chip; margin-block-start: 1px; }
 .ui-hist__text {
   grid-area: description;
   display: grid;

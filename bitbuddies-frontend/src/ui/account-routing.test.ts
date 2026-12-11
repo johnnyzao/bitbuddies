@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentInfo, Provider } from '../../../shared/types';
 import {
-  accountChipLabel, accountProvider, codexApprovalLabel, emptyOfficeHint, fallbackShort,
-  hasCodexPermission, isCodex, looksLikeCodexId, providerOf, showsProviderTag,
+  accountChipLabel, accountProvider, codexApprovalLabel, emptyOfficeHint,
+  hasCodexPermission, isCodex, looksLikeCodexId, providerOf,
 } from './provider';
 
 describe('visible tool identity', () => {
   it.each([
-    ['sandbox:.codex~7', 'codex', 'X'], ['.codex-research', 'codex', 'R'],
-    ['.claude-lab', 'claude', 'L'], ['.claude~4', 'claude', '?'],
-    ['.antigravity', 'antigravity', 'G'], ['proto-codex', 'claude', 'P'], ['', 'claude', '?'],
-  ] as const)('resolves an absent profile from %s', (profile, tool, letters) => {
+    ['sandbox:.codex~7', 'codex'], ['.codex-research', 'codex'],
+    ['.claude-lab', 'claude'], ['.claude~4', 'claude'],
+    ['.antigravity', 'antigravity'], ['proto-codex', 'claude'], ['', 'claude'],
+  ] as const)('resolves an absent profile from %s', (profile, tool) => {
     expect(accountProvider(undefined, profile)).toBe(tool);
     expect(looksLikeCodexId(profile)).toBe(tool === 'codex');
-    expect(fallbackShort(profile)).toBe(letters);
   });
 
   it('honors snapshot identity before historical hints or folder names', () => {
@@ -34,7 +33,6 @@ describe('visible tool identity', () => {
     expect(teams.map(account => accountChipLabel(account, '', account.provider))).toEqual([
       'Research · Codex · Pro plan', 'codex GUEST · Plus plan', 'Workshop (dev@example.invalid)',
     ]);
-    expect(teams.map(account => showsProviderTag(account.provider, account.name))).toEqual([true, false, false]);
     expect(accountChipLabel(undefined, '.codex-research', 'codex')).toBe('.codex-research · Codex');
     expect(accountChipLabel(undefined, '', 'claude')).toBe('Unknown account');
   });

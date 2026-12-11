@@ -279,7 +279,7 @@ export class DayPanel implements UiComponent {
 
   private sections(res: DayStatsResponse): HTMLElement[] {
     const stats = res.stats;
-    const { isCodex } = readDayAccounts(stats.accounts, id => this.ctx.account(id));
+    const { provider } = readDayAccounts(stats.accounts, id => this.ctx.account(id));
     const timeLabel = (time: number) => formatClock(time, false);
     const out = diaryLead(res, this.ctx, timeLabel, () => this.jumpTo('ui-day-waits'));
     const usage = diaryAccounts(res, this.ctx, this.account, id => {
@@ -318,7 +318,7 @@ export class DayPanel implements UiComponent {
     out.push(usage.section);
     const waits = stats.currentWait && !stats.waits.some(wait => wait.agentId === stats.currentWait?.agentId && wait.start === stats.currentWait?.start)
       ? [stats.currentWait, ...stats.waits] : stats.waits;
-    out.push(this.waitsCard(waitRows(waits, timeLabel), res, isCodex));
+    out.push(this.waitsCard(waitRows(waits, timeLabel), res, provider));
     return out;
   }
 
@@ -385,9 +385,9 @@ export class DayPanel implements UiComponent {
     return el;
   }
 
-  private waitsCard(rows: ReturnType<typeof waitRows>, { stats }: DayStatsResponse, isCodex: (id: string) => boolean): HTMLElement {
+  private waitsCard(rows: ReturnType<typeof waitRows>, { stats }: DayStatsResponse, provider: ReturnType<typeof readDayAccounts>['provider']): HTMLElement {
     const { el, body } = this.card('waits', tr("Longest waits"), tr("Time each agent spent waiting for your decision"));
-    body.append(dayWaitList(rows, stats.accounts, isCodex));
+    body.append(dayWaitList(rows, stats.accounts, provider));
     return el;
   }
 

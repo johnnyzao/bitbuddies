@@ -7,7 +7,7 @@ import { h, KeyedList, setAttr, setHidden, setStyleVar, setText, setTitle } from
 import { plural, shortPath } from './format';
 import { ICONS } from './icons';
 import { createAgentRow } from './rows';
-import { createAccountChip, createProgress, updateAccountChip, updateProgress } from './widgets';
+import { createAccountMark, createProgress, updateAccountMark, updateProgress } from './widgets';
 
 type AccountBadge = { id: string; account?: AccountInfo };
 interface TerminalMark { open: boolean; interactive: boolean }
@@ -108,8 +108,8 @@ class RoomCard {
     this.el = h('section', { class: 'ui-room', role: 'listitem' }, this.trigger, list);
 
     this.badges = new KeyedList<AccountBadge>(badges, {
-      key: badge => badge.id, animate: false, create: () => createAccountChip('sm'),
-      update: (chip, badge) => updateAccountChip(chip, badge.account, badge.account ? undefined : badge.id),
+      key: badge => badge.id, animate: false, create: () => createAccountMark('sm'),
+      update: (chip, badge) => updateAccountMark(chip, badge.account, badge.account ? undefined : badge.id),
     });
     const cards = new WeakMap<HTMLElement, AgentCard>();
     this.agents = new KeyedList<AgentNode>(list, {

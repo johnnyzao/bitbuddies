@@ -451,7 +451,7 @@
   #ui.layout-on-call .ui-feed__row > .ui-avatar { grid-area: avatar; }
   #ui.layout-on-call .ui-feed__who { grid-area: who; }
   #ui.layout-on-call .ui-feed__room { grid-area: room; display: block; }
-  #ui.layout-on-call .ui-feed__row > .ui-acc-chip:not([hidden]) { grid-area: account; display: inline-grid; }
+  #ui.layout-on-call .ui-feed__row > .ui-account-mark:not([hidden]) { grid-area: account; display: inline-grid; }
   #ui.layout-on-call .ui-feed__icon { grid-area: icon; }
   #ui.layout-on-call .ui-feed__text { grid-area: event; }
   #ui.layout-on-call .ui-feed__head { gap: 3px; }

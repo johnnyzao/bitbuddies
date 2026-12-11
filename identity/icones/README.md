@@ -37,6 +37,14 @@ Os ícones de atividade e os estados usam uma grelha de 16 × 16 px, e a presen�
 
 A prancha inclui a revisão de GPT‑6.2 Astra para «A aguardar instruções», aprovada pelo utilizador. As reticências estáticas substituem o quadrado de 2 × 2 px no cliente e não simulam trabalho em curso. [Desenho da prancha](circuito/icons.js)
 
+## Ícones aprovados dos motores
+
+Em 10 de dezembro de 2026, o utilizador aprovou a reutilização dos três ícones do Centro de chats no escritório. O Clawd laranja identifica Claude Code, a nuvem lilás e azul identifica Codex e o arco multicolor identifica Antigravity. São marcas de motor, não iniciais de conta nem indicadores de estado. O nome da conta continua a distinguir perfis do mesmo motor quando aparece ao lado do ícone.
+
+Usar estas marcas no Circuito de bits, nos painéis e nas etiquetas da planta, sem acrescentar `C`, `X`, `G` ou um selo `CODEX` ao lado. As linhas compactas usam 16 px e a planta usa a pose de repouso a 14 px, sem suavização. As matrizes de Claude Code e Codex têm 24 × 24 px e o PNG do Antigravity tem 12 × 12 px. A prancha mostra a pose de repouso dos três. [Prancha](index.html#motores) · [Arte do cliente](../../bitbuddies-frontend/src/art/engine-mark.ts) · [Origem e avisos das marcas](motores/NOTICE.txt)
+
+As amostras da prancha são geradas a partir dos recursos do cliente com `npx tsx tools/sync-engine-icon-reference.mjs`. A opção `--check` verifica se as amostras e os avisos continuam sincronizados.
+
 ## Ferramentas no chat
 
 Em 8 de dezembro de 2026, o utilizador aprovou a [preview `chat-tool-icons`](../../.runtime/previews/chat-tool-icons/index.html). Nas linhas de ferramenta da transcrição, o 0 da marca dá lugar ao ícone de atividade de 16 × 16 px da família da ferramenta. O 0 continua a marcar as respostas. O chat reutiliza sete ícones de atividade do Circuito: ler, editar, procurar, comando, delegar, pergunta e outra. O Claude Opus 5.5 desenhou seis ícones novos com o mesmo `Painter`, as mesmas rampas e o mesmo contorno grafite:

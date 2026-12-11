@@ -31,7 +31,7 @@ import { mountOfficeSurface } from './office-surface-launch';
 import { PermissionCard, permissionAgents } from './permission';
 import { PopupShell, type PopupOrigin } from './popup-shell';
 import { terminalUrl } from './terminal';
-import { createProviderTag, createStatusDot, updateProviderTag, updateStatusDot } from './widgets';
+import { createAccountMark, createStatusDot, updateAccountMark, updateStatusDot } from './widgets';
 import './intelligence-center.css';
 
 type MobileTab = 'team' | 'thread' | 'synth';
@@ -395,8 +395,8 @@ export class IntelligenceCenter {
         h('span', { class: 'ic-agent-name', text: item.agent.name }),
         item.id === this.coordinatorId ? h('span', { class: 'ic-coord-badge', text: tr('Coordinator') }) : null,
       );
-      const providerTag = createProviderTag('ui-prov--xs');
-      updateProviderTag(providerTag, item.provider, account?.name ?? '');
+      const providerTag = createAccountMark();
+      updateAccountMark(providerTag, account, item.agent.account, item.provider);
 
       const dot = createStatusDot();
       updateStatusDot(dot, item.agent.status);

@@ -27,7 +27,7 @@ import { TermActions } from './termactions';
 import { paintThinkingGlyph, syncThinkingPhase } from './terminal-rows';
 import { TermTabs } from './termtabs';
 import { TranscriptViewport } from './transcript-viewport';
-import { createAccountChip, updateAccountChip } from './widgets';
+import { createAccountMark, updateAccountMark } from './widgets';
 import { WorkTransfer, transferAvailable } from './work-transfer';
 
 export { TERMINAL_DOM_LIMIT } from './transcript-viewport';
@@ -163,7 +163,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private readonly title = h('strong', { class: 'ui-term__name' });
   private readonly room = h('span', { class: 'ui-term__room' });
   private readonly role = h('span', { class: 'ui-role' });
-  private readonly account = createAccountChip('sm');
+  private readonly account = createAccountMark('sm');
   private readonly provider = new ChatEngineBadge();
   private readonly reconnecting = h('span', { class: 'ui-term__reconn', role: 'status', hidden: true, text: tr("reconnecting…") });
   private readonly alertText = h('span', { class: 'ui-term__alert-text' });
@@ -583,7 +583,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const name = archive ? archive.title?.trim() || tr("Untitled session") : starting?.project ?? agent?.name ?? tr("Agent");
     const officeRoom = agent && this.ctx.store.room(agent.roomId);
     setHidden(this.account, !archive);
-    if (archive) updateAccountChip(this.account, this.ctx.account(archive.account), archive.account, archive.provider);
+    if (archive) updateAccountMark(this.account, this.ctx.account(archive.account), archive.account, archive.provider);
     setText(this.title, name);
     setTitle(this.title, archive ? name : '');
     setHidden(this.title, this.windowed && (name === agent?.title?.trim() || !agent?.title?.trim()));

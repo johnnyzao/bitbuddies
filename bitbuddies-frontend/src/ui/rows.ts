@@ -4,11 +4,11 @@ import { createAvatar, updateAvatar, type AvatarSize } from './avatar';
 import { h, setAttr, setHidden, setStyleVar, setText, setTitle, setVariant } from './dom';
 import { readAgentRow } from './agent-row-reading';
 import {
-  createAccountChip,
+  createAccountMark,
   createActivityLine,
   createRoleBadge,
   createStatusDot,
-  updateAccountChip,
+  updateAccountMark,
   updateActivityLine,
   updateRoleBadge,
   updateShellActivityLine,
@@ -29,7 +29,7 @@ const writers = new WeakMap<HTMLElement, (frame: AgentRowFrame) => void>();
 
 export function createAgentRow(first: AgentInfo, pick: (id: string) => void, scale: AvatarSize = 'md'): HTMLButtonElement {
   const portrait = createAvatar(first, scale);
-  const providerChip = createAccountChip('sm');
+  const providerChip = createAccountMark('sm');
   const roleChip = createRoleBadge();
   const stateDot = createStatusDot();
   const actorLabel = h('span', { class: 'ui-agent__name' });
@@ -51,7 +51,7 @@ export function createAgentRow(first: AgentInfo, pick: (id: string) => void, sca
     setText(actorLabel, actor.name);
     updateAvatar(portrait, actor, scale);
     updateRoleBadge(roleChip, actor);
-    updateAccountChip(providerChip, account, actor.account, actor.provider);
+    updateAccountMark(providerChip, account, actor.account, actor.provider);
     setStyleVar(row, '--acc', account?.color ?? '#8b98b3');
     setText(activityTitle, view.task);
     setTitle(activityTitle, view.task);

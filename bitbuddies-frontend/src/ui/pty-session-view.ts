@@ -3,7 +3,7 @@ import type { AgentInfo, PtyInfo } from '../../../shared/types';
 import { h, setHidden, setText } from './dom';
 import { ICONS } from './icons';
 import type { UiContext } from './context';
-import { createAccountChip, updateAccountChip } from './widgets';
+import { createAccountMark, updateAccountMark } from './widgets';
 
 type Feed =
   | { kind: 'interactive'; pty: PtyInfo; agent?: AgentInfo; antigravityAvailable: boolean }
@@ -47,7 +47,7 @@ export function ptySessionView(feed: Feed) {
 export function mountPtySessionSurface() {
   const icon = h('span', { class: 'ui-term__icon', attrs: { 'aria-hidden': 'true' } });
   icon.innerHTML = ICONS.terminal;
-  const badge = createAccountChip('sm');
+  const badge = createAccountMark('sm');
   const person = h('strong', { class: 'ui-term__name' });
   const project = h('span', { class: 'ui-term__room' });
   const phase = h('span', { class: 'ui-pty__state', role: 'status' });
@@ -71,7 +71,7 @@ export function mountPtySessionSurface() {
       setText(person, view.label);
       setText(project, view.room);
       setText(phase, view.phase);
-      if (view.account !== undefined) updateAccountChip(badge, lookupAccount(view.account), view.account);
+      if (view.account !== undefined) updateAccountMark(badge, lookupAccount(view.account), view.account);
       if (view.away) {
         setText(title, view.away.title);
         setHidden(title, !view.away.title);

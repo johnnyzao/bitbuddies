@@ -4,13 +4,15 @@ import type { Character } from '../sim/character';
 import type { SpotDef } from '../layout/types';
 import type { HeadInfo } from './renderer';
 import { SHORT_LABEL_FONT } from '../typography';
+import type { AccountInfo, Provider } from '../../../../shared/types';
 
 export const NAMEPLATE_HEIGHT = 15;
 export const NAMEPLATE_FONT = `12px ${SHORT_LABEL_FONT}`;
 export const NAMEPLATE_IDLE_FILL = 'rgba(22,26,38,0.82)';
 export const NAMEPLATE_IDLE_TEXT = '#f5f7fb';
 export const PLATE_MARK_FONT = `10px ${SHORT_LABEL_FONT}`;
-type Account = { color: string; short: string; provider?: string };
+export const NAMEPLATE_ENGINE_SIZE = 14;
+export const NAMEPLATE_ENGINE_SLOT = NAMEPLATE_ENGINE_SIZE + 2;
 type Frame = { x: number; y: number; w: number; h: number };
 type SlotFree = (x: number, y: number, w: number, h: number) => boolean;
 
@@ -56,17 +58,15 @@ export interface OfficeNameplate extends Frame {
   compact: boolean;
   focus: AgentLabelFocus;
   content: {
-    account?: Account;
+    engine?: Provider;
     nameWidth: number;
     role: string;
     roleWidth: number;
-    provider: string;
-    providerWidth: number;
   };
 }
 
 type Phase = { agent: string | null; hover: string | null; names: boolean; zoom: number };
-type RosterMarks = { account(id: string): Account | undefined; fixture?(id: string): SpotDef | undefined };
+type RosterMarks = { account(id: string): Pick<AccountInfo, 'provider'> | undefined; fixture?(id: string): SpotDef | undefined };
 
 function badgeWidth(ink: OfficeInk, caption: string): number {
   return caption === '' ? 0 : ink.width(PLATE_MARK_FONT, caption) + 7;
@@ -88,7 +88,7 @@ export class OfficeNameplates {
     const compact = phase.zoom < 2.5;
     const slot = this.available[this.used] ??= {
       type: 'label', ch, head, focus, prio, compact, x: 0, y: 0, w: 0, h: 0,
-      content: { nameWidth: 0, role: '', roleWidth: 0, provider: '', providerWidth: 0 },
+      content: { nameWidth: 0, role: '', roleWidth: 0 },
     };
     this.used++;
     slot.ch = ch;
@@ -102,15 +102,14 @@ export class OfficeNameplates {
   place(label: OfficeNameplate, headX: number, feetY: number, viewWidth: number, fits: SlotFree): boolean {
     const identity = label.ch.info;
     const { content, compact } = label;
-    content.account = this.office.account(identity.account);
+    const account = this.office.account(identity.account);
+    content.engine = identity.provider ?? (account ? account.provider ?? 'claude' : undefined);
     content.nameWidth = this.ink.width(NAMEPLATE_FONT, identity.name);
     content.role = !compact && identity.kind === 'sub' ? 'SUB' : '';
-    content.provider = !compact && identity.provider === 'codex' ? 'CODEX' : '';
     content.roleWidth = badgeWidth(this.ink, content.role);
-    content.providerWidth = badgeWidth(this.ink, content.provider);
     let panelWidth = 10 + content.nameWidth;
-    if (content.account) panelWidth += 13;
-    for (const badge of [content.roleWidth, content.providerWidth]) if (badge) panelWidth += badge + 3;
+    if (content.engine) panelWidth += NAMEPLATE_ENGINE_SLOT;
+    if (content.roleWidth) panelWidth += content.roleWidth + 3;
     const { x, width: w } = agentLabelRect(headX, Math.round(panelWidth), viewWidth);
     const frame = nameplateFrame(x, hitWidth({ focus: label.focus, w }), feetY, viewWidth, fits, label.prio >= 90 ? 3 : 2);
     if (!frame) return false;

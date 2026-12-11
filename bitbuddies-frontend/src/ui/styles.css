@@ -7,73 +7,21 @@
 @import "./spawn-request.css";
 @import "./sound-settings.css";
 
-/* ----------------------------------------------------------------- parts: account chip, status, paper, progress */
+/* ----------------------------------------------------------------- parts: engine mark, status, paper, progress */
 
-.ui-acc-chip {
-  --acc: #8b98b3;
-  --chip-size: 16px;
-  --chip-radius: 4px;
-  --chip-type: 10.5px;
-  --chip-ink: #12151d;
-  --chip-face: var(--acc);
-  --chip-bevel: inset 0 -2px rgb(0 0 0 / 22%), inset 0 1px rgb(255 255 255 / 35%);
+.ui-account-mark:not([hidden]) {
+  --engine-mark-size: 16px;
   display: inline-grid;
   place-items: center;
   flex: 0 0 auto;
-  inline-size: var(--chip-size);
-  block-size: var(--chip-size);
-  border-radius: var(--chip-radius);
-  background-color: var(--chip-face);
-  color: var(--chip-ink);
-  font: 800 var(--chip-type)/1 var(--font-ui);
-  letter-spacing: 0;
-  box-shadow: var(--chip-bevel);
+  inline-size: var(--engine-mark-size);
+  block-size: var(--engine-mark-size);
 }
 
-.ui-acc-chip--md {
-  --chip-size: 20px;
-  --chip-radius: 5px;
-  --chip-type: 12.5px;
-}
-
-/* Codex uses the account color for the rim and letter, not the tile face. */
-.ui-acc-chip[data-provider='codex'] {
-  --chip-radius: 0px;
-  --chip-ink: var(--acc);
-  --chip-face: #161b26;
-  --chip-bevel: inset 0 0 0 2px var(--chip-ink), inset 0 -4px rgb(0 0 0 / 30%);
-  clip-path: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px),
-    calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px);
-}
-
-/* Text stamp "Codex" next to the account name (system source: in Pixelify the "C" looks "O"). */
-.ui-prov {
-  --provider-size: 15px;
-  --provider-inset: 5px;
-  --provider-type: 9.5px;
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  block-size: var(--provider-size);
-  padding-inline: var(--provider-inset);
-  border-radius: 3px;
-  background-color: rgb(255 255 255 / 7%);
-  box-shadow: inset 0 0 0 1px var(--ui-line-strong);
-  color: #d9def0;
-  font: 700 var(--provider-type)/1 var(--font-ui);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.ui-prov[hidden] {
-  display: none;
-}
-
-.ui-prov--xs {
-  --provider-size: 13px;
-  --provider-inset: 4px;
-  --provider-type: 8.5px;
+.ui-account-mark--md:not([hidden]) { --engine-mark-size: 20px; }
+.ui-account-mark > .ui-chat__engine {
+  inline-size: 100%;
+  block-size: 100%;
 }
 
 .ui-role {
@@ -722,7 +670,7 @@
 }
 
 /* History session: account chip before title and amber "historical" label. */
-.ui-term__who .ui-acc-chip {
+.ui-term__who .ui-account-mark {
   margin-right: -1px;
 }
 

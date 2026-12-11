@@ -90,7 +90,7 @@
 }
 .ui-acc-filter:hover { background: var(--ui-bg-hover); }
 .ui-acc-filter.is-off { color: var(--ui-muted); opacity: .67; }
-.ui-acc-filter.is-off .ui-acc-chip { filter: grayscale(1); }
+.ui-acc-filter.is-off > .ui-account-mark { filter: grayscale(1); }
 .ui-acc-filter.is-off .ui-acc-filter__name { text-decoration: line-through; }
 
 .ui-side__scroll {

@@ -170,6 +170,7 @@ button.card[aria-pressed="true"] { background: var(--selecao); }
     var(--amostra);
 }
 .enlarged { width: 48px; height: 48px; }
+.engine-grid img { image-rendering: pixelated; }
 .native {
   position: absolute;
   right: 4px;

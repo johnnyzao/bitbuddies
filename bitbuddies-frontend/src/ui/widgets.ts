@@ -1,43 +1,33 @@
-// Visual parts reused by the panels: account chip (and the "Codex" seal), status point, paper seal, bar
+// Visual parts reused by the panels: engine mark, status point, paper seal, bar
 // progress.
 import type { AccountInfo, Activity, AgentInfo, AgentStatus, Provider } from '../../../shared/types';
 import { h, setAttr, setHidden, setStyleVar, setText, setTitle, setVariant } from './dom';
 import { shellDoneKind, shellLine, shellStage, statusLabel, type ShellWait } from './model';
-import { accountChipLabel, accountProvider, fallbackShort, showsProviderTag } from './provider';
+import { accountChipLabel, accountProvider, PROVIDER_NAME } from './provider';
+import { createChatEngineMark } from './usage-portrait';
 import { tr } from '../../../shared/i18n';
 import { componentMotion, taskBarProgress } from './component-motion';
 import { paintAgentPresence } from './agent-presence';
 import { activityIcon, applyIcon, clearIcon, SHELL_WAIT_ICON, type IconRef } from './circuit-icons';
 import { createDoneSeal, playDoneSeal } from './done-seal';
 
-/**
- * Square chip with the short letter of the account ("C", "D") in the color of the account. Codex account: the
- * chip gets leaked (dark background, border and letter in the color of the account, corner in step):
- * `data-provider="codex"` .
- */
-export function createAccountChip(size: 'sm' | 'md' = 'sm'): HTMLElement {
-  return h('span', { class: `ui-acc-chip ui-acc-chip--${size}` });
+export function createAccountMark(size: 'sm' | 'md' = 'sm'): HTMLElement {
+  return h('span', { class: `ui-account-mark ui-account-mark--${size}`, role: 'img' });
 }
 
 /** `provider` = hint for when the account is not in the snapshot (e.g. the history session tells what tool it is). */
-export function updateAccountChip(chip: HTMLElement, account: AccountInfo | undefined, fallbackId = '', provider?: Provider): void {
+export function updateAccountMark(mark: HTMLElement, account: AccountInfo | undefined, fallbackId = '', provider?: Provider): void {
   const tool = accountProvider(account, fallbackId, provider);
-  const description = accountChipLabel(account, fallbackId, tool);
-  const attributes = { 'data-provider': tool === 'codex' ? tool : null, 'aria-label': description };
-  for (const [name, value] of Object.entries(attributes)) setAttr(chip, name, value);
-  setTitle(chip, description);
-  setStyleVar(chip, '--acc', account?.color ?? '#8b98b3');
-  setText(chip, account?.short ?? fallbackShort(fallbackId, tool));
+  updateEngineMark(mark, tool, account || fallbackId ? accountChipLabel(account, fallbackId, tool) : undefined);
 }
 
-/** Text stamp "Codex" next to the account name (where there is space: drawer, terminal, use card, tip). */
-export function createProviderTag(extra = ''): HTMLElement {
-  return h('span', { class: `ui-prov${extra ? ` ${extra}` : ''}`, text: 'Codex', hidden: true, title: tr("Codex agent (OpenAI)") });
-}
-
-/** Displays the Codex-only seal (and does not repeat when the account name already says "Codex"). */
-export function updateProviderTag(tag: HTMLElement, provider: Provider, accountName = ''): void {
-  setHidden(tag, !showsProviderTag(provider, accountName));
+export function updateEngineMark(mark: HTMLElement, provider: Provider, description = PROVIDER_NAME[provider]): void {
+  if (mark.dataset.provider !== provider) {
+    mark.replaceChildren(createChatEngineMark(provider));
+    mark.dataset.provider = provider;
+  }
+  setAttr(mark, 'aria-label', PROVIDER_NAME[provider]);
+  setTitle(mark, description);
 }
 
 /** Status square (pixel) with a pulse when it needs you. */

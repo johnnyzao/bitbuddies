@@ -4,7 +4,7 @@
 import type { AccountInfo, OfficeSnapshot, Provider } from '../../../shared/types';
 import { shortcutHint } from './model';
 import { tr } from '../../../shared/i18n';
-import { abbreviatedProfile, isArchivedCodexProfile } from './account-id-reading';
+import { isArchivedCodexProfile } from './account-id-reading';
 
 /** Name of each tool as shown in the texts. */
 export const PROVIDER_NAME: Record<Provider, string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
@@ -32,26 +32,11 @@ export function accountProvider(account: Pick<AccountInfo, 'provider'> | undefin
   return hint ?? (looksLikeCodexId(fallbackId) ? 'codex' : 'claude');
 }
 
-/**
- * Letter from the chip of an account that is not in the snapshot: the first letter after the prefix of the
- * folder (".claude-count2" -> "C", ".codex-work" -> "T"). The default folder of the Codex (".codex") becomes
- * "X"; Claude Code, "?" (as before). Never returns "." or empty.
- */
-export function fallbackShort(id: string, provider: Provider = accountProvider(undefined, id)): string {
-  if (provider === 'antigravity') return 'G';
-  return abbreviatedProfile(id) ?? (provider === 'codex' ? 'X' : '?');
-}
-
-/** The "Codex" label next to the account name (does not repeat when the name already says "Codex"). */
-export function showsProviderTag(provider: Provider, accountName = ''): boolean {
-  return provider === 'codex' && !/codex/i.test(accountName);
-}
-
 /** Account chip label (dica and screen readers): "Account C (dev@x.com)", "Codex · Plan Team". */
 export function accountChipLabel(account: Pick<AccountInfo, 'name' | 'email' | 'plan' | 'provider'> | undefined, fallbackId: string, provider: Provider): string {
   if (!account) return fallbackId ? `${fallbackId}${provider === 'codex' ? ' · Codex' : ''}` : tr("Unknown account");
   if (provider !== 'codex') return `${account.name}${account.email ? ` (${account.email})` : ''}`;
-  const tag = showsProviderTag(provider, account.name) ? ' · Codex' : '';
+  const tag = /codex/i.test(account.name) ? '' : ' · Codex';
   return `${account.name}${tag}${account.plan ? tr(" · {0} plan", [account.plan]) : ''}`;
 }
 

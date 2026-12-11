@@ -33,9 +33,9 @@ import { Movable } from './movable';
 import type { PtyControl } from './pty';
 import { richText } from './usage';
 import {
-  createAccountChip,
+  createAccountMark,
   createProgress,
-  updateAccountChip,
+  updateAccountMark,
   updateProgress,
 } from './widgets';
 import { tr } from '../../../shared/i18n';
@@ -387,7 +387,7 @@ class RoomView {
       animate: false,
       key: (id) => id,
       create: () => {
-        const chip = createAccountChip('sm');
+        const chip = createAccountMark('sm');
         const caption = h('span');
         const row = h('span', { class: 'ui-acc-item' }, chip, caption);
         rows.set(row, { chip, caption });
@@ -396,7 +396,7 @@ class RoomView {
       update: (row, id) => {
         const { chip, caption } = rows.get(row)!;
         const account = ctx.account(id);
-        updateAccountChip(chip, account, id);
+        updateAccountMark(chip, account, id);
         const description = accountChipLabel(account, id, accountProvider(account, id));
         setText(caption, description.replace(/ \((.+)\)$/, ' · $1'));
       },

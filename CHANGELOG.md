@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- Os ícones pixel art do Claude Code, Codex e Antigravity substituem as letras nos filtros, nas linhas de agente e de projeto e nas etiquetas da planta. O perfil do agente, o histórico e os restantes painéis usam os mesmos ícones, sem repetir o antigo selo Codex.
+
 - No Centro de chats, é possível colar o URL de uma pré-visualização já registada na conversa. O painel distingue um diagnóstico de compilação do Vite de um servidor indisponível. As capturas de comparação podem ser guardadas manualmente neste navegador por projeto, conversa e pré-visualização.
 
 - A Sala de Revisão compila automaticamente os estilos Sass ligados a entregas estáticas. Para apps com um script de build, `preview open --build` executa-o e publica a cópia estática sem manter um servidor de desenvolvimento.

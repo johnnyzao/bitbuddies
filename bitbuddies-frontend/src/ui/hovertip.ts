@@ -4,15 +4,12 @@ import { h, setHidden, setText, setVariant } from './dom';
 import { hoverAgent, hoverCoordinates } from './hover-agent-view';
 import { HoverMotion } from './hover-motion';
 import './agent-tip.css';
-import { providerOf } from './provider';
 import {
-  createAccountChip,
+  createAccountMark,
   createActivityLine,
-  createProviderTag,
   createStatusDot,
-  updateAccountChip,
+  updateAccountMark,
   updateActivityLine,
-  updateProviderTag,
   updateShellActivityLine,
   updateStatusDot,
 } from './widgets';
@@ -20,8 +17,7 @@ import {
 function tipCard() {
   const identity = {
     name: h('strong', { class: 'ui-tip__name' }),
-    chip: createAccountChip('sm'),
-    provider: createProviderTag('ui-prov--xs'),
+    chip: createAccountMark('sm'),
   };
   const state = {
     dot: createStatusDot(),
@@ -80,8 +76,7 @@ export class HoverTip implements UiComponent {
     }
     const { identity, state, task, activity, mood } = this.card;
     setText(identity.name, a.name);
-    updateAccountChip(identity.chip, this.ctx.account(a.account), a.account, a.provider);
-    updateProviderTag(identity.provider, providerOf(a));
+    updateAccountMark(identity.chip, this.ctx.account(a.account), a.account, a.provider);
     const now = this.ctx.now();
     const view = hoverAgent(a, this.ctx.store.snapshot?.agents ?? [], now);
     updateStatusDot(state.dot, view.status);

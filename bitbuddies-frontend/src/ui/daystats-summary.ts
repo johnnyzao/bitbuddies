@@ -1,11 +1,13 @@
 import type { AccountDayStats } from '../../../shared/daystats';
+import type { Provider } from '../../../shared/types';
 import { tr } from '../../../shared/i18n';
 import type { AccountCard, Highlights, waitRows } from './daystats-model';
 import { h, setStyleVar } from './dom';
+import { accountProvider } from './provider';
+import { createAccountMark, updateEngineMark } from './widgets';
 
 const muted = 'ui-day__muted';
 const footnote = 'ui-day__kpi-sub';
-const basicAccountColor = '#8b98b3';
 
 export function metricSequence(metrics: Highlights) {
   return [
@@ -45,18 +47,10 @@ export function dayHighlights(metrics: Highlights): HTMLElement {
 }
 
 type Waits = ReturnType<typeof waitRows>;
-type ProviderFilter = (id: string) => boolean;
-
-function accountChip(text: string, color: string, codex: boolean, prominent = false): HTMLElement {
-  const chip = h('span', { class:prominent ? 'ui-acc-chip ui-acc-chip--md' : 'ui-acc-chip', text });
-  if (codex) chip.dataset.provider = 'codex';
-  if (prominent) chip.setAttribute('aria-hidden','true');
-  setStyleVar(chip,'--acc',color);
-  return chip;
-}
+type AccountEngine = (id: string) => Provider;
 
 /** Wait order and identity come from the report. The coloured meter is decorative. */
-export function dayWaitList(rows: Waits, accounts: readonly AccountDayStats[], codex: ProviderFilter): HTMLElement {
+export function dayWaitList(rows: Waits, accounts: readonly AccountDayStats[], provider: AccountEngine): HTMLElement {
   if (!rows.length) return h('p', { class:muted, text:tr("Nobody waited on you this day.") });
   const source = new Map(accounts.map(account => [account.id,account]));
   const ordered = h('ol', { class:'ui-day__waits' });
@@ -70,8 +64,8 @@ export function dayWaitList(rows: Waits, accounts: readonly AccountDayStats[], c
       h('span', { class:'ui-day__wait-bar' },bar));
     if (row.ongoing) time.append(h('span', { class:'ui-day__now', text:tr("waiting now") }));
     const account = source.get(row.account);
-    const chip = accountChip(account?.short ?? '?', account?.color ?? basicAccountColor, codex(row.account));
-    chip.title = account?.name ?? row.account;
+    const chip = createAccountMark();
+    updateEngineMark(chip, provider(row.account), account?.name ?? row.account);
     const context = [tr("in {0}", [row.roomName]),row.when,row.reason].filter(Boolean).join(' · ');
     const who = h('span', { class:'ui-day__wait-who' }, chip,
       h('span', { class:'ui-day__wait-name', text:row.agentName }), h('span', { class:muted, text:context }));
@@ -97,7 +91,9 @@ export function dayAccountList(accounts: readonly AccountCard[]): HTMLElement {
   for (const account of accounts) {
     const result = h('article', { class:'ui-day__account', attrs:{ 'aria-label':account.name } });
     setStyleVar(result,'--acc',account.color);
-    const cardHeading = h('div', { class:'ui-day__account-head' }, accountChip(account.short,account.color,account.codex,true),
+    const engine = createAccountMark('md');
+    updateEngineMark(engine, accountProvider(undefined, account.id, account.codex ? 'codex' : undefined), account.name);
+    const cardHeading = h('div', { class:'ui-day__account-head' }, engine,
       h('strong', { class:'ui-day__account-name', text:account.name }),h('span', { class:muted, text:account.sessions }));
     const fill = h('span', { class:'ui-day__meter-fill' });
     fill.style.width = account.share + '%';

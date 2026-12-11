@@ -7,9 +7,8 @@ import { agentProject } from './drawer-agent-data';
 import { formatClock, relativeTime } from './format';
 import { ICONS } from './icons';
 import { roleLabel, statusLabel } from './model';
-import { providerOf } from './provider';
 import { TerminalConfirmation } from './terminal-confirmation';
-import { createAccountChip, createProviderTag, createStatusDot, updateAccountChip, updateProviderTag, updateStatusDot } from './widgets';
+import { createAccountMark, createStatusDot, updateAccountMark, updateEngineMark, updateStatusDot } from './widgets';
 
 interface PersonSummaryFrame {
   agent: AgentInfo;
@@ -45,8 +44,7 @@ export class DrawerPersonSummary {
     departed: h('p', { class: 'ui-gone', hidden: true, text: tr('This agent has already left the office.') }),
   };
   private readonly identity = {
-    badge: createAccountChip('md'),
-    provider: createProviderTag('ui-prov--xs'),
+    badge: createAccountMark('md'),
     account: h('span', { class: 'ui-hero__acc-name' }),
     subtitle: h('span', { class: 'ui-hero__acc-email' }),
     projectText: h('span'),
@@ -91,7 +89,7 @@ export class DrawerPersonSummary {
     const identity = h('div', { class: 'ui-hero__text' });
     identity.append(
       h('div', { class: 'ui-hero__line' }, p.person, editButton, p.role),
-      h('div', { class: 'ui-hero__acc' }, i.badge, i.account, i.provider, i.subtitle),
+      h('div', { class: 'ui-hero__acc' }, i.badge, i.account, i.subtitle),
       h('div', { class: 'ui-hero__where' }, h('span', { class: 'ui-muted', text: tr('Room') }), i.project),
     );
     this.heading = h('div', { class: 'ui-hero' }, p.portrait, identity);
@@ -144,13 +142,9 @@ export class DrawerPersonSummary {
     updateAvatar(p.portrait, agent, 'lg');
     setStyleVar(p.portrait, '--acc', account?.color ?? '#8b98b3');
     setVariant(p.role, 'ui-role--', agent.kind);
-    setHidden(i.badge, this.publicIdentity);
-    if (!this.publicIdentity) updateAccountChip(i.badge, account, agent.account, agent.provider);
-    if (this.publicIdentity && !agent.provider) setHidden(i.provider, true);
-    else {
-      setHidden(i.provider, false);
-      updateProviderTag(i.provider, providerOf(agent), account?.name ?? '');
-    }
+    setHidden(i.badge, this.publicIdentity && !agent.provider);
+    if (!this.publicIdentity) updateAccountMark(i.badge, account, agent.account, agent.provider);
+    else if (agent.provider) updateEngineMark(i.badge, agent.provider);
     updateStatusDot(s.glyph, status);
     for (const [node, label] of [
       [p.person, agent.name], [p.role, roleLabel(agent)], [p.session, session], [i.account, account?.name ?? agent.account],

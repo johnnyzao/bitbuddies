@@ -113,7 +113,7 @@
 
 @container bit-tape (width < 380px) {
   .ui-feed__row { grid-template-columns: 20px minmax(3ch, 9ch) 18px minmax(0, 1fr); }
-  .ui-feed__time, .ui-feed__room, .ui-feed__row > .ui-acc-chip { display: none; }
+  .ui-feed__time, .ui-feed__room, .ui-feed__row > .ui-account-mark { display: none; }
 }
 .ui-root {
   --feed-head: 38px;

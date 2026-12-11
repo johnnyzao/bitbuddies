@@ -51,19 +51,6 @@
   image-rendering: pixelated;
 }
 
-.ui-usage:has(> [data-provider='claude'] ~ [data-provider='claude']) > [data-provider='claude'] .ui-usage-card__portrait::after,
-.ui-usage:has(> [data-provider='codex'] ~ [data-provider='codex']) > [data-provider='codex'] .ui-usage-card__portrait::after {
-  content: attr(data-account-key);
-  position: absolute;
-  bottom: 1px;
-  right: 1px;
-  border-radius: 2px;
-  padding-inline: 2px;
-  background: var(--usage-face);
-  color: var(--usage-text);
-  font: 700 9px/12px var(--font-ui);
-}
-
 :root[data-theme='dia'] .ui-usage-card[data-provider] {
   --lv-warn: #835813;
   --lv-crit: #a2213d;

@@ -1,10 +1,8 @@
 import type { Provider } from '../../../shared/types';
-import antigravityMark from './assets/antigravity-mark-pixel.png?url';
-
+import { antigravityMark, ENGINE_SPRITE_SIZE, paintEngineFrame } from '../art/engine-mark';
 import { h } from './dom';
-import { usagePortraitArt } from './usage-portrait-art';
 
-const spriteSize = 24;
+const spriteSize = ENGINE_SPRITE_SIZE;
 const spriteTiming = [680, 130, 120, 160, 140, 180];
 
 const portraits = new WeakMap<HTMLElement, { update: (provider: Provider) => void }>();
@@ -41,19 +39,12 @@ function mountPortrait(card: HTMLElement, tile: HTMLElement): { update: (provide
   const ctx = canvas.getContext('2d');
   if (!ctx) return { update: () => {} };
 
-  let provider: keyof typeof usagePortraitArt | undefined;
+  let provider: Exclude<Provider, 'antigravity'> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const draw = (phase: number) => {
     if (!provider) return;
     ctx.clearRect(0, 0, spriteSize, spriteSize);
-    const { frames, palette } = usagePortraitArt[provider];
-    frames[phase].forEach((row, y) => {
-      for (let x = 0; x < row.length; x++) {
-        if (row[x] === '.') continue;
-        ctx.fillStyle = palette[row[x]];
-        ctx.fillRect(x, y, 1, 1);
-      }
-    });
+    paintEngineFrame(ctx, provider, phase);
   };
   const play = (phase = 1) => {
     if (!card.isConnected || phase === spriteTiming.length) {

@@ -8,12 +8,11 @@ import { SHELL_STAGES, STATUS_LABEL } from './model';
 import { attachScrollbar } from './component-motion';
 import { PopupShell } from './popup-shell';
 import { guideLegend, HelpAnchor } from './help-guide';
-import { CODEX_LIVE_HINT } from './provider';
+import { CODEX_LIVE_HINT, PROVIDER_NAME } from './provider';
 import { coinIcon } from './coin';
 import { createUsageSetup, richText } from './usage';
-import { createAccountChip, updateAccountChip } from './widgets';
+import { createAccountMark, updateEngineMark } from './widgets';
 import { tr } from '../../../shared/i18n';
-import accountPalette from '../../../shared/bitbuddies-account-palette.json';
 
 const STATUS_HELP: [AgentStatus, string][] = [
   ['working', tr("Typing at a desk means a request is in progress.")],
@@ -64,7 +63,6 @@ const GITHUB_HELP: [string, string][] = [
 /** The Codex in the office: which changes in relation to Claude Code (`assim` threads have become code). */
 const CODEX_HELP: string[] = [
   tr("The project folder decides which room a Codex session belongs to. Other agents in that folder share the room."),
-  tr("Look for a colored outline on the account badge and a CODEX label on the agent card."),
   tr("{0} Before you enable hooks, the session history is the source of Codex activity.", [CODEX_LIVE_HINT]),
   tr("Review the action before choosing Approve or Deny. If the office response window expires, continue in Codex. A denial asks for a reason."),
   tr("A message waits in the session queue until Codex is ready for its next prompt. With Docker, use the host bridge for delivery. If it is not running, start it with `npm run codex:bridge` in the project folder."),
@@ -235,8 +233,13 @@ export class HelpDialog {
       h(
         'ul',
         { class: 'ui-help__list' },
-        h('li', { text: tr("The letter and color on an agent badge identify its account. Each configured profile can use a separate configuration folder.") }),
-        h('li', {}, accountSample('C', accountPalette.pine), tr(" Claude Code account · "), accountSample('X', accountPalette.slate, true), tr(" Codex is shown with an outline and may carry its provider label.")),
+        h('li', { text: tr("An agent's icon identifies its engine. Each configured profile can use a separate configuration folder.") }),
+        h('li', {}, ...Object.entries(PROVIDER_NAME).flatMap(([provider, name], index) => {
+          const mark = createAccountMark();
+          updateEngineMark(mark, provider as keyof typeof PROVIDER_NAME);
+          mark.setAttribute('aria-hidden', 'true');
+          return [index ? ' · ' : '', mark, ` ${name}`];
+        })),
         h('li', {
           text: tr("Open a provider in the top bar to check its usage windows and reset times."),
         }),
@@ -274,12 +277,4 @@ export class HelpDialog {
   get isOpen(): boolean {
     return this.el.open;
   }
-}
-
-/** An example account chip (legend). */
-function accountSample(short: string, color: string, codex = false): HTMLElement {
-  const chip = createAccountChip('sm');
-  updateAccountChip(chip, { id: short, short, name: codex ? 'Codex' : tr("Account {0}", [short]), color, configDir: '', sessions: 0, usageStatus: 'disabled', ...(codex ? { provider: 'codex' as const } : {}) });
-  chip.setAttribute('aria-hidden', 'true');
-  return chip;
 }

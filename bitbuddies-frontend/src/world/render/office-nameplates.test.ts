@@ -18,6 +18,18 @@ it('keeps focus, the visitor and approval visible in an otherwise quiet overview
   ]).toEqual([0, 100, 92, 90, 40]);
 });
 
+it.each(['claude', 'codex', 'antigravity'] as const)('uses the same compact mark slot for %s at either zoom', provider => {
+  const marks = new OfficeNameplates(new OfficeInk((_font, text) => text.length * 5), { account: () => undefined });
+  const character = { id: 'fixture', mode: 'idle', info: { id: 'fixture', name: 'Test', kind: 'main', provider } } as Character;
+  const widths = [1, 3].map(zoom => {
+    const label = marks.plan(character, {} as HeadInfo, false, { agent: null, hover: null, names: true, zoom })!;
+    expect(marks.place(label, 140, 80, 280, () => true)).toBe(true);
+    expect(label.content).toEqual({ nameWidth: 20, role: '', roleWidth: 0, engine: provider });
+    return hitWidth(label);
+  });
+  expect(widths).toEqual([46, 46]);
+});
+
 it('keeps the nameplate under the feet and reserves the actual click target', () => {
   const marks = new OfficeNameplates(new OfficeInk((_font, text) => text.length * 5), {
     account: () => undefined, fixture: () => ({ kind: 'desk' }) as SpotDef,
@@ -33,7 +45,7 @@ it('keeps the nameplate under the feet and reserves the actual click target', ()
   expect(selected.y).toBe(83);
   expect(marks.place(selected, 140, 80, 280, (_x, y) => y > 90)).toBe(true);
   expect(selected.y).toBe(102);
-  expect(selected.content).toMatchObject({ role: 'SUB', provider: 'CODEX' });
+  expect(selected.content).toMatchObject({ role: 'SUB', engine: 'codex' });
   expect(hitWidth(selected)).toBe(selected.w);
   expect(hitWidth({ ...selected, focus: 'idle' })).toBe(selected.w - AGENT_BIT_SLOT);
 });
@@ -57,9 +69,9 @@ it('stays centered by dropping a row on collision and ignores the invisible idle
 
   expect(marks.place(right, 180, 100, 320, fits)).toBe(true);
   placed.push({ x: right.x, y: right.y, w: hitWidth(right), h: right.h });
-  expect(marks.place(left, 121, 100, 320, fits)).toBe(true);
+  expect(marks.place(left, 105, 100, 320, fits)).toBe(true);
   expect(left.y).toBe(103);
-  expect(left.x).toBe(Math.round(121 - hitWidth(left) / 2));
+  expect(left.x).toBe(Math.round(105 - hitWidth(left) / 2));
 
   // When the centered row actually overlaps, drop straight down instead of drifting sideways.
   const overlapping = marks.plan(makeAgent('c', 'Zezinha'), head, false, { agent: null, hover: null, names: true, zoom: 1.5 })!;

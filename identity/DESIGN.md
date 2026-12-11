@@ -68,6 +68,7 @@ Nas perguntas da ficha do agente, o prazo ocupa um distintivo compacto ao lado d
 | --- | --- |
 | Hierarquia | O Circuito de bits agrupa projetos, agentes e subagentes. O cabeçalho do projeto mostra o progresso de tarefas quando existem. Os subagentes ficam ligados à sessão principal, mesmo quando só um deles corresponde à pesquisa. |
 | Estado e ação | A linha identifica o agente e o estado. Selecionar a linha abre o perfil da sessão. O terminal tem um atalho separado, com nome acessível. |
+| Motor | Os filtros, as linhas de agente e de projeto e as etiquetas da planta reutilizam os [ícones aprovados dos motores](icones/index.html#motores). Não usam iniciais nem um selo de texto repetido. |
 | Tema | Mantém a hierarquia em Dia e Noite. Usa os papéis BitBuddies de superfície, texto e foco. Confere a seleção e o estado sem depender só da cor. |
 | Sem resultados | Distingue uma pesquisa sem correspondências de um escritório sem sessões. Dá acesso a limpar os filtros quando são eles que escondem os resultados. |
 

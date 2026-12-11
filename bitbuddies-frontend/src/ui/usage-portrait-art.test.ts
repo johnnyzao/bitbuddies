@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { usagePortraitArt } from './usage-portrait-art';
+import { usagePortraitArt } from '../art/engine-mark-art';
 
 describe('quota portrait art', () => {
   it('keeps animated marks centered on the native grid and returns to rest', () => {

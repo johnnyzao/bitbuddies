@@ -2,6 +2,14 @@ import { expect, it, vi } from 'vitest';
 import type { AccountInfo } from '../../../shared/types';
 import { readDayAccounts } from './day-account-readings';
 
+it('keeps Antigravity distinct from Claude in the wait list', () => {
+  const report = readDayAccounts([], id => id === 'work' ? { provider: 'antigravity' } : undefined);
+  expect(report.provider('work')).toBe('antigravity');
+  expect(report.provider('.antigravity')).toBe('antigravity');
+  expect(report.provider('.claude')).toBe('claude');
+  expect(report.isCodex('work')).toBe(false);
+});
+
 const row = (id: string, tokensIn = 0, tokensOut = 0) => ({ id, counts: { tokensIn, tokensOut } });
 
 it('keeps waiting-only Codex accounts out of the cost qualification', () => {

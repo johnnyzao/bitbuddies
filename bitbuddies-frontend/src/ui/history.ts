@@ -9,7 +9,7 @@ import { attachScrollbar } from './component-motion';
 import { PopupShell } from './popup-shell';
 import { isCodex } from './provider';
 import { sessionKey, sessionProjectName, TERMINAL_UNAVAILABLE_HINT, type TerminalControl } from './terminal';
-import { createAccountChip, updateAccountChip } from './widgets';
+import { createAccountMark, updateAccountMark } from './widgets';
 
 export const HISTORY_URL = '/api/sessions/recent';
 
@@ -294,20 +294,19 @@ export class HistoryDialog implements UiComponent {
     const { account: id, project: path, projectDir, firstAt, lastAt, agentId, size } = session;
     const account = this.ctx.account(id);
     const accountName = account?.name ?? id;
-    const logo = createAccountChip('sm');
+    const logo = createAccountMark('sm');
     const codex = isCodex(session);
     const live = session.open && agentId !== undefined && !!this.ctx.agent(agentId);
     const title = session.title?.trim() || tr("Untitled session");
     const project = sessionProjectName(session);
     const clock = formatClock(lastAt, false);
     const metadata = [
-      codex ? h('span', { class: 'ui-prov ui-prov--xs', text: 'Codex' }) : null,
       h('span', { class: 'ui-hist__project', text: project }),
       h('span', { class: 'ui-hist__time', text: clock }),
       session.dot ? h('span', { class: 'ui-hist__dot', text: tr("Requested by your Dot · {0}", [session.dot.name]) }) : null,
       live ? h('span', { class: 'ui-hist__live', text: tr("open") }) : null,
     ];
-    updateAccountChip(logo, account, id, session.provider);
+    updateAccountMark(logo, account, id, session.provider);
     const details = h('span', { class: 'ui-hist__text' },
       h('span', { class: 'ui-hist__title', text: title }),
       h('span', { class: 'ui-hist__meta' }, ...metadata));

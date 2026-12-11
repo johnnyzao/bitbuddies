@@ -2,8 +2,8 @@ import { expect, it } from 'vitest';
 import { DemoSimulator } from '../../../shared/demo/simulator';
 import type { AgentInfo, PermissionRequestInfo, ShellJob } from '../../../shared/types';
 import {
-  accountChipLabel, accountProvider, codexApprovalLabel, emptyOfficeHint, fallbackShort,
-  hasCodexPermission, isCodex, looksLikeCodexId, providerOf, showsProviderTag,
+  accountChipLabel, accountProvider, codexApprovalLabel, emptyOfficeHint,
+  hasCodexPermission, isCodex, looksLikeCodexId, providerOf,
 } from './provider';
 import { displayStatus, hasRunningShells, shellBoxText, shellCounterWaits, shellKindLabel, shellLine,
   shellStage, shellWaitIn, visibleShells } from './shell-presentation';
@@ -56,7 +56,7 @@ it('presents the active command, approval fallback, idle and disconnected states
   expect(new Set((['waiting', 'shell', 'idle', 'ended'] as const).map(footerGlyph)).size).toBe(4);
 });
 
-it('uses provider metadata before an account-name guess and does not infer a key from missing data', () => {
+it('uses provider metadata before an account-name guess', () => {
   expect(providerOf(undefined)).toBe('claude');
   expect(isCodex({ provider: 'codex' })).toBe(true);
   expect(looksLikeCodexId('demo:.codex-work')).toBe(true);
@@ -64,11 +64,7 @@ it('uses provider metadata before an account-name guess and does not infer a key
   expect(accountProvider({ provider: 'claude' }, '.codex-work')).toBe('claude');
   expect(accountProvider(undefined, '.antigravity')).toBe('antigravity');
   expect(accountProvider(undefined, '.anything', 'codex')).toBe('codex');
-  expect(fallbackShort('.codex')).toBe('X');
-  expect(fallbackShort('demo:.codex-work')).toBe('W');
-  expect(fallbackShort('.claude')).toBe('?');
   expect(accountChipLabel({ name: 'Research', plan: 'Pro' }, '.codex-work', 'codex')).toBe('Research · Codex · Pro plan');
-  expect(showsProviderTag('codex', 'Codex workshop')).toBe(false);
   expect(emptyOfficeHint([{ provider: 'antigravity', short: 'G' }])).toContain('Antigravity');
   expect(hasCodexPermission({ agents: [member('running')] })).toBe(false);
   expect(codexApprovalLabel('future-policy')).toBe('future-policy');

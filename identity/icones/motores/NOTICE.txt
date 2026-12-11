@@ -1,0 +1,17 @@
+Codex and Claude Code pixel marks
+
+The Codex cloud mark belongs to OpenAI. Reference: the Codex app icon used in
+the Windows Terminal profile. https://openai.com/index/introducing-the-codex-app/
+
+The Claude Code Clawd mascot belongs to Anthropic. Reference: the Claude Code
+startup banner. https://github.com/anthropics/claude-code/issues/8536
+
+These independent 24-by-24 pixel adaptations identify the respective accounts.
+The original marks are not covered by the BitBuddies MIT license.
+
+Google Antigravity CLI pixel mark
+Copyright and trademarks belong to Google.
+Source: Antigravity CLI 1.5.22 startup banner, from the user-provided screenshot.
+The mark was sampled on its native cell grid and the background removed.
+Used to identify the Antigravity integration. The mark is not part of the
+BitBuddies MIT license. Brand reference: https://antigravity.google/press
