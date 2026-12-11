@@ -37,6 +37,7 @@ mod replay;
 mod sources;
 mod stats;
 mod statusline;
+mod team;
 #[cfg(test)]
 mod tests;
 mod updates;

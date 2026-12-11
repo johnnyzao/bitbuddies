@@ -1,5 +1,5 @@
 // Settings window: office options, warnings, demo mode and version information.
-import { access, remoteLogout } from '../net/access';
+import { access, ownerAccess, remoteLogout } from '../net/access';
 import { attachScrollbar, ChoiceMenu } from './component-motion';
 import type { OfficeViewContext, UiComponent, UiContext } from './context';
 import { h, iconButton, setHidden } from './dom';
@@ -10,6 +10,7 @@ import { MAX_WORK_TRANSFER_TOKENS, workTransferTokens } from './prefs';
 import { mountSettingsFields } from './settings-fields';
 import { SettingsActions, writeLanguagePreference } from './settings-actions';
 import { SoundSettingsGroup } from './settings-sound';
+import { TeamSettingsDialog } from './team-settings';
 import type { SoundControl } from './sound';
 import { AboutGroup } from './version';
 import { getLocale, getLocalePreference, LOCALES, tr } from '../../../shared/i18n';
@@ -33,6 +34,7 @@ export class SettingsDialog implements UiComponent {
   private logoutBtn: HTMLButtonElement;
   private about?: AboutGroup;
   private readonly actions: SettingsActions;
+  private readonly teamEntry?: HTMLElement;
   private readonly transferLimit = h('input', { class: 'ui-rename__input', type: 'number', attrs: {
     id: 'ui-work-transfer-tokens', min: '1', max: String(MAX_WORK_TRANSFER_TOKENS), step: '1',
   } });
@@ -61,6 +63,14 @@ export class SettingsDialog implements UiComponent {
       notifications: () => void this.toggleNotifications(),
     }, ctx.signal);
     this.soundGroup = owner ? new SoundSettingsGroup(owner.ctx, owner.sound) : undefined;
+    if (owner && !ctx.store.mock) {
+      const team = new TeamSettingsDialog(ctx.root, ctx.signal);
+      const openTeam = h('button', { type: 'button', class: 'ui-btn', text: tr('Open team'),
+        attrs: { 'aria-haspopup': 'dialog', 'aria-controls': team.el.id }, on: { click: () => team.open(openTeam) } });
+      this.teamEntry = h('div', { class: 'ui-set-group' }, h('h3', { text: tr('My team') }),
+        h('div', { class: 'ui-set' },
+          h('p', { class: 'ui-set__hint', text: tr('Personal roles, models and delegation for new sessions.') }), openTeam));
+    }
 
     const languagePreference = getLocalePreference();
     const language = new ChoiceMenu(
@@ -138,6 +148,7 @@ export class SettingsDialog implements UiComponent {
       ),
       owner ? h('div', { class: 'ui-set-group' }, h('h3', { text: tr("Alerts") }), this.fields.alerts) : null,
       owner ? h('div', { class: 'ui-set-group' }, h('h3', { text: tr('Chat center') }), this.fields.suggestions) : null,
+      this.teamEntry,
       owner ? h('div', { class: 'ui-set-group' }, h('h3', { text: tr('Pass work') }),
         h('div', { class: 'ui-set' }, h('div', { class: 'ui-set__text' },
           h('label', { class: 'ui-set__label', attrs: { for: this.transferLimit.id }, text: tr('Token threshold per session') }),
@@ -192,6 +203,7 @@ export class SettingsDialog implements UiComponent {
 
   render(): void {
     const remote = access().remote;
+    if (this.teamEntry) setHidden(this.teamEntry, !ownerAccess());
     this.fields.render({
       demo: Boolean(this.owner?.ctx.store.liveSnapshot?.meta.demo),
       demoPending: this.actions.demoPending,

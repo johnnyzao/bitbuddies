@@ -42,7 +42,7 @@ interface CodexTabSummary extends Omit<CodexTab, 'messages'> {
 }
 
 interface Conversation { revision: number; messages: CodexMessage[] }
-interface Workspace { root: string | null; projects: string[]; ready: boolean; attachments: boolean; effort?: boolean; claudeImages?: boolean; claudeModels?: ChatModelCatalog['models'] | null; antigravityModels?: ChatModelCatalog | null; tabs: CodexTabSummary[] }
+interface Workspace { root: string | null; projects: string[]; ready: boolean; attachments: boolean; effort?: boolean; claudeImages?: boolean; claudeTeamNative?: boolean; claudeModels?: ChatModelCatalog['models'] | null; antigravityModels?: ChatModelCatalog | null; tabs: CodexTabSummary[] }
 /** Project id the server reads as the projects root itself, for work that starts before a project folder exists. */
 export const ROOT_PROJECT = '.';
 

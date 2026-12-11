@@ -275,6 +275,8 @@ pub(crate) fn routes(app: Arc<crate::api::App>) -> Router<Arc<crate::api::App>> 
         .route("/api/bitbuddies/office/cast", get(office_cast))
         .route("/api/bitbuddies/office/stream", get(snapshot_stream))
         .route("/api/bitbuddies/office/projects", put(change_project))
+        .route("/api/bitbuddies/office/team", get(crate::team::get).put(crate::team::put))
+        .route("/api/bitbuddies/office/team/codex", get(crate::team::import_codex))
         .merge(project_icons::routes())
         .layer(DefaultBodyLimit::max(4096))
         .merge(conversations)

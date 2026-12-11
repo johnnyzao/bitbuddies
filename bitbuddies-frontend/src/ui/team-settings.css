@@ -1,0 +1,60 @@
+.ui-root .bb-popup.ui-team { width: min(1016px, 100dvw - 48px); max-block-size: min(850px, 90dvh); }
+.ui-root .bb-popup.ui-team-editor { width: min(390px, 100dvw - 24px); }
+.ui-root:has(.ui-team[open]) #ui-settings { visibility: hidden; }
+.ui-root:has(.ui-team[open]) #ui-settings::backdrop { display: none; }
+.ui-team__content { min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 14px; }
+.ui-team__box, .ui-team__hero {
+  margin: 0 0 12px; padding: 14px 16px; border: 1px solid var(--ui-line);
+  border-radius: 6px; background: var(--bitbuddies-color-field);
+}
+.ui-team__hero { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 134px; }
+.ui-team__hero h3 { margin: 4px 0 7px; font: 700 clamp(25px, 4vw, 40px)/1 var(--font-px); }
+.ui-team__hero p { margin: 0; }
+.ui-team__eyebrow { color: var(--bitbuddies-color-focus); font: 17px/1 var(--font-label); }
+.ui-team__portraits {
+  position: relative; display: flex; gap: 10px; align-items: center; padding-top: 12px;
+}
+.ui-team__portraits::before {
+  position: absolute; inset: 4px 22px auto; height: 1px; content: ''; background: var(--bitbuddies-color-focus);
+}
+.ui-team__portrait {
+  position: relative; display: grid; place-items: center; width: 43px; height: 43px; border-radius: 3px;
+  border: 1px solid var(--bitbuddies-color-portrait); background: var(--bitbuddies-color-surface);
+}
+.ui-team__portrait::before {
+  position: absolute; inset: -9px calc(50% - .5px) auto; height: 8px; content: ''; background: var(--bitbuddies-color-focus);
+}
+.ui-team :is(canvas, img) { image-rendering: pixelated; }
+.ui-team__section-head, .ui-team__footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ui-team__section-head h3, .ui-team__box > h3 { font: 700 22px/1.1 var(--font-px); margin: 0 0 6px; }
+.ui-team__matrix { width: 100%; margin: 10px 0 6px; table-layout: fixed; border-collapse: collapse; }
+.ui-team__matrix :is(th,td) { text-align: start; padding: 8px 5px; border-bottom: 1px solid var(--ui-line); }
+.ui-team__matrix thead th { font-weight: 500; color: var(--ui-muted); }
+.ui-team__role, .ui-team__engine { display: flex; align-items: center; gap: 7px; }
+.ui-team__role canvas { flex: none; }
+.ui-team__role strong { display: block; font: 20px/1 var(--font-label); }
+.ui-team small { color: var(--ui-muted); }
+.ui-team__cell { display: flex; align-items: center; justify-content: space-between; gap: 5px; width: 100%; text-align: start; }
+.ui-team__cell span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-team__mobile-engine { display: none; }
+.ui-team__box .ui-seg { width: min(100%, 340px); margin-block: 8px; }
+.ui-team__box > .ui-set__hint { margin-block: 6px 0; }
+.ui-team__footer { flex: none; justify-content: flex-end; padding: 9px 14px; border-top: 1px solid var(--ui-line); }
+.ui-team__footer p { margin: 0 auto 0 0; }
+.ui-team-editor__body { padding: 10px 14px 14px; overflow: auto; overscroll-behavior: contain; }
+.ui-team-editor .chat-options__model { border: 0; padding-top: 0; }
+.ui-team-editor .effort-head { font: 19px/1 var(--font-label); }
+@media (max-width: 720px) {
+  .ui-root .bb-popup.ui-team { inset: 0; width: 100dvw; height: 100dvh; max-inline-size: none; max-block-size: none; border-radius: 0; }
+  .ui-team__content { padding: 10px; }
+  .ui-team__hero { min-height: auto; flex-wrap: wrap; gap: 8px; }
+  .ui-team__portraits { margin-inline-start: auto; gap: 7px; }
+  .ui-team__portrait { width: 35px; height: 35px; }
+  .ui-team__matrix, .ui-team__matrix tbody { display: block; }
+  .ui-team__matrix thead { clip-path: inset(50%); position: absolute; height: 1px; width: 1px; overflow: hidden; }
+  .ui-team__matrix tr { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; padding-block: 7px; border-bottom: 1px solid var(--ui-line); }
+  .ui-team__matrix :is(th,td) { padding: 0; border: 0; }
+  .ui-team__matrix tbody th { grid-column: 1 / -1; }
+  .ui-team__mobile-engine { display: block; grid-column: 1 / -1; text-align: start; }
+  .ui-team__cell { display: grid; grid-template-columns: minmax(0,1fr) auto; padding: 6px 5px; gap: 2px; }
+}

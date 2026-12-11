@@ -24,6 +24,7 @@ export function messageError(reason: string): string {
     case 'Wait for the current Antigravity turn to finish before attaching images.': return tr("Wait for the current Antigravity turn to finish before attaching images.");
     case 'Wait for the Antigravity terminal turn to finish, or restart Antigravity CLI to load the BitBuddies hook.': return tr("Wait for the Antigravity terminal turn to finish, or restart Antigravity CLI to load the BitBuddies hook.");
     case 'Wait for the current Codex turn to finish before sending images or changing model.': return tr("Wait for the current Codex turn to finish before sending images or changing model.");
+    case 'The selected team is unavailable for this session.': return tr('The selected team is unavailable for this session.');
     default: return reason;
   }
 }

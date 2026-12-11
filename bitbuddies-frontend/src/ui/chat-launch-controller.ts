@@ -293,17 +293,24 @@ export class ChatLaunchController {
     if (!this.connected) return false;
     const engine = this.engineFor(project);
     const settings = this.chatModel.selection(`${engine}:${project}`);
-    if (engine === 'claude') return this.startClaude(project, text, attachments, settings);
+    const claudeSettings = engine === 'claude' && settings;
+    if (engine === 'claude' && (!claudeSettings || this.workspace.data?.claudeTeamNative)) {
+      return this.startClaude(project, text, attachments, settings);
+    }
     if (engine === 'antigravity') return this.startAntigravity(project, text, settings);
-    if (engine !== 'codex') return false;
+    if (engine !== 'codex' && !claudeSettings) return false;
     if (!this.active || !this.workspace.available() || !this.workspace.ready || this.workspace.busy) return false;
     const launch = this.launches.get(project);
     const tab = launch && this.workspace.data?.tabs.find(tab => tab.id === launch.chat.id);
     if (launch && tab?.status !== 'idle') return false;
     this.problem = '';
     try {
-      const { id } = await this.workspace.start({ project, text, attachments, skills, receptionNotes: true, settings });
-      const chat: StartingCodexChat = { id, project: this.projectLabel(project), text, at: this.ctx.now() };
+      const { id } = claudeSettings
+        ? await this.workspace.startClaudeWithSettings({ project, text, receptionNotes: true, settings: claudeSettings,
+          images: attachments.map(file => ({ mime: file.mime, data: file.data })) })
+        : await this.workspace.start({ project, text, attachments, skills, receptionNotes: true, settings });
+      const chat: StartingCodexChat = { id, project: this.projectLabel(project), text, at: this.ctx.now(),
+        ...(claudeSettings && { engine: 'Claude Code' }) };
       const reveal = this.active && this.project === project && this.workspace.available();
       const opened = reveal && !!this.ctx.terminals?.openStartingCodex(chat, () => this.recess());
       this.launches.set(project, { chat, reveal: reveal && !opened, opened, seen: false });

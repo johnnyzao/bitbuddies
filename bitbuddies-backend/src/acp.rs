@@ -280,6 +280,7 @@ impl Engine {
         folder: &Path,
         prompt: &str,
         settings: Option<TurnSettings>,
+        team: Option<&crate::team::SessionTeam>,
     ) -> Reply<String> {
         let prompt = valid_prompt(prompt)?;
         let folder = folder
@@ -294,9 +295,11 @@ impl Engine {
                 return Err("too many Antigravity sessions are open");
             }
         }
+        let team_files = team.map(crate::team::SessionTeam::antigravity_files).transpose()
+            .map_err(|_| crate::team::UNAVAILABLE)?;
         let (mut connection, mut opened) = tokio::time::timeout(
             OPEN_TIMEOUT,
-            Connection::open(&self.bin, &folder, None),
+            Connection::open(&self.bin, &folder, None, team_files.as_ref().map(|files| files.root.as_path())),
         )
         .await
         .map_err(|_| "Antigravity did not open the session in time")??;
@@ -334,6 +337,7 @@ impl Engine {
             models: opened.models,
             config_options: opened.config_options,
             connection: Some(connection),
+            team_files,
             queue: VecDeque::new(),
             turn: None,
             asking: 0,
@@ -430,7 +434,7 @@ impl Engine {
         }
         let (mut connection, opened) = tokio::time::timeout(
             OPEN_TIMEOUT,
-            Connection::open(&self.bin, &folder, Some(session)),
+            Connection::open(&self.bin, &folder, Some(session), None),
         )
         .await
         .map_err(|_| "Antigravity did not reopen the session in time")??;
@@ -456,6 +460,7 @@ impl Engine {
             models: opened.models,
             config_options: opened.config_options,
             connection: Some(connection),
+            team_files: None,
             queue: VecDeque::new(),
             turn: None,
             asking: 0,
@@ -498,8 +503,9 @@ impl Engine {
                     .ok_or("folder not found on this computer")?;
                 let settings = TurnSettings::parse(job.get("settings"))
                     .map_err(|_| "invalid model or effort")?;
+                let team = crate::team::job(job, crate::team::Engine::Antigravity)?;
                 let session = self
-                    .start(folder, job["prompt"].as_str().unwrap_or_default(), settings)
+                    .start(folder, job["prompt"].as_str().unwrap_or_default(), settings, team.as_ref())
                     .await?;
                 Ok(json!({"session":session}))
             }
@@ -562,6 +568,7 @@ struct Live {
     models: Value,
     config_options: Value,
     connection: Option<Connection>,
+    team_files: Option<crate::team::TeamFiles>,
     queue: VecDeque<Prompt>,
     /// JSON-RPC id of the `session/prompt` in progress.
     turn: Option<u64>,
@@ -633,7 +640,7 @@ impl Live {
         if self.connection.is_none() {
             let (mut connection, opened) = tokio::time::timeout(
                 OPEN_TIMEOUT,
-                Connection::open(&self.bin, &self.folder, Some(&self.id)),
+                Connection::open(&self.bin, &self.folder, Some(&self.id), self.team_files.as_ref().map(|files| files.root.as_path())),
             )
             .await
             .map_err(|_| "Antigravity did not reopen the session in time")??;
@@ -818,10 +825,11 @@ struct Connection {
 }
 
 impl Connection {
-    async fn open(bin: &Path, folder: &Path, resume: Option<&str>) -> Reply<(Self, Opened)> {
+    async fn open(bin: &Path, folder: &Path, resume: Option<&str>, team_path: Option<&Path>) -> Reply<(Self, Opened)> {
         let mut command = Command::new(bin);
+        command.arg("acp");
+        if let Some(path) = team_path { command.arg("--add-dir").arg(path); }
         command
-            .arg("acp")
             .current_dir(folder)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

@@ -81,7 +81,7 @@ mod tests {
         let router = local(router);
         let mut tab = Tab {
             id: "sample".into(), project: "Project".into(), thread: None, effort: Some(effort::Effort::Ultra),
-            claude_pilot: false,
+            claude_pilot: false, team: None,
             messages: Vec::new(), messages_revision: 0, status: "idle", error: None,
             intervention: None, decision: None, queued: VecDeque::new(), running: None, origin: None,
         };
@@ -113,7 +113,7 @@ mod tests {
         let (send, receive) = oneshot::channel();
         let tab = Tab {
             id: "sample".into(), project: "Project".into(), thread: Some(thread.into()), effort: None,
-            claude_pilot: false,
+            claude_pilot: false, team: None,
             messages: Vec::new(), messages_revision: 0, status: "waiting", error: None,
             intervention: Some(Intervention {
                 id: "decision".into(), title: "Approve this command?".into(),
@@ -142,7 +142,7 @@ mod tests {
         let thread = "b159489a-9c2c-4c4a-af67-371dc8fe3dff";
         let tab = Tab {
             id: "image".into(), project: "Project".into(), thread: Some(thread.into()), effort: None,
-            claude_pilot: false,
+            claude_pilot: false, team: None,
             messages: Vec::new(), messages_revision: 0, status: "idle", error: None,
             intervention: None, decision: None, queued: VecDeque::new(), running: None, origin: None,
         };
@@ -176,7 +176,7 @@ mod tests {
         let thread = "b159489a-9c2c-4c4a-af67-371dc8fe3dff";
         let tab = Tab {
             id: "settings".into(), project: "Project".into(), thread: Some(thread.into()),
-            effort: Some(effort::Effort::Low), claude_pilot: false, messages: Vec::new(), messages_revision: 0,
+            effort: Some(effort::Effort::Low), claude_pilot: false, team: None, messages: Vec::new(), messages_revision: 0,
             status: "idle", error: None, intervention: None, decision: None, queued: VecDeque::new(),
             running: None, origin: None,
         };
@@ -307,6 +307,8 @@ pub(crate) struct Work {
     queued_at: u64,
     #[serde(default)]
     claude_pilot: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    team: Option<crate::team::SessionTeam>,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -358,6 +360,8 @@ struct Tab {
     project: String,
     thread: Option<String>,
     claude_pilot: bool,
+    #[serde(skip)]
+    team: Option<crate::team::SessionTeam>,
     #[serde(skip)]
     effort: Option<effort::Effort>,
     messages: Vec<Message>,
@@ -439,6 +443,8 @@ pub(crate) struct Workspace {
     host_skills: bool,
     host_banked_resets: bool,
     host_effort: bool,
+    host_team: bool,
+    host_team_roster: crate::team::Roster,
     skill_requests: skills::Requests,
     reset_requests: resets::Requests,
     effort_requests: effort::Requests,
@@ -458,6 +464,8 @@ impl Default for Workspace {
             host_skills: false,
             host_banked_resets: false,
             host_effort: false,
+            host_team: false,
+            host_team_roster: Default::default(),
             skill_requests: skills::Requests::default(),
             reset_requests: resets::Requests::default(),
             effort_requests: effort::Requests::default(),
@@ -466,6 +474,14 @@ impl Default for Workspace {
 }
 
 impl Workspace {
+    pub(crate) fn accepts_team(&self, app: &App) -> bool {
+        !app.config.docker || self.ready(app) && self.host_team
+    }
+
+    pub(crate) fn host_team_roster(&self, app: &App) -> crate::team::Roster {
+        if self.accepts_team(app) { self.host_team_roster.clone() } else { Default::default() }
+    }
+
     pub(crate) fn catalog(&self, config: &Config) -> (Option<String>, Vec<String>) {
         if config.docker {
             let folders = if self.host_seen == 0 {
@@ -900,7 +916,8 @@ pub(crate) async fn overview(State(app): State<Arc<App>>) -> ApiResult {
     Ok(Json(json!({"root": root, "projects": projects, "ready": workspace.ready(&app),
         "attachments": workspace.accepts_attachments(&app), "effort": workspace.accepts_effort(&app),
         "claudeImagePilot": workspace.accepts_claude_pilot(&app),
-        "claudeModels": workspace.accepts_claude_pilot(&app).then(claude_pilot::models),
+        "claudeTeamNative": app.config.spawn && workspace.accepts_team(&app),
+        "claudeModels": (workspace.accepts_claude_pilot(&app) || app.config.spawn && workspace.accepts_team(&app)).then(claude_pilot::models),
         "antigravityModels": antigravity_models,
         "claudeImages": app.jobs.lock().expect("jobs lock").claude_images_ready(&app.config, now()), "tabs": tabs})))
 }
@@ -917,12 +934,17 @@ pub(crate) async fn conversation(State(app): State<Arc<App>>, Path(id): Path<Str
 }
 
 pub(crate) async fn start(State(app): State<Arc<App>>, remote: Option<Extension<crate::remote::Access>>, Json(mut body): Json<Start>) -> ApiResult {
-    body.reception_notes &= crate::remote::Access::owner(remote.as_deref());
-    let id = open_tab(app, body, None)?;
+    let owner = crate::remote::Access::owner(remote.as_deref());
+    body.reception_notes &= owner;
+    let team = crate::team::session(&app, crate::team::Engine::Codex, owner)?;
+    let id = open_tab_with_team(app, body, None, team)?;
     Ok(Json(json!({"id": id})))
 }
 
 pub(crate) async fn start_claude_pilot(State(app): State<Arc<App>>, remote: Option<Extension<crate::remote::Access>>, Json(body): Json<Value>) -> ApiResult {
+    if crate::team::session(&app, crate::team::Engine::Claude, crate::remote::Access::owner(remote.as_deref()))?.is_some() {
+        return Err(error(StatusCode::SERVICE_UNAVAILABLE, crate::team::UNAVAILABLE));
+    }
     let project = body["project"].as_str().ok_or_else(bad_input)?.to_owned();
     let images = crate::messages::images::parse(body.get("images"))?;
     let settings = ModelSelection::parse(body.get("settings"))?;
@@ -945,6 +967,7 @@ pub(crate) async fn start_claude_pilot(State(app): State<Arc<App>>, remote: Opti
         let id = unique_id();
         let mut tab = Tab {
             id: id.clone(), project, thread: None, claude_pilot: true, effort: None,
+            team: None,
             messages: Vec::new(), messages_revision: 0, status: "idle", error: None,
             intervention: None, decision: None, queued: VecDeque::new(), running: None, origin: None,
         };
@@ -1003,6 +1026,10 @@ fn dot_tab_state(tab: &Tab) -> TabState {
 }
 
 fn open_tab(app: Arc<App>, body: Start, origin: Option<Origin>) -> Result<String, ApiError> {
+    open_tab_with_team(app, body, origin, None)
+}
+
+fn open_tab_with_team(app: Arc<App>, body: Start, origin: Option<Origin>, team: Option<crate::team::SessionTeam>) -> Result<String, ApiError> {
     let settings = ModelSelection::parse(body.settings.as_ref())?;
     let prompt = if body.text.is_some() || !body.attachments.is_empty() || !body.skills.is_empty() {
         let mut prompt = valid_prompt(body.text.as_deref().unwrap_or_default(), body.attachments, body.skills)?;
@@ -1018,6 +1045,9 @@ fn open_tab(app: Arc<App>, body: Start, origin: Option<Origin>) -> Result<String
     workspace.expire();
     if !workspace.ready(&app) {
         return Err(unavailable());
+    }
+    if team.is_some() && !workspace.accepts_team(&app) {
+        return Err(error(StatusCode::SERVICE_UNAVAILABLE, crate::team::UNAVAILABLE));
     }
     if (body.effort.is_some() || settings.is_some()) && !workspace.accepts_effort(&app) {
         return Err(error(StatusCode::SERVICE_UNAVAILABLE, "The Codex helper does not support reasoning levels yet."));
@@ -1045,6 +1075,7 @@ fn open_tab(app: Arc<App>, body: Start, origin: Option<Origin>) -> Result<String
         project: body.project,
         thread: None,
         claude_pilot: false,
+        team,
         effort: body.effort,
         messages: Vec::new(),
         messages_revision: 0,
@@ -1143,6 +1174,7 @@ pub(crate) fn send_managed_message(
                     project,
                     thread: Some(thread.to_owned()),
                     claude_pilot: false,
+                    team: None,
                     effort: None,
                     messages: Vec::new(),
                     messages_revision: 0,
@@ -1391,6 +1423,7 @@ fn queue_with_selection(tab: &mut Tab, id: String, prompt: Option<Prompt>, docke
         thread: tab.thread.clone(),
         queued_at: now(),
         claude_pilot: tab.claude_pilot,
+        team: tab.team.clone(),
     });
     if docker { None } else { Workspace::take(tab) }
 }
@@ -1460,6 +1493,10 @@ pub(crate) struct HostProjects {
     banked_resets: bool,
     #[serde(default)]
     effort: bool,
+    #[serde(default)]
+    team: bool,
+    #[serde(default)]
+    team_roster: crate::team::Roster,
 }
 
 pub(crate) async fn poll(
@@ -1489,6 +1526,9 @@ pub(crate) async fn poll(
         workspace.host_skills = data.skills;
         workspace.host_banked_resets = data.banked_resets;
         workspace.host_effort = data.effort;
+        workspace.host_team = data.team;
+        workspace.host_team_roster = data.team_roster.into_iter()
+            .filter(|(_, choice)| choice.valid(crate::team::Engine::Codex)).collect();
         let changed = workspace.host_seen == 0 || workspace.host_projects != projects;
         if changed {
             workspace.host_projects = projects.clone();
@@ -1931,12 +1971,12 @@ impl Processes {
         if session.engine.is_none() {
             match tokio::time::timeout(
                 Duration::from_secs(25),
-                Engine::open(bin, &folder, work.thread.as_deref(), work.effort),
+                Engine::open(bin, &folder, work.thread.as_deref(), work.effort, work.team.as_ref()),
             )
             .await
             {
                 Ok(Ok(opened)) => session.engine = Some(opened),
-                Ok(Err(reason)) if reason == effort::UNSUPPORTED || reason == effort::UNAVAILABLE => return failure(None, reason),
+                Ok(Err(reason)) if reason == effort::UNSUPPORTED || reason == effort::UNAVAILABLE || reason == crate::team::UNAVAILABLE => return failure(None, reason),
                 _ => return failure(None, "Could not open a session in Codex."),
             }
         }
@@ -2050,6 +2090,7 @@ struct Engine {
     output: Lines<BufReader<ChildStdout>>,
     request: u64,
     thread: String,
+    _team_files: Option<crate::team::TeamFiles>,
 }
 
 type EngineResult<T> = Result<T, &'static str>;
@@ -2108,6 +2149,7 @@ impl Engine {
             output,
             request: 0,
             thread: String::new(),
+            _team_files: None,
         };
         app.call("initialize", json!({"clientInfo":{"name":"bitbuddies","title":"BitBuddies","version":env!("CARGO_PKG_VERSION")}})).await?;
         app.write(json!({"method":"initialized","params":{}}))
@@ -2115,19 +2157,28 @@ impl Engine {
         Ok(app)
     }
 
-    async fn open(bin: &FsPath, folder: &FsPath, resume: Option<&str>, effort: Option<effort::Effort>) -> EngineResult<Self> {
+    async fn open(bin: &FsPath, folder: &FsPath, resume: Option<&str>, effort: Option<effort::Effort>,
+        team: Option<&crate::team::SessionTeam>) -> EngineResult<Self> {
         let mut app = Self::connect(bin, folder).await?;
         if resume.is_none() && let Some(effort) = effort {
             effort::check(&mut app, folder, effort).await?;
         }
         let cwd = display_path(folder);
+        let mut params = json!({"cwd":cwd});
+        if let Some(team) = team {
+            effort::check_team(&mut app, folder, team).await.map_err(|_| crate::team::UNAVAILABLE)?;
+            let (files, config) = team.codex_files().map_err(|_| crate::team::UNAVAILABLE)?;
+            params["config"] = config;
+            params["developerInstructions"] = json!(team.instructions());
+            app._team_files = Some(files);
+        }
         let reply = match resume {
             Some(id) if valid_thread(id) => {
-                app.call("thread/resume", json!({"threadId":id,"cwd":cwd}))
-                    .await?
+                params["threadId"] = json!(id);
+                app.call("thread/resume", params).await?
             }
             Some(_) => return Err("Invalid Codex session."),
-            None => app.call("thread/start", json!({"cwd":cwd})).await?,
+            None => app.call("thread/start", params).await?,
         };
         let thread = reply["thread"]["id"]
             .as_str()

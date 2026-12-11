@@ -126,7 +126,8 @@ function makePackage(target, result) {
     }
     assert(files.length, `No copyright or license file for ${id}`);
     const directory = `${crate.name}-${crate.version}`;
-    assert(safeNoticePath(directory));
+    // Cargo versions can contain a single SemVer build-metadata separator.
+    assert(safeNoticePath(directory.replace('+', '-')));
     for (const file of files) {
       assert(!file.missing && safeNoticePath(file.file), `Unsafe or missing notice: ${id}/${file.file}`);
       const path = resolve(noticeDirectory ?? dirname(source.manifest_path), file.file);

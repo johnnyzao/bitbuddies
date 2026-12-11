@@ -209,6 +209,13 @@ pub(super) async fn check_selection(engine: &mut Engine, folder: &FsPath, settin
     if settings.effort.is_none_or(|effort| levels.contains(&effort)) { Ok(()) } else { Err(UNSUPPORTED) }
 }
 
+pub(super) async fn check_team(engine: &mut Engine, folder: &FsPath, team: &crate::team::SessionTeam) -> EngineResult<()> {
+    let catalog = read(engine, folder).await?;
+    if team.roster.values().all(|choice| catalog.models.iter().any(|model| model.id == choice.model
+        && choice.effort.as_deref().is_none_or(|value| model.levels.iter().any(|level| level.arg() == value))))
+    { Ok(()) } else { Err(crate::team::UNAVAILABLE) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -150,6 +150,8 @@ pub async fn antigravity_start(
     let prompt = crate::reception::requested(&state, remote.as_deref(), body["receptionNotes"] == true, &prompt).unwrap_or(prompt);
     let settings = crate::antigravity::models::TurnSettings::parse(body.get("settings"))
         .map_err(|_| bad_input())?;
+    let team = crate::team::session(&state, crate::team::Engine::Antigravity, Access::owner(remote.as_deref()))?;
+    if team.is_some() { crate::team::require_helper(&state)?; }
     let id = unique_id();
     let view = queued_view(&id, bridge, json!({"folder":folder}));
     {
@@ -169,6 +171,7 @@ pub async fn antigravity_start(
             if let Some(settings) = &settings {
                 job["settings"] = json!(settings);
             }
+            if let Some(team) = &team { job["team"] = json!(team); }
             job
         });
         jobs.antigravity.start(&id, folder.clone(), handoff, at);
@@ -176,7 +179,7 @@ pub async fn antigravity_start(
     if let Some(engine) = state.acp.clone().filter(|_| !bridge) {
         tokio::spawn(async move {
             let result = engine
-                .start(std::path::Path::new(&folder), &prompt, settings)
+                .start(std::path::Path::new(&folder), &prompt, settings, team.as_ref())
                 .await
                 .map(|session| json!({"session":session}))
                 .map_err(str::to_owned);
@@ -309,9 +312,16 @@ pub async fn spawn(
     let mut target = Target::from_request(&body, bridge).ok_or_else(bad_input)?;
     let ids = upload_ids(body.get("attachments")).ok_or_else(bad_input)?;
     let images = crate::messages::images::parse(body.get("images"))?;
+    let office_owner = body["inOffice"] == true && Access::owner(remote.as_deref());
+    let settings = crate::codex_workspace::ModelSelection::parse(body.get("settings"))?;
+    if settings.as_ref().is_some_and(|settings| !office_owner || !crate::codex_workspace::valid_claude_selection(settings)) {
+        return Err(bad_input());
+    }
+    let team = crate::team::session(&state, crate::team::Engine::Claude, office_owner)?;
+    if settings.is_some() || team.is_some() { crate::team::require_helper(&state)?; }
     if !images.is_empty() {
         if !ids.is_empty() || body["inOffice"] != true { return Err(bad_input()); }
-        return start_claude_images(state, target.display_folder(), &body, images, remote.as_deref());
+        return start_claude_images(state, target.display_folder(), &body, images, remote.as_deref(), settings.as_ref(), team.as_ref());
     }
     if let Some(text) = crate::reception::requested(&state, remote.as_deref(), body["inOffice"] == true && body["receptionNotes"] == true && target.prompt.len() <= 6_500, &target.prompt) { target.prompt = text; }
     let folder = target.display_folder();
@@ -335,6 +345,8 @@ pub async fn spawn(
             attachments,
             // A remote browser must never start the desktop app on the host.
             in_office: remote.is_some() || body["inOffice"] == true,
+            settings,
+            team,
         };
         if bridge {
             jobs.starts.start(&id, folder, Some(launch), at);
@@ -368,7 +380,8 @@ pub async fn spawn(
     Ok((StatusCode::CREATED, Json(view)))
 }
 
-fn start_claude_images(state: Arc<App>, folder: String, body: &Value, images: Vec<crate::messages::images::Image>, remote: Option<&Access>) -> Result<(StatusCode, Json<Value>), ApiError> {
+fn start_claude_images(state: Arc<App>, folder: String, body: &Value, images: Vec<crate::messages::images::Image>, remote: Option<&Access>,
+    settings: Option<&crate::codex_workspace::ModelSelection>, team: Option<&crate::team::SessionTeam>) -> Result<(StatusCode, Json<Value>), ApiError> {
     let text = body["prompt"].as_str().unwrap_or_default();
     if !claude_images::valid_text(text) { return Err(bad_input()); }
     let prompt = crate::reception::requested(&state, remote, body["receptionNotes"] == true, text);
@@ -376,8 +389,10 @@ fn start_claude_images(state: Arc<App>, folder: String, body: &Value, images: Ve
     let id = format!("ci-{}", unique_id());
     let bridge = state.config.docker;
     let view = queued_view(&id, bridge, json!({"folder":folder}));
-    let request = json!({"id":id,"kind":"start","folder":folder,"text":text,
+    let mut request = json!({"id":id,"kind":"start","folder":folder,"text":text,
         "images":images.into_iter().map(crate::messages::images::Image::transport).collect::<Vec<_>>()});
+    if let Some(settings) = settings { request["settings"] = json!(settings); }
+    if let Some(team) = team { request["team"] = json!(team); }
     {
         let mut jobs = state.jobs.lock().expect("jobs lock");
         let at = now();
@@ -415,7 +430,9 @@ pub(crate) async fn run_claude_images(bin: Option<&std::path::Path>, root: &std:
     let (job, session) = match request["kind"].as_str() {
         Some("start") => {
             let folder = request["folder"].as_str().map(std::path::Path::new).filter(|path| path.is_absolute()).ok_or("invalid request")?;
-            (claude::start_for_images(bin, folder, &text).await?, None)
+            let settings = crate::codex_workspace::ModelSelection::parse(request.get("settings")).map_err(|_| "invalid model or effort")?;
+            let team = crate::team::job(request, crate::team::Engine::Claude)?;
+            (claude::start_for_images(bin, folder, &text, settings.as_ref(), team.as_ref()).await?, None)
         }
         Some("prompt") => (
             request["job"].as_str().filter(|id| native_job_id(id)).ok_or("invalid request")?.to_owned(),

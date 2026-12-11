@@ -41,6 +41,14 @@ O build, o arranque e os testes usam apenas o código deste repositório.
 
 ## Hooks de comando e statusline em Rust
 
+### A minha equipa
+
+Em **Definições → A minha equipa**, o dono do escritório pode guardar um modelo e, quando o motor oferece essa opção, um nível de esforço para cada função. A configuração vive no estado do escritório (`team.json` no diretório de dados). Não altera sessões já abertas nem os ficheiros globais dos motores. **Importar do Codex** propõe as escolhas dos quatro papéis reconhecidos no perfil que o executor usa. Só o modelo e o esforço são lidos e só guardar aplica a proposta.
+
+Nas novas sessões geridas pelo Centro de chats, o BitBuddies passa os papéis ao motor que foi escolhido. O Codex valida os modelos e níveis anunciados, o Claude Code recebe os papéis na sessão nativa, e o Antigravity recebe um diretório adicional temporário com os perfis Flash/Pro. O Antigravity não oferece esforço por papel. Uma bridge antiga não pode ignorar silenciosamente uma equipa selecionada. Sem papéis configurados para o motor, o seu arranque normal mantém-se.
+
+**Automático** pede ao motor que delegue trabalho independente. **Só a pedido** pede que espere por uma instrução explícita. São políticas do agente, não garantias de cumprimento. A atividade observada continua nos estados do Circuito de bits. Não há um modo obrigatório enquanto o escritório não puder confirmar a delegação real antes de prosseguir.
+
 ### Antigravity CLI
 
 Instala o [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli) e autentica-te no `agy` com a conta Google. Ao arrancar o BitBuddies localmente, a ponte do host ou `docker up`/`docker start`, o comando `statusLine` em `~/.gemini/antigravity-cli/settings.json` é instalado e mantido automaticamente quando o `agy` está presente no host (também podes correr manualmente `bitbuddies-backend antigravity install` com um binário do host ou `BITBUDDIES_INTEGRATION_BIN`). Se o `agy` já estiver aberto no primeiro arranque do BitBuddies, reinicia-o ou corre `/statusline on` uma vez (e `/usage` para uma leitura imediata). O instalador mantém a barra original da CLI e nunca substitui um comando de barra personalizado de terceiros.

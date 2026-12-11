@@ -354,13 +354,20 @@ impl Bridge {
         let mut generation = String::new();
         let bridge_id = crate::office::unique_id();
         let prefix = format!("{}/api/host/bitbuddies-codex", self.base);
+        let mut team_roster = crate::team::host_codex_roster();
+        let mut team_checked = std::time::Instant::now();
         loop {
+            if team_checked.elapsed() >= Duration::from_secs(30) {
+                team_roster = crate::team::host_codex_roster();
+                team_checked = std::time::Instant::now();
+            }
             let projects = catalog.borrow().clone().unwrap_or_default();
             if let Ok(response) = self
                 .client
                 .post(format!("{prefix}/poll"))
                 .header(BRIDGE_HEADER, &bridge_id)
                 .json(&json!({"projects":projects,"attachments":true,"nativeImages":true,"skills":true,"bankedResets":true,"effort":true,
+                    "team":true,"teamRoster":team_roster,
                     "claudeImagePilot":crate::codex_workspace::claude_pilot::available(self.claude.as_deref())}))
                 .timeout(Duration::from_secs(5))
                 .send()

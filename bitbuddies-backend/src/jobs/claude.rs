@@ -4,6 +4,7 @@ use super::{
     process::{child, run},
 };
 use crate::office::display_path;
+use crate::{codex_workspace::{self, ModelSelection}, team::{self, SessionTeam}};
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
@@ -65,6 +66,8 @@ pub(super) struct Launch {
     pub target: Target,
     pub attachments: Vec<Upload>,
     pub in_office: bool,
+    pub settings: Option<ModelSelection>,
+    pub team: Option<SessionTeam>,
 }
 
 pub(super) struct Opened {
@@ -106,7 +109,10 @@ pub(crate) fn valid_job_id(id: &str) -> bool {
 impl Launch {
     pub fn handoff(&self, id: String) -> Value {
         let files: Vec<_> = self.attachments.iter().map(Upload::handoff).collect();
-        json!({"id":id,"folder":self.target.display_folder(),"prompt":self.target.prompt,"files":files,"inOffice":self.in_office})
+        let mut job = json!({"id":id,"folder":self.target.display_folder(),"prompt":self.target.prompt,"files":files,"inOffice":self.in_office});
+        if let Some(settings) = &self.settings { job["settings"] = json!(settings); }
+        if let Some(team) = &self.team { job["team"] = json!(team); }
+        job
     }
 
     pub async fn run(
@@ -130,7 +136,10 @@ impl Launch {
             target,
             attachments,
             in_office,
+            settings,
+            team,
         } = self;
+        if !in_office && (settings.is_some() || team.is_some()) { return Err(team::UNAVAILABLE); }
         if in_office && bin.is_none() {
             return Err("Claude Code CLI unavailable");
         }
@@ -139,7 +148,7 @@ impl Launch {
         let prompt =
             prepare(root, prompt, attachments).map_err(|_| "could not save attachments")?;
         if let Some(bin) = bin {
-            match run_cli(background_command(bin, &folder, &prompt), check).await {
+            match run_cli(background_command_with(bin, &folder, &prompt, settings.as_ref(), team.as_ref())?, check).await {
                 Background::Started(job_id) => return Ok(Opened { how: "cli", note: None, job_id }),
                 Background::Untrusted if in_office => return Err("claude workspace not trusted"),
                 Background::Failed if in_office => return Err("claude background launch not confirmed"),
@@ -176,19 +185,26 @@ pub(crate) async fn launch_host(
         prompt: prompt(job).ok_or("invalid request")?,
     };
     let attachments = bridge_uploads(job.get("files"))?;
+    let settings = ModelSelection::parse(job.get("settings")).map_err(|_| "invalid model or effort")?;
+    let team = team::job(job, team::Engine::Claude)?;
     Ok(Launch {
         target,
         attachments,
         in_office: job["inOffice"] == true,
+        settings,
+        team,
     }
     .run(bin, root, BackgroundCheck::Receipt)
     .await?
     .fields())
 }
 
-pub(super) async fn start_for_images(bin: &Path, folder: &Path, prompt: &str) -> Result<String, &'static str> {
+pub(super) async fn start_for_images(bin: &Path, folder: &Path, prompt: &str,
+    settings: Option<&ModelSelection>, team: Option<&SessionTeam>) -> Result<String, &'static str> {
     let folder = checked_folder(folder).ok_or("folder not found on this computer")?;
-    match background(named_background(bin, &folder, prompt), BackgroundCheck::Receipt).await {
+    let mut command = named_background(bin, &folder, prompt);
+    configure_background(&mut command, settings, team)?;
+    match background(command, BackgroundCheck::Receipt).await {
         Background::Started(Some(id)) => Ok(id),
         Background::Untrusted => Err("claude workspace not trusted"),
         _ => Err("claude background launch not confirmed"),
@@ -208,12 +224,25 @@ fn named_background(bin: &Path, folder: &Path, title: &str) -> Command {
     command
 }
 
-fn background_command(bin: &Path, folder: &Path, prompt: &str) -> Command {
+fn configure_background(command: &mut Command, settings: Option<&ModelSelection>, team: Option<&SessionTeam>) -> Result<(), &'static str> {
+    if let Some(settings) = settings {
+        command.args(codex_workspace::claude_pilot::selection_args(settings).ok_or("invalid model or effort")?);
+    }
+    if let Some(team) = team {
+        if !team.valid(team::Engine::Claude) { return Err(team::UNAVAILABLE); }
+        command.args(["--agents", &team.claude_agents().to_string(), "--append-system-prompt", &team.instructions()]);
+    }
+    Ok(())
+}
+
+fn background_command_with(bin: &Path, folder: &Path, prompt: &str,
+    settings: Option<&ModelSelection>, team: Option<&SessionTeam>) -> Result<Command, &'static str> {
     let mut command = named_background(bin, folder, prompt);
+    configure_background(&mut command, settings, team)?;
     if !prompt.trim().is_empty() {
         command.args(["--", prompt]);
     }
-    command
+    Ok(command)
 }
 
 async fn background(mut command: Command, check: BackgroundCheck) -> Background {
@@ -312,7 +341,7 @@ mod tests {
         let result = Launch {
             target,
             attachments,
-            in_office: false,
+            in_office: false, settings: None, team: None,
         }
         .dispatch(
             Some(&missing_cli),
@@ -375,7 +404,7 @@ mod tests {
         let outcome = Launch {
             target,
             attachments,
-            in_office: false,
+            in_office: false, settings: None, team: None,
         }
         .dispatch(
             None,
@@ -404,7 +433,7 @@ mod tests {
         let result = Launch {
             target,
             attachments,
-            in_office: false,
+            in_office: false, settings: None, team: None,
         }
         .dispatch(
             Some(&bin),
@@ -439,7 +468,7 @@ mod tests {
         let launch = Launch {
             target: Target::from_request(&json!({"folder":fixture.root,"prompt":"Keep this draft"}), false).unwrap(),
             attachments: vec![],
-            in_office: true,
+            in_office: true, settings: None, team: None,
         };
         assert_eq!(launch.handoff("job".into())["inOffice"], true);
         let outcome = launch.dispatch(

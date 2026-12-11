@@ -32,7 +32,7 @@ pub(super) fn valid_selection(settings: &ModelSelection) -> bool {
         && settings.effort.is_none_or(|effort| levels.contains(&effort)))
 }
 
-fn selection_args(settings: &ModelSelection) -> Option<Vec<&str>> {
+pub(crate) fn selection_args(settings: &ModelSelection) -> Option<Vec<&str>> {
     if !valid_selection(settings) { return None; }
     let mut args = vec!["--model", settings.model.as_deref()?];
     if let Some(effort) = settings.effort { args.extend(["--effort", effort.arg()]); }
