@@ -22,20 +22,31 @@ A imagem da autoridade é `bitbuddies:owner-circuit-runtime`. Se precisares de a
 
 ## Instalações com provisionamento automático
 
-Este modo usa uma infraestrutura comum do BitBuddies. Uma instalação nova confirma o e-mail na conta Circuit e clica em **Ativar acesso remoto**. O BitBuddies pede ao serviço central um endereço próprio, inicia o túnel de saída e só mostra o link após responder em HTTPS. O segundo computador usa o browser e confirma um novo código. Desativar corta o túnel e as sessões abertas, guardando o endereço para a próxima ativação. Enquanto a conta ligada e o anfitrião forem os mesmos, a preferência permanece entre arranques e os browsers voltam a autenticar-se.
+Abre **Definições → Acesso remoto → Ligar conta Circuit** em `http://127.0.0.1:<porta>` ou `http://localhost:<porta>`. O operador pode disponibilizar Google ou códigos por e-mail. Liga a conta e carrega em **Ativar acesso remoto**. O BitBuddies pede um endereço próprio, inicia o túnel de saída e só mostra o link após confirmar uma resposta HTTPS. No segundo computador, abre o link e entra com a mesma conta. Desativar corta o túnel e as sessões abertas, guardando o endereço para a próxima ativação. Enquanto a sessão ligada e o anfitrião forem os mesmos, a preferência permanece entre arranques e os browsers voltam a autenticar-se.
 
 A imagem Docker normal inclui o conector `cloudflared`. Uma distribuição nativa pode incluir o mesmo executável ou encontrá-lo no `PATH`. O cliente recebe apenas a credencial do seu túnel. Os segredos da Cloudflare e do remetente de e-mail ficam nos serviços centrais. Cada escritório recebe um nome aleatório e dois nomes próprios de preview, sem partilhar cookies com outras instalações.
 
 Os três nomes chegam ao mesmo serviço em `127.0.0.1:4748`. O BitBuddies verifica o nome e a sessão e serve apenas previews registadas. Os nomes `p4800--` e `p4801--` correspondem às duas primeiras portas do intervalo local de previews. O túnel nunca contacta diretamente essas portas. Se uma estiver ocupada por outra aplicação, essa aplicação fica de fora.
 
-### Configuração pelo operador do BitBuddies
+### Piloto privado com Google e workers.dev
+
+Este modo usa [um Worker de autenticação](../hosting/owner-web-edge/authority.mjs), uma base D1 e um conjunto limitado de túneis reservados pelo operador. Dispensa um domínio próprio, o Resend e o Cloudflare Access. A sessão de dono fica em `owner-account` nos dados locais, separada da sessão das ruas. A sessão do anfitrião expira ao fim de 30 dias. Se mudar de sessão depois de ativar o túnel, desativa o acesso e reinicia o BitBuddies antes de voltar a ativar.
+
+1. Em `hosting/owner-web-edge`, instala as dependências com `npm ci`. Cria uma base D1 dedicada e aplica [schema.sql](../hosting/owner-web-edge/schema.sql). Regista no cliente OAuth Web do Google o retorno exato `https://<autoridade>.<conta>.workers.dev/circuit/google/`.
+2. Para cada instalação disponível, reserva um túnel Cloudflare e um serviço VPC HTTP associado exclusivamente a esse túnel e a `127.0.0.1:4748`. Escolhe um nome aleatório `office-<24 dígitos hexadecimais minúsculos>.<conta>.workers.dev`. Define `BITBUDDIES_OWNER_WEB_HOST` com esse nome, `BITBUDDIES_OWNER_VPC_SERVICE_ID` com o ID do serviço e deixa `BITBUDDIES_OWNER_AUTH_DB` por definir. Publica com `npm run deploy` três vezes, variando `BITBUDDIES_OWNER_WORKER_HOST` entre o nome e as variantes com os prefixos `p4800--` e `p4801--`.
+3. Para publicar a autoridade, remove a variável do serviço VPC, define `BITBUDDIES_OWNER_AUTH_DB` com o UUID da base e aponta ambas as variáveis de hostname para a autoridade. Usa `npm run deploy -- --secrets-file <ficheiro-privado.json>` com quatro valores de texto. `CLIENT_ID` e `CLIENT_SECRET` pertencem ao cliente OAuth. `OWNERS` é uma lista JSON serializada de identificadores calculados por `identityId(sub)` a partir do identificador Google previamente verificado de cada titular autorizado. `TUNNELS` é um objeto JSON serializado que associa cada nome de escritório à credencial do respetivo túnel. Mantém o ficheiro fora do Git e elimina a cópia temporária após a publicação. O Worker não precisa da chave de administração da conta Cloudflare.
+4. Numa instalação de teste, define `BITBUDDIES_MANAGED_CIRCUIT_ORIGIN` e `BITBUDDIES_MANAGED_OFFICE_ORIGIN` com a mesma origem HTTPS da autoridade, sem barra final, e `BITBUDDIES_MANAGED_OFFICE_DOMAIN` com `<conta>.workers.dev`. O retorno Google passa apenas um comprovativo de uso único no fragmento do endereço. Expira em 90 segundos e exige a prova do browser que iniciou o pedido.
+
+Cada titular pode reservar até três instalações enquanto houver capacidade. Desativar preserva a reserva. Para retirar uma instalação, desativa-a, retira o nome de `TUNNELS`, revoga a credencial, elimina os três Workers, o serviço VPC e o túnel e só depois remove a linha correspondente de `offices`. Nunca reatribuas uma credencial ou um nome de uma instalação antiga. Confirma os limites e o preço atual de [Workers VPC](https://developers.cloudflare.com/workers-vpc/platform/pricing/) antes de aumentar a capacidade.
+
+### Configuração com domínio próprio e códigos por e-mail
 
 1. Prepara uma zona DNS dedicada ao produto na Cloudflare, com certificados HTTPS para os subdomínios de primeiro nível. Escolhe dois nomes para a autoridade Circuit e o serviço de provisionamento. Publica a autoridade com o envio de códigos configurado no Resend e um remetente de domínio verificado. O domínio de teste `resend.dev` só entrega ao titular da conta Resend.
 2. Executa `node hosting/managed-office.mjs` com Node 24 ou constrói a imagem com `docker build -f hosting/Dockerfile.managed-office .`. Publica o endpoint HTTPS através de um proxy, mantém o HTTP interno na rede privada e monta o diretório do registo num volume persistente. O serviço de provisionamento usa uma única instância por registo.
 3. Configura no serviço de provisionamento `BITBUDDIES_CF_ACCOUNT`, `BITBUDDIES_CF_ZONE`, `BITBUDDIES_MANAGED_DOMAIN`, `BITBUDDIES_CF_TOKEN`, `BITBUDDIES_CIRCUIT_AUTHORITY` e `BITBUDDIES_MANAGED_REGISTRY`. Limita a credencial Cloudflare à conta do serviço e à zona dedicada, com acesso aos túneis e aos registos DNS dessa zona. Exercita as quotas e os limites de pedidos antes de abrires inscrições. O serviço tem um limite por instalação e por titular, com máximo global definido por `BITBUDDIES_MANAGED_OFFICE_LIMIT`.
 4. Define uma vez na distribuição `BITBUDDIES_MANAGED_OFFICE_ORIGIN`, `BITBUDDIES_MANAGED_OFFICE_DOMAIN` e `BITBUDDIES_MANAGED_CIRCUIT_ORIGIN`. A última variável identifica a mesma autoridade Circuit usada no passo anterior. Estes três valores são públicos. Para que uma instalação que apenas faz `git pull` use o serviço publicado sem configurar variáveis, inclui os valores públicos nos defaults da distribuição depois de validar o serviço. A configuração manual do laboratório tem prioridade enquanto estiver ativa.
 
-O provisionamento automático usa códigos por e-mail. O login Google do laboratório mantém a configuração própria. O Google num endereço gerado por instalação requer um callback comum do produto. Antes do lançamento, valida uma instalação limpa com DNS e envio reais, incluindo a associação de duas contas independentes e a política de remoção de instalações descontinuadas.
+Antes do lançamento, valida uma instalação limpa com DNS e envio reais, incluindo a associação de duas contas independentes e a política de remoção de instalações descontinuadas.
 
 O registo admite três instalações por conta e, por defeito, 100 no total. Cada instalação reserva um túnel e três registos DNS. Uma tentativa interrompida pode deixar uma reserva para a próxima tentativa. Desativar mantém a reserva. Antes de abrir inscrições, confirma a capacidade da autoridade Circuit, as quotas do fornecedor e o procedimento de remoção definitiva de uma instalação, incluindo o túnel, os três nomes e a libertação da reserva.
 
@@ -65,15 +76,16 @@ Encaminha HTTPS de `accounts.<domínio>` para `127.0.0.1:23701` e de `offices.<d
 Na raiz do projeto, usa Node 24, Chrome, OpenSSL e a toolchain Rust. Se o OpenSSL estiver fora do `PATH`, define `BITBUDDIES_FIXTURE_OPENSSL` com o caminho para o executável. O ensaio precisa da porta local 4748 livre e usa as portas 22600 e 22601 para as duas previews. Se estiverem ocupadas, preserva a instalação em execução e usa outro ambiente.
 
 ```powershell
-node --test hosting/managed-office.test.mjs
+node --test hosting/managed-office.test.mjs hosting/owner-web-edge/authority.test.mjs
 cargo test --locked -p bitbuddies-backend remote::
 cargo test --locked -p bitbuddies-backend previews::
 cargo build --locked -p bitbuddies-backend
 npm run build:client
 node scripts/check-owner-web-gateway.mjs --managed
+node scripts/check-owner-web-gateway.mjs --google
 ```
 
-O ensaio arranca uma autoridade Circuit e um provisionador com dados novos e HTTPS local. Usa a interface do Chrome para registar a conta, ligar o acesso e autenticar dois browsers. A entrega dos códigos é intercetada em memória e o conector é simulado. Os certificados temporários aplicam-se apenas aos processos do ensaio. A validação de DNS público, do túnel Cloudflare e da entrega na caixa de correio continua pendente. Os endereços públicos da distribuição ficam por definir até essa validação.
+Os ensaios usam dados novos, HTTPS local e o Chrome para registar a conta, ligar o acesso e autenticar dois browsers. O primeiro interceta os códigos em memória. O segundo executa o Worker com SQLite e simula as respostas do Google. Ambos simulam o conector e restringem os certificados temporários aos processos do ensaio. Antes de configurar valores públicos por defeito, valida o túnel real, o login com duas contas independentes, as previews e a revogação numa instalação limpa.
 
 ## Piloto separado
 

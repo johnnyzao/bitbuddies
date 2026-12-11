@@ -27,8 +27,9 @@
   function pageUrl(page, returning) {
     return '/circuit/' + (page ? page + '/' : '') + (returning ? '?from=office' : '');
   }
-  function request(action, data = {}, remoteOffice = false) {
-    return fetch(remoteOffice ? '/api/remote/login' : '/api/circuit/account', {
+  function request(action, data = {}, remoteOffice = false, ownerSetup = false) {
+    const path = remoteOffice ? '/api/remote/login' : ownerSetup ? '/api/host/remote-access/account' : '/api/circuit/account';
+    return fetch(path, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action, ...data }), signal: AbortSignal.timeout(action === 'google_finish' ? 12000 : 7000), cache: 'no-store',
     });

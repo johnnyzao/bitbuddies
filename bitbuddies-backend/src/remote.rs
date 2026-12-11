@@ -906,9 +906,6 @@ async fn login(remote: Arc<Remote>, peer: IpAddr, redirect: &str, request: Reque
     if authenticated {
         return failure(StatusCode::CONFLICT, "circuit_signed_in");
     }
-    if remote.connector.is_some() && matches!(action, Action::GoogleAvailable | Action::GoogleStart { .. } | Action::GoogleFinish { .. }) {
-        return ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "enabled": false }))).into_response();
-    }
     let at = now();
     let Ok(_permit) = remote.login_slots.try_acquire() else {
         return slow_down();
@@ -938,7 +935,9 @@ async fn login(remote: Arc<Remote>, peer: IpAddr, redirect: &str, request: Reque
     let response = match connection.sign_in(action, challenge.as_deref(), redirect).await {
         Ok(OfficeSignIn::CodeSent(challenge)) =>
             cookie_response(challenge_name, &challenge, 600, secure, json!({ "state": "code_sent" })),
-        Ok(OfficeSignIn::GoogleAvailable(enabled)) => Json(json!({ "enabled": enabled })).into_response(),
+        Ok(OfficeSignIn::GoogleAvailable(enabled, google_only)) => Json(if google_only {
+            json!({ "enabled": enabled, "googleOnly": true })
+        } else { json!({ "enabled": enabled }) }).into_response(),
         Ok(OfficeSignIn::GoogleStarted(url)) => Json(json!({ "url": url })).into_response(),
         Ok(OfficeSignIn::Verified) if remote.binding() == Some(connection.binding)
             && remote.session_binding(connection.binding) == Some(binding) => {

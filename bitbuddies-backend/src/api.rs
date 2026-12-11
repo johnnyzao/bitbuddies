@@ -66,6 +66,7 @@ pub struct App {
     pub(crate) pty_actions: Mutex<()>,
     pub(crate) antigravity_pty: pty::bridge::Server,
     pub(crate) circuit: std::sync::RwLock<Option<Arc<crate::circuit::Circuit>>>,
+    pub(crate) owner_account: Option<Arc<crate::circuit::Circuit>>,
     pub(crate) updates: updates::Updates,
     hooks: Mutex<HashMap<(String, String), Hook>>,
     host_claude: Mutex<Option<ClaudeReport>>,
@@ -120,6 +121,12 @@ impl App {
             remote_control: OnceLock::new(),
             remote_setup: Default::default(),
             circuit: std::sync::RwLock::new(circuit.map(Arc::new)),
+            owner_account: if config.local {
+                crate::circuit::Circuit::load_owner(&config.data).unwrap_or_else(|_| {
+                    eprintln!("The managed owner account configuration was rejected.");
+                    None
+                }).map(Arc::new)
+            } else { None },
             updates: updates::Updates::new(config.data.join("updates.json")),
             office: Mutex::new(Office::new(&config, sources::now())),
             stats: Mutex::new(stats::Stats::new(config.data.join("stats"))),
@@ -443,6 +450,7 @@ pub fn router(state: Arc<App>) -> Router {
         )
         .route("/api/circuit/frame", post(crate::circuit::frame).layer(DefaultBodyLimit::max(1024)))
         .route("/api/circuit/account", post(crate::circuit::account).layer(DefaultBodyLimit::max(16384)))
+        .route("/api/host/remote-access/account", post(crate::circuit::account).layer(DefaultBodyLimit::max(4096)))
         .route("/api/agents/{id}", get(agent))
         .route("/api/agents/{id}/connectors", get(crate::connectors::for_agent))
         .route(

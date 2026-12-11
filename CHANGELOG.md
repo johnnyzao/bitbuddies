@@ -8,6 +8,7 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- O acesso remoto automático já aceita uma conta Google autorizada pelo operador. A conta do escritório fica separada da sessão das ruas do Circuit. O serviço continua opcional.
 - O portal Circuit abre o mesmo vestuário do BitBuddies e carrega o visual local recebido. As páginas Sobre, Privacidade e Termos usam a rua animada e os temas do login.
 
 - A caixa de correio mostra uma animação quando está vazia, e a carta adapta os retratos e os balões aos temas Dia e Noite.

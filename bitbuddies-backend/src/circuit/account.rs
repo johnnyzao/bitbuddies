@@ -78,6 +78,8 @@ enum Upstream {
     SignedOut,
     GoogleAvailable {
         enabled: bool,
+        #[serde(default, rename = "googleOnly")]
+        google_only: bool,
     },
     GoogleStarted {
         url: String,
@@ -244,15 +246,19 @@ fn office_binding(origin: &str, token: &str) -> [u8; 32] {
     Sha256::new().chain_update(origin).chain_update([0]).chain_update(token).finalize().into()
 }
 
+fn owner_account(app: &App) -> Option<Arc<Circuit>> {
+    app.owner_account.clone().or_else(|| app.circuit.read().expect("circuit lock").clone())
+}
+
 pub(crate) fn remote_binding(app: &App) -> Option<[u8; 32]> {
-    let circuit = app.circuit.read().expect("circuit lock").clone()?;
+    let circuit = owner_account(app)?;
     let binding = *circuit.account.office_binding.read().expect("Circuit office binding");
     binding
 }
 
 pub(crate) enum OfficeSignIn {
     CodeSent(String),
-    GoogleAvailable(bool),
+    GoogleAvailable(bool, bool),
     GoogleStarted(String),
     Verified,
 }
@@ -269,7 +275,7 @@ impl OfficeConnection {
     }
 
     pub(crate) async fn linked(app: &App) -> Option<Self> {
-        let circuit = app.circuit.read().expect("circuit lock").clone()?;
+        let circuit = owner_account(app)?;
         let token = circuit.account.token().await?;
         let binding = office_binding(&circuit.account.origin, &token);
         Some(Self { circuit, token, binding })
@@ -329,8 +335,8 @@ impl OfficeConnection {
         match (route, self.call(route, payload).await?) {
             ("office-request-code", Upstream::CodeSent { challenge }) if valid_token(&challenge) =>
                 Ok(OfficeSignIn::CodeSent(challenge)),
-            ("office-google-available", Upstream::GoogleAvailable { enabled }) =>
-                Ok(OfficeSignIn::GoogleAvailable(enabled)),
+            ("office-google-available", Upstream::GoogleAvailable { enabled, google_only }) =>
+                Ok(OfficeSignIn::GoogleAvailable(enabled, google_only)),
             ("office-google-start", Upstream::GoogleStarted { url }) if google_authorization_url(&url) =>
                 Ok(OfficeSignIn::GoogleStarted(url)),
             ("office-verify-code" | "office-google-finish", Upstream::OfficeVerified) =>
@@ -342,6 +348,7 @@ impl OfficeConnection {
 
 pub(crate) async fn account(
     State(app): State<Arc<App>>,
+    uri: axum::http::Uri,
     address: Option<Extension<ConnectInfo<SocketAddr>>>,
     remote: Option<Extension<remote::Access>>,
     headers: HeaderMap,
@@ -351,7 +358,16 @@ pub(crate) async fn account(
         Action::SetOfficeSharing { .. } | Action::SaveAppearance { .. }) {
         return Err(error(StatusCode::FORBIDDEN, "circuit_account_on_host_only"));
     }
-    let circuit = local_circuit(&app, address, remote, &headers)?;
+    let circuit = if uri.path() == "/api/host/remote-access/account" {
+        if remote.is_some() || !headers.contains_key(header::ORIGIN) ||
+            matches!(action, Action::EnterCircuit {} | Action::SetOfficeSharing { .. } | Action::SaveAppearance { .. }) {
+            return Err(error(StatusCode::FORBIDDEN, "circuit_account_on_host_only"));
+        }
+        super::require_local_request(&app, address, remote, &headers, false)?;
+        owner_account(&app).ok_or_else(unavailable)?
+    } else {
+        local_circuit(&app, address, remote, &headers)?
+    };
     circuit.ensure_protocol().await?;
     if circuit.credential.is_some() {
         return match action {
@@ -377,7 +393,9 @@ pub(crate) async fn account(
             return Err(unavailable());
         }
         return match bounded_reply(reply).await? {
-            Upstream::GoogleAvailable { enabled } => Ok(Json(json!({ "enabled": enabled }))),
+            Upstream::GoogleAvailable { enabled, google_only } => Ok(Json(if google_only {
+                json!({ "enabled": enabled, "googleOnly": true })
+            } else { json!({ "enabled": enabled }) })),
             _ => Err(unavailable()),
         };
     }

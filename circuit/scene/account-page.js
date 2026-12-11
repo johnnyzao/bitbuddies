@@ -2,7 +2,8 @@
   'use strict';
   const api = window.CircuitAccount;
   const mode = document.documentElement.dataset.accountMode;
-  const query = new URLSearchParams(location.search);
+  const query = new URLSearchParams(mode === 'google' && location.hash.startsWith('#state=')
+    ? location.hash.slice(1) : location.search);
   const flowKey = 'bitbuddies-circuit-google-flow';
   const themeKey = 'bitbuddies-circuit-theme';
   const callback = mode === 'google';
@@ -10,7 +11,6 @@
     cache: 'no-store', signal: AbortSignal.timeout(4000),
   }).then(reply => reply.ok && reply.json()).catch(() => false);
   const remoteOffice = remoteInfo?.remote === true;
-  const request = (action, data) => api.request(action, data, remoteOffice);
 
   let flow;
   if (callback) {
@@ -23,6 +23,7 @@
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
   const ownerSetup = loopback && !remoteOffice && inApp
     && (callback ? flow?.ownerSetup === true : query.get('intent') === 'owner');
+  const request = (action, data) => api.request(action, data, remoteOffice, ownerSetup);
   const pageUrl = page => {
     if (remoteOffice) return page ? '/circuit/login/' : '/';
     if (!inApp) return api.pageUrl(page, returning);
@@ -227,7 +228,7 @@
   const sharedLook = Object.keys(localLook).length ? JSON.stringify(localLook) : '';
   const inviteLook = document.getElementById('circuit-invite-look');
   document.getElementById('circuit-invite-look-option').hidden = !sharedLook;
-  let googleEnabled = false, signedOut = false, checkingGoogle = false;
+  let googleEnabled = false, googleOnly = false, signedOut = false, checkingGoogle = false;
   let serverConfig;
 
   function showWelcome() {
@@ -320,7 +321,18 @@
   const showGoogle = () => {
     const visible = signedOut && googleEnabled;
     googleButton.hidden = !visible;
-    if (authDivider) authDivider.hidden = !visible;
+    if (authDivider) authDivider.hidden = !visible || googleOnly;
+    if (signedOut && googleOnly) {
+      document.querySelector('#account-email .field-group').hidden = true;
+      document.querySelector('#account-email button[type=submit]').hidden = true;
+      document.getElementById('circuit-email').disabled = true;
+      document.getElementById('account-description').textContent = remoteOffice
+        ? 'Usa a mesma conta Google que ligaste no computador do escritório.'
+        : 'Liga a tua conta Google para abrir este escritório noutro computador.';
+      document.getElementById('account-step-indicator').textContent = 'Google';
+      document.getElementById('account-auth-method').textContent = 'Acesso privado com Google';
+      if (switchWrap) switchWrap.hidden = true;
+    }
   };
 
   async function checkGoogle() {
@@ -328,7 +340,9 @@
     checkingGoogle = true;
     try {
       const result = await request('google_available');
-      googleEnabled = result.ok && (await result.json()).enabled === true;
+      const data = result.ok && await result.json();
+      googleEnabled = data.enabled === true;
+      googleOnly = googleEnabled && data.googleOnly === true;
       showGoogle();
     } catch { /* Email sign-in is independent of Google availability. */ }
     finally { checkingGoogle = false; }
@@ -338,7 +352,7 @@
     mode,
     stage,
     transport: request,
-    remoteOffice,
+    remoteOffice: remoteOffice || ownerSetup,
     onAccess(state) {
       signedOut = state === 'signed_out';
       const hideSwitch = remoteOffice || (callback ? state !== 'signed_out' : state !== 'signed_out' && state !== 'unavailable');

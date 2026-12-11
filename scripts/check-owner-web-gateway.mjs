@@ -19,10 +19,11 @@ import { managedOfficeServer } from '../hosting/managed-office.mjs';
 
 const execute = promisify(execFile);
 const runtime = fileURLToPath(new URL('../.runtime/', import.meta.url));
-const [binary, frontend] = process.argv.slice(2).filter(arg => arg !== '--managed');
+const [binary, frontend] = process.argv.slice(2).filter(arg => !['--managed', '--google'].includes(arg));
 const backend = resolve(binary ?? (process.platform === 'win32' ? 'target/debug/bitbuddies-backend.exe' : 'target/debug/bitbuddies-backend'));
 const client = resolve(frontend ?? 'bitbuddies-frontend/dist');
-const managed = process.argv.includes('--managed');
+const google = process.argv.includes('--google');
+const managed = google || process.argv.includes('--managed');
 let ownerHost = 'office.pilot.example.test';
 let ownerOrigin = 'https://' + ownerHost;
 const ownerEmail = 'owner@circuit.test';
@@ -282,7 +283,27 @@ async function managedLab(env, key, cert, ca, authorityOrigin) {
       return { host: ownerHost, token: credential };
     },
   });
-  const brokerPort = await listen(broker);
+  let identity;
+  let brokerPort;
+  if (google) {
+    const { identityFixture } = await import('../hosting/owner-web-edge/fixture.mjs');
+    ownerHost = 'office-' + 'f'.repeat(24) + '.' + domain;
+    ownerOrigin = 'https://' + ownerHost;
+    for (const host of [ownerHost, 'p4800--' + ownerHost, 'p4801--' + ownerHost]) {
+      routes.set(host, 4748);
+      endpoints.set(host + ':443', edgePort);
+    }
+    identity = await identityFixture({ [ownerHost]: credential });
+    cleanups.push(identity.close);
+    brokerPort = await listen(https.createServer({ key, cert }, async (req, res) => {
+      const body = [];
+      for await (const chunk of req) body.push(chunk);
+      const reply = await identity.request(req.url, { method: req.method, headers: req.headers,
+        ...(body.length ? { body: Buffer.concat(body) } : {}) });
+      res.writeHead(reply.status, Object.fromEntries(reply.headers)).end(await reply.text());
+    }));
+    authorityOrigin = 'https://127.0.0.1:' + brokerPort;
+  } else brokerPort = await listen(broker);
   Object.assign(env, {
     BITBUDDIES_MANAGED_OFFICE_ORIGIN: 'https://127.0.0.1:' + brokerPort,
     BITBUDDIES_MANAGED_CIRCUIT_ORIGIN: authorityOrigin, BITBUDDIES_MANAGED_OFFICE_DOMAIN: domain,
@@ -290,7 +311,20 @@ async function managedLab(env, key, cert, ca, authorityOrigin) {
     BITBUDDIES_CLOUDFLARED_BIN: process.execPath,
     HTTPS_PROXY: 'http://127.0.0.1:' + proxyPort, NO_PROXY: '127.0.0.1,localhost',
   });
-  return { proxyPort, edgePort, connector };
+  return { proxyPort, edgePort, connector, identity };
+}
+
+async function enterGoogle(page, lab, user = 'alice') {
+  await page.route('https://accounts.google.com/o/oauth2/v2/auth**', async route => {
+    const target = await lab.identity.grant(route.request().url(), user);
+    await route.fulfill({ status: 303, headers: { location: target.href } });
+  }, { times: 1 });
+  const finish = page.waitForResponse(response => response.request().method() === 'POST'
+    && response.request().postDataJSON()?.action === 'google_finish');
+  await page.locator('#account-google').waitFor();
+  assert.equal(await page.locator('#circuit-email').isVisible(), false);
+  await page.locator('#account-google').click();
+  assert.equal((await finish).status(), user === 'alice' ? 200 : 403);
 }
 
 try {
@@ -349,6 +383,7 @@ try {
     BITBUDDIES_PREVIEW_PORTS: '22600-22609', BITBUDDIES_UPDATE_CHECK: '0',
   };
   const lab = managed ? await managedLab(env, key, cert, certFile, authorityOrigin) : null;
+  if (google) env.BITBUDDIES_CIRCUIT_URL = authorityOrigin;
   if (!lab) Object.assign(env, {
     BITBUDDIES_REMOTE_ENABLED: '1', BITBUDDIES_REMOTE_HOST: '127.0.0.1',
     BITBUDDIES_REMOTE_PORT: String(remotePort), BITBUDDIES_REMOTE_ALLOW: 'full',
@@ -430,10 +465,18 @@ try {
   await operator.locator('button[aria-controls="ui-settings"]').evaluate(button => button.click());
   const settings = operator.getByRole('region', { name: 'Remote access', exact: true });
   await settings.getByRole('link', { name: 'Connect Circuit account' }).click();
-  await enterCode(operator, ownerEmail);
-  await operator.locator('#circuit-name').fill('Owner');
-  await operator.locator('#account-name button[type=submit]').click();
+  if (google) await enterGoogle(operator, lab);
+  else {
+    await enterCode(operator, ownerEmail);
+    await operator.locator('#circuit-name').fill('Owner');
+    await operator.locator('#account-name button[type=submit]').click();
+  }
   await operator.waitForURL(localOrigin + '/');
+  if (google) {
+    assert.equal((await post(operator, '/api/circuit/account', { action: 'status' })).data.state, 'signed_out',
+      'Connecting the owner must not sign in to a street');
+    assert.equal((await post(operator, '/api/host/remote-access/account', { action: 'status' })).data.state, 'signed_in');
+  }
   await operator.locator('button[aria-controls="ui-settings"]').evaluate(button => button.click());
   await settings.getByText('Remote access is off.').waitFor();
   if (lab) assert.equal(lab.connector.starts, 0);
@@ -460,26 +503,32 @@ try {
     profiles.push({ context, page });
   }
   const [first, other, denied] = profiles;
-  await first.page.locator('#circuit-email').waitFor();
+  await first.page.locator(google ? '#account-google' : '#circuit-email').waitFor();
   assert.equal(await first.page.locator('#account-remote-certificate').isVisible(), false);
   const remoteSignIn = (page, action, data = {}) => post(page, '/api/remote/login', { action, ...data });
   const mailCount = sent.length;
-  assert.equal((await remoteSignIn(denied.page, 'request_code', { email: visitorEmail })).status, 200);
-  assert.equal(sent.length, mailCount, 'No owner code is sent to the visitor');
-  assert.equal((await remoteSignIn(denied.page, 'verify_code', { code: visitorCode })).status, 401);
+  if (google) await enterGoogle(denied.page, lab, 'bob');
+  else {
+    assert.equal((await remoteSignIn(denied.page, 'request_code', { email: visitorEmail })).status, 200);
+    assert.equal(sent.length, mailCount, 'No owner code is sent to the visitor');
+    assert.equal((await remoteSignIn(denied.page, 'verify_code', { code: visitorCode })).status, 401);
+  }
   const privatePaths = ['/api/snapshot', '/api/sessions/recent', '/api/deliveries', '/api/previews'];
   for (const path of privatePaths) {
     assert.equal(await denied.page.evaluate(async path => (await fetch(path)).status, path), 401);
   }
   for (const { page } of [first, other]) {
     clock += 31_000;
-    await enterCode(page, ownerEmail);
+    if (google) await enterGoogle(page, lab);
+    else await enterCode(page, ownerEmail);
     await page.waitForURL(ownerOrigin + '/');
     assert.equal(new URL(page.url()).pathname, '/');
     for (const path of privatePaths) assert.equal(await page.evaluate(async path => (await fetch(path)).status, path), 200);
   }
   assert.equal(await other.page.evaluate(async () => (await fetch('/api/host/remote-access')).status), 403,
     'Even an authenticated remote owner cannot change the switch');
+  assert.equal((await post(other.page, '/api/host/remote-access/account', { action: 'logout' })).status, 403,
+    'Only the host can change the linked account');
   if (realAuth) await exerciseCodex(first.page, realFile, expected);
   const list = await first.page.evaluate(async () => (await (await fetch('/api/previews')).json()).previews);
   for (const entry of list) assert.equal(entry.origin, previewOrigin.get(entry.id));
@@ -584,14 +633,15 @@ try {
     await startOffice();
     const status = async () => (await fetch(localOrigin + '/api/host/remote-access')).json();
     for (let i = 0; i < 80 && !(await status()).url; i++) await sleep(100);
-    assert.equal((await status()).url, initialAddress);
+    const restored = await status();
+    assert.equal(restored.url, initialAddress, JSON.stringify({ restored, connector: lab.connector, log }));
     assert.equal(lab.connector.starts, 3);
     assert.equal(sent.length, delivered, 'Restart does not require another host code');
     assert.equal(await other.page.evaluate(async () => (await fetch('/api/snapshot')).status), 401);
   }
   await settings.getByRole('button', { name: 'Disable remote access' }).click();
   await publicLink.waitFor({ state: 'hidden' });
-  console.log(lab ? 'Managed office (simulated tunnel and mail)' : 'Owner gateway',
+  console.log(google ? 'Managed office (simulated Google and tunnel)' : lab ? 'Managed office (simulated tunnel and mail)' : 'Owner gateway',
     'passed local registration, activation, owner isolation, HTTPS previews, Vite HMR, logout and host-wide revocation.');
 } finally {
   try {

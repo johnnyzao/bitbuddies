@@ -83,8 +83,7 @@ impl Circuit {
                         serde_json::from_slice(&bytes).map_err(|_| invalid())?;
                     (Some(bridge.url), bridge.token, bridge.local_ca)
                 }
-                Err(error) if error.kind() == io::ErrorKind::NotFound =>
-                    (crate::remote::managed::circuit_origin(), None, false),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
                 _ => return Err(invalid()),
             },
             (_, Some(_), Some(_)) => return Err(invalid()),
@@ -95,6 +94,19 @@ impl Circuit {
             ),
             (url, token, None) => (url, token, false),
         };
+        Self::connect(data, url, credential, local_ca, "BITBUDDIES_CIRCUIT_CA_FILE")
+    }
+
+    pub(crate) fn load_owner(data: &Path) -> io::Result<Option<Self>> {
+        if remote::configured() || crate::personal_executor::enabled() { return Ok(None); }
+        let Some(origin) = remote::managed::circuit_origin() else { return Ok(None); };
+        let directory = data.join("owner-account");
+        std::fs::create_dir_all(&directory)?;
+        Self::connect(&directory, Some(origin), None, false, "BITBUDDIES_MANAGED_CA_FILE")
+    }
+
+    fn connect(data: &Path, url: Option<String>, credential: Option<String>, local_ca: bool, ca_key: &str) -> io::Result<Option<Self>> {
+        let invalid = || io::Error::other("Invalid Circuit server URL");
         let url = match url.filter(|url| !url.is_empty()) {
             None if credential.is_none() => return Ok(None),
             None => return Err(invalid()),
@@ -112,7 +124,7 @@ impl Circuit {
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(1))
             .timeout(Duration::from_secs(6));
-        let configured_ca = crate::config::setting_os("BITBUDDIES_CIRCUIT_CA_FILE").map(std::path::PathBuf::from);
+        let configured_ca = crate::config::setting_os(ca_key).map(std::path::PathBuf::from);
         if local_ca || configured_ca.is_some() {
             if url.scheme() != "https" || credential.is_some() {
                 return Err(invalid());
