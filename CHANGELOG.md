@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+## [1.1.0] - 2026-12-11
+
 - **A minha equipa**, nas Definições, guarda funções, modelos e esforço por motor para novas sessões. O editor reutiliza a régua de esforço do Centro de chats e os subagentes continuam a aparecer no Circuito de bits.
 
 - **O meu Dot** permite emparelhar uma instalação através de um código quando o serviço de ligação está configurado. O visual fica no perfil do Dot e pode ser neutro, Salazar, personalizado no Camarim ou importado de uma captura PNG. Só a versão em pixel art é guardada.

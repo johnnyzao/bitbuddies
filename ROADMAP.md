@@ -7,7 +7,6 @@ Este roadmap acompanha o BitBuddies na pasta `bitbuddies`.
 | ID | Trabalho | Estado | Notas |
 | --- | --- | --- | --- |
 | V2-DOTS-DISTRIBUICAO | Publicar a ligação do Dot para novas instalações | Aguarda decisão de alojamento | Alojar o serviço em HTTPS, configurar OAuth e submeter o plugin a revisão no ChatGPT. Após aprovação, publicar e testar com duas contas reais e duas instalações limpas. Confirmar que cada pessoa liga o seu Dot sem terminal, vê o seu próprio visual e recebe o resultado de um pedido no projeto certo. [Guia de publicação e verificação](docs/DOT-ONBOARDING.md) |
-| V1.1.0 | Fazer a build do BitBuddies v1.1.0 | Por iniciar | A validação do Centro de chats na live 5847 está concluída. |
 | V2-CLAUDE-CODE-MACOS | Suportar sessões externas do Claude Code em macOS | Futuro | Implementar e verificar num Mac o encerramento e a retoma de uma sessão externa de teste. Validar a identidade do processo, a recusa de registos desatualizados e a continuação do mesmo histórico. |
 | V2-SERVIDOR-REMOTO | Circuit · Aceder ao escritório de outra máquina e alojá-lo num servidor | Fase 1 implementada · Fases 2 e 3 verificadas em laboratório | O acesso de dono usa a conta Circuit ligada localmente, sem palavra-passe separada. Próximo ensaio no segundo PC com agentes reais. Piloto pessoal só com Codex. [Validações e próximos passos](#v2-servidor-remoto--escritório-remoto-e-alojado) |
 
