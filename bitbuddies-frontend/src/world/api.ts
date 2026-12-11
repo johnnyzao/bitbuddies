@@ -1,4 +1,5 @@
 // Interface between the canvas office and the browser UI.
+import type { IntelligenceRun } from '../../../shared/intelligence';
 import type { OfficeDotView } from '../net/office-dot';
 
 /** The focused office item, or null when the user has cleared the selection. */
@@ -79,6 +80,7 @@ export interface WorldApi {
   onOfficeDotChange?(callback: () => void): () => void;
   focusAgent(id: string, opts?: { follow?: boolean }): void;
   focusRoom(id: string): void;
+  setIntelligence?(run: IntelligenceRun | null): void;
 
   overview(): void;
   zoomBy(factor: number): void;

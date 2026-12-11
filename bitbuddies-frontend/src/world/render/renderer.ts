@@ -6,6 +6,7 @@ import { paintOfficeDotPass } from './office-dot-pass';
 import { TILE, type ArtModule, type CharacterFrameRequest, type IconName, type Rect, type ScreenMode, type Sprite } from '../../art/api';
 import { isBitBuddiesProcessIcon } from '../../art/bitbuddies-processes';
 import { intelligenceCubeState, intelligenceCubeStrength, type CubeTransition } from '../../art/intelligence-cube';
+import { IntelligenceTableArt } from '../../art/intelligence-table';
 import type { SeasonalTheme, WorldOptions } from '../api';
 import type { WorldAssets } from '../assets';
 import type { Camera } from '../camera';
@@ -564,6 +565,7 @@ export class Renderer {
   }
 
   private intelligenceCube: CubeTransition = { from: 0, to: 0, start: 0, duration: 0 };
+  private readonly intelligenceTable = new IntelligenceTableArt();
 
   setIntelligenceCube(open: boolean, duration: number): void {
     const now = performance.now();
@@ -574,7 +576,7 @@ export class Renderer {
 
   meetingTableTerminalRect(areaId: string): Rect | null {
     const table = this.areas.get(areaId)?.furniture.find(item => item.kind === 'meeting_table');
-    const sprite = table && furnitureSprites(this.art, table)?.base;
+    const sprite = table && this.tableSprites(table)?.base;
     const rect = sprite?.rects?.terminal;
     if (!table || !sprite || !rect) return null;
     const origin = officeFixtureOrigin(table, sprite);
@@ -582,6 +584,12 @@ export class Renderer {
   }
 
   private readonly signs = new OfficeSignContrast();
+
+  private tableSprites(fixture: FurnVis, phase = 0) {
+    if (fixture.kind !== 'meeting_table' || fixture.variant !== 'intelligence') return furnitureSprites(this.art, fixture, phase);
+    this.intelligenceTable.sync(this.sim.intelligence.laptops());
+    return this.intelligenceTable.frame(phase);
+  }
 
   signIsDark(vis: AreaVis): boolean {
     const art = vis.sign && wallSprites(this.art, 'sign', vis.sign.variant, 0, vis.sign.seed)?.base;
@@ -593,7 +601,7 @@ export class Renderer {
     const state = f.kind === 'meeting_table' && f.variant === 'intelligence'
       ? intelligenceCubeState(this.intelligenceCube, performance.now(), this.lighting.night > .5)
       : fixtureFrame(f.kind, f.id, now, this.sim);
-    const fs = furnitureSprites(this.art, f, state);
+    const fs = this.tableSprites(f, state);
     if (!fs) return;
     const s = front ? fs.front : fs.base;
     if (!s) return;

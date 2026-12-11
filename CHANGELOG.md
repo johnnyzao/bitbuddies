@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- A **Central de Inteligência** sorteia cinco personagens livres de cada vez. O líder e o motor, modelo e esforço de cada sessão são escolhidos antes da delegação. A mesa redonda do escritório reserva até dez lugares, incluindo o líder. A Central separa o chat com o líder das mensagens internas da equipa.
+
 - As placas das salas com Git mostram o ícone de folhas sobrepostas e o número de ficheiros alterados, mesmo quando o agente está inativo. A janela maior tem um índice lateral por pasta, pesquisa por caminho e diffs com números de linha. Quando um ficheiro tem alterações nos dois estados, podes alternar entre o que está por preparar e o que entra no próximo commit sem perder a seleção.
 
 ## [1.1.0] - 2026-12-11

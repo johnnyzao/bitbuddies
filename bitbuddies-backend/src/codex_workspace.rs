@@ -1005,6 +1005,39 @@ pub(crate) fn projects(app: &App) -> Option<Vec<String>> {
     Some(projects)
 }
 
+pub(crate) fn intelligence_folder(app: &App, project: &str) -> Option<String> {
+    let workspace = app.codex_workspace.lock().expect("codex workspace");
+    if project == project_association::ROOT_PROJECT || !known_project(app, &workspace, project) {
+        return None;
+    }
+    let (root, _) = workspace.catalog(&app.config);
+    root.map(|root| project_association::absolute(&root, project))
+}
+
+pub(crate) fn intelligence_projects(app: &App) -> Vec<String> {
+    let workspace = app.codex_workspace.lock().expect("codex workspace");
+    let (_, mut projects) = workspace.catalog(&app.config);
+    projects.retain(|project| project != project_association::ROOT_PROJECT && known_project(app, &workspace, project));
+    projects
+}
+
+pub(crate) fn intelligence_codex_ready(app: &App) -> bool {
+    app.codex_workspace.lock().expect("codex workspace").ready(app)
+}
+
+pub(crate) fn intelligence_start(app: Arc<App>, project: &str, text: String, settings: Option<Value>) -> Result<String, ApiError> {
+    open_tab_with_team(app, Start {
+        reception_notes: false, project: project.to_owned(), text: Some(text), effort: None,
+        settings, attachments: Vec::new(), skills: Vec::new(),
+    }, None, None)
+}
+
+pub(crate) fn intelligence_thread(app: &App, id: &str) -> Option<(Option<String>, Option<String>)> {
+    let workspace = app.codex_workspace.lock().expect("codex workspace");
+    let tab = workspace.tabs.get(id)?;
+    (!tab.claude_pilot).then(|| (tab.thread.clone(), tab.error.clone()))
+}
+
 pub(crate) fn sync_dot_tab(app: &App, request: &str, id: &str) {
     let mut workspace = app.codex_workspace.lock().expect("codex workspace");
     workspace.expire();

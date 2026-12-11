@@ -102,6 +102,8 @@ O computador em cima da mesa substitui o livro. O monitor projeta uma conversa e
 
 Na Sala de Inteligência, o cubo de vidro aprovado (variante D do estudo «O que abre a Central?») substitui o monitor sobre a mesa. O cubo apoia-se na mesma linha do tampo e conserva as três faces translúcidas em Dia e em Noite. O cérebro de bits do menu sobe dois píxeis dentro do vidro durante a aproximação. O contorno de interação e a abertura e fecho da janela seguem o cubo. [Desenho na grelha nativa](../../../bitbuddies-frontend/src/art/intelligence-cube.ts)
 
+A mesa redonda em pinho é a variante aprovada no estudo de Astra 6.2 da preview da Central. O pedido foi pôr os agentes à volta de uma mesa circular grande com o cubo no meio e fazer cada personagem levar e pousar o seu portátil. A versão nativa refaz as fiadas de madeira para dez posições, com uma âncora de cadeira e outra de portátil por lugar. Os portáteis não fazem parte do sprite da personagem enquanto esta trabalha à mesa. [Arte nativa](../../../bitbuddies-frontend/src/art/intelligence-table.ts) · [Âncoras](../../../bitbuddies-frontend/src/art/intelligence-table-spec.ts)
+
 ### Cartões de quota
 
 As quotas aparecem a meio do espaço entre a câmara centrada e o controlo no canto direito. Um clique num ícone de quota abre o cartão da conta. Em ecrãs estreitos os ícones passam para a segunda fila, à direita da câmara. O Circuito de bits e a Fita de bits ficam sozinhos no rodapé.

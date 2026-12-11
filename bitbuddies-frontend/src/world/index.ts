@@ -7,6 +7,7 @@ import {
 import { appearanceKey } from '../art/character/appearance';
 import { bitbuddiesAppearance } from '../art/character/cast';
 import { hash32 } from '../../../shared/hash';
+import type { IntelligenceRun } from '../../../shared/intelligence';
 import { officeArt } from '../art/office-art';
 import type { OfficeViewStore } from '../net/store';
 import { watchOfficeDot, type OfficeDotView } from '../net/office-dot';
@@ -95,6 +96,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
   const camera = new Camera();
   const scene = new OfficeScene(canvas, camera, officeArt, () => options, patioSeed, () => { lens.moved = true; });
   let current = scene.selectTimeline(null);
+  let intelligenceRun: IntelligenceRun | null = null;
   const lens = new OfficeCameraDirector(camera, () => current.sim);
   /** The replay clock replaces the live simulation clock only while replay is active. */
   let playback: WorldPlayback | null = null;
@@ -306,6 +308,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
     clock.replayAt = next?.clock() ?? 0;
     pendingSnapshot = null;
     current = scene.selectTimeline(next);
+    if (!playback) current.sim.setIntelligence(intelligenceRun);
     lens.resetScene();
     interaction.resetHover(false);
     if (officePlayer !== null) syncOfficePlayer();
@@ -365,6 +368,25 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
     },
     focusAgent: (id, opts) => lens.focusAgent(id, opts),
     focusRoom: id => lens.focusRoom(id),
+    setIntelligence: run => {
+      intelligenceRun = run;
+      if (playback) return;
+      const sim = current.sim;
+      if (store.mock) {
+        const snapshot = store.snapshot;
+        const template = snapshot?.agents.find(agent => agent.kind === 'main');
+        const room = snapshot?.rooms.find(room => room.name === run?.project);
+        const old = sim.injected.agents.filter(agent => !agent.id.startsWith('mock-intelligence-'));
+        const demo = !template || !room ? [] : run?.members.flatMap(member => member.agentId ? [{
+          ...template, id: member.agentId, sessionId: member.agentId, roomId: room.id, provider: member.engine,
+          name: member.character.name, look: member.character.look, seed: member.character.seed, appearanceSeed: member.character.seed,
+          parts: undefined, parentId: undefined, shells: [], status: 'working' as const,
+        }] : []) ?? [];
+        sim.injected.agents = old.concat(demo);
+        if (snapshot) sim.applySnapshot(snapshot, Date.now());
+      }
+      sim.setIntelligence(run);
+    },
     overview: () => lens.restoreOverview(),
     zoomBy: factor => lens.zoomBy(factor),
     getOptions: () => ({ ...options }),

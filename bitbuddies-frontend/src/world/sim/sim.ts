@@ -46,6 +46,8 @@ import { RoomState } from './room-state';
 import { SpotRegistry } from './spots';
 import type { Step } from './steps';
 import { runOfficeStep, SPOT_TRAVEL_MS as ENTER_MS, type RoutedStep } from './office-step';
+import { IntelligenceSeats } from './intelligence-seats';
+import type { IntelligenceRun } from '../../../../shared/intelligence';
 import { operateLift, operateRoomSwitch, useStall } from './office-thresholds';
 import { NO_INTENT, stepFree, tileAt, type VisitorIntent } from './visitor';
 
@@ -84,6 +86,7 @@ export class Sim {
   readonly dot: OfficeDot;
   readonly rooms = new Map<string, RoomState>();
   readonly spots = new SpotRegistry();
+  readonly intelligence = new IntelligenceSeats(this);
   readonly elevators: Elevator[];
   building: BuildingLayout;
   readonly finder: PathFinder;
@@ -163,6 +166,10 @@ export class Sim {
 
   // =================================================================== snapshot
 
+  setIntelligence(run: IntelligenceRun | null): void {
+    if (this.intelligence.sync(run) && this.lastSnapshot) this.applySnapshot(this.lastSnapshot, this.now);
+  }
+
   applySnapshot(input: OfficeSnapshot, now: number): void {
     const initial = !this.initialized;
     this.lastSnapshot = input;
@@ -226,7 +233,8 @@ export class Sim {
     const now = this.now;
     const unreported = new Set(this.chars.keys());
     const introduced: Character[] = [];
-    for (const received of incoming) {
+    for (const original of incoming) {
+      const received = this.intelligence.report(original);
       const patch = this.agentPatches.get(received.id);
       const info = patch ? { ...received, ...patch } : received;
       unreported.delete(info.id);
@@ -337,7 +345,7 @@ export class Sim {
     if (actor.leaving) return false;
     return applyReportMode(actor, this.modeOf(actor), this.now, {
       leaveGroup: former => this.social.calledAway(actor, former, this.now),
-      cancelRoute: () => this.interrupt(actor),
+      cancelRoute: () => { if (!this.intelligence.owns(actor)) this.interrupt(actor); },
     });
   }
 
@@ -504,7 +512,8 @@ export class Sim {
     discard: (person: Character) => this.clearPlan(person),
     execute: (person: Character, command: Step, seconds: number, at: number) => this.runStep(person, command, seconds, at),
     plan: (person: Character, at: number) =>
-      this.dot.planArrival(person, this.building.grid, this.finder, at) || proposeOfficePlan(this.plans, person, at),
+      this.dot.planArrival(person, this.building.grid, this.finder, at)
+      || this.intelligence.plan(person) || proposeOfficePlan(this.plans, person, at),
     wait: (person: Character, at: number) => this.restPose(person, at),
   };
 
@@ -679,6 +688,7 @@ export class Sim {
 
   /** Rest pose when there are no steps (at the table: typing, asking for attention, sitting or napping). */
   private restPose(ch: Character, now: number): void {
+    if (this.intelligence.rest(ch, now)) return;
     showOfficeIdlePose(ch, this.spots.get(ch.atSpot), now);
   }
 

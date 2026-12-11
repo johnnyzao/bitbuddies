@@ -53,6 +53,7 @@ pub struct App {
     pub(crate) messages: Mutex<messages::Messages>,
     pub(crate) reception: Mutex<crate::reception::Book>,
     pub(crate) team: Mutex<crate::team::Store>,
+    pub(crate) intelligence: Mutex<crate::intelligence::Table>,
     pub(crate) jobs: Mutex<jobs::Jobs>,
     pub(crate) codex_workspace: Mutex<crate::codex_workspace::Workspace>,
     pub(crate) codex_processes: crate::codex_workspace::Processes,
@@ -121,6 +122,7 @@ impl App {
             dot: Mutex::new(crate::dot::Registry::load(config.data.join("dot.json"))),
             reception: Mutex::new(crate::reception::Book::load(config.data.join("reception.json"))),
             team: Mutex::new(crate::team::Store::load(config.data.join("team.json"))),
+            intelligence: Mutex::default(),
             config,
             port,
             hooks: Mutex::new(HashMap::new()),
@@ -343,6 +345,10 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/health", get(health))
         .route("/api/access", get(access))
         .route("/api/snapshot", get(snapshot))
+        .route("/api/intelligence", get(crate::intelligence::get).post(crate::intelligence::start)
+            .layer(DefaultBodyLimit::max(16_384)))
+        .route("/api/intelligence/{id}", post(crate::intelligence::turn).delete(crate::intelligence::close)
+            .layer(DefaultBodyLimit::max(8_192)))
         .route("/api/stream", get(stream))
         .route("/api/mod/summary", get(summary))
         .route("/api/demo", post(demo))

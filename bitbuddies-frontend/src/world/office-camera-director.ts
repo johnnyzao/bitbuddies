@@ -51,11 +51,12 @@ export class OfficeCameraDirector {
   }
 
   focusRoom(id: string): void {
-    const room = this.current().rooms.get(id);
-    if (!room) return;
+    const sim = this.current();
+    const rect = sim.rooms.get(id)?.layout.rect ?? sim.building.core.find(area => area.id === id)?.rect;
+    if (!rect) return;
     this.moved = true;
     this.camera.follow = null;
-    putCamera(this.camera, roomPose(this.camera, room.layout.rect), this.wallTime(), CAMERA_TRANSITION_MS);
+    putCamera(this.camera, roomPose(this.camera, rect), this.wallTime(), CAMERA_TRANSITION_MS);
   }
 
   beginManualMotion(): void {

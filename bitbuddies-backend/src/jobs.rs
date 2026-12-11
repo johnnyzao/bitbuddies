@@ -134,6 +134,12 @@ pub async fn antigravity_start(
     remote: Option<Extension<Access>>,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
+    start_antigravity(state, remote, body, true).await
+}
+
+pub(crate) async fn start_antigravity(
+    state: Arc<App>, remote: Option<Extension<Access>>, body: Value, use_native_team: bool,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
     require_antigravity(&state)?;
     let bridge = state.config.docker;
     let folder = body["folder"]
@@ -150,7 +156,9 @@ pub async fn antigravity_start(
     let prompt = crate::reception::requested(&state, remote.as_deref(), body["receptionNotes"] == true, &prompt).unwrap_or(prompt);
     let settings = crate::antigravity::models::TurnSettings::parse(body.get("settings"))
         .map_err(|_| bad_input())?;
-    let team = crate::team::session(&state, crate::team::Engine::Antigravity, Access::owner(remote.as_deref()))?;
+    let team = if use_native_team {
+        crate::team::session(&state, crate::team::Engine::Antigravity, Access::owner(remote.as_deref()))?
+    } else { None };
     if team.is_some() { crate::team::require_helper(&state)?; }
     let id = unique_id();
     let view = queued_view(&id, bridge, json!({"folder":folder}));
@@ -307,6 +315,12 @@ pub async fn spawn(
     remote: Option<Extension<Access>>,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
+    start_claude(state, remote, body, true).await
+}
+
+pub(crate) async fn start_claude(
+    state: Arc<App>, remote: Option<Extension<Access>>, body: Value, use_native_team: bool,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
     require_spawn(&state)?;
     let bridge = state.config.docker;
     let mut target = Target::from_request(&body, bridge).ok_or_else(bad_input)?;
@@ -317,7 +331,9 @@ pub async fn spawn(
     if settings.as_ref().is_some_and(|settings| !office_owner || !crate::codex_workspace::valid_claude_selection(settings)) {
         return Err(bad_input());
     }
-    let team = crate::team::session(&state, crate::team::Engine::Claude, office_owner)?;
+    let team = if use_native_team {
+        crate::team::session(&state, crate::team::Engine::Claude, office_owner)?
+    } else { None };
     if settings.is_some() || team.is_some() { crate::team::require_helper(&state)?; }
     if !images.is_empty() {
         if !ids.is_empty() || body["inOffice"] != true { return Err(bad_input()); }

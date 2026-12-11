@@ -20,6 +20,7 @@ mod host_mdns;
 mod host_remote;
 mod host_tls;
 mod jobs;
+mod intelligence;
 mod messages;
 mod reception;
 mod office;
