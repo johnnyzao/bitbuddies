@@ -1,22 +1,54 @@
 <!doctype html>
-<html lang="pt-PT" data-palette="bitbuddies" data-theme="dia">
+<html lang="pt-PT" data-palette="bitbuddies" data-theme="dia" data-mode="day">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sobre o BitBuddies Circuit</title>
   <link rel="stylesheet" href="/circuit/account.css">
   <link rel="stylesheet" href="/circuit/hub/hub.css">
+  <script defer src="/circuit/map-art.js"></script>
+  <script defer src="/circuit/layout.js"></script>
+  <script defer src="/circuit/environment-layout.js"></script>
+  <script defer src="/circuit/blocks-layout.js"></script>
+  <script defer src="/circuit/extension-art.js"></script>
+  <script defer src="/circuit/blocks-art.js"></script>
+  <script defer src="/circuit/landscape-art.js"></script>
+  <script defer src="/circuit/street-art.js"></script>
+  <script defer src="/circuit/blocks-world.js"></script>
+  <script defer src="/circuit/ambience.js"></script>
+  <script defer src="/circuit/actors.js"></script>
+  <script defer src="/circuit/motion.js"></script>
+  <script defer src="/circuit/account-stage.js"></script>
+  <script defer src="/circuit/hub/info.js"></script>
 </head>
-<body>
-  <main class="hosting-shell">
-    <header class="hosting-bar"><a href="/">BitBuddies Circuit</a></header>
-    <article class="account-card hosting-card">
-      <h1 class="account-title">Sobre o BitBuddies Circuit</h1>
-      <p>O Circuit é o multijogador do BitBuddies. Podes abrir uma rua no teu computador, enviar um convite e passear com os teus amigos. Quem recebe um convite entra pelo browser.</p>
-      <p>O login Google identifica a tua conta Circuit. A conta guarda o teu boneco, os conjuntos, os hobbies e as frases que escolheres, para os poderes usar quando mudas de rua.</p>
-      <p>A rua corre no computador de quem a aloja. O portal Circuit liga os convidados à rua enquanto ela está aberta.</p>
-      <p><a href="/">Abrir o Circuit</a> · <a href="/privacidade/">Política de Privacidade</a> · <a href="/termos/">Termos de Serviço</a></p>
-    </article>
-  </main>
+<body class="circuit-info">
+  <div class="circuit-shell">
+    <aside class="street-stage" aria-label="Palco vivo da rua BitBuddies Circuit">
+      <canvas id="street-canvas" aria-hidden="true"></canvas>
+      <div class="stage-vignette" aria-hidden="true"></div>
+    </aside>
+    <main class="account-column">
+      <header class="account-topbar">
+        <a class="brand-lockup" href="/">
+          <div class="brand-mark-wrap"><img class="brand-mark" src="/circuit/assets/animated.png" width="32" height="32" alt=""></div>
+          <div class="brand-copy"><p class="brand-name">BitBuddies</p><p class="brand-tagline">Dois bits, um beat.</p></div>
+        </a>
+        <div class="theme-toggle" role="group" aria-label="Alternar tema Dia e Noite">
+          <button type="button" id="theme-day" class="theme-btn" aria-pressed="true">Dia</button>
+          <button type="button" id="theme-night" class="theme-btn" aria-pressed="false">Noite</button>
+        </div>
+      </header>
+      <div class="account-main">
+        <article class="account-card hosting-card">
+          <h1 class="account-title">Sobre o BitBuddies Circuit</h1>
+          <p>O Circuit é o multijogador do BitBuddies. Podes abrir uma rua no teu computador, enviar um convite e passear com os teus amigos. Quem recebe um convite entra pelo browser.</p>
+          <p>O login Google identifica a tua conta Circuit. A conta guarda o teu boneco, os conjuntos, os hobbies e as frases que escolheres, para os poderes usar quando mudas de rua.</p>
+          <p>A rua corre no computador de quem a aloja. O portal Circuit liga os convidados à rua enquanto ela está aberta.</p>
+          <nav class="info-links" aria-label="Informações do Circuit"><a href="/privacidade/">Política de Privacidade</a> <a href="/termos/">Termos de Serviço</a></nav>
+        </article>
+      </div>
+      <footer class="account-footnote"><span>BitBuddies Circuit</span><a href="/">Abrir o Circuit</a></footer>
+    </main>
+  </div>
 </body>
 </html>

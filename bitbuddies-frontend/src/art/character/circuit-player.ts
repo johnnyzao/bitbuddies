@@ -138,6 +138,10 @@ export function hasStoredCircuitPlayerAppearance(): boolean {
   }
 }
 
+export function hasStoredCircuitPlayerWardrobe(): boolean {
+  return readStorage(PLAYER_WARDROBE_STORAGE_KEY) !== null;
+}
+
 export function markCircuitPlayerLocalDraft(dirty: boolean): void {
   if (dirty) writeStorage(PLAYER_APPEARANCE_LOCAL_DRAFT_KEY, '1');
   else removeStorage(PLAYER_APPEARANCE_LOCAL_DRAFT_KEY);

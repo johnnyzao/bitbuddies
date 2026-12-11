@@ -46,7 +46,8 @@ type WardrobeProfile = {
   id: string;
   title: string;
   read: () => Appearance;
-  apply: (next: Appearance) => void;
+  apply: (next: Appearance, outfits: readonly (WardrobeSlot | null)[]) => void | Promise<void>;
+  outfits?: () => readonly (WardrobeSlot | null)[];
   avatar?: () => Uint8ClampedArray<ArrayBuffer> | undefined;
 };
 
@@ -131,6 +132,7 @@ export class WardrobeModal {
   private celebratePoseTimer: ReturnType<typeof setTimeout> | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private rafId: number | null = null;
+  private applyingProfile = false;
 
   constructor(private readonly announce: (msg: string) => void = () => {}, private readonly profile?: WardrobeProfile) {
     this.originalAppearance = this.profile?.read() ?? getCircuitPlayerAppearance();
@@ -405,7 +407,7 @@ export class WardrobeModal {
       { id: 'outfits', label: tr("Outfits") },
     ];
     for (const t of tabs) {
-      if (this.profile && t.id === 'outfits') continue;
+      if (this.profile && !this.profile.outfits && t.id === 'outfits') continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'bb-wardrobe-tab';
@@ -443,7 +445,7 @@ export class WardrobeModal {
     closeBtn.textContent = tr("Close");
     closeBtn.addEventListener('click', () => this.close());
 
-    if (!this.profile) actionsRow.append(saveSlotBtn);
+    if (!this.profile || this.profile.outfits) actionsRow.append(saveSlotBtn);
     actionsRow.append(applyBtn, closeBtn);
 
     dockInner.append(dockTop, this.statusMount, this.tabsMount, this.controlsMount, actionsRow);
@@ -493,7 +495,7 @@ export class WardrobeModal {
       for (const tab of ['face', 'head'] as const) this.tabBtns.get(tab)?.toggleAttribute('hidden', !!this.dotAvatar);
       if (this.dotAvatar && (this.tab === 'face' || this.tab === 'head')) this.tab = 'torso';
     }
-    this.appearance = fitToOptions({ ...this.originalAppearance });
+    this.appearance = this.profile?.outfits ? { ...this.originalAppearance } : fitToOptions({ ...this.originalAppearance });
     this.wardrobeSlots = this.readSlots();
     this.activeSlotIndex = this.findMatchingSlot(this.appearance);
     this.comparing = false;
@@ -527,9 +529,10 @@ export class WardrobeModal {
   }
 
   private readSlots(): (WardrobeSlot | null)[] {
-    if (this.profile) return [];
-    return loadWardrobeSlots([tr("Office day"), tr("Circuit stroll"), tr("Studio night")]).map((slot) =>
-      slot ? { name: slot.name, appearance: fitToOptions({ ...slot.appearance }) } : null,
+    const slots = this.profile ? this.profile.outfits?.() ?? []
+      : loadWardrobeSlots([tr("Office day"), tr("Circuit stroll"), tr("Studio night")]);
+    return slots.map((slot) =>
+      slot ? { name: slot.name, appearance: this.profile?.outfits ? { ...slot.appearance } : fitToOptions({ ...slot.appearance }) } : null,
     );
   }
 
@@ -662,9 +665,9 @@ export class WardrobeModal {
     const slot = this.wardrobeSlots[index];
     if (!slot) return;
     this.activeSlotIndex = index;
-    this.appearance = fitToOptions({ ...slot.appearance });
+    this.appearance = this.profile?.outfits ? { ...slot.appearance } : fitToOptions({ ...slot.appearance });
     // Picking a saved outfit dresses the player at once, on the street and in the office.
-    this.commitAppearance();
+    if (!this.profile) this.commitAppearance();
     this.syncUI();
     const message = tr("Wearing outfit {0} — {1}", [index + 1, slot.name]);
     this.showToast(message);
@@ -685,8 +688,7 @@ export class WardrobeModal {
       appearance: { ...this.appearance },
     };
     this.activeSlotIndex = targetIdx;
-    saveWardrobeSlots(this.wardrobeSlots);
-    void saveCircuitAccountAppearance({ wardrobe: serializeWireWardrobe(this.wardrobeSlots) });
+    this.persistLocalSlots();
     this.syncUI();
     this.showToast(tr("Saved to Outfit {0}!", [targetIdx + 1]));
   }
@@ -697,10 +699,15 @@ export class WardrobeModal {
     if (this.activeSlotIndex === index) {
       this.activeSlotIndex = null;
     }
-    saveWardrobeSlots(this.wardrobeSlots);
-    void saveCircuitAccountAppearance({ wardrobe: serializeWireWardrobe(this.wardrobeSlots) });
+    this.persistLocalSlots();
     this.syncUI();
     this.showToast(tr("Outfit {0} cleared.", [index + 1]));
+  }
+
+  private persistLocalSlots(): void {
+    if (this.profile) return;
+    saveWardrobeSlots(this.wardrobeSlots);
+    void saveCircuitAccountAppearance({ wardrobe: serializeWireWardrobe(this.wardrobeSlots) });
   }
 
   private commitAppearance(): void {
@@ -720,8 +727,7 @@ export class WardrobeModal {
 
   private applyLook(): void {
     if (this.profile) {
-      this.profile.apply({ ...this.appearance });
-      this.close();
+      void this.applyProfile();
       return;
     }
     this.commitAppearance();
@@ -745,6 +751,23 @@ export class WardrobeModal {
     const message = tr("Look applied!");
     this.showToast(message);
     this.announce(message);
+  }
+
+  private async applyProfile(): Promise<void> {
+    if (!this.profile || this.applyingProfile) return;
+    this.applyingProfile = true;
+    this.el.setAttribute('aria-busy', 'true');
+    try {
+      await this.profile.apply({ ...this.appearance }, this.wardrobeSlots);
+      this.close();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : tr('Try again');
+      this.showToast(message);
+      this.announce(message);
+    } finally {
+      this.el.removeAttribute('aria-busy');
+      this.applyingProfile = false;
+    }
   }
 
   private stopZoneTour(): void {

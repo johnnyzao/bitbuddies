@@ -219,10 +219,13 @@
   const inviteForm = document.getElementById('circuit-invite-form');
   const inviteInput = document.getElementById('circuit-invite-input');
   const localPlayer = loopback && !remoteOffice ? window.CircuitActors?.playerState() : undefined;
-  const localLook = localPlayer?.hasStoredAppearance || localPlayer?.hasLocalDraft
-    ? JSON.stringify(localPlayer.wirePayload) : '';
+  const localLook = localPlayer ? {
+    ...(localPlayer.hasStoredAppearance || localPlayer.hasLocalDraft ? { appearance: localPlayer.wirePayload.appearance } : {}),
+    ...(localPlayer.hasStoredWardrobe ? { wardrobe: localPlayer.wirePayload.wardrobe } : {}),
+  } : {};
+  const sharedLook = Object.keys(localLook).length ? JSON.stringify(localLook) : '';
   const inviteLook = document.getElementById('circuit-invite-look');
-  document.getElementById('circuit-invite-look-option').hidden = !localLook;
+  document.getElementById('circuit-invite-look-option').hidden = !sharedLook;
   let googleEnabled = false, signedOut = false, checkingGoogle = false;
   let serverConfig;
 
@@ -257,7 +260,7 @@
       const url = new URL(inviteInput.value.trim());
       if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
           !/^\/i\/[A-Za-z0-9_-]{32}$/.test(url.pathname)) throw new Error();
-      if (localLook && inviteLook.checked) url.hash = new URLSearchParams({ look: localLook });
+      if (sharedLook && inviteLook.checked) url.hash = new URLSearchParams({ look: sharedLook, ...(loopback && { office: location.origin }) });
       location.assign(url.href);
     } catch {
       message.textContent = 'Cola o link de convite completo que recebeste.';
@@ -273,7 +276,7 @@
       if (url.href !== 'http://127.0.0.1:5921/') throw new Error();
       url.searchParams.set('back', location.origin);
       url.searchParams.set('theme', document.documentElement.dataset.theme);
-      if (localLook) url.hash = new URLSearchParams({ look: localLook });
+      if (sharedLook) url.hash = new URLSearchParams({ look: sharedLook });
       location.assign(url.href);
     } catch {
       message.textContent = 'O alojamento do Circuit ainda não está disponível nesta instalação.';
@@ -282,6 +285,37 @@
       hostingStart.disabled = false;
     }
   });
+
+  const transfer = new URLSearchParams(location.hash.slice(1)).get('wardrobeReturn');
+  if (canLaunch && transfer) {
+    try {
+      const portal = new URL(transfer);
+      if (portal.origin !== 'https://bitbuddies-circuit.tail7bcfd5.ts.net' || portal.pathname !== '/') throw new Error();
+      history.replaceState(null, '', location.pathname + location.search);
+      hostingStart.hidden = true;
+      if (switchWrap) switchWrap.hidden = true;
+      switchPage.hidden = true;
+      document.getElementById('account-mode-tag').textContent = 'Vestuário';
+      document.getElementById('account-step-indicator').textContent = '';
+      document.getElementById('account-title').textContent = 'Levar o vestuário local';
+      document.getElementById('account-description').textContent = 'Abre no Circuit o boneco e os conjuntos guardados neste navegador.';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn-primary';
+      button.textContent = sharedLook ? 'Levar o meu vestuário para o Circuit' : 'Voltar ao Circuit';
+      hostingStart.after(button);
+      if (!sharedLook) message.textContent = 'Ainda não tens um visual ou conjuntos guardados neste navegador.';
+      button.addEventListener('click', () => {
+        const fragment = new URLSearchParams(portal.hash.slice(1));
+        fragment.set('office', location.origin);
+        fragment.set('wardrobe', '1');
+        if (sharedLook) fragment.set('look', sharedLook);
+        portal.hash = fragment;
+        location.assign(portal.href);
+      });
+      return;
+    } catch { /* Invalid destinations do not replace the ordinary login. */ }
+  }
   const showGoogle = () => {
     const visible = signedOut && googleEnabled;
     googleButton.hidden = !visible;

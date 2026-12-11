@@ -1,28 +1,60 @@
 <!doctype html>
-<html lang="pt-PT" data-palette="bitbuddies" data-theme="dia">
+<html lang="pt-PT" data-palette="bitbuddies" data-theme="dia" data-mode="day">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Política de Privacidade · BitBuddies Circuit</title>
   <link rel="stylesheet" href="/circuit/account.css">
   <link rel="stylesheet" href="/circuit/hub/hub.css">
+  <script defer src="/circuit/map-art.js"></script>
+  <script defer src="/circuit/layout.js"></script>
+  <script defer src="/circuit/environment-layout.js"></script>
+  <script defer src="/circuit/blocks-layout.js"></script>
+  <script defer src="/circuit/extension-art.js"></script>
+  <script defer src="/circuit/blocks-art.js"></script>
+  <script defer src="/circuit/landscape-art.js"></script>
+  <script defer src="/circuit/street-art.js"></script>
+  <script defer src="/circuit/blocks-world.js"></script>
+  <script defer src="/circuit/ambience.js"></script>
+  <script defer src="/circuit/actors.js"></script>
+  <script defer src="/circuit/motion.js"></script>
+  <script defer src="/circuit/account-stage.js"></script>
+  <script defer src="/circuit/hub/info.js"></script>
 </head>
-<body>
-  <main class="hosting-shell">
-    <header class="hosting-bar"><a href="/sobre/">BitBuddies Circuit</a></header>
-    <article class="account-card hosting-card">
-      <h1 class="account-title">Política de Privacidade</h1>
-      <p>Esta política descreve como o BitBuddies Circuit trata os dados da tua conta e da tua participação nas ruas.</p>
-      <h2>Entrada com Google</h2>
-      <p>O Circuit recebe o identificador da tua conta Google e o endereço de e-mail confirmado. Usa-os para iniciar sessão, reconhecer a tua conta e associar-lhe o teu perfil. O Circuit pede as permissões <code>openid</code> e <code>email</code>. A Google trata o login no seu próprio serviço.</p>
-      <h2>Dados guardados pelo Circuit</h2>
-      <p>O serviço central guarda o identificador e o e-mail da conta, o nome Circuit e as opções de perfil que guardares, incluindo visual, conjuntos, hobbies e frases. Se alojares uma rua, guarda também o nome da rua e os dados necessários para gerir o convite. O browser usa um cookie de sessão para manter a entrada. Terminar sessão revoga a sessão do Circuit.</p>
-      <h2>O que vai para a rua</h2>
-      <p>Na rua, o computador anfitrião recebe o teu identificador Circuit, nome, visual e atualizações de jogo necessárias para processar o teu movimento. As pessoas na rua podem ver o teu nome e visual. O e-mail e os dados de sessão Google ficam no serviço de conta. O anfitrião guarda localmente a associação entre o identificador Circuit e a morada que atribuiu na sua rua.</p>
-      <h2>Conservação e pedidos sobre os teus dados</h2>
-      <p>O perfil fica guardado com a conta para continuar disponível quando voltares. A sessão expira ao fim de 30 dias. Podes alterar o perfil no Circuit e pedir acesso, correção ou remoção de dados pelo endereço de apoio indicado no ecrã de consentimento Google. Os pedidos relativos às moradas mantidas por outro anfitrião também podem ter de ser tratados com esse anfitrião.</p>
-      <p><a href="/sobre/">Sobre o Circuit</a> · <a href="/termos/">Termos de Serviço</a></p>
-    </article>
-  </main>
+<body class="circuit-info">
+  <div class="circuit-shell">
+    <aside class="street-stage" aria-label="Palco vivo da rua BitBuddies Circuit">
+      <canvas id="street-canvas" aria-hidden="true"></canvas>
+      <div class="stage-vignette" aria-hidden="true"></div>
+    </aside>
+    <main class="account-column">
+      <header class="account-topbar">
+        <a class="brand-lockup" href="/">
+          <div class="brand-mark-wrap"><img class="brand-mark" src="/circuit/assets/animated.png" width="32" height="32" alt=""></div>
+          <div class="brand-copy"><p class="brand-name">BitBuddies</p><p class="brand-tagline">Dois bits, um beat.</p></div>
+        </a>
+        <div class="theme-toggle" role="group" aria-label="Alternar tema Dia e Noite">
+          <button type="button" id="theme-day" class="theme-btn" aria-pressed="true">Dia</button>
+          <button type="button" id="theme-night" class="theme-btn" aria-pressed="false">Noite</button>
+        </div>
+      </header>
+      <div class="account-main">
+        <article class="account-card hosting-card">
+          <h1 class="account-title">Política de Privacidade</h1>
+          <p>Esta política descreve como o BitBuddies Circuit trata os dados da tua conta e da tua participação nas ruas.</p>
+          <h2>Entrada com Google</h2>
+          <p>O Circuit recebe o identificador da tua conta Google e o endereço de e-mail confirmado. Usa-os para iniciar sessão, reconhecer a tua conta e associar-lhe o teu perfil. O Circuit pede as permissões <code>openid</code> e <code>email</code>. A Google trata o login no seu próprio serviço.</p>
+          <h2>Dados guardados pelo Circuit</h2>
+          <p>O serviço central guarda o identificador e o e-mail da conta, o nome Circuit e as opções de perfil que guardares, incluindo visual, conjuntos, hobbies e frases. Se alojares uma rua, guarda também o nome da rua e os dados necessários para gerir o convite. O browser usa um cookie de sessão para manter a entrada. Terminar sessão revoga a sessão do Circuit.</p>
+          <h2>O que vai para a rua</h2>
+          <p>Na rua, o computador anfitrião recebe o teu identificador Circuit, nome, visual e atualizações de jogo necessárias para processar o teu movimento. As pessoas na rua podem ver o teu nome e visual. O e-mail e os dados de sessão Google ficam no serviço de conta. O anfitrião guarda localmente a associação entre o identificador Circuit e a morada que atribuiu na sua rua.</p>
+          <h2>Conservação e pedidos sobre os teus dados</h2>
+          <p>O perfil fica guardado com a conta para continuar disponível quando voltares. A sessão expira ao fim de 30 dias. Podes alterar o perfil no Circuit e pedir acesso, correção ou remoção de dados pelo endereço de apoio indicado no ecrã de consentimento Google. Os pedidos relativos às moradas mantidas por outro anfitrião também podem ter de ser tratados com esse anfitrião.</p>
+          <nav class="info-links" aria-label="Informações do Circuit"><a href="/sobre/">Sobre o Circuit</a> <a href="/termos/">Termos de Serviço</a></nav>
+        </article>
+      </div>
+      <footer class="account-footnote"><span>BitBuddies Circuit</span><a href="/">Abrir o Circuit</a></footer>
+    </main>
+  </div>
 </body>
 </html>

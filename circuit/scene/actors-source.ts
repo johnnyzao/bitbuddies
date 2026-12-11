@@ -5,6 +5,7 @@ import {
   getCircuitPlayerAppearance,
   hasCircuitPlayerLocalDraft,
   hasStoredCircuitPlayerAppearance,
+  hasStoredCircuitPlayerWardrobe,
   hydrateCircuitAccountAppearance,
   loadWardrobeSlots,
   markCircuitPlayerLocalDraft,
@@ -95,6 +96,7 @@ function playerState() {
   return {
     appearance,
     hasStoredAppearance: hasStoredCircuitPlayerAppearance(),
+    hasStoredWardrobe: hasStoredCircuitPlayerWardrobe(),
     hasLocalDraft: hasCircuitPlayerLocalDraft(),
     wirePayload: {
       appearance: serializeWireAppearance(appearance),

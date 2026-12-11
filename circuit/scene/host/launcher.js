@@ -41,6 +41,8 @@
       const url = new URL((await response.json()).url);
       const fragment = new URLSearchParams(url.hash.slice(1));
       fragment.set('look', look);
+      const back = document.getElementById('launcher-back');
+      fragment.set('office', new URL(back.href).origin);
       url.hash = fragment;
       location.assign(url.href);
     } catch {

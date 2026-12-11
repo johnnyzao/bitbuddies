@@ -4,20 +4,23 @@
   const params = new URLSearchParams(location.search);
   const flowKey = 'circuit-web-google';
   const localLookKey = 'circuit-web-local-look';
+  const officeKey = 'circuit-web-local-office';
   const invitePattern = /^[A-Za-z0-9_-]{32}$/;
   const message = $('status');
   const actors = window.CircuitActors;
   const baseLook = actors.playerState().wirePayload.appearance;
   const stage = window.CircuitAccountStage?.mount(document.getElementById('street-canvas'));
   const themeKey = 'bitbuddies-circuit-theme';
-  const colors = ['skin', 'hair', 'top'];
   const fragment = new URLSearchParams(location.hash.slice(1));
   let ticket, profile, look, invite = validInvite(params.get('join')), pair = validInvite(fragment.get('host')), busy = false;
   let fromStreet = Boolean(invite && params.get('from') === 'street');
   const offeredLook = fragment.get('look');
-  if (offeredLook) {
-    if (offeredLook.length <= 6000) sessionStorage.setItem(localLookKey, offeredLook);
-    fragment.delete('look');
+  const localOffice = fragment.get('office');
+  let wantsWardrobe = fragment.has('wardrobe');
+  if (offeredLook || localOffice || wantsWardrobe) {
+    if (offeredLook && offeredLook.length <= 6000) sessionStorage.setItem(localLookKey, offeredLook);
+    if (localOffice && localOrigin(localOffice)) localStorage.setItem(officeKey, localOffice);
+    for (const key of ['look', 'office', 'wardrobe']) fragment.delete(key);
     history.replaceState(null, '', location.pathname + location.search + (fragment.size ? '#' + fragment : ''));
   }
   const errors = {
@@ -102,15 +105,34 @@
     }
     return street;
   }
+  function localOrigin(raw) {
+    try {
+      const url = new URL(raw);
+      return url.origin === raw && ['http:', 'https:'].includes(url.protocol) &&
+        ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ? url.origin : null;
+    } catch { return null; }
+  }
+  function localDraft() {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(localLookKey));
+      return value?.appearance || Array.isArray(value?.wardrobe) ? value : null;
+    } catch { return null; }
+  }
   function paint() {
-    for (const key of colors) $('look').elements.namedItem(key).value = look[key];
-    actors.drawPreview($('portrait'), look);
+    const draft = localDraft();
+    look = draft?.appearance || profile.appearance || baseLook;
+    $('local-look').hidden = !draft;
     stage?.setPlayer({ name: profile.name, focus: true, appearance: look });
   }
-  function presets() {
-    $('preset').replaceChildren(new Option('Visual atual', ''), ...(profile.wardrobe || [])
-      .flatMap((item, index) => item ? [new Option(item.name, String(index))] : []));
-    paint();
+  async function openWardrobe() {
+    await import('/circuit/wardrobe.js');
+    const draft = localDraft();
+    window.CircuitWardrobe.open({ appearance: look, wardrobe: draft?.wardrobe ?? profile.wardrobe }, async payload => {
+      ({ profile } = await account('save_appearance', payload));
+      sessionStorage.removeItem(localLookKey);
+      paint();
+      tell('Visual guardado na conta Circuit.');
+    });
   }
   async function accept(result) {
     controls(result.state);
@@ -129,12 +151,16 @@
     }
     if (result.state !== 'signed_in') return;
     profile = result.profile;
-    look = { ...(profile.appearance || baseLook) };
-    if (profile.appearance || profile.wardrobe) sessionStorage.removeItem(localLookKey);
-    $('import-look').hidden = !sessionStorage.getItem(localLookKey);
+    const localSource = $('local-source');
+    if (location.origin === 'https://bitbuddies-circuit.tail7bcfd5.ts.net') {
+      localSource.hidden = false;
+      const office = new URL('/circuit/login/?view=app', localOrigin(localStorage.getItem(officeKey)) ?? 'http://127.0.0.1:4747');
+      office.hash = new URLSearchParams({ wardrobeReturn: new URL(contextPath(), location.origin).href });
+      localSource.href = office.href;
+    }
     $('hobbies').value = profile.bio?.hobbies.join(', ') ?? '';
     $('phrases').value = profile.bio?.phrases.join('\n') ?? '';
-    presets();
+    paint();
     const hostingState = await hosting('status');
     if (invite) {
       $('instructions').hidden = $('create').hidden = $('active').hidden = true;
@@ -152,6 +178,7 @@
     } else {
       renderStreet(await waitForHost(hostingState.street));
     }
+    if (wantsWardrobe) await openWardrobe();
   }
   const b64 = raw => btoa(String.fromCharCode(...raw)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
   $('google').addEventListener('click', event => void run(event.currentTarget, async () => {
@@ -162,7 +189,7 @@
     if (destination.origin !== 'https://accounts.google.com' || destination.pathname !== '/o/oauth2/v2/auth') {
       throw new Error('O endereço de login não é válido.');
     }
-    sessionStorage.setItem(flowKey, JSON.stringify({ secret, invite, pair, fromStreet }));
+    sessionStorage.setItem(flowKey, JSON.stringify({ secret, invite, pair, fromStreet, wantsWardrobe }));
     location.assign(destination.href);
   }));
   $('register').addEventListener('submit', event => {
@@ -201,22 +228,10 @@
   }));
   $('logout').addEventListener('click', event => void run(event.currentTarget, async () => {
     await account('logout');
+    sessionStorage.removeItem(localLookKey);
     location.assign(contextPath());
   }));
-  $('look').addEventListener('input', event => {
-    if (!look || !colors.includes(event.target.name)) return;
-    look[event.target.name] = event.target.value;
-    paint();
-  });
-  $('import-look').addEventListener('click', event => void run(event.currentTarget, async () => {
-    const input = JSON.parse(sessionStorage.getItem(localLookKey));
-    ({ profile } = await account('import_appearance', input));
-    sessionStorage.removeItem(localLookKey);
-    $('import-look').hidden = true;
-    look = { ...profile.appearance };
-    presets();
-    tell('O teu boneco local ficou guardado na conta Circuit.');
-  }));
+  $('wardrobe').addEventListener('click', event => void run(event.currentTarget, openWardrobe));
   $('bio').addEventListener('submit', event => {
     event.preventDefault();
     void run(event.submitter, async () => {
@@ -228,29 +243,6 @@
       tell('Perfil guardado na conta Circuit.');
     });
   });
-  $('preset').addEventListener('change', event => {
-    const outfit = profile?.wardrobe?.[event.target.value];
-    look = { ...(outfit?.appearance || profile?.appearance || baseLook) };
-    paint();
-  });
-  $('look').addEventListener('submit', event => {
-    event.preventDefault();
-    void run(event.submitter, async () => {
-      ({ profile } = await account('save_appearance', { appearance: look }));
-      tell('Visual guardado na conta Circuit.');
-    });
-  });
-  $('save-outfit').addEventListener('click', event => void run(event.currentTarget, async () => {
-    const wardrobe = [...(profile.wardrobe || [])];
-    const slot = wardrobe.indexOf(null);
-    if (slot < 0 && wardrobe.length >= 8) throw new Error('O teu guarda-roupa está cheio.');
-    let number = 1;
-    while (wardrobe.some(item => item?.name === 'Conjunto ' + number)) number++;
-    wardrobe[slot < 0 ? wardrobe.length : slot] = { name: 'Conjunto ' + number, appearance: look };
-    ({ profile } = await account('save_appearance', { wardrobe }));
-    presets();
-    tell('Conjunto guardado na conta Circuit.');
-  }));
   void run(null, async () => {
     if (location.pathname === '/circuit/google/') {
       let flow;
@@ -259,6 +251,7 @@
       invite = validInvite(flow?.invite);
       pair = validInvite(flow?.pair);
       fromStreet = Boolean(invite && flow?.fromStreet === true);
+      wantsWardrobe = flow?.wantsWardrobe === true;
       history.replaceState(null, '', contextPath());
       try {
         if (!flow?.secret || !params.get('state') || !params.get('code')) throw new Error(errors.invalid_google_flow);

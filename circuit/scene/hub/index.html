@@ -8,6 +8,7 @@
   <link rel="icon" href="/circuit/assets/icon-32.png">
   <link rel="stylesheet" href="/circuit/account.css">
   <link rel="stylesheet" href="/circuit/hub/hub.css">
+  <link rel="stylesheet" href="/circuit/wardrobe.css">
   <script defer src="/circuit/map-art.js"></script>
   <script defer src="/circuit/layout.js"></script>
   <script defer src="/circuit/environment-layout.js"></script>
@@ -77,26 +78,11 @@
             <button id="hosting-stop" class="btn-secondary" type="button">Parar servidor</button>
           </div>
         </div>
-        <details id="hosting-appearance">
-          <summary>O meu boneco</summary>
-          <form id="hosting-look" class="account-form">
-            <div class="hosting-avatar">
-              <canvas id="hosting-portrait" width="72" height="88" aria-label="Pré-visualização do boneco"></canvas>
-              <div class="hosting-colors">
-                <label>Pele <input name="skin" type="color"></label>
-                <label>Cabelo <input name="hair" type="color"></label>
-                <label>Camisola <input name="top" type="color"></label>
-              </div>
-            </div>
-            <label class="field-label" for="hosting-preset">Conjunto guardado</label>
-            <select id="hosting-preset" class="text-input" name="preset"></select>
-            <div class="hosting-actions">
-              <button class="btn-primary" type="submit">Guardar visual</button>
-              <button class="btn-secondary" id="hosting-save-outfit" type="button">Guardar conjunto</button>
-            </div>
-          </form>
-        </details>
-        <button id="hosting-import-look" class="btn-secondary" type="button" hidden>Usar o meu boneco local</button>
+        <div id="hosting-appearance" class="account-form">
+          <button id="hosting-wardrobe" class="btn-secondary" type="button" aria-haspopup="dialog">Abrir vestuário</button>
+          <p id="hosting-local-look" hidden>Visual local carregado. Guarda-o na conta Circuit em «Vestir visual».</p>
+          <a id="hosting-local-source" class="switch-link" hidden>Carregar do BitBuddies deste PC</a>
+        </div>
         <details>
           <summary>O meu perfil</summary>
           <form id="hosting-bio" class="account-form">

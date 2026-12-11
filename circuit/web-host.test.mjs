@@ -355,8 +355,17 @@ test('Chrome hosts, invites, saves the avatar, visits a second street and observ
   await alice.locator('[data-scene="street"]').waitFor();
   const transfer = new URLSearchParams({ look: JSON.stringify({ appearance: look }) });
   const guest = await pageFor('chrome-guest', a + '#' + transfer, 'Carla');
-  await guest.getByRole('button', { name: 'Usar o meu boneco local' }).click();
-  await guest.getByText('O teu boneco local ficou guardado na conta Circuit.').waitFor();
+  await guest.getByText('Visual local carregado.', { exact: false }).waitFor();
+  await guest.getByRole('button', { name: 'Abrir vestuário' }).click();
+  const wardrobe = guest.locator('#circuit-wardrobe[open]');
+  await wardrobe.getByRole('button', { name: 'Guardar conjunto' }).click();
+  const saved = guest.waitForRequest(request => request.url().endsWith('/api/circuit/account') &&
+    request.method() === 'POST' && request.postDataJSON().action === 'save_appearance');
+  await wardrobe.getByRole('button', { name: 'Vestir visual' }).click();
+  const draftRequest = (await saved).postDataJSON();
+  assert.deepEqual(draftRequest.appearance, look);
+  assert.deepEqual(draftRequest.wardrobe[0].appearance, look);
+  await guest.getByText('Visual guardado na conta Circuit.').waitFor();
   const protectedProfile = await guest.evaluate(async appearance => {
     const update = await fetch('/api/circuit/account', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -365,13 +374,6 @@ test('Chrome hosts, invites, saves the avatar, visits a second street and observ
     return update.status;
   }, { ...look, top: '#101010' });
   assert.equal(protectedProfile, 409, 'an import cannot replace the saved account appearance');
-  await guest.getByText('O meu boneco', { exact: true }).click();
-  assert.equal(await guest.getByLabel('Camisola').inputValue(), look.top);
-  await guest.getByLabel('Camisola').fill(look.top);
-  await guest.getByRole('button', { name: 'Guardar visual' }).click();
-  await guest.getByText('Visual guardado na conta Circuit.').waitFor();
-  await guest.getByRole('button', { name: 'Guardar conjunto' }).click();
-  await guest.getByText('Conjunto guardado na conta Circuit.').waitFor();
   await guest.getByText('O meu perfil', { exact: true }).click();
   await guest.getByLabel('Hobbies').fill('Leitura, Música');
   await guest.getByLabel('Frases', { exact: true }).fill('Até já!\nBoa viagem!');
@@ -432,9 +434,10 @@ test('Chrome hosts, invites, saves the avatar, visits a second street and observ
   assert.ok(mobile && mobile.x + mobile.width <= 390 && mobile.y >= 200, 'mobile account panel stacks below the street');
   await guest.getByRole('button', { name: 'Noite' }).click();
   assert.equal(await guest.locator('html').getAttribute('data-mode'), 'night');
-  await guest.getByText('O meu boneco', { exact: true }).click();
-  assert.equal(await guest.getByLabel('Camisola').inputValue(), look.top);
-  assert.match(await guest.getByLabel('Conjunto guardado').innerText(), /Conjunto 1/);
+  await guest.getByRole('button', { name: 'Abrir vestuário' }).click();
+  await guest.locator('#circuit-wardrobe[open]').getByRole('tab', { name: 'Conjuntos', exact: true }).click();
+  await guest.locator('#circuit-wardrobe[open]').getByText('Conjunto 1', { exact: true }).waitFor();
+  await guest.keyboard.press('Escape');
   await Promise.all([guest.waitForURL(origin + '/circuit/' + returnToSecond), back.click()]);
   await guest.goto(origin + a);
   await join(guest);
