@@ -259,6 +259,18 @@ Abre [http://127.0.0.1:4747/](http://127.0.0.1:4747/). O servidor serve o client
 
 Com Node.js, Rust e o Docker em execução, usa `npm run docker:up` na raiz do repositório para preparar as montagens dos perfis e iniciar o contentor. Abre o endereço indicado pelo comando. [Portas, volumes e ponte local](docs/RUST-PORT.md#integrações-opcionais)
 
+### Ligar o teu Dot sem catálogo
+
+O BitBuddies já inclui o conector do Dot e a configuração do túnel no Docker Compose. O túnel só arranca quando pedes a ligação. Cada pessoa adiciona o conector na sua própria conta ChatGPT, que precisa de ter um Dot e de permitir servidores MCP personalizados.
+
+1. Com o escritório em Docker a funcionar, corre `npm run dot:link -- --dot "Nome do teu Dot"` na raiz do repositório. O comando inicia o túnel e mostra o URL HTTPS do teu conector.
+2. No ChatGPT, abre **Plugins → + → Add custom MCP server**, cola o URL completo e escolhe **Create as a plugin**. Ativa esse plugin para o teu Dot. O URL contém a credencial da ligação. Não o partilhes. [Guia do ChatGPT](https://developers.openai.com/plugins/deploy/connect-chatgpt#add-the-mcp-server)
+3. Na conversa com o teu Dot, pede «Usa o plugin BitBuddies para abrir uma sessão Codex no projeto X e diz-me o que faz o README, sem alterar ficheiros.» Confirma que o agente aparece no projeto certo no escritório e que o Dot te devolve a resposta.
+
+Não precisas de alojar um servidor HTTPS nem de abrir portas. Se o túnel temporário reiniciar e o URL mudar, volta a correr o comando e atualiza o conector no ChatGPT. Para desligar e revogar a ligação, usa `npm run dot:link -- --revoke`. [Ensaio com o Salazar e funcionamento do conector](docs/DOTS.md#dot--escritório-na-live)
+
+Este é o percurso manual disponível hoje. A ligação guiada por código, sem terminal, depende de um serviço central que ainda não está disponível para novas instalações. [Guia de ligação guiada](docs/DOT-ONBOARDING.md)
+
 ## Integrações
 
 | Agente | O que podes fazer | Como ligar |
