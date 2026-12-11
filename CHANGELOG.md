@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- O sinal **Passar trabalho** aparece por defeito aos 5 milhões de tokens acumulados. Os limites já guardados no navegador mantêm-se.
+
 - Os ícones pixel art do Claude Code, Codex e Antigravity substituem as letras nos filtros, nas linhas de agente e de projeto e nas etiquetas da planta. O perfil do agente, o histórico e os restantes painéis usam os mesmos ícones, sem repetir o antigo selo Codex.
 
 - No Centro de chats, é possível colar o URL de uma pré-visualização já registada na conversa. O painel distingue um diagnóstico de compilação do Vite de um servidor indisponível. As capturas de comparação podem ser guardadas manualmente neste navegador por projeto, conversa e pré-visualização.

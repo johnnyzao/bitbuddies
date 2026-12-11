@@ -118,7 +118,7 @@ Cada agente mantém a sua própria sessão. O BitBuddies distribui o pedido e, q
 
 ### Passar trabalho
 
-Quando uma sessão de **Codex**, **Claude Code** ou **Antigravity** atinge o limite de tokens, aparece o sinal azul **Estou cansado…** por cima do agente. Revê o contexto e escolhe **Continuar nesta sessão**, **Dispensar** se o trabalho já terminou, ou **Passar trabalho** a uma sessão nova do mesmo motor e projeto. O limite começa nos **400 000 tokens** e pode ser alterado nas Definições.
+Quando uma sessão de **Codex**, **Claude Code** ou **Antigravity** atinge o limite de tokens, aparece o sinal azul **Estou cansado…** por cima do agente. Revê o contexto e escolhe **Continuar nesta sessão**, **Dispensar** se o trabalho já terminou, ou **Passar trabalho** a uma sessão nova do mesmo motor e projeto. O limite começa nos **5 milhões de tokens acumulados** e pode ser alterado nas Definições.
 
 [![Painel Passar trabalho com o contexto preparado para uma nova sessão.](docs/images/readme/passar-trabalho.png)](docs/images/readme/passar-trabalho.png)
 

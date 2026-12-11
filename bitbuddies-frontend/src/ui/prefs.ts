@@ -37,7 +37,7 @@ export const DEFAULT_PREFS: UiPrefs = {
   sounds: DEFAULT_SOUND_SETTINGS,
   browserNotifications: false,
   chatSuggestions: false,
-  workTransferTokens: 400_000,
+  workTransferTokens: 5_000_000,
   sidebarOpen: true,
   feedOpen: true,
   hiddenAccounts: [],

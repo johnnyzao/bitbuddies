@@ -6,15 +6,15 @@ import { dueForTransfer, transferExcerpt, transferKey } from './work-transfer-mo
 const source = (provider: Provider): AgentInfo => ({
   id: 'a', sessionId: 'session', kind: 'main', name: 'Source', look: 'f', role: '', account: 'account', roomId: 'project',
   startedAt: 0, lastEventAt: 0, statusSince: 0, status: 'working', recent: [], tasks: [], seed: 1, provider,
-  stats: { toolCalls: 7, subagents: 0, tokensIn: 380_000, tokensOut: 20_000 },
+  stats: { toolCalls: 7, subagents: 0, tokensIn: 4_980_000, tokensOut: 20_000 },
 });
 
 describe('work transfer', () => {
   it('uses the accumulated threshold for every engine, not its context size or its plan', () => {
     for (const provider of ['codex', 'claude', 'antigravity'] as const) {
       const agent = { ...source(provider), context: { used: 100, limit: 500, measuredAt: 0 } };
-      expect(dueForTransfer(agent, '/project', 400_000)).toBe(true);
-      expect(dueForTransfer(agent, '/project', 400_001)).toBe(false);
+      expect(dueForTransfer(agent, '/project', DEFAULT_PREFS.workTransferTokens)).toBe(true);
+      expect(dueForTransfer({ ...agent, stats: { ...agent.stats, tokensOut: 19_999 } }, '/project', DEFAULT_PREFS.workTransferTokens)).toBe(false);
       expect(dueForTransfer({ ...agent, projectInferred: true }, '/project', 1)).toBe(false);
       expect(dueForTransfer({ ...agent, status: 'offline' }, '/project', 1)).toBe(false);
     }
@@ -37,9 +37,10 @@ describe('work transfer', () => {
     ])).toEqual({ request: 'Request', reply: 'Result' });
   });
 
-  it('persists a valid threshold and defaults to 400,000', () => {
-    expect(DEFAULT_PREFS.workTransferTokens).toBe(400_000);
-    expect(sanitizePrefs({ workTransferTokens: 10 }).workTransferTokens).toBe(10);
-    expect(sanitizePrefs({ workTransferTokens: -10 }).workTransferTokens).toBe(400_000);
+  it('defaults to five million while preserving a saved threshold', () => {
+    expect(DEFAULT_PREFS.workTransferTokens).toBe(5_000_000);
+    expect(sanitizePrefs({}).workTransferTokens).toBe(5_000_000);
+    expect(sanitizePrefs({ workTransferTokens: 400_000 }).workTransferTokens).toBe(400_000);
+    expect(sanitizePrefs({ workTransferTokens: -10 }).workTransferTokens).toBe(5_000_000);
   });
 });

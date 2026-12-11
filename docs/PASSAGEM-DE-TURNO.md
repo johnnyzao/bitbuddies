@@ -4,7 +4,7 @@ Para organizar o resumo do dia, abre o [Caderno da Receção](../README.md#cader
 
 ## Passar o trabalho a uma sessão nova
 
-Esta ação vive no escritório, num sinal por cima do próprio agente, sem atalhos nem avisos na Receção. O limite inicial é 400 000 tokens acumulados de entrada e saída, com a leitura de cache contabilizada quando o motor a distingue. Em **Definições → Passar trabalho**, podes alterar o limite neste navegador. O limite é do BitBuddies e não depende da subscrição nem da janela de contexto do modelo.
+Esta ação vive no escritório, num sinal por cima do próprio agente, sem atalhos nem avisos na Receção. O limite inicial é 5 milhões de tokens acumulados de entrada e saída, com a leitura de cache contabilizada quando o motor a distingue. Em **Definições → Passar trabalho**, podes alterar o limite neste navegador. O limite é do BitBuddies e não depende da subscrição nem da janela de contexto do modelo.
 
 O sinal **Estou cansado…** é uma folha azul que dá o mesmo salto curto dos avisos do escritório e fica a pulsar. Se houver também um pedido de aprovação, os dois sinais aparecem separados. Carrega na folha para abrir o chat e rever o texto. O rascunho usa o último pedido, a última resposta disponível e os ficheiros registados como alterados. Podes substituir tudo. Só **Passar trabalho** envia o texto revisto para uma sessão nova do mesmo motor no mesmo projeto, usando a configuração de lançamento do escritório. A animação começa depois de o escritório identificar a sessão de destino e não bloqueia o trabalho. A sessão de origem continua disponível. **Continuar nesta sessão** retira o sinal daquele agente neste navegador e não lança outra sessão.
 

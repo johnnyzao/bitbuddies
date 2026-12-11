@@ -765,7 +765,7 @@ export const I18N_DATA = {
     },
     workTransfer: {
       title: 'Passar trabalho',
-      copy: 'Ao atingir o limite de tokens, o agente mostra <strong>«Estou cansado…»</strong>. Revê o contexto antes de o passar a uma sessão nova do mesmo motor e projeto, ou continua na sessão atual. O limite começa nos 400 000 tokens e pode ser alterado.',
+      copy: 'Ao atingir o limite de tokens, o agente mostra <strong>«Estou cansado…»</strong>. Revê o contexto antes de o passar a uma sessão nova do mesmo motor e projeto, ou continua na sessão atual. O limite começa nos 5 milhões de tokens acumulados e pode ser alterado.',
       shotAlt: 'Painel Passar trabalho com o rascunho do contexto antes de abrir uma nova sessão',
       shotLink: 'Ver a captura da revisão de contexto em tamanho original',
     },
@@ -1088,7 +1088,7 @@ export const I18N_DATA = {
     },
     workTransfer: {
       title: 'Pass work',
-      copy: 'When an agent reaches the token limit, it shows <strong>“I’m tired…”</strong>. Review the context before passing it to a new session in the same project and engine, or keep working in the current one. The default limit is 400,000 tokens and can be changed.',
+      copy: 'When an agent reaches the token limit, it shows <strong>“I’m tired…”</strong>. Review the context before passing it to a new session in the same project and engine, or keep working in the current one. The default limit is 5 million accumulated tokens and can be changed.',
       shotAlt: 'The Pass work panel with a draft of the context before opening a new session',
       shotLink: 'Open the full-size screenshot of the context review',
     },

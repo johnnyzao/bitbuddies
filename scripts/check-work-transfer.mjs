@@ -33,11 +33,11 @@ try {
   for (const provider of providers) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'pt-PT' });
     page.setDefaultTimeout(13_000);
-    const src = agent(provider, 'source', 400_000), dest = agent(provider, 'target', 0);
+    const src = agent(provider, 'source', 5_000_000), dest = agent(provider, 'target', 0);
     if (provider === 'codex') Object.assign(src, { status: 'waiting', waitingFor: 'Confirmar alteração',
       permission: { id: 'existing-request', provider, tool: 'Bash', title: 'Confirmar alteração', text: 'Pedido sintético',
         icon: '', createdAt: Date.now() - 1500, expiresAt: Date.now() + 120_000 } });
-    const lower = agent(provider, 'below-threshold', 399_999);
+    const lower = agent(provider, 'below-threshold', 4_999_999);
     const snapshot = { rev: 1, serverTime: Date.now(), rooms: [room], agents: [src, dest, lower],
       accounts: [{ id: provider, provider, short: 'B', name: labels[provider], color: '#58a6ff', configDir: '', sessions: 3, usageStatus: 'disabled' }],
       meta: { demo: false, startedAt: 1, version: '1.0.0', sources: [], messages: true, terminal: true },
