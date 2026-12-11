@@ -27,6 +27,7 @@ export async function identityFixture(hosts) {
   };
   const grants = new Map();
   const worker = authority(async (url, options) => {
+    if (options.redirect !== 'manual') throw new Error('Google requests must not follow redirects');
     if (url === 'https://oauth2.googleapis.com/token') {
       const body = options.body;
       const grant = grants.get(body.get('code'));

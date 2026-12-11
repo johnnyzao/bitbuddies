@@ -42,7 +42,8 @@ async function bodyOf(request) {
 }
 
 async function googleIdentity(env, code, verifier, fetcher) {
-  const options = { redirect: 'error', signal: AbortSignal.timeout(6000) };
+  // The pinned Workers runtime supports manual redirects. Reject every non-2xx reply below.
+  const options = { redirect: 'manual', signal: AbortSignal.timeout(6000) };
   const response = await fetcher('https://oauth2.googleapis.com/token', {
     ...options, method: 'POST', body: new URLSearchParams({
       code, client_id: env.CLIENT_ID, client_secret: env.CLIENT_SECRET, grant_type: 'authorization_code',
