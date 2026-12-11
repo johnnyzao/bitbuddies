@@ -83,7 +83,8 @@ impl Circuit {
                         serde_json::from_slice(&bytes).map_err(|_| invalid())?;
                     (Some(bridge.url), bridge.token, bridge.local_ca)
                 }
-                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+                Err(error) if error.kind() == io::ErrorKind::NotFound =>
+                    (crate::remote::managed::circuit_origin(), None, false),
                 _ => return Err(invalid()),
             },
             (_, Some(_), Some(_)) => return Err(invalid()),
@@ -111,11 +112,12 @@ impl Circuit {
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(1))
             .timeout(Duration::from_secs(6));
-        if local_ca {
+        let configured_ca = crate::config::setting_os("BITBUDDIES_CIRCUIT_CA_FILE").map(std::path::PathBuf::from);
+        if local_ca || configured_ca.is_some() {
             if url.scheme() != "https" || credential.is_some() {
                 return Err(invalid());
             }
-            let pem = std::fs::read(data.join("circuit-local-ca.pem"))?;
+            let pem = std::fs::read(configured_ca.unwrap_or_else(|| data.join("circuit-local-ca.pem")))?;
             if pem.len() > 16 * 1024 {
                 return Err(invalid());
             }
@@ -136,7 +138,7 @@ impl Circuit {
     }
 
     #[cfg(test)]
-    fn from_remote_url(data: &Path, raw_url: &str) -> io::Result<Self> {
+    pub(crate) fn from_remote_url(data: &Path, raw_url: &str) -> io::Result<Self> {
         let invalid = || io::Error::other("Invalid Circuit server URL");
         let url = frame_url(raw_url).ok_or_else(invalid)?;
         if url.scheme() == "http" && !loopback_url(&url) {

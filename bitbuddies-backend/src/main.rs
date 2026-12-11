@@ -99,7 +99,7 @@ async fn serve() -> Result<(), Box<dyn Error>> {
         config.codex_bin = None;
     }
     let config = Arc::new(config);
-    if !personal_executor::enabled() && !config.docker && !config.demo && std::env::var_os("BITBUDDIES_DATA_DIR").is_none() {
+    if !personal_executor::isolated_codex() && !config.docker && !config.demo && std::env::var_os("BITBUDDIES_DATA_DIR").is_none() {
         antigravity::ensure_installed(config.port);
     }
     let listener = TcpListener::bind((config.host, config.port)).await?;
@@ -155,12 +155,14 @@ async fn serve() -> Result<(), Box<dyn Error>> {
             if let Err(error) = remote::start(server.clone(), api::router(state.clone())).await {
                 eprintln!("Remote access unavailable ({error}).");
             } else {
+                let _ = state.remote_control.set(server.clone());
                 state.previews.serve_remote(server);
             }
         }
         Ok(None) => {}
         Err(error) => eprintln!("Remote access unavailable ({error})."),
     }
+    tokio::spawn(remote::control::resume_managed(state.clone()));
     let result = tokio::select! {
         result = axum::serve(listener, api::router(state.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>()) => result,
         result = shutdown_signal() => result,

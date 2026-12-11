@@ -1,0 +1,22 @@
+# Owner browser pilot only. Never point these forwards at the office's local HTTP port.
+(owner_upstream) {
+	reverse_proxy https://127.0.0.1:{args[0]} {
+		header_up Host {args[1]}
+		transport http {
+			tls_server_name {$BITBUDDIES_OWNER_WEB_HOST}
+			tls_trust_pool file {$BITBUDDIES_OWNER_WEB_CA}
+		}
+	}
+}
+
+{$BITBUDDIES_OWNER_WEB_HOST} {
+	import owner_upstream 22548 {$BITBUDDIES_OWNER_WEB_HOST}
+}
+
+p22600--{$BITBUDDIES_OWNER_WEB_HOST} {
+	import owner_upstream 22600 p22600--{$BITBUDDIES_OWNER_WEB_HOST}
+}
+
+p22601--{$BITBUDDIES_OWNER_WEB_HOST} {
+	import owner_upstream 22601 p22601--{$BITBUDDIES_OWNER_WEB_HOST}
+}

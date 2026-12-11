@@ -6,9 +6,10 @@
   const flowKey = 'bitbuddies-circuit-google-flow';
   const themeKey = 'bitbuddies-circuit-theme';
   const callback = mode === 'google';
-  const remoteOffice = mode !== 'register' && await fetch('/api/remote/login', {
+  const remoteInfo = mode !== 'register' && await fetch('/api/remote/login', {
     cache: 'no-store', signal: AbortSignal.timeout(4000),
-  }).then(async reply => reply.ok && (await reply.json()).remote === true).catch(() => false);
+  }).then(reply => reply.ok && reply.json()).catch(() => false);
+  const remoteOffice = remoteInfo?.remote === true;
   const request = (action, data) => api.request(action, data, remoteOffice);
 
   let flow;
@@ -58,7 +59,7 @@
     if (switchWrap) switchWrap.hidden = true;
     document.querySelector('.account-office-link').hidden = true;
     const certificate = document.getElementById('account-remote-certificate');
-    if (certificate && location.protocol === 'https:') certificate.hidden = false;
+    if (certificate && location.protocol === 'https:' && remoteInfo.localCertificate) certificate.hidden = false;
   }
 
   const switchPage = document.getElementById('account-switch');

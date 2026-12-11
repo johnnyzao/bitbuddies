@@ -6,12 +6,16 @@ pub(crate) fn enabled() -> bool {
     config::setting("BITBUDDIES_PERSONAL_EXECUTOR").as_deref() == Ok("1")
 }
 
+pub(crate) fn isolated_codex() -> bool {
+    enabled() || (crate::remote::web_configured() && !crate::remote::docker_web_configured())
+}
+
 pub(crate) fn configure(config: &mut Config) -> io::Result<()> {
-    if !enabled() {
+    if !isolated_codex() {
         return Ok(());
     }
     if !config.host.is_loopback() || config.docker
-        || crate::remote::configured()
+        || (enabled() && crate::remote::configured())
     {
         return Err(io::Error::new(io::ErrorKind::InvalidInput,
             "A personal executor needs a loopback-only local listener and cannot use a shared host bridge or owner login."));
@@ -36,7 +40,7 @@ pub(crate) fn configure(config: &mut Config) -> io::Result<()> {
 }
 
 pub(crate) async fn codex_available(binary: &Path) -> bool {
-    if !enabled() {
+    if !isolated_codex() {
         return true;
     }
     let mut command = tokio::process::Command::new(binary);
@@ -52,7 +56,7 @@ pub(crate) async fn codex_available(binary: &Path) -> bool {
 }
 
 pub(crate) fn scope_codex(command: &mut tokio::process::Command) {
-    if enabled() {
+    if isolated_codex() {
         // The profile is explicit. Never let a key or identity inherited by the office
         // process silently override it (including on Windows with case-insensitive env).
         for (name, _) in std::env::vars_os() {

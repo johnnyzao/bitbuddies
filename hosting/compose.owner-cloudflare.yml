@@ -1,0 +1,31 @@
+services:
+  owner-origin:
+    image: caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      BITBUDDIES_OWNER_WEB_HOST: "${BITBUDDIES_OWNER_WEB_HOST:?Set the public owner hostname}"
+      BITBUDDIES_OWNER_TLS_PORT: "${BITBUDDIES_OWNER_TLS_PORT:-23548}"
+      BITBUDDIES_OWNER_PREVIEW_FIRST: "${BITBUDDIES_OWNER_PREVIEW_FIRST:-23600}"
+      BITBUDDIES_OWNER_PREVIEW_LAST: "${BITBUDDIES_OWNER_PREVIEW_LAST:-23601}"
+    volumes:
+      - ./owner-origin.Caddyfile:/etc/caddy/Caddyfile:ro
+      - "${BITBUDDIES_OWNER_WEB_CA:?Set the absolute path to the origin CA certificate}:/etc/bitbuddies/owner-ca.crt:ro"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  owner-tunnel:
+    image: cloudflare/cloudflared@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/owner_tunnel_token"]
+    secrets:
+      - owner_tunnel_token
+    depends_on:
+      - owner-origin
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+secrets:
+  owner_tunnel_token:
+    file: "${BITBUDDIES_OWNER_TUNNEL_TOKEN_FILE:?Set the absolute path to the owner tunnel token}"

@@ -113,6 +113,8 @@ A leitura reconhece perguntas em mensagens do Codex com `AgentMessage.questions`
 
 ### Ensaio a partir de outro computador
 
+Para o piloto privado que exige só um browser, usa o [gateway HTTPS em 443](ACESSO-DONO-BROWSER.md). O ensaio direto abaixo continua disponível para LAN e diagnóstico do listener.
+
 1. No segundo computador, confia na CA local do escritório e abre o listener HTTPS na LAN ou na rede privada já configurada. Usa uma sessão de acesso `full`. Confirma conversas, terminais, arranque e fecho de agentes e entrada no Circuit.
 2. Na mesma sessão, abre uma preview de desenvolvimento e outra publicada com `--dir`, no painel e num separador. Na primeira, verifica a atualização a quente. Na segunda, verifica um recurso relativo e republica a pasta. Confirma que um link para uma porta não registada não navega e que uma janela privada volta ao login ao tentar abrir um link de outra sessão.
 3. Para testar por SSH com as mesmas proteções, encaminha o **listener HTTPS** e as portas do intervalo de previews, uma por uma, com `-L`. Por exemplo, para um ensaio com uma só porta e um listener que aceita ligações pelo loopback do host:

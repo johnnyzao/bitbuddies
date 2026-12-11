@@ -30,6 +30,9 @@ COPY shared/bitbuddies-human-cast.json ./shared/bitbuddies-human-cast.json
 COPY shared/bitbuddies-account-palette.json ./shared/bitbuddies-account-palette.json
 ARG BITBUDDIES_PUBLIC_DOT_RELAY_URL
 ARG BITBUDDIES_PUBLIC_DOT_PLUGIN_URL
+ARG BITBUDDIES_MANAGED_OFFICE_ORIGIN
+ARG BITBUDDIES_MANAGED_OFFICE_DOMAIN
+ARG BITBUDDIES_MANAGED_CIRCUIT_ORIGIN
 RUN set -eu; \
     target="$(rustc -vV | sed -n 's/^host: //p')"; \
     cargo fetch --locked --target "$target"; \
@@ -48,6 +51,8 @@ RUN --mount=from=server,source=/usr/local/cargo/registry/src,target=/usr/local/c
     node tools/inventory-rust-licenses.mjs --target-file metadata/bitbuddies-cargo-target \
       --metadata metadata/bitbuddies-cargo-metadata.json --binary /tmp/bitbuddies-backend --package /app/rust-notices > /tmp/inventory.json
 
+FROM cloudflare/cloudflared@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254 AS tunnel-client
+
 FROM debian:bookworm-slim AS office
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libssl3 curl \
@@ -61,6 +66,8 @@ COPY --from=server /app/LICENSE ./LICENSE
 COPY --from=client /app/bitbuddies-frontend/dist ./bitbuddies-frontend/dist
 COPY --from=rust-notices /app/rust-notices/ ./bitbuddies-frontend/dist/THIRD-PARTY-NOTICES/rust/
 COPY --from=server /app/target/release/bitbuddies-backend /usr/local/bin/bitbuddies-backend
+COPY --from=tunnel-client /usr/local/bin/cloudflared /usr/local/bin/cloudflared
+ADD --chmod=0644 --checksum=sha256:58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd https://raw.githubusercontent.com/cloudflare/cloudflared/2026.12.0/LICENSE /usr/share/doc/cloudflared/LICENSE
 USER 1000:1000
 EXPOSE 4747 4748
 VOLUME ["/data"]

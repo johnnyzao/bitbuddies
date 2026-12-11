@@ -1,0 +1,87 @@
+# Operator services only. Never share the office or street project's state or network.
+x-runtime: &runtime
+  init: true
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+x-health: &health
+  test:
+    - CMD
+    - node
+    - -e
+    - |
+      const { HEALTH_HOST, HEALTH_PORT } = process.env;
+      const req = require('node:https').get({
+        host: '127.0.0.1', servername: HEALTH_HOST, port: HEALTH_PORT, path: '/health',
+        headers: { Host: HEALTH_HOST }, timeout: 3000,
+      }, res => { res.resume(); process.exitCode = res.statusCode === 200 ? 0 : 1; });
+      req.on('timeout', () => req.destroy());
+      req.on('error', () => { process.exitCode = 1; });
+  interval: 30s
+  start_period: 12s
+  start_interval: 2s
+  timeout: 5s
+
+services:
+  authority:
+    <<: *runtime
+    build:
+      context: ..
+      dockerfile: circuit/Dockerfile
+    entrypoint: [node, --env-file=/run/secrets/mail_config, /app/circuit/service.mjs]
+    environment:
+      BITBUDDIES_CIRCUIT_TLS_KEY: /run/secrets/authority_key
+      BITBUDDIES_CIRCUIT_TLS_CERT: /run/secrets/authority_cert
+      HEALTH_HOST: "accounts.${BITBUDDIES_MANAGED_DOMAIN:?Set the dedicated DNS zone}"
+      HEALTH_PORT: "5916"
+    healthcheck: *health
+    networks:
+      default:
+        aliases: ["accounts.${BITBUDDIES_MANAGED_DOMAIN}"]
+    ports:
+      - "127.0.0.1:${BITBUDDIES_AUTHORITY_PORT:-23701}:5916"
+    secrets: [mail_config, authority_key, authority_cert]
+    volumes: [authority-data:/data]
+
+  provisioner:
+    <<: *runtime
+    build:
+      context: ..
+      dockerfile: hosting/Dockerfile.managed-office
+    entrypoint: [node, --env-file=/run/secrets/provider_config, /app/managed-office.mjs]
+    depends_on:
+      authority:
+        condition: service_healthy
+    environment:
+      BITBUDDIES_CIRCUIT_AUTHORITY: "https://accounts.${BITBUDDIES_MANAGED_DOMAIN}:5916"
+      BITBUDDIES_MANAGED_DOMAIN: "${BITBUDDIES_MANAGED_DOMAIN}"
+      BITBUDDIES_MANAGED_OFFICE_LIMIT: "${BITBUDDIES_MANAGED_OFFICE_LIMIT:-100}"
+      BITBUDDIES_MANAGED_TLS_KEY: /run/secrets/provisioner_key
+      BITBUDDIES_MANAGED_TLS_CERT: /run/secrets/provisioner_cert
+      HEALTH_HOST: "offices.${BITBUDDIES_MANAGED_DOMAIN}"
+      HEALTH_PORT: "23700"
+    healthcheck: *health
+    ports:
+      - "127.0.0.1:${BITBUDDIES_PROVISIONER_PORT:-23700}:23700"
+    secrets: [provider_config, provisioner_key, provisioner_cert]
+    volumes: [registry-data:/data]
+
+volumes:
+  authority-data:
+  registry-data:
+
+secrets:
+  mail_config:
+    file: "${BITBUDDIES_MANAGED_SECRETS:?Set the absolute path to the operator secrets}/mail.env"
+  provider_config:
+    file: "${BITBUDDIES_MANAGED_SECRETS}/provider.env"
+  authority_key:
+    file: "${BITBUDDIES_MANAGED_SECRETS}/accounts.key"
+  authority_cert:
+    file: "${BITBUDDIES_MANAGED_SECRETS}/accounts.crt"
+  provisioner_key:
+    file: "${BITBUDDIES_MANAGED_SECRETS}/offices.key"
+  provisioner_cert:
+    file: "${BITBUDDIES_MANAGED_SECRETS}/offices.crt"

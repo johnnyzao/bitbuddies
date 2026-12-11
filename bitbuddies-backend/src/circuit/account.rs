@@ -264,6 +264,10 @@ pub(crate) struct OfficeConnection {
 }
 
 impl OfficeConnection {
+    pub(crate) fn provisioning_token(&self, authority: &str) -> Option<&str> {
+        (self.circuit.account.origin == authority).then_some(&self.token)
+    }
+
     pub(crate) async fn linked(app: &App) -> Option<Self> {
         let circuit = app.circuit.read().expect("circuit lock").clone()?;
         let token = circuit.account.token().await?;

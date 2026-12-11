@@ -1,0 +1,25 @@
+services:
+  bitbuddies:
+    environment:
+      BITBUDDIES_REMOTE_ENABLED: '1'
+      BITBUDDIES_REMOTE_DOCKER: '1'
+      BITBUDDIES_REMOTE_HOST: 172.30.235.2
+      BITBUDDIES_REMOTE_PORT: '23548'
+      BITBUDDIES_REMOTE_HTTP_PORT: '0'
+      BITBUDDIES_REMOTE_ALLOW: full
+      BITBUDDIES_REMOTE_WEB_HOST: '${BITBUDDIES_OWNER_WEB_HOST:?Set the exact public office hostname}'
+      BITBUDDIES_REMOTE_PREVIEW_MAP: '4800:23600,4801:23601'
+      BITBUDDIES_REMOTE_TLS_DIR: /owner-office-tls
+      BITBUDDIES_CIRCUIT_URL: https://172.30.235.3:8443
+      BITBUDDIES_CIRCUIT_CA_FILE: /owner-office-tls/ca.crt
+    volumes:
+      - '${BITBUDDIES_OWNER_OFFICE_TLS:?Set the path to the live origin TLS directory}:/owner-office-tls:ro'
+    networks:
+      default: {}
+      owner-office:
+        ipv4_address: 172.30.235.2
+
+networks:
+  owner-office:
+    external: true
+    name: bb-owner-office-private

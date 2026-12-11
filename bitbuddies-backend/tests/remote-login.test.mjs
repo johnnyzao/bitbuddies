@@ -92,6 +92,7 @@ test('the Circuit owner signs in to the restricted HTTPS office and logout persi
     assert.equal(page.headers()['cache-control'], 'no-store');
     assert.equal(page.headers()['x-frame-options'], 'DENY');
     assert.match(await page.text(), /Circuit login fixture/u);
+    assert.deepEqual(await (await first.get('/api/remote/login')).json(), { remote: true, localCertificate: true });
     const cert = await first.get('/remote/ca.crt');
     assert.equal(cert.headers()['content-disposition'], 'attachment; filename=bitbuddies-ca.crt');
     assert.deepEqual(await cert.body(), ca);

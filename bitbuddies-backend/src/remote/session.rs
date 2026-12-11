@@ -118,6 +118,30 @@ impl Sessions {
         (!self.revocations.contains(&ticket.proof)).then_some(ticket.proof)
     }
 
+    /// The sibling-domain cookie proves only preview access. Neither its frame nor
+    /// its signature is usable as the office ticket.
+    pub(super) fn preview_ticket(&self, binding: &Key, encoded: &str, at: u64) -> Option<String> {
+        let ticket = self.authenticate(binding, encoded, at)?;
+        let frame = format!("p1.{}.{}", ticket.expires_at, BASE64.encode(ticket.proof));
+        let signed = mac(&self.key(binding)).chain_update(frame.as_bytes()).finalize().into_bytes();
+        Some(format!("{frame}.{}", BASE64.encode(signed)))
+    }
+
+    pub(super) fn preview_proof(&self, binding: &Key, encoded: &str, at: u64) -> Option<Signature> {
+        if encoded.len() > 180 {
+            return None;
+        }
+        let (frame, signature) = encoded.rsplit_once('.')?;
+        let (expiry, proof) = frame.strip_prefix("p1.")?.split_once('.')?;
+        if expiry.parse::<u64>().ok()? <= at {
+            return None;
+        }
+        let proof: Signature = BASE64.decode(proof).ok()?.try_into().ok()?;
+        let signature: Signature = BASE64.decode(signature).ok()?.try_into().ok()?;
+        mac(&self.key(binding)).chain_update(frame.as_bytes()).verify_slice(&signature).ok()?;
+        (!self.revocations.contains(&proof)).then_some(proof)
+    }
+
     pub(super) fn end(&self, binding: &Key, encoded: &str, at: u64) -> io::Result<()> {
         match self.authenticate(binding, encoded, at) {
             Some(ticket) => self.revocations.remember(ticket, at),
@@ -164,5 +188,21 @@ mod tests {
         let reopened = account(&fixture.root);
         assert!(reopened.active_proof(&BINDING, &first, 1_600).is_none());
         assert!(reopened.active_proof(&BINDING, &other, 1_600).is_some());
+    }
+
+    #[test]
+    fn sibling_proof_is_preview_only_and_follows_the_original_ticket_revocation() {
+        let fixture = Fixture::new();
+        let sessions = account(&fixture.root);
+        let token = sessions.encode(&BINDING, 9_000, [5; 16]);
+        let preview = sessions.preview_ticket(&BINDING, &token, 8_000).unwrap();
+        let expected = sessions.active_proof(&BINDING, &token, 8_000).unwrap();
+        assert_eq!(sessions.preview_proof(&BINDING, &preview, 8_000), Some(expected));
+        assert!(sessions.active_proof(&BINDING, &preview, 8_000).is_none());
+        assert!(sessions.preview_proof(&BINDING, &token, 8_000).is_none());
+        assert!(sessions.preview_proof(&[13; 32], &preview, 8_000).is_none());
+        assert!(sessions.preview_proof(&BINDING, &preview, 9_000).is_none());
+        sessions.end(&BINDING, &token, 8_000).unwrap();
+        assert!(account(&fixture.root).preview_proof(&BINDING, &preview, 8_001).is_none());
     }
 }

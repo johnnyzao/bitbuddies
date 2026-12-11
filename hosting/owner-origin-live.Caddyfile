@@ -1,0 +1,42 @@
+{
+	admin off
+	auto_https off
+}
+
+(owner_office) {
+	reverse_proxy https://172.30.235.2:{args[0]} {
+		header_up Host {args[1]}
+		transport http {
+			tls_server_name {$BITBUDDIES_OWNER_WEB_HOST}
+			tls_trust_pool file /etc/bitbuddies/owner-ca.crt
+		}
+	}
+}
+
+http://{$BITBUDDIES_OWNER_WEB_HOST}:8080 {
+	import owner_office 23548 {$BITBUDDIES_OWNER_WEB_HOST}
+}
+
+http://p23600--{$BITBUDDIES_OWNER_WEB_HOST}:8080 {
+	import owner_office 4800 p23600--{$BITBUDDIES_OWNER_WEB_HOST}
+}
+
+http://p23601--{$BITBUDDIES_OWNER_WEB_HOST}:8080 {
+	import owner_office 4801 p23601--{$BITBUDDIES_OWNER_WEB_HOST}
+}
+
+http://:8080 {
+	respond 404
+}
+
+https://172.30.235.3:8443 {
+	bind 172.30.235.3
+	tls /etc/bitbuddies/authority/server.crt /etc/bitbuddies/authority/server.key
+	@circuit path /health /v1/circuit/*
+	handle @circuit {
+		reverse_proxy http://172.30.235.4:23546
+	}
+	handle {
+		respond 404
+	}
+}

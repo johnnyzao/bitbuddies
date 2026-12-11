@@ -1,0 +1,4 @@
+*
+!hosting/
+hosting/*
+!hosting/managed-office.mjs

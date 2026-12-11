@@ -1,0 +1,30 @@
+{
+	admin off
+	auto_https off
+}
+
+(owner_loopback) {
+	reverse_proxy https://host.docker.internal:{args[0]} {
+		header_up Host {args[1]}
+		transport http {
+			tls_server_name {$BITBUDDIES_OWNER_WEB_HOST}
+			tls_trust_pool file /etc/bitbuddies/owner-ca.crt
+		}
+	}
+}
+
+http://{$BITBUDDIES_OWNER_WEB_HOST}:8080 {
+	import owner_loopback {$BITBUDDIES_OWNER_TLS_PORT} {$BITBUDDIES_OWNER_WEB_HOST}
+}
+
+http://p{$BITBUDDIES_OWNER_PREVIEW_FIRST}--{$BITBUDDIES_OWNER_WEB_HOST}:8080 {
+	import owner_loopback {$BITBUDDIES_OWNER_PREVIEW_FIRST} p{$BITBUDDIES_OWNER_PREVIEW_FIRST}--{$BITBUDDIES_OWNER_WEB_HOST}
+}
+
+http://p{$BITBUDDIES_OWNER_PREVIEW_LAST}--{$BITBUDDIES_OWNER_WEB_HOST}:8080 {
+	import owner_loopback {$BITBUDDIES_OWNER_PREVIEW_LAST} p{$BITBUDDIES_OWNER_PREVIEW_LAST}--{$BITBUDDIES_OWNER_WEB_HOST}
+}
+
+http://:8080 {
+	respond 404
+}

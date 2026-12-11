@@ -574,6 +574,9 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
         if root.join(OVERRIDE).is_file() {
             command.args(["-f", OVERRIDE]);
         }
+        if config::setting("BITBUDDIES_OWNER_LIVE").as_deref() == Ok("1") {
+            command.args(["-f", "hosting/compose.owner-office.yml"]);
+        }
         if let Some(origin) = relay_origin {
             command.args(["--profile", "circuit-hosting"]);
             command.env("BITBUDDIES_CIRCUIT_RELAY_ORIGIN", origin);

@@ -1,0 +1,38 @@
+services:
+  owner-circuit:
+    image: bitbuddies:owner-circuit-runtime
+    entrypoint: [node, --env-file=/run/secrets/owner-circuit.env, /app/hosting/owner-circuit.mjs]
+    environment:
+      BITBUDDIES_OWNER_CIRCUIT_BIND: 172.30.235.4
+      BITBUDDIES_CIRCUIT_PORT: '23546'
+    volumes:
+      - ./owner-circuit.mjs:/app/hosting/owner-circuit.mjs:ro
+      - '${BITBUDDIES_OWNER_CIRCUIT_ENV:?Set the path to the owner authority configuration}:/run/secrets/owner-circuit.env:ro'
+      - '${BITBUDDIES_OWNER_CIRCUIT_STATE:?Set the path to the owner authority state}:/data'
+    networks:
+      default: {}
+      owner-office:
+        ipv4_address: 172.30.235.4
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://172.30.235.4:23546/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+
+  owner-origin:
+    volumes:
+      - ./owner-origin-live.Caddyfile:/etc/caddy/Caddyfile:ro
+      - '${BITBUDDIES_OWNER_AUTHORITY_TLS:?Set the path to the authority proxy TLS directory}:/etc/bitbuddies/authority:ro'
+    networks:
+      default: {}
+      owner-office:
+        ipv4_address: 172.30.235.3
+
+networks:
+  owner-office:
+    external: true
+    name: bb-owner-office-private

@@ -14,6 +14,9 @@ do meio (0.**3**.0).
 
 - O estafeta deixa no Correio da Receção a carta com as novidades de uma versão publicada. A carta pode ser lida na caixa ou pelo atalho da barra do escritório.
 
+- As Definições do anfitrião podem ativar o acesso privado de dono. Ao desativá-lo, todas as sessões remotas e respetivas previews são encerradas.
+- Nas distribuições ligadas ao serviço do BitBuddies, as Definições pedem automaticamente um endereço remoto próprio para cada instalação depois de associar a conta Circuit.
+- A entrada pelo endereço HTTPS do escritório deixa de sugerir a instalação de um certificado local. O túnel automático encaminha as previews pelo próprio BitBuddies para evitar expor outras aplicações nas portas locais.
 
 
 - Nas ruas abertas por convite, o movimento deixa de fazer pequenas pausas entre respostas do servidor. A posição dos outros bonecos acompanha o intervalo real das atualizações.
@@ -24,6 +27,7 @@ do meio (0.**3**.0).
 
 - A **Central de Inteligência** sorteia cinco personagens livres de cada vez. O líder e o motor, modelo e esforço de cada sessão são escolhidos antes da delegação. A mesa redonda do escritório reserva até dez lugares, incluindo o líder. A Central separa o chat com o líder das mensagens internas da equipa.
 
+- O acesso privado de dono aceita um gateway HTTPS em 443 para o escritório e as previews, com Codex num perfil próprio. Terminar sessão corta também os canais de preview já abertos.
 
 - A página de login do Circuit oferece **Alojar servidor**. Com o componente local configurado, abre uma rua nesse computador e partilha um convite de browser. A conta Google liga-se a um perfil Circuit que leva o boneco e o guarda-roupa de rua em rua, sem acesso ao escritório privado.
 

@@ -79,6 +79,8 @@ pub struct App {
     bitbuddies_office: OnceLock<crate::bitbuddies_office::Office>,
     pub(crate) dot: Mutex<crate::dot::Registry>,
     pub(crate) previews: Arc<crate::previews::Previews>,
+    pub(crate) remote_control: OnceLock<Arc<remote::Remote>>,
+    pub(crate) remote_setup: tokio::sync::Mutex<()>,
 }
 
 struct Hook {
@@ -115,6 +117,8 @@ impl App {
         });
         Arc::new(Self {
             previews: crate::previews::Previews::new(config.host, port, config.docker),
+            remote_control: OnceLock::new(),
+            remote_setup: Default::default(),
             circuit: std::sync::RwLock::new(circuit.map(Arc::new)),
             updates: updates::Updates::new(config.data.join("updates.json")),
             office: Mutex::new(Office::new(&config, sources::now())),
@@ -342,6 +346,8 @@ pub fn router(state: Arc<App>) -> Router {
     let static_dir = ServeDir::new(&state.config.client);
     Router::new()
         .route("/api/remote/login", get(|| async { Json(json!({ "remote": false })) }))
+        .route("/api/host/remote-access", get(remote::control::status).post(remote::control::change)
+            .layer(DefaultBodyLimit::max(256)))
         .route("/api/health", get(health))
         .route("/api/access", get(access))
         .route("/api/snapshot", get(snapshot))
@@ -403,6 +409,7 @@ pub fn router(state: Arc<App>) -> Router {
         )
         .route("/api/previews", get(crate::previews::list))
         .route("/api/previews/{id}/link", post(crate::previews::link))
+        .route("/.well-known/bitbuddies/preview/{id}", get(crate::previews::approve_web))
         .route("/api/previews/{id}/close", post(crate::previews::close))
         .route("/api/host/previews", post(crate::previews::register))
         .route("/api/host/previews/static", post(crate::previews::register_static)
