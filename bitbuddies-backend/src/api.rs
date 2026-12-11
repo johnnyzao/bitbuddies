@@ -458,6 +458,7 @@ pub fn router(state: Arc<App>) -> Router {
             get(unknown).post(unknown).put(unknown).delete(unknown),
         )
         .merge(crate::bitbuddies_office::routes(state.clone()))
+        .merge(crate::dot::maintenance::routes())
         .fallback_service(static_dir)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         // The Dot connector arrives through a public tunnel with its own token, so it sits

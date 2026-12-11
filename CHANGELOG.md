@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- As atualizações do escritório esperam pelos pedidos do Dot e pelas respetivas respostas guardadas. Se o escritório reiniciar a meio de um pedido, o Dot recebe a indicação de interrupção e o pedido não volta a correr por si só.
+
 - O sinal **Passar trabalho** aparece por defeito aos 5 milhões de tokens acumulados. Os limites já guardados no navegador mantêm-se.
 
 - Os ícones pixel art do Claude Code, Codex e Antigravity substituem as letras nos filtros, nas linhas de agente e de projeto e nas etiquetas da planta. O perfil do agente, o histórico e os restantes painéis usam os mesmos ícones, sem repetir o antigo selo Codex.

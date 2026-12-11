@@ -15,6 +15,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod dot_drain;
+
 const OVERRIDE: &str = "docker-compose.rust.override.yml";
 const SERVICE: &str = "bitbuddies";
 const BASE: &[&str] = &[
@@ -474,13 +476,13 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
     }
     if matches!(action.as_str(), "--help" | "-h") {
         println!(
-            "docker up [--no-build] | docker start | docker down | docker logs [OPTIONS] | docker config\nSet BITBUDDIES_PORT to choose the local port."
+            "docker up [--no-build] | docker start | docker restart | docker down | docker logs [OPTIONS] | docker config\nSet BITBUDDIES_PORT to choose the local port."
         );
         return Ok(());
     }
     if !matches!(
         action.as_str(),
-        "up" | "start" | "down" | "logs" | "config" | "bridge"
+        "up" | "start" | "restart" | "down" | "logs" | "config" | "bridge"
     ) {
         return Err(error(format!("Unknown Docker Command: {action}.")).into());
     }
@@ -509,7 +511,7 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
     if action == "bridge" {
         return Ok(bridge_running_container(&client, &url, &docker, port).await?);
     }
-    if matches!(action.as_str(), "up" | "start")
+    if matches!(action.as_str(), "up" | "start" | "restart")
         && let Some(existing) = health(&client, &url).await
         && (existing["docker"] != true || existing["runtime"] != "rust")
     {
@@ -518,7 +520,7 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
         ))
         .into());
     }
-    if matches!(action.as_str(), "up" | "start" | "down") {
+    if matches!(action.as_str(), "up" | "start" | "restart" | "down") {
         let engine = tokio::time::timeout(
             Duration::from_secs(20),
             tokio::process::Command::new(&docker)
@@ -533,7 +535,7 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
             return Err(error("The Docker Engine returned an error.").into());
         }
     }
-    if matches!(action.as_str(), "up" | "start") {
+    if matches!(action.as_str(), "up" | "start" | "restart") {
         crate::antigravity::ensure_installed(port);
     }
     if matches!(action.as_str(), "up" | "config") {
@@ -542,37 +544,54 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
             &home().ok_or_else(|| error("Home directory unavailable."))?,
         )?;
     }
-    let mut command = tokio::process::Command::new(&docker);
-    command.current_dir(&root);
-    if action == "start" {
-        command.args(["container", "start", SERVICE]);
-    } else {
+    let compose = || {
+        let mut command = tokio::process::Command::new(&docker);
+        command.current_dir(&root);
         command.args(BASE);
         if root.join(OVERRIDE).is_file() {
             command.args(["-f", OVERRIDE]);
         }
+        command.env("BITBUDDIES_PORT", port.to_string());
         command
-            .env("BITBUDDIES_PORT", port.to_string())
-            .arg(&action);
+    };
+    if action == "up" && build && !compose().arg("build").status().await?.success() {
+        return Err(error("Docker build failed. The running office has not been replaced.").into());
     }
+    let mut command = if matches!(action.as_str(), "start" | "restart") {
+        let mut command = tokio::process::Command::new(&docker);
+        command.current_dir(&root).args(["container", &action, SERVICE]);
+        command
+    } else {
+        let mut command = compose();
+        command.arg(&action);
+        command
+    };
     if action == "config" {
         command.arg("--quiet");
     } else if action == "up" {
-        command.arg("-d");
-        if build {
-            command.arg("--build");
-        }
+        command.args(["-d", "--no-build"]);
     } else if action == "logs" {
         if logs.is_empty() {
             logs.push("-f".into());
         }
         command.args(logs).arg(SERVICE);
     }
-    let status = command.status().await?;
+    let drain = if matches!(action.as_str(), "up" | "restart") {
+        dot_drain::Drain::begin(&docker).await?
+    } else {
+        None
+    };
+    let status = if let Some(drain) = drain {
+        let result = drain.replace(&mut command).await;
+        drain.release().await;
+        result?
+    } else {
+        command.status().await?
+    };
     if !status.success() {
         return Err(error(format!("Docker {action} exited with {status}.")).into());
     }
-    if matches!(action.as_str(), "up" | "start") {
+    if matches!(action.as_str(), "up" | "start" | "restart") {
         let deadline = Instant::now() + Duration::from_secs(120);
         loop {
             if health(&client, &url)

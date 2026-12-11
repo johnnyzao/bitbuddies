@@ -32,6 +32,8 @@ use std::{
 };
 use subtle::ConstantTimeEq;
 
+pub(crate) mod maintenance;
+
 const KEEP: usize = 200;
 const MAX_TASK: usize = 8_000;
 const MAX_REPLY: usize = 6_000;
@@ -39,6 +41,7 @@ const MAX_BODY: usize = 32 * 1024;
 const PER_HOUR: usize = 20;
 const MAX_ACTIVE: usize = 3;
 const THREAD_WAIT: Duration = Duration::from_secs(25);
+const INTERRUPTED: &str = "The BitBuddies office restarted before this request finished. It was not repeated. Ask the person before submitting it again, and check for partial changes if the task could have changed anything.";
 const PROTOCOLS: [&str; 3] = ["2025-03-26", "2025-06-18", "2025-11-25"];
 const DEFAULT_TUNNEL: &str = "http://bitbuddies-dot-tunnel:2000";
 
@@ -63,6 +66,10 @@ pub(crate) struct Request {
     thread: Option<String>,
     status: String,
     created_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reply: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -77,6 +84,8 @@ pub(crate) struct Registry {
     store: Store,
     /// Changes whenever the request links change, so the office can copy them once.
     revision: u64,
+    maintenance: Option<maintenance::Lease>,
+    dirty: bool,
 }
 
 impl Registry {
@@ -85,13 +94,26 @@ impl Registry {
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
-        Self { path, store, revision: 1 }
+        let mut registry = Self {
+            path, store, revision: 1, maintenance: None, dirty: false,
+        };
+        for request in &mut registry.store.requests {
+            if is_active(&request.status) {
+                request.status = "interrupted".into();
+                request.error = Some(INTERRUPTED.into());
+                registry.dirty = true;
+            }
+        }
+        registry
     }
 
     fn save(&mut self) -> Result<(), ApiError> {
         self.revision += 1;
+        self.dirty = true;
         atomic_json(&self.path, &json!(self.store))
-            .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "could not save data"))
+            .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "could not save data"))?;
+        self.dirty = false;
+        Ok(())
     }
 
     fn link_for(&self, token: &str) -> Option<Link> {
@@ -126,54 +148,63 @@ fn random_hex(bytes: usize) -> String {
     buffer.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Copies the thread and status of open tabs into the registry, so the link outlives the tab.
+/// Refreshes active requests and retries disk writes before maintenance can proceed.
 pub(crate) fn sync(app: &App) {
-    let pending: Vec<(usize, String)> = {
+    let pending: Vec<(String, String)> = {
         let registry = app.dot.lock().expect("dot lock");
         registry
             .store
             .requests
             .iter()
-            .enumerate()
-            .filter(|(_, request)| request.thread.is_none() || is_active(&request.status))
-            .map(|(index, request)| (index, request.tab.clone()))
+            .filter(|request| !request.tab.is_empty() && is_active(&request.status))
+            .map(|request| (request.id.clone(), request.tab.clone()))
             .collect()
     };
-    if pending.is_empty() {
-        share(app);
-        return;
+    for (id, tab) in pending {
+        codex_workspace::sync_dot_tab(app, &id, &tab);
     }
-    let states: Vec<_> = pending
-        .into_iter()
-        .map(|(index, tab)| (index, codex_workspace::tab_state(app, &tab)))
-        .collect();
     let mut registry = app.dot.lock().expect("dot lock");
-    let mut changed = false;
-    for (index, state) in states {
-        let Some(request) = registry.store.requests.get_mut(index) else {
-            continue;
-        };
-        let status = match &state {
-            Some(state) if state.error.is_some() => "failed",
-            Some(state) if state.status == "idle" && state.thread.is_some() => "completed",
-            Some(state) if state.status == "idle" => "failed",
-            Some(state) => state.status,
-            None => "closed",
-        };
-        let thread = state.and_then(|state| state.thread);
-        if (thread.is_some() && request.thread.is_none()) || request.status != status {
-            if request.thread.is_none() {
-                request.thread = thread;
-            }
-            request.status = status.into();
-            changed = true;
-        }
-    }
-    if changed {
+    if registry.dirty {
         let _ = registry.save();
     }
     drop(registry);
     share(app);
+}
+
+/// Called with the workspace lock held, so a newer completion cannot be overwritten by a stale tab snapshot.
+pub(crate) fn record_tab(app: &App, id: &str, tab: &str, state: Option<codex_workspace::TabState>) {
+    let mut registry = app.dot.lock().expect("dot lock");
+    let Some(request) = registry.store.requests.iter_mut()
+        .find(|request| request.id == id && request.tab == tab && is_active(&request.status)) else { return };
+    let (status, thread, reply, error) = match state {
+        Some(state) => {
+            let status = match (state.status, state.thread.is_some(), state.error.is_some()) {
+                (_, _, true) | ("idle", false, _) => "failed",
+                ("idle", true, _) => "completed",
+                (status, _, _) => status,
+            };
+            let reply = (status == "completed").then_some(state.reply).flatten().map(bounded_reply);
+            (status, state.thread, reply, state.error)
+        }
+        None => ("closed", None, None, Some("The Codex session was closed before the request finished. It was not repeated.".into())),
+    };
+    if request.status != status || (request.thread.is_none() && thread.is_some()) {
+        request.status = status.into();
+        if request.thread.is_none() { request.thread = thread; }
+        request.reply = reply;
+        request.error = error;
+        let _ = registry.save();
+    }
+}
+
+fn bounded_reply(mut text: String) -> String {
+    if text.len() > MAX_REPLY {
+        let mut end = MAX_REPLY - '…'.len_utf8();
+        while !text.is_char_boundary(end) { end -= 1; }
+        text.truncate(end);
+        text.push('…');
+    }
+    text
 }
 
 /// Copies the request links into the office, which marks the agents in its snapshot.
@@ -195,7 +226,7 @@ fn share(app: &App) {
 }
 
 fn is_active(status: &str) -> bool {
-    matches!(status, "working" | "queued" | "waiting")
+    matches!(status, "starting" | "working" | "queued" | "waiting" | "closing")
 }
 
 // --- Local office API -------------------------------------------------------------------
@@ -363,7 +394,9 @@ async fn dispatch(app: &Arc<App>, link: &Link, call: &Value) -> RpcResult {
                      When they ask you to have Codex work on one of their projects, call \
                      delegate_to_codex instead of editing files yourself. BitBuddies opens the \
                      Codex session in that project's folder and shows it in the project's room. \
-                     Call get_delegation with the request_id to follow the session and read its result.",
+                     Call get_delegation with the request_id to follow the session and read its result. \
+                     If a request was interrupted, explain that the office restarted and ask the person \
+                     whether to submit it again. Never repeat an interrupted request automatically.",
                     link.dot),
             }))
         }
@@ -414,7 +447,7 @@ fn tools(app: &App) -> Value {
         {
             "name": "get_delegation",
             "title": "Follow a BitBuddies delegation",
-            "description": "Read the status, Codex session_id and latest Codex reply of a request made with delegate_to_codex.",
+            "description": "Read the status, Codex session_id and saved reply for a request. If interrupted, share the error and ask before submitting it again.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"request_id": {"type": "string"}},
@@ -439,14 +472,38 @@ async fn delegate(app: &Arc<App>, link: &Link, arguments: &Value) -> Result<Valu
         return Err("That project is not in the BitBuddies catalog. Use one of the names listed for the project field.");
     }
     sync(app);
-    let request_id = {
-        let registry = app.dot.lock().expect("dot lock");
-        let at = now();
+    let request_id = format!("dot_{}", random_hex(12));
+    launch(app, link, &request_id, project, task)?;
+    let until = tokio::time::Instant::now() + THREAD_WAIT;
+    loop {
+        sync(app);
+        let awaiting_thread = find(app, link, &request_id)
+            .is_some_and(|request| request.thread.is_none() && is_active(&request.status));
+        if !awaiting_thread || tokio::time::Instant::now() >= until {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    follow(app, link, &json!({"request_id": request_id}))
+}
+
+fn launch(app: &Arc<App>, link: &Link, id: &str, project: &str, task: &str) -> Result<(), &'static str> {
+    {
+        let mut registry = app.dot.lock().expect("dot lock");
+        if registry.store.link.as_ref().is_none_or(|current| current.id != link.id) {
+            return Err("This Dot is no longer linked to the office.");
+        }
+        if let Some(request) = registry.store.requests.iter().find(|request| request.id == id) {
+            return if request.link == link.id { Ok(()) } else { Err("The request belongs to a different link.") };
+        }
+        if registry.maintenance.as_ref().is_some_and(maintenance::Lease::active) {
+            return Err(maintenance::UNAVAILABLE);
+        }
         let recent = registry
             .store
             .requests
             .iter()
-            .filter(|request| at.saturating_sub(request.created_at) < 3_600_000)
+            .filter(|request| now().saturating_sub(request.created_at) < 3_600_000)
             .count();
         let active = registry
             .store
@@ -460,43 +517,52 @@ async fn delegate(app: &Arc<App>, link: &Link, arguments: &Value) -> Result<Valu
         if active >= MAX_ACTIVE {
             return Err("Three delegations are still running. Wait for one to finish.");
         }
-        format!("dot_{}", random_hex(12))
-    };
+        let evicted = (registry.store.requests.len() >= KEEP)
+            .then(|| registry.store.requests.iter().position(|request| !is_active(&request.status)))
+            .flatten()
+            .map(|index| (index, registry.store.requests.remove(index)));
+        registry.store.requests.push(Request {
+            id: id.into(), link: link.id.clone(), dot: link.dot.clone(), project: project.into(),
+            tab: String::new(), thread: None, status: "starting".into(), created_at: now(),
+            reply: None, error: None,
+        });
+        if registry.save().is_err() {
+            registry.store.requests.pop();
+            if let Some((index, old)) = evicted { registry.store.requests.insert(index, old); }
+            return Err("BitBuddies could not record the request.");
+        }
+    }
     let origin = Origin {
         kind: "dot",
         dot: link.dot.clone(),
-        request_id: request_id.clone(),
+        request_id: id.into(),
     };
-    let tab = codex_workspace::start_for(app.clone(), project, task, origin)
-        .map_err(|_| "BitBuddies could not start the Codex session.")?;
-    {
+    if codex_workspace::start_for(app.clone(), project, task, origin).is_err() {
+        const FAILED: &str = "BitBuddies could not start the Codex session.";
         let mut registry = app.dot.lock().expect("dot lock");
-        registry.store.requests.push(Request {
-            id: request_id.clone(),
-            link: link.id.clone(),
-            dot: link.dot.clone(),
-            project: project.to_owned(),
-            tab,
-            thread: None,
-            status: "queued".into(),
-            created_at: now(),
-        });
-        let excess = registry.store.requests.len().saturating_sub(KEEP);
-        registry.store.requests.drain(..excess);
-        registry
-            .save()
-            .map_err(|_| "BitBuddies could not record the request.")?;
-    }
-    let until = tokio::time::Instant::now() + THREAD_WAIT;
-    loop {
-        sync(app);
-        let thread = find(app, link, &request_id).and_then(|request| request.thread);
-        if thread.is_some() || tokio::time::Instant::now() >= until {
-            break;
+        if let Some(request) = registry.store.requests.iter_mut().find(|request| request.id == id && request.status == "starting") {
+            request.tab.clear();
+            request.status = "failed".into();
+            request.error = Some(FAILED.into());
+            let _ = registry.save();
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        return Err(FAILED);
     }
-    follow(app, link, &json!({"request_id": request_id}))
+    Ok(())
+}
+
+/// Bind the durable reservation before the workspace makes the task executable.
+pub(crate) fn bind_tab(app: &App, request_id: &str, tab: &str) -> Result<(), ApiError> {
+    let mut registry = app.dot.lock().expect("dot lock");
+    let link = registry.store.link.as_ref().map(|link| link.id.clone());
+    let request = registry.store.requests.iter_mut()
+        .find(|request| request.id == request_id && request.status == "starting" && Some(&request.link) == link.as_ref())
+        .ok_or_else(|| error(StatusCode::CONFLICT, "The Dot request is no longer reserved."))?;
+    request.tab = tab.into();
+    if let Err(failure) = registry.save() {
+        return Err(failure);
+    }
+    Ok(())
 }
 
 fn find(app: &App, link: &Link, id: &str) -> Option<Request> {
@@ -513,26 +579,14 @@ fn follow(app: &App, link: &Link, arguments: &Value) -> Result<Value, &'static s
     sync(app);
     let id = arguments["request_id"].as_str().unwrap_or_default();
     let request = find(app, link, id).ok_or("No request with that request_id for this Dot.")?;
-    let state = codex_workspace::tab_state(app, &request.tab);
-    let reply = state.as_ref().and_then(|state| state.reply.clone()).map(|text| {
-        if text.len() <= MAX_REPLY {
-            text
-        } else {
-            let mut end = MAX_REPLY;
-            while !text.is_char_boundary(end) {
-                end -= 1;
-            }
-            format!("{}…", &text[..end])
-        }
-    });
     Ok(json!({
         "request_id": request.id,
         "dot": request.dot,
         "project": request.project,
         "session_id": request.thread,
         "status": request.status,
-        "error": state.and_then(|state| state.error),
-        "reply": reply,
+        "error": request.error,
+        "reply": request.reply,
         "office": format!("The Codex session is in the {} room of the BitBuddies office.", request.project),
     }))
 }
@@ -562,11 +616,96 @@ mod tests {
             registry.store.requests.push(Request {
                 id: id.into(), link: "link".into(), dot: "Salazar".into(), project: "quinas".into(),
                 tab: id.into(), thread: thread.map(Into::into), status: "completed".into(), created_at: 1,
+                reply: None, error: None,
             });
         }
         let origins = registry.origins();
         assert_eq!(origins.len(), 1);
         assert_eq!(origins["thread-a"]["requestId"], "a");
+    }
+
+    #[tokio::test]
+    async fn maintenance_drains_saved_results_and_restart_never_relaunches_a_request() {
+        use crate::tests::{Fixture, PORT, json_body};
+        use axum::{Extension, body::Body, extract::ConnectInfo, http::Request as HttpRequest};
+        use std::net::SocketAddr;
+        use tower::ServiceExt;
+
+        fn post(
+            router: &Router, path: &str, body: Value, peer: &str, mode: &str,
+        ) -> tower::util::Oneshot<Router, HttpRequest<Body>> {
+            let request = HttpRequest::post(path)
+                .header(header::HOST, format!("127.0.0.1:{PORT}"))
+                .header(header::CONTENT_TYPE, "application/json");
+            let request = match mode {
+                "bridge" => request.header(codex_workspace::BRIDGE_HEADER, "synthetic-bridge"),
+                "browser" => request.header(header::ORIGIN, format!("http://127.0.0.1:{PORT}")),
+                _ => request,
+            };
+            router.clone().layer(Extension(ConnectInfo(peer.parse::<SocketAddr>().unwrap())))
+                .oneshot(request.body(Body::from(body.to_string())).unwrap())
+        }
+
+        let mut fixture = Fixture::new();
+        fixture.config.docker = true;
+        let (app, router) = fixture.app();
+        let peer = "127.0.0.1:5000";
+        let owner = "a".repeat(48);
+        let lease = json!({"owner":owner});
+        let poll = "/api/host/bitbuddies-codex/poll";
+        let ack = "/api/host/bitbuddies-codex/ack";
+        let catalog = json!({"projects":["Team"]});
+        let done = "dot_000000000000000000000001";
+        let interrupted = "dot_000000000000000000000002";
+        let refusal = "dot_000000000000000000000003";
+        let linked = json_body(post(&router, "/api/dot/link", json!({"dot":"Salazar"}), peer, "browser").await.unwrap()).await;
+        let link = app.dot.lock().unwrap().store.link.clone().unwrap();
+        let path = linked["path"].as_str().unwrap();
+        let other_owner = json!({"owner":"b".repeat(48)});
+
+        assert_eq!(post(&router, maintenance::PATH, lease.clone(), peer, "browser").await.unwrap().status(), StatusCode::FORBIDDEN);
+        assert_eq!(post(&router, maintenance::PATH, lease.clone(), "192.0.2.1:5000", "").await.unwrap().status(), StatusCode::FORBIDDEN);
+        assert!(!app.dot.lock().unwrap().maintenance.as_ref().is_some_and(maintenance::Lease::active));
+
+        assert_eq!(post(&router, poll, catalog.clone(), peer, "bridge").await.unwrap().status(), StatusCode::OK);
+        launch(&app, &link, done, "Team", "Read the roadmap").unwrap();
+        let wait = json_body(post(&router, maintenance::PATH, lease.clone(), peer, "").await.unwrap()).await;
+        assert_eq!(wait, json!({"active":1, "saved":true}));
+        assert_eq!(post(&router, maintenance::PATH, other_owner, peer, "").await.unwrap().status(), StatusCode::CONFLICT);
+        assert_eq!(launch(&app, &link, refusal, "Team", "Do not run"), Err(maintenance::UNAVAILABLE));
+        let delegated = json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+            "params":{"name":"delegate_to_codex","arguments":{"project":"Team","task":"Do not run"}}});
+        let refused = json_body(post(&router, path, delegated, peer, "").await.unwrap()).await;
+        assert_eq!(refused["result"]["content"][0]["text"], maintenance::UNAVAILABLE);
+
+        let work = json_body(post(&router, poll, catalog.clone(), peer, "bridge").await.unwrap()).await;
+        assert_eq!(work["work"].as_array().unwrap().len(), 1);
+        let job = &work["work"][0];
+        let result = json!({"id":job["id"], "tab":job["tab"],
+            "result":{"thread":"b159489a-9c2c-4c4a-af67-371dc8fe3dff","reply":"Saved roadmap result"}});
+        assert_eq!(post(&router, ack, result, peer, "bridge").await.unwrap().status(), StatusCode::OK);
+        let ready = json_body(post(&router, maintenance::PATH, lease, peer, "").await.unwrap()).await;
+        assert_eq!(ready, json!({"active":0,"saved":true}));
+        let released = post(&router, maintenance::PATH, json!({"owner":owner,"release":true}), peer, "").await.unwrap();
+        assert_eq!(released.status(), StatusCode::OK);
+        launch(&app, &link, interrupted, "Team", "A request that may change files").unwrap();
+
+        drop(router);
+        drop(app);
+        let (restarted, router) = fixture.app();
+        let get = |id| json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
+            "params":{"name":"get_delegation","arguments":{"request_id":id}}});
+        let recovered = json_body(post(&router, path, get(done), peer, "").await.unwrap()).await;
+        assert_eq!(recovered["result"]["structuredContent"]["status"], "completed");
+        assert_eq!(recovered["result"]["structuredContent"]["reply"], "Saved roadmap result");
+        let stopped = json_body(post(&router, path, get(interrupted), peer, "").await.unwrap()).await;
+        assert_eq!(stopped["result"]["structuredContent"]["status"], "interrupted");
+        assert_eq!(stopped["result"]["structuredContent"]["error"], INTERRUPTED);
+        let again = json_body(post(&router, poll, catalog.clone(), peer, "bridge").await.unwrap()).await;
+        assert_eq!(again["work"], json!([]));
+        launch(&restarted, &link, interrupted, "Team", "A request that may change files").unwrap();
+        let again = json_body(post(&router, poll, catalog, peer, "bridge").await.unwrap()).await;
+        assert_eq!(again["work"], json!([]), "a repeated transport delivery must not launch an interrupted task");
     }
 
     #[tokio::test]

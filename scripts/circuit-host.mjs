@@ -204,17 +204,25 @@ function configureDockerBitbuddies(bridgeUrl, caPem) {
   const desiredBridge = JSON.stringify({ url: bridgeUrl, local_ca: true });
   const currentBridge = readContainerFile('bitbuddies', '/data/circuit-bridge.json')?.trim();
   const currentCa = readContainerFile('bitbuddies', '/data/circuit-local-ca.pem')?.trim();
-  let changed = false;
-  if (currentBridge !== desiredBridge) {
-    writeContainerFile('bitbuddies', '/data/circuit-bridge.json', desiredBridge + '\n');
-    changed = true;
+  const pendingRestart = '/data/circuit-bridge-restart.pending';
+  const bridgeChanged = currentBridge !== desiredBridge;
+  const certChanged = currentCa !== caPem.trim();
+  const changed = bridgeChanged || certChanged || readContainerFile('bitbuddies', pendingRestart) !== null;
+  if (bridgeChanged || certChanged) {
+    writeContainerFile('bitbuddies', pendingRestart, 'pending\n');
   }
-  if (currentCa !== caPem.trim()) {
+  if (bridgeChanged) {
+    writeContainerFile('bitbuddies', '/data/circuit-bridge.json', desiredBridge + '\n');
+  }
+  if (certChanged) {
     writeContainerFile('bitbuddies', '/data/circuit-local-ca.pem', caPem);
-    changed = true;
   }
   if (changed) {
-    run('docker', ['restart', 'bitbuddies']);
+    const officePort = getDockerBitbuddiesPort();
+    run('cargo', ['run', '--locked', '--', 'docker', 'restart'], {
+      env: { ...process.env, ...(officePort ? { BITBUDDIES_PORT: String(officePort) } : {}) },
+    });
+    run('docker', ['exec', 'bitbuddies', 'rm', '-f', pendingRestart]);
   }
   return { configured: true, restarted: changed };
 }

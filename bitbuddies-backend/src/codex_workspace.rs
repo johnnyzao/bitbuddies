@@ -649,7 +649,7 @@ impl Workspace {
         }
     }
 
-    fn complete(&mut self, completion: Completion, docker: bool) -> Option<Work> {
+    fn complete(&mut self, completion: Completion, app: &App) -> Option<Work> {
         let Some(tab) = self.tabs.get_mut(&completion.tab).filter(|tab| {
             tab.running
                 .as_ref()
@@ -658,6 +658,9 @@ impl Workspace {
             return None;
         };
         if tab.status == "closing" {
+            if let Some(origin) = tab.origin.as_ref().filter(|origin| origin.kind == "dot") {
+                crate::dot::record_tab(app, &origin.request_id, &completion.tab, None);
+            }
             self.tabs.remove(&completion.tab);
             return None;
         }
@@ -690,6 +693,10 @@ impl Workspace {
             );
         }
         tab.error = result.error.map(|text| bounded(text, 512));
+        if let Some(origin) = tab.origin.as_ref().filter(|origin| origin.kind == "dot") {
+            // Record the result before the next queued turn can change the visible tab.
+            crate::dot::record_tab(app, &origin.request_id, &completion.tab, Some(dot_tab_state(tab)));
+        }
         if tab.error.is_some() {
             if let Some(message) = tab
                 .messages
@@ -705,7 +712,7 @@ impl Workspace {
             next.queued_at = now();
             tab.status = "queued";
         }
-        if docker { None } else { Self::take(tab) }
+        if app.config.docker { None } else { Self::take(tab) }
     }
 }
 
@@ -975,11 +982,14 @@ pub(crate) fn projects(app: &App) -> Option<Vec<String>> {
     Some(projects)
 }
 
-pub(crate) fn tab_state(app: &App, id: &str) -> Option<TabState> {
+pub(crate) fn sync_dot_tab(app: &App, request: &str, id: &str) {
     let mut workspace = app.codex_workspace.lock().expect("codex workspace");
     workspace.expire();
-    let tab = workspace.tabs.get(id)?;
-    Some(TabState {
+    crate::dot::record_tab(app, request, id, workspace.tabs.get(id).map(dot_tab_state));
+}
+
+fn dot_tab_state(tab: &Tab) -> TabState {
+    TabState {
         thread: tab.thread.clone(),
         status: tab.status,
         error: tab.error.clone(),
@@ -989,7 +999,7 @@ pub(crate) fn tab_state(app: &App, id: &str) -> Option<TabState> {
             .rev()
             .find(|message| message.role == "assistant")
             .map(|message| message.text.clone()),
-    })
+    }
 }
 
 fn open_tab(app: Arc<App>, body: Start, origin: Option<Origin>) -> Result<String, ApiError> {
@@ -1049,6 +1059,9 @@ fn open_tab(app: Arc<App>, body: Start, origin: Option<Origin>) -> Result<String
     let work = prompt.and_then(|prompt| {
         queue_with_selection(&mut tab, id.clone(), Some(prompt), app.config.docker, settings)
     });
+    if let Some(origin) = tab.origin.as_ref().filter(|origin| origin.kind == "dot") {
+        crate::dot::bind_tab(&app, &origin.request_id, &id)?;
+    }
     workspace.tabs.insert(id.clone(), tab);
     drop(workspace);
     run_local(app, work);
@@ -1402,7 +1415,7 @@ fn run_local(app: Arc<App>, local: Option<Work>) {
                     .codex_workspace
                     .lock()
                     .expect("codex workspace")
-                    .complete(completion, false);
+                    .complete(completion, &app);
             }
         });
     }
@@ -1518,7 +1531,7 @@ pub(crate) async fn ack(
     if workspace.host_id != id {
         return Err(bridge_conflict());
     }
-    workspace.complete(body, true);
+    workspace.complete(body, &app);
     Ok(Json(json!({"ok":true})))
 }
 
