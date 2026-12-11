@@ -8,6 +8,7 @@ import { createWorld } from './world';
 import { mountUi } from './ui';
 import { createDaylightPalette, followOfficeDaylight } from './ui/daylight-palette';
 import { mountMeetingBoard } from './ui/meeting-board';
+import { mountProjectChanges } from './ui/project-changes';
 import { circuitFallback } from './ui/circuit-entry';
 import { mountCircuitHost } from './ui/circuit-host';
 import { CHAT_WINDOW_NAME, OFFICE_WINDOW_NAME } from './ui/chat-window-link';
@@ -55,6 +56,7 @@ export function start(entryUrl?: string): void {
   if (params.get('view') === 'circuit') void circuit?.show();
   else if (circuit) scheduleCircuitPrewarm(loadCircuitView);
   if (!chatView) mountMeetingBoard(uiRoot, world.meetingBoard, store.mock);
+  if (!chatView && (store.mock || ownerAccess())) mountProjectChanges(uiRoot, store, world);
   void connectOffice(store, loadAccess).then(() => { if (access().executor) plant?.start(); });
   window.addEventListener('pagehide', () => plant?.stop());
   window.addEventListener('pageshow', event => { if (event.persisted && access().executor) plant?.start(); });

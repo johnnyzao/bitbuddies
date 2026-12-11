@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { COL_W } from '../constants';
 import { RECEPTION_ID } from '../layout/core';
 import type { RoomPhase } from '../sim/room-state';
-import { OfficeRoomLandmarks } from './office-room-landmarks';
+import { OfficeRoomLandmarks, roomBadgePosition } from './office-room-landmarks';
 
 const view = { now: 1000, width: 800, height: 600, scale: 1, zoom: 1, originX: 4, originY: 3 };
 const rect = { x: 2, y: 3, w: 12, h: 8 };
@@ -20,6 +20,13 @@ function fixture() {
 }
 
 describe('office room landmarks', () => {
+  it('places a repository control beside its own plate and inside the uncovered viewport', () => {
+    const plate = { x: 640, y: 120, w: 90, h: 22 };
+    expect(roomBadgePosition('studio', plate, view)).toEqual({ id: 'studio', x: 734, y: 118, w: 43, h: 26 });
+    expect(roomBadgePosition('studio', plate, { ...view, insetRight: 45 })?.x).toBe(593);
+    expect(roomBadgePosition('studio', { ...plate, y: 522 }, { ...view, insetBottom: 55 })).toBeUndefined();
+  });
+
   it('counts participants once for multiple visible rooms and excludes those leaving', () => {
     const { layer, caption } = fixture();
     const areas = [project('First'), project('Second'), project('Previous address', 'ready', 1, true)];

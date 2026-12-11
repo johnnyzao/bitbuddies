@@ -30,7 +30,7 @@ import { paintOfficeChatMark } from './office-chat-mark';
 import { paintOfficeCoinLosses } from './office-coin-loss';
 import { officeRibbonSites, paintOfficeRoomFocus } from './office-overlay-signals';
 import { OfficeRoomCaptions } from './office-room-captions';
-import { OfficeRoomLandmarks } from './office-room-landmarks';
+import { OfficeRoomLandmarks, type RoomBadgePosition } from './office-room-landmarks';
 import { OverlayOccupancy } from './overlay-occupancy';
 import type { Renderer } from './renderer';
 import type { WorkTransferPosition } from './work-transfer-marker-layout';
@@ -142,7 +142,8 @@ export class Overlay {
   }
 
   draw(now: number, opts: WorldOptions, sel: { agent: string | null; room: string | null; hover: string | null },
-    transfers?: ReadonlyMap<string, number>): readonly WorkTransferPosition[] {
+    transfers?: ReadonlyMap<string, number>,
+    badges?: { visible: ReadonlySet<string>; place(position: RoomBadgePosition): void }): readonly WorkTransferPosition[] {
     const { ctx, camera } = this;
     const dpr = camera.dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -166,7 +167,8 @@ export class Overlay {
     }, {
       now, zoom, scale: this.k, originX: this.ox, originY: this.oy,
       width: camera.viewW, height: camera.viewH, insetTop: camera.insets.top,
-    });
+      insetLeft: camera.insets.left, insetRight: camera.insets.right, insetBottom: camera.insets.bottom,
+    }, badges);
     this.drawFxBanners(now, zoom);
     this.drawCoinGains(now);
     this.headSignals.begin({ time: now, zoom, dark: this.renderer.night > .5,

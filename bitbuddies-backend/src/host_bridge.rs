@@ -34,6 +34,7 @@ enum Queue {
     Antigravity,
     Dictation,
     File,
+    ProjectGit,
 }
 
 struct Lane {
@@ -53,6 +54,7 @@ impl Queue {
             Self::Antigravity => ("/api/host/antigravity", "?limit=1&native_images=1", "jobs", crate::messages::BODY_LIMIT, false),
             Self::Dictation => ("/api/host/dictation", "?wait=1&limit=1", "dictations", jobs::AUDIO_BODY, true),
             Self::File => ("/api/host/files", "?wait=1", "files", SMALL_REPLY, true),
+            Self::ProjectGit => ("/api/host/files", "?wait=1&git=1", "files", SMALL_REPLY, true),
         };
         Lane { path, query, key, reply_limit, wait }
     }
@@ -226,6 +228,13 @@ impl Bridge {
                 let whisper = self.whisper.as_ref().ok_or("Whisper unavailable")?;
                 jobs::transcribe_host(whisper, &self.audio_temp, job).await
             }
+            Queue::ProjectGit => {
+                let project = job["project"].as_str().ok_or("Project folder unavailable")?;
+                let inspection = serde_json::from_value(job["git"].clone()).map_err(|_| "Invalid Git inspection")?;
+                let result = crate::project_changes::inspect_project(project, inspection).await?;
+                let data = serde_json::to_vec(&result).map_err(|_| "Could not encode Git status")?;
+                Ok(json!({"data": STANDARD.encode(data)}))
+            }
             Queue::File => {
                 let path = job["path"].as_str().ok_or("invalid file path")?.to_owned();
                 let roots = self.delivery_roots.clone();
@@ -263,7 +272,7 @@ impl Bridge {
         let request = self
             .client
             .post(format!("{}{}/poll{}", self.base, lane.path, lane.query));
-        let reply = image_helper_header(request, lane)
+        let reply = helper_header(request, lane)
             .json(&json!({}))
             .timeout(Duration::from_secs(if lane.wait { 30 } else { 5 }))
             .send()
@@ -280,8 +289,9 @@ impl Bridge {
     }
 
     async fn acknowledge(&self, lane: &Lane, body: Value) -> bool {
-        let request = self.client.post(format!("{}{}/ack", self.base, lane.path));
-        image_helper_header(request, lane)
+        let query = if lane.query.contains("git=1") { "?git=1" } else { "" };
+        let request = self.client.post(format!("{}{}/ack{query}", self.base, lane.path));
+        helper_header(request, lane)
             .json(&body)
             .timeout(Duration::from_secs(5))
             .send()
@@ -565,6 +575,7 @@ impl Bridge {
             self.report_connectors(),
             self.listen_workspace(),
             self.listen(Queue::File),
+            self.listen(Queue::ProjectGit),
             async {
                 if self.claude.is_some() {
                     tokio::join!(self.listen(Queue::Spawn), self.listen(Queue::ClaudeImages));
@@ -589,8 +600,9 @@ impl Bridge {
     }
 }
 
-fn image_helper_header(request: reqwest::RequestBuilder, lane: &Lane) -> reqwest::RequestBuilder {
+fn helper_header(request: reqwest::RequestBuilder, lane: &Lane) -> reqwest::RequestBuilder {
     if lane.path == Queue::ClaudeImages.lane().path { request.header(jobs::CLAUDE_IMAGES_HELPER, "1") }
+    else if lane.query.contains("git=1") { request.header(crate::codex_workspace::BRIDGE_HEADER, "project-git") }
     else { request }
 }
 
@@ -759,7 +771,7 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
     tokio::select! {
         result = crate::shutdown_signal() => result?,
         _ = async {
-            tokio::join!(bridge.listen(Queue::Spawn), async { if bridge.claude.is_some() { bridge.listen(Queue::ClaudeImages).await; } }, bridge.listen(Queue::File), bridge.listen_workspace(), bridge.report_claude_presence(), bridge.report_connectors(), crate::pty::bridge::connect(&bridge.client, &bridge.base), crate::previews::tunnel::connect(&bridge.client, &bridge.base), async {
+            tokio::join!(bridge.listen(Queue::Spawn), async { if bridge.claude.is_some() { bridge.listen(Queue::ClaudeImages).await; } }, bridge.listen(Queue::File), bridge.listen(Queue::ProjectGit), bridge.listen_workspace(), bridge.report_claude_presence(), bridge.report_connectors(), crate::pty::bridge::connect(&bridge.client, &bridge.base), crate::previews::tunnel::connect(&bridge.client, &bridge.base), async {
                 if bridge.codex.is_some() { bridge.listen(Queue::Codex).await; }
             }, async {
                 if bridge.whisper.is_some() { bridge.listen(Queue::Dictation).await; }

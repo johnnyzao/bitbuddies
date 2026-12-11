@@ -407,6 +407,7 @@ pub fn router(state: Arc<App>) -> Router {
             "/api/host/previews/tunnel/{id}",
             get(crate::previews::tunnel::join).post(crate::previews::tunnel::join),
         )
+        .route("/api/project-changes", get(crate::project_changes::get))
         .route("/api/host/files/poll", post(deliveries::poll))
         .route("/api/host/antigravity-pty", get(pty::bridge::upgrade))
         .route(

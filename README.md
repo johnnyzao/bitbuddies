@@ -33,6 +33,7 @@
 | Quero… | Onde ir |
 | --- | --- |
 | Ver quem está a trabalhar ou à espera de mim | [O escritório em ação](#em-ação) |
+| Rever o que mudou num repositório antes de enviar | [Alterações do projeto](#alterações-do-projeto) |
 | Falar com agentes, rever pedidos ou abrir uma página ao lado da conversa | [Centro de chats](#centro-de-chats) |
 | Planear, rever entregas ou coordenar vários agentes | [Salas de trabalho](#salas-de-trabalho) |
 | Copiar o resumo do dia ou passar contexto a outra sessão | [Caderno da Receção](#caderno-da-receção) · [Passar trabalho](#passar-trabalho) |
@@ -69,6 +70,12 @@ Num ecrã pequeno, abre o **Circuito de bits** para escolher um projeto ou um ag
 <p><a href="docs/images/readme/movel.png"><img src="docs/images/readme/movel.png" width="372" alt="Escritório num ecrã estreito, com mapa, projetos e agentes adaptados ao telemóvel." /></a></p>
 
 </details>
+
+### Alterações do projeto
+
+Na placa de uma sala com repositório Git próprio, clica no distintivo das **folhas sobrepostas** para abrir as alterações sem sair do escritório. O número conta ficheiros diferentes, mesmo que o mesmo ficheiro tenha alterações preparadas e por preparar. O painel lê o Git na máquina do projeto, incluindo edições feitas fora do BitBuddies, e funciona com o agente inativo. Filtra o índice lateral por nome ou caminho e mantém o ficheiro selecionado ao alternar entre as duas versões, quando há alterações em ambas.
+
+**Por preparar** compara os ficheiros de trabalho com o índice Git. **No próximo commit** compara o índice com o último commit. **Por enviar** lista os commits à frente da referência remota local, sem fazer fetch. O painel não prepara, grava nem envia alterações.
 
 ## Centro de chats
 

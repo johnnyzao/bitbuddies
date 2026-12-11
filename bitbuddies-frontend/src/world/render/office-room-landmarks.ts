@@ -29,8 +29,23 @@ type View = {
   originX: number;
   originY: number;
   insetTop?: number;
+  insetLeft?: number;
+  insetRight?: number;
+  insetBottom?: number;
 };
 type Reserve = (x: number, y: number, width: number, height: number) => void;
+export type RoomBadgePosition = Rect & { id: string };
+type RoomBadges = { visible: ReadonlySet<string>; place(position: RoomBadgePosition): void };
+
+export function roomBadgePosition(id: string, plate: Rect, view: View): RoomBadgePosition | undefined {
+  const w = 43, h = 26, gap = 4;
+  const left = (view.insetLeft ?? 0) + 4, right = view.width - (view.insetRight ?? 0) - 4;
+  const y = Math.max(plate.y - 2, (view.insetTop ?? 0) + 2);
+  if (y + h > view.height - (view.insetBottom ?? 0) || plate.x + plate.w <= left || plate.x >= right) return;
+  for (const x of [plate.x + plate.w + gap, plate.x - w - gap]) {
+    if (x >= left && x + w <= right) return { id, x, y, w, h };
+  }
+}
 
 const publicNames = new Map([
   [RECEPTION_ID, tr("Reception")],
@@ -51,11 +66,13 @@ export class OfficeRoomLandmarks {
   private readonly headcount = new Map<string, number>();
 
   constructor(
-    private readonly caption: Pick<OfficeRoomCaptions, 'sign' | 'room' | 'core'>,
+    private readonly caption: Pick<OfficeRoomCaptions, 'sign' | 'core'> & {
+      room(...args: Parameters<OfficeRoomCaptions['room']>): Rect | void;
+    },
     private readonly reserve: Reserve,
   ) {}
 
-  render<A extends Landmark>(scene: Scene<A>, view: View): void {
+  render<A extends Landmark>(scene: Scene<A>, view: View, badges?: RoomBadges): void {
     const { now, width, height, scale, zoom, originX, originY, insetTop = 0 } = view;
     const maximum = COL_W * TILE * zoom - 8;
     const stickyMinBottom = Math.max(STICKY_TOP_MARGIN, insetTop) + STICKY_PILL_HEIGHT + STICKY_PILL_GAP;
@@ -97,8 +114,15 @@ export class OfficeRoomLandmarks {
           }
           counted = true;
         }
-        this.caption.room(room.info.name, center, bottom, maximum, room.accounts,
+        const plate = this.caption.room(room.info.name, center, bottom, maximum, room.accounts,
           this.headcount.get(room.id) ?? 0, room.theme.accent, room.lightOn, sticky);
+        if (plate && badges) {
+          const position = roomBadgePosition(room.id, plate, view);
+          if (position) {
+            if (badges.visible.has(room.id)) this.reserve(position.x, position.y, position.w, position.h);
+            badges.place(position);
+          }
+        }
       } else {
         if (zoom >= 1.4 || !publicNames.has(id)) continue;
         const { x, y, w } = layout.rect;

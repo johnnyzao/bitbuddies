@@ -34,6 +34,7 @@ import { DOT_RESIDENT_ID } from './sim/office-dot';
 import type { ReviewDelivery } from './social/gathering';
 import { browserStorage } from './social/wallet';
 import type { WorkTransferPosition } from './render/work-transfer-marker-layout';
+import type { RoomBadgePosition } from './render/office-room-landmarks';
 
 export * from './api';
 export type { WorldDebug } from './debug';
@@ -82,6 +83,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
   receptionDesk: OfficeSurfaceWorld;
   reviewScreen: ReviewScreenWorld;
   trackWorkTransferMarkers(candidates: ReadonlyMap<string, number>, position: (markers: readonly WorkTransferPosition[]) => void): () => void;
+  trackRoomBadges(visible: ReadonlySet<string>, position: (badges: readonly RoomBadgePosition[]) => void): () => void;
   setOfficePlayer(player: OfficePlayer | null): void;
   getOfficePlayerPosition(): OfficePlayerPosition | null;
   focusVisitor(): void;
@@ -105,6 +107,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
   let suspended = false;
   const surfacePositions = new Map<() => Rect | null, (rect: Rect | null) => void>();
   let workTransfer: { candidates: ReadonlyMap<string, number>; position: (markers: readonly WorkTransferPosition[]) => void } | undefined;
+  let roomBadges: { visible: ReadonlySet<string>; position: (badges: readonly RoomBadgePosition[]) => void } | undefined;
   let reviewPending = false;
   const abort = new AbortController();
   let dotView: OfficeDotView | null = null;
@@ -249,8 +252,11 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
       current.renderer.frame(now, dt, options);
       interaction.scanPointer();
       o.onDaylight?.(current.renderer.night);
-      const markers = current.overlay.draw(now, options, interaction.marks(), playback ? undefined : workTransfer?.candidates);
+      const positions: RoomBadgePosition[] = [];
+      const markers = current.overlay.draw(now, options, interaction.marks(), playback ? undefined : workTransfer?.candidates,
+        !playback && roomBadges ? { visible: roomBadges.visible, place: position => positions.push(position) } : undefined);
       workTransfer?.position(markers);
+      roomBadges?.position(positions);
       current.renderer.pruneHeads();
       // Playback never sends positional sound cues.
       if (soundCbs.size && !playback) current.cues.update(now, (c) => soundCbs.forEach((cb) => cb(c)));
@@ -296,6 +302,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
   const selectTimeline = (next: WorldPlayback | null) => {
     playback = next;
     if (playback) workTransfer?.position([]);
+    if (playback) roomBadges?.position([]);
     clock.replayAt = next?.clock() ?? 0;
     pendingSnapshot = null;
     current = scene.selectTimeline(next);
@@ -345,6 +352,14 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
       workTransfer = link;
       return () => {
         if (workTransfer === link) workTransfer = undefined;
+        position([]);
+      };
+    },
+    trackRoomBadges: (visible, position) => {
+      const link = { visible, position };
+      roomBadges = link;
+      return () => {
+        if (roomBadges === link) roomBadges = undefined;
         position([]);
       };
     },
@@ -420,6 +435,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
         frames.pause();
         for (const listener of surfacePositions.values()) listener(null);
         workTransfer?.position([]);
+        roomBadges?.position([]);
         clock.suspend(Date.now());
         interaction.resetHover(true);
         return;
@@ -448,6 +464,8 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
       surfacePositions.clear();
       workTransfer?.position([]);
       workTransfer = undefined;
+      roomBadges?.position([]);
+      roomBadges = undefined;
     },
     get debug() {
       return current.debug;

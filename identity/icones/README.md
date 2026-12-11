@@ -1,5 +1,9 @@
 # Ícones do BitBuddies
 
+## Alterações Git
+
+O utilizador escolheu **Folhas sobrepostas** (opção 3) e o **Índice lateral** (proposta A). A [matriz de 16 × 16](project-diff.json) conserva as duas versões: a folha de trás tem uma linha e a da frente tem duas. Na placa, o desenho fica a 1× em gelo sobre tinta, antes do contador. No cabeçalho, fica a 2× em tinta sobre gelo, ou a 1× no cabeçalho compacto. O estudo foi desenvolvido com GPT-6.2 Astra a partir da grelha dos controlos do BitBuddies.
+
 ## Controlos do inventário
 
 O conjunto inicial do [inventário de controlos](controlos.json) tinha 34 matrizes transparentes de 16 × 16 px e 13 sequências. O GPT‑6.2 Astra trabalhou a partir da identidade Farol atlântico com `pixel-character-art` e `pixel-sprite-animation`. O pedido foi comunicar as funções dos controlos do escritório, começando pelos pares Aproximar/Afastar, Maximizar/Restaurar e Expandir/Recolher. As matrizes BitBuddies foram desenhadas de raiz. [Paleta](../paleta/README.md) · [Elenco de referência](../docs/design/ELENCO-AGENTES.md)

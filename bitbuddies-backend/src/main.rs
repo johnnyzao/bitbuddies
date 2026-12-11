@@ -28,6 +28,7 @@ mod permissions;
 mod personal_executor;
 mod profile_discovery;
 mod project_association;
+mod project_changes;
 mod pty;
 mod previews;
 mod quota;

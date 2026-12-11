@@ -643,12 +643,14 @@ fn decorate(output: &mut HeaderMap, file: &Attachment) {
 pub struct BridgeFiles {
     jobs: Mutex<HashMap<String, Fetch>>,
     pending: tokio::sync::Notify,
+    git_pending: tokio::sync::Notify,
 }
 
 struct Fetch {
     path: PathBuf,
     project: Option<String>,
     compile_sass: bool,
+    git: Option<crate::project_changes::Inspection>,
     sent: bool,
     response: tokio::sync::oneshot::Sender<Option<Vec<u8>>>,
 }
@@ -663,12 +665,22 @@ impl BridgeFiles {
     }
 
     async fn request_project_resource(&self, path: &FsPath, project: Option<&str>, compile_sass: bool) -> Result<Vec<u8>, ApiError> {
+        self.enqueue(path, project, compile_sass, None).await
+    }
+
+    pub(crate) async fn request_git(&self, project: &str, git: crate::project_changes::Inspection) -> Result<Vec<u8>, ApiError> {
+        self.enqueue(FsPath::new(""), Some(project), false, Some(git)).await
+    }
+
+    async fn enqueue(&self, path: &FsPath, project: Option<&str>, compile_sass: bool,
+        git: Option<crate::project_changes::Inspection>) -> Result<Vec<u8>, ApiError> {
+        let is_git = git.is_some();
         let id = crate::office::unique_id();
         let (reply, receive) = tokio::sync::oneshot::channel();
         {
             let mut guard = self.jobs.lock().expect("file bridge");
             guard.retain(|_, job| !job.response.is_closed());
-            if guard.len() >= 6 {
+            if guard.values().filter(|job| job.git.is_some() == is_git).count() >= 6 {
                 return Err(error(
                     StatusCode::TOO_MANY_REQUESTS,
                     "too many requested files",
@@ -680,17 +692,19 @@ impl BridgeFiles {
                     path: path.to_owned(),
                     project: project.map(str::to_owned),
                     compile_sass,
+                    git,
                     sent: false,
                     response: reply,
                 },
             );
         }
-        self.pending.notify_one();
+        self.notify(is_git).notify_one();
         let outcome = tokio::time::timeout(Duration::from_secs(15), receive).await;
         self.jobs.lock().expect("file bridge").remove(&id);
         match outcome {
             Ok(Ok(Some(data))) => Ok(data),
             Ok(_) if compile_sass => Err(error(StatusCode::UNPROCESSABLE_ENTITY, "could not compile preview stylesheet")),
+            Ok(_) if is_git => Err(error(StatusCode::SERVICE_UNAVAILABLE, "Could not read the Git repository")),
             Ok(_) => Err(not_found()),
             Err(_) => Err(error(
                 StatusCode::GATEWAY_TIMEOUT,
@@ -699,13 +713,18 @@ impl BridgeFiles {
         }
     }
 
-    fn take(&self) -> Option<Value> {
+    fn notify(&self, git: bool) -> &tokio::sync::Notify {
+        if git { &self.git_pending } else { &self.pending }
+    }
+
+    fn take(&self, git: bool) -> Option<Value> {
         let mut jobs = self.jobs.lock().expect("file bridge");
         jobs.retain(|_, job| !job.response.is_closed());
-        let (id, item) = jobs.iter_mut().find(|(_, job)| !job.sent)?;
+        let (id, item) = jobs.iter_mut().find(|(_, job)| !job.sent && job.git.is_some() == git)?;
         item.sent = true;
         let mut job = json!({"id":id,"path":item.path,"project":item.project});
         if item.compile_sass { job["compileSass"] = json!(true); }
+        if let Some(inspection) = &item.git { job["git"] = json!(inspection); }
         Some(job)
     }
 }
@@ -713,33 +732,40 @@ impl BridgeFiles {
 #[derive(Deserialize)]
 pub struct FileQuery {
     wait: Option<String>,
+    git: Option<String>,
 }
 
-pub async fn poll(State(state): State<Arc<App>>, Query(query): Query<FileQuery>) -> ApiResult {
-    ensure_terminal(&state)?;
+pub async fn poll(State(state): State<Arc<App>>, remote: Option<axum::Extension<crate::remote::Access>>,
+    headers: HeaderMap, Query(query): Query<FileQuery>) -> ApiResult {
+    let git = query.git.as_deref() == Some("1");
+    if git { crate::api::host_helper_only(&state, remote.is_some(), &headers, "project-git")?; }
+    else { ensure_terminal(&state)?; }
     if !state.config.docker {
         return Err(not_found());
     }
-    let notified = state.bridge_files.pending.notified();
+    let notified = state.bridge_files.notify(git).notified();
     tokio::pin!(notified);
     notified.as_mut().enable();
-    let mut item = state.bridge_files.take();
+    let mut item = state.bridge_files.take(git);
     if item.is_none() && query.wait.as_deref() == Some("1") {
         let _ = tokio::time::timeout(Duration::from_secs(7), notified).await;
-        item = state.bridge_files.take();
+        item = state.bridge_files.take(git);
     }
     Ok(Json(json!({"files":item.into_iter().collect::<Vec<_>>()})))
 }
 
-pub async fn ack(State(state): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
-    ensure_terminal(&state)?;
+pub async fn ack(State(state): State<Arc<App>>, remote: Option<axum::Extension<crate::remote::Access>>,
+    headers: HeaderMap, Query(query): Query<FileQuery>, Json(body): Json<Value>) -> ApiResult {
+    let git = query.git.as_deref() == Some("1");
+    if git { crate::api::host_helper_only(&state, remote.is_some(), &headers, "project-git")?; }
+    else { ensure_terminal(&state)?; }
     if !state.config.docker {
         return Err(not_found());
     }
     let mut jobs = state.bridge_files.jobs.lock().expect("file bridge");
     for result in body["results"].as_array().into_iter().flatten().take(6) {
         let id = str_at(result, "id");
-        if !jobs.get(id).is_some_and(|job| job.sent) {
+        if !jobs.get(id).is_some_and(|job| job.sent && job.git.is_some() == git) {
             continue;
         }
         let Some(job) = jobs.remove(id) else { continue };

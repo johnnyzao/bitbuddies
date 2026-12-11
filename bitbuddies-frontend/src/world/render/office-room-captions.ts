@@ -1,3 +1,5 @@
+import type { Rect } from '../../art/api';
+
 type Ink = { width(font: string, value: string): number; span(font: string, value: string, available: number): string };
 type Lamp = { color: string; provider?: string };
 export type OfficeCaptionFonts = {
@@ -56,7 +58,7 @@ export class OfficeRoomCaptions {
     brush.fillText(value, x, y);
   }
 
-  room(name: string, center: number, bottom: number, limit: number, ids: readonly string[], count: number, accent: string, lit: boolean, sticky = false): void {
+  room(name: string, center: number, bottom: number, limit: number, ids: readonly string[], count: number, accent: string, lit: boolean, sticky = false): Rect {
     const lamps: Lamp[] = [];
     for (const id of ids) {
       const lamp = this.account(id);
@@ -90,6 +92,7 @@ export class OfficeRoomCaptions {
     }
     brush.restore();
     this.reserve(x, y, plate.width, h);
+    return { x, y, w: plate.width, h };
   }
 
   core(name: string, center: number, bottom: number, limit: number): void {

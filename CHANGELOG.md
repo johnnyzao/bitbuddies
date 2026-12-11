@@ -8,6 +8,8 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- As placas das salas com Git mostram o ícone de folhas sobrepostas e o número de ficheiros alterados, mesmo quando o agente está inativo. A janela maior tem um índice lateral por pasta, pesquisa por caminho e diffs com números de linha. Quando um ficheiro tem alterações nos dois estados, podes alternar entre o que está por preparar e o que entra no próximo commit sem perder a seleção.
+
 ## [1.1.0] - 2026-12-11
 
 - **A minha equipa**, nas Definições, guarda funções, modelos e esforço por motor para novas sessões. O editor reutiliza a régua de esforço do Centro de chats e os subagentes continuam a aparecer no Circuito de bits.
