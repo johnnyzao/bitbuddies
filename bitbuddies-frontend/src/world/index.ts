@@ -36,6 +36,7 @@ import type { ReviewDelivery } from './social/gathering';
 import { browserStorage } from './social/wallet';
 import type { WorkTransferPosition } from './render/work-transfer-marker-layout';
 import type { RoomBadgePosition } from './render/office-room-landmarks';
+import { MAILBOX_BOUNDS, type OfficeReleaseMailFrame } from './release-mail-motion';
 
 export * from './api';
 export type { WorldDebug } from './debug';
@@ -82,6 +83,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
   planningComputer: OfficeSurfaceWorld;
   intelligenceTerminal: OfficeSurfaceWorld;
   receptionDesk: OfficeSurfaceWorld;
+  releaseMailbox: Pick<OfficeSurfaceWorld, 'onPosition'> & { show(frame: OfficeReleaseMailFrame | null): void };
   reviewScreen: ReviewScreenWorld;
   trackWorkTransferMarkers(candidates: ReadonlyMap<string, number>, position: (markers: readonly WorkTransferPosition[]) => void): () => void;
   trackRoomBadges(visible: ReadonlySet<string>, position: (badges: readonly RoomBadgePosition[]) => void): () => void;
@@ -111,6 +113,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
   let workTransfer: { candidates: ReadonlyMap<string, number>; position: (markers: readonly WorkTransferPosition[]) => void } | undefined;
   let roomBadges: { visible: ReadonlySet<string>; position: (badges: readonly RoomBadgePosition[]) => void } | undefined;
   let reviewPending = false;
+  let releaseMail: OfficeReleaseMailFrame | null = null;
   const abort = new AbortController();
   let dotView: OfficeDotView | null = null;
   const dotListeners = new Set<() => void>();
@@ -251,6 +254,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
       lens.advance(real, realDt);
       for (const [bounds, listener] of surfacePositions) projectSurface(bounds, listener);
       current.renderer.reviewPending = reviewPending && !playback;
+      current.renderer.releaseMail = playback ? null : releaseMail;
       current.renderer.frame(now, dt, options);
       interaction.scanPointer();
       o.onDaylight?.(current.renderer.night);
@@ -512,6 +516,10 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
       return desk ? { x: (desk.tx + 1.5) * TILE + (desk.dx ?? 0) - 8,
         y: (desk.ty + 1) * TILE + (desk.dy ?? 0) - 26, w: 16, h: 13 } : null;
     }),
+    releaseMailbox: {
+      onPosition: officeSurface(() => releaseMail && !playback ? MAILBOX_BOUNDS : null).onPosition,
+      show(frame) { releaseMail = frame; },
+    },
     reviewScreen: {
       ...officeSurface(() => current.renderer.whiteboardFrameRect(REVIEW_ID)),
       setDeliveries(deliveries) {

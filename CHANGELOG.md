@@ -8,6 +8,10 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- A caixa de correio mostra uma animação quando está vazia, e a carta adapta os retratos e os balões aos temas Dia e Noite.
+
+- O estafeta deixa no Correio da Receção a carta com as novidades de uma versão publicada. A carta pode ser lida na caixa ou pelo atalho da barra do escritório.
+
 
 
 - Nas ruas abertas por convite, o movimento deixa de fazer pequenas pausas entre respostas do servidor. A posição dos outros bonecos acompanha o intervalo real das atualizações.

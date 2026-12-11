@@ -2569,5 +2569,20 @@
   "Loading team settings…": "Chargement des réglages de l’équipe…",
   "Loading models…": "Chargement des modèles…",
   "Could not load this engine’s models.": "Impossible de charger les modèles de ce moteur.",
-  "Apply": "Appliquer"
+  "Apply": "Appliquer",
+  "Release mail": "Courrier de la réception",
+  "Release mailbox": "Boîte aux lettres de la réception",
+  "Release notes": "Notes de version",
+  "Read later": "Plus tard",
+  "Mark as read": "Marquer comme lu",
+  "How to update": "Comment mettre à jour",
+  "Installed version": "Version installée",
+  "Published version": "Version publiée",
+  "New release in the mailbox": "Nouvelle version dans la boîte aux lettres",
+  "Version {0} arrived": "La {0} est arrivée",
+  "A new BitBuddies version is ready.": "Une nouvelle version de BitBuddies est disponible.",
+  "The release notes tell you what changed.": "Consulte les notes de version pour découvrir les changements.",
+  "Example release.": "Version de démonstration.",
+  "Empty mailbox": "Boîte aux lettres vide",
+  "The courier is on the way.": "Le coursier est en route."
 }

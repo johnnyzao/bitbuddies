@@ -68,6 +68,7 @@ import { connectOfficePreferences, PREFS_KEY, safeLocalStorage } from './prefs';
 import { ProjectIcons } from './project-icons';
 import { SettingsDialog } from './settings';
 import { ReceptionNotebook } from './reception-notebook';
+import { ReleaseMail } from './release-mail';
 import { Sidebar } from './sidebar';
 import { SoundControl } from './sound';
 import { TERMINAL_UNAVAILABLE_HINT, TerminalPanel } from './terminal';
@@ -466,6 +467,8 @@ function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fr
     else terminal.openSession({ account: note.account, sessionId: note.sessionId, project: note.project, projectDir: '', lastAt: note.at, size: 0, open: false });
   });
   topbar.addPanelButton(notebook.button, tr('Reception notebook'), true);
+  const releaseMail = windowed ? undefined : new ReleaseMail(ctx, world.releaseMailbox);
+  if (releaseMail) topbar.addQuickAction(releaseMail.button);
   const link = typeof location === 'undefined' || windowed ? undefined : officeLink(new URL(location.href));
   if (link) {
     openOfficeLink(link.intent, {
@@ -495,10 +498,10 @@ function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fr
     drawer: { ctx, terminal, pty, goals },
     settings: { ctx, notifier, sound },
     timelapse, history, terminal, router, day, deliveries,
-    elements: [...(transferMarkers ? [transferMarkers.el] : []), timelapse.vignette, terminal.el, pty.el, timelapse.el, timelapse.badge, ...ambient.elements,
+    elements: [...(transferMarkers ? [transferMarkers.el] : []), timelapse.vignette, terminal.el, pty.el, timelapse.el, timelapse.badge, ...ambient.elements, ...(releaseMail ? [releaseMail.el] : []),
       history.el, deliveries.el, goals.el, notebook.el, renamer.el, ambient.startup.el],
     components: [...(transferMarkers ? [transferMarkers] : []), goals, terminal, pty, history, deliveries, notebook, ambient.notices, ...ambient.repaint,
-      notifier, ambient.startup, timelapse, sound, day, ambient.releaseNotice],
+      notifier, ambient.startup, timelapse, sound, day, ...(releaseMail ? [releaseMail] : [])],
     renderNotices: () => { notifier.render(); ambient.notices.render(); },
   };
 }

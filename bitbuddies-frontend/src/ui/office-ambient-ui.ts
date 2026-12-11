@@ -3,11 +3,9 @@ import { HoverTip } from './hovertip';
 import { ConnectionBanner, EmptyState, Splash } from './overlays';
 import { Toasts } from './toasts';
 import { UpdateBanner } from './update';
-import { UpdateToaster } from './version';
 
 export function officeAmbientUi(ctx: UiContext, demoHref: () => string) {
   const notices = new Toasts(ctx);
-  const releaseNotice = new UpdateToaster(ctx, notice => notices.push(notice));
   const reconnect = new ConnectionBanner(ctx);
   const release = new UpdateBanner(ctx.store);
   const vacant = new EmptyState(ctx, demoHref);
@@ -18,6 +16,5 @@ export function officeAmbientUi(ctx: UiContext, demoHref: () => string) {
     startup,
     notices,
     repaint: [vacant, reconnect, tooltip],
-    releaseNotice,
   };
 }

@@ -33,6 +33,12 @@ A coleção de mobiliário amplia esse trabalho com 46 peças desenhadas pelo GP
 
 O sprite do Caderno da Receção tem cinco fotogramas de 16 × 13 px. A capa verde-petróleo e a fita dourada foram desenhadas na grelha do cenário para a prévia aprovada. A pose aberta conserva as páginas creme do [livro do balcão original](../../assets/workspace/concept/catalogo/mobiliario-astra-comum.js). A sequência abre ao carregar no caderno e é invertida ao fechar as notas. O ponto de exclamação indica apenas uma decisão pendente. [Atlas do caderno](../../../bitbuddies-frontend/src/ui/assets/reception-notebook.png)
 
+### Correio da Receção
+
+Na proposta aprovada, o estafeta chega num Citroën Saxo da frota do jogo. Trava depois da passadeira, alinha o perfil com o lancil e abre a porta na direção do passeio. A marcha e o gesto de entrega usam as poses humanas do escritório. A caixa de 28 × 34 px fica fora da largura transitável. O seu aviso usa uma linha vermelha pelos píxeis exteriores da silhueta e o triângulo do catálogo de ícones. O Gelo e o INKEDJAPAN++ apresentam a carta com os recortes do primeiro fotograma do atlas da marca, de acordo com a direção revista com Astra.
+
+A caixa recebe a versão publicada indicada pelo servidor. O lembrete volta a entregar a mesma carta, com um intervalo de pelo menos 24 horas. Ler ou guardar para mais tarde desliga o aviso da publicação atual. O atalho da barra abre a carta quando a caixa está fora da câmara. [Movimento](../../../bitbuddies-frontend/src/world/release-mail-motion.ts) · [Sprite da caixa](../../../bitbuddies-frontend/src/art/release-mailbox.svg)
+
 ### Jardim do Farol
 
 O utilizador aprovou a variante Com rua para a planta Estúdio do seu escritório. O jardim prolonga-se por trás da barra superior e da Doca translúcidas. O caminho de lioz liga o passeio ao corredor pela porta poente. LaFerrari, Porsche 911 GT3 RS e Lamborghini Aventador SVJ circulam em duas faixas, com os sprites de perfil aprovados e desenhados pelo GPT-6.2 Astra. [Prévia do Jardim](../../escritorio/exterior/) · [Prancha dos carros](../../escritorio/exterior/carros.html)

@@ -119,7 +119,7 @@ export class TopBar implements UiComponent {
       dotButton.setAttribute('aria-haspopup', 'dialog');
       dotButton.setAttribute('aria-controls', dotSettings.el.id);
     }
-    this.version = owner ? attachVersionChip(owner.ctx, this.settingsBtn) : undefined;
+    this.version = owner ? attachVersionChip(owner.ctx) : undefined;
     const status = h('div', { class: 'ui-topbar__status' }, this.connection.el, this.version?.el, this.connection.demo);
     this.visitorFocus = iconButton(ICONS.center, tr("Center on my avatar (C)"), () => this.focusVisitor());
     const viewGroup = h(
@@ -342,6 +342,10 @@ export class TopBar implements UiComponent {
     return false;
   }
 
+  addQuickAction(button: HTMLElement): void {
+    this.toolsButton.parentElement?.before(button);
+  }
+
   /** Keep the chat entry first, even as the office mounts additional tools. */
   addPanelButton(btn: HTMLElement, label: string, popup = false): void {
     this.labelTool(btn, label);
@@ -361,7 +365,6 @@ export class TopBar implements UiComponent {
 
     this.usage?.render();
     this.version?.render();
-    this.toolsButton.classList.toggle('has-update', this.settingsBtn.classList.contains('has-update'));
     if (this.intelligence) {
       setHidden(this.intelligence.button, store.replaying);
       this.intelligence.render();

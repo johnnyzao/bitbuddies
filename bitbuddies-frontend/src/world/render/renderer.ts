@@ -54,13 +54,16 @@ import { officeBoardFrame, officePlaqueTextRect, paintOfficePlaque } from './off
 import { OfficeHeadStamps, sampleOfficePose } from './office-actor-stamps';
 import { officeActorFrame, officeFixturesInView } from './office-frame-admissions';
 import { litSeasonalRooms } from './office-finish-pass';
+import { MAILBOX_BOUNDS, MAILBOX_FOOT, releaseCarAt, releaseCourierAt, type OfficeReleaseMailFrame } from '../release-mail-motion';
+import { paintReleaseCar, paintReleaseCourier, paintReleaseMailAlert, paintReleaseMailbox } from './office-release-mail';
 
 type OfficeDraw =
   | { layer: 'furniture' | 'foreground'; fixture: FurnVis; area: AreaVis; scale: number }
   | { layer: 'person'; actor: Character }
   | { layer: 'pet'; pet: OfficePet }
   | { layer: 'street'; prop: ExteriorProp; alpha: number }
-  | { layer: 'vehicle'; car: Car };
+  | { layer: 'vehicle'; car: Car }
+  | { layer: 'mail'; paint: () => void };
 
 interface Car {
   x: number;
@@ -282,6 +285,8 @@ export class Renderer {
 
   // =================================================================== frame
 
+  releaseMail: OfficeReleaseMailFrame | null = null;
+
   frame(now: number, dt: number, opts: WorldOptions): void {
     const { ctx, camera } = this;
     this.mirrorSubjects.begin(this.sim.chars.values());
@@ -393,6 +398,22 @@ export class Renderer {
         this.depth.put(car.y, 'vehicle', { layer: 'vehicle', car });
       }
     }
+    const mail = this.releaseMail;
+    const box = MAILBOX_BOUNDS;
+    const mailboxVisible = !!mail && visible(box.x, box.y, box.w, box.h);
+    if (mailboxVisible) this.depth.put(MAILBOX_FOOT.y, 'street', { layer: 'mail', paint: () => paintReleaseMailbox(ctx) });
+    if (mail?.tripAt != null) {
+      const age = now - mail.tripAt;
+      const courier = releaseCourierAt(age);
+      if (courier && visible(courier.x - 26, courier.y - 36, 52, 40)) {
+        this.depth.put(Math.round(courier.y), 'person', { layer: 'mail', paint: () => paintReleaseCourier(ctx, this.art, courier, age) });
+      }
+      const car = releaseCarAt(age);
+      const image = this.carImages[3];
+      if (car && image && visible(car.x - CAR_WIDTH / 2, car.y - CAR_TIRE_Y - 15, CAR_WIDTH, CAR_HEIGHT + 15)) {
+        this.depth.put(Math.round(car.y), 'vehicle', { layer: 'mail', paint: () => paintReleaseCar(ctx, image, car, CAR_TIRE_Y) });
+      }
+    }
     this.headStamps.begin();
     this.depth.paint(command => {
       switch (command.layer) {
@@ -404,6 +425,7 @@ export class Renderer {
         case 'pet': paintOfficePet(ctx, this.art, command.pet, now); return;
         case 'street': this.drawProp(command.prop, command.alpha, now); return;
         case 'vehicle': this.drawCar(command.car); return;
+        case 'mail': command.paint(); return;
       }
     });
     paintOfficeDotPass(ctx, this.sim.dot.pass, now);
@@ -412,6 +434,7 @@ export class Renderer {
     this.paintParticles(this.particles, view, now);
     this.drawLighting(now, view);
     this.night = this.lighting.night;
+    if (mailboxVisible && mail?.unreadAt != null) paintReleaseMailAlert(ctx, Math.max(0, now - mail.unreadAt));
 
     // Before the status glyphs, paint the sources that can still be read through the night tint.
     for (const { area, light } of litSeasonalRooms(this.theme, roomsOnScreen, now)) {

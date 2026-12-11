@@ -1,15 +1,13 @@
-import type { Notice } from '../../../shared/types';
 import type { UiComponent, UiContext } from './context';
 import { h, setAttr, setHidden, setText, setTitle } from './dom';
 import { ICONS } from './icons';
-import { safeLocalStorage } from './prefs';
-import { releaseBadge, ReleaseNotices, versionInfo } from './release-state';
+import { versionChipTitle, versionInfo } from './release-state';
 import { mountAboutReleaseView, ReleaseProbe } from './about-release-view';
 import { tr } from '../../../shared/i18n';
 
 export { safeGithubUrl, UPDATE_SEEN_KEY, updateStatusLine, versionChipTitle, versionInfo, type UpdateTone } from './release-state';
 
-export function attachVersionChip(ctx: UiContext, preferences: HTMLElement): UiComponent & { el: HTMLButtonElement } {
+export function attachVersionChip(ctx: UiContext): UiComponent & { el: HTMLButtonElement } {
   const caption = h('span', { class: 'ui-version__text' });
   const arrow = h('span', { class: 'ui-version__icon', attrs: { 'aria-hidden': 'true' } });
   arrow.innerHTML = ICONS.arrowDown;
@@ -22,33 +20,12 @@ export function attachVersionChip(ctx: UiContext, preferences: HTMLElement): UiC
   return {
     el,
     render() {
-      const state = releaseBadge(ctx.store.liveSnapshot, ctx.now());
-      const hasUpgrade = state.kind === 'upgrade';
-      preferences.classList.toggle('has-update', hasUpgrade);
-      describe(preferences, hasUpgrade ? tr("Settings (new version available)") : tr("Preferences"));
-      setHidden(el, state.kind === 'absent');
-      el.classList.toggle('is-new', hasUpgrade);
-      setText(caption, state.kind === 'absent' ? '' : state.caption);
-      describe(el, state.kind === 'absent' ? '' : state.description);
+      const reading = versionInfo(ctx.store.liveSnapshot);
+      setHidden(el, !reading);
+      setText(caption, reading ? 'v' + reading.version : '');
+      describe(el, reading ? versionChipTitle(reading.version, reading.updates, ctx.now()) : '');
     },
   };
-}
-
-/** Warn (once per version in this browser) when a new version appears. */
-export class UpdateToaster implements UiComponent {
-  constructor(
-    private ctx: UiContext,
-    private push: (n: Notice) => void,
-  ) {}
-
-  private readonly notices = new ReleaseNotices();
-
-  render(): void {
-    if (this.ctx.store.connection !== 'open') return;
-    const s = versionInfo(this.ctx.store.liveSnapshot)?.updates;
-    if (!s?.available || !s.latest || !this.notices.take(s.latest, safeLocalStorage())) return;
-    this.push({ id: `update:${s.latest}`, level: 'success', text: tr("New BitBuddies version: v{0}. See what's new and how to update in Settings › About.", [s.latest]), at: this.ctx.now() });
-  }
 }
 
 export class AboutGroup {
