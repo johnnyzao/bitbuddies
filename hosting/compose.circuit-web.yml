@@ -1,0 +1,34 @@
+services:
+  circuit-web:
+    build:
+      context: ..
+      dockerfile: circuit/Dockerfile
+    entrypoint: ["node", "/app/circuit/web-host.mjs"]
+    environment:
+      BITBUDDIES_CIRCUIT_HUB_ORIGIN: "${BITBUDDIES_CIRCUIT_HUB_ORIGIN:?Set the public HTTPS origin}"
+      BITBUDDIES_CIRCUIT_GOOGLE_CLIENT_ID: "${BITBUDDIES_CIRCUIT_GOOGLE_CLIENT_ID:?Set the web OAuth client ID}"
+      BITBUDDIES_CIRCUIT_GOOGLE_CLIENT_SECRET: "${BITBUDDIES_CIRCUIT_GOOGLE_CLIENT_SECRET:?Set the web OAuth client secret}"
+      BITBUDDIES_CIRCUIT_HUB_BIND: "0.0.0.0"
+      BITBUDDIES_CIRCUIT_HUB_PORT: "5920"
+      BITBUDDIES_CIRCUIT_HOSTING_DATA: "/data"
+    ports:
+      - "127.0.0.1:${BITBUDDIES_CIRCUIT_HUB_PORT:-5920}:5920"
+    volumes:
+      - circuit-web-state:/data
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "const req=require('node:http').get('http://127.0.0.1:5920/health',{headers:{Host:new URL(process.env.BITBUDDIES_CIRCUIT_HUB_ORIGIN).host},timeout:3000},res=>{res.resume();process.exitCode=res.statusCode===200?0:1});req.on('timeout',()=>req.destroy());req.on('error',()=>{process.exitCode=1})"
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      start_interval: 2s
+volumes:
+  circuit-web-state:

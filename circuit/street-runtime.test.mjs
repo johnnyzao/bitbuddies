@@ -13,6 +13,27 @@ for (const file of ['layout.js', 'environment-layout.js', 'blocks-layout.js']) {
 }
 const network = context.window.CircuitNetwork;
 
+test('hosted street movement continues through ordinary relay delays and preserves the authority step limit', () => {
+  runInContext(readFileSync(new URL('./scene/circuit.js', import.meta.url), 'utf8'), context);
+  const hosted = context.window.CircuitScene.timing(true);
+  const local = context.window.CircuitScene.timing(false);
+  for (const latency of [159, 211, 269]) {
+    assert.ok(latency + hosted.pollDelay(true, latency) <= 1000 * hosted.movementWindow);
+  }
+  assert.ok(hosted.movementWindow * 96 < 32);
+  assert.equal(hosted.pollDelay(true, 159), 41);
+  assert.equal(local.pollDelay(true, 159), 80);
+  assert.equal(hosted.pollDelay(false, 159), 441);
+  assert.equal(hosted.peerDuration(282), 282);
+  assert.equal(hosted.peerDuration(1000), 320);
+  assert.equal(local.peerDuration(282), 200);
+  assert.equal(hosted.retainSnapshot(true, 500), true);
+  assert.equal(hosted.retainSnapshot(true, 1999), true);
+  assert.equal(hosted.retainSnapshot(true, 2000), false);
+  assert.equal(hosted.retainSnapshot(false, 500), false);
+  assert.equal(local.retainSnapshot(true, 500), false);
+});
+
 test('street routes reach every available door at each expansion without clipping', () => {
   let level = 0;
   const { width, height, start } = network.all.layout;

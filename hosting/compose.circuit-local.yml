@@ -1,0 +1,30 @@
+services:
+  circuit-local:
+    build:
+      context: ..
+      dockerfile: circuit/Dockerfile
+    entrypoint: ["node", "/app/circuit/local-street-host.mjs"]
+    environment:
+      BITBUDDIES_CIRCUIT_RELAY_ORIGIN: "${BITBUDDIES_CIRCUIT_RELAY_ORIGIN:?Set the public Circuit HTTPS origin}"
+      BITBUDDIES_CIRCUIT_LAUNCHER_BIND: "0.0.0.0"
+      BITBUDDIES_CIRCUIT_LOCAL_STREETS: "/data"
+    ports:
+      - "127.0.0.1:5921:5921"
+    volumes:
+      - circuit-local-state:/data
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5921/',{signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+volumes:
+  circuit-local-state:

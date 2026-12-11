@@ -1,7 +1,6 @@
 use crate::{
     api::{ApiError, App, error, not_found},
     host_tls,
-    office::atomic_json,
     remote,
 };
 use axum::{
@@ -11,7 +10,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    fs, io,
+    io,
     net::{Ipv4Addr, SocketAddr},
     path::Path,
     sync::Arc,
@@ -33,19 +32,16 @@ const REPLY_LIMIT: usize = 256 * 1024;
 pub(crate) struct Circuit {
     client: reqwest::Client,
     url: reqwest::Url,
-    base_url: String,
-    local_ca: bool,
     credential: Option<String>,
     account: account::LocalAccount,
     inflight: Semaphore,
     protocol: OnceCell<()>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LocalBridge {
     url: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
     token: Option<String>,
     #[serde(default)]
     local_ca: bool,
@@ -71,15 +67,15 @@ impl Health {
 
 impl Circuit {
     pub(crate) fn load(data: &Path) -> io::Result<Option<Self>> {
-        let url = std::env::var("BITBUDDIES_CIRCUIT_URL")
+        let url = crate::config::setting("BITBUDDIES_CIRCUIT_URL")
             .ok()
             .filter(|value| !value.is_empty());
         let invalid = || io::Error::other("Invalid Circuit pilot configuration");
-        let token = std::env::var("BITBUDDIES_CIRCUIT_TOKEN")
+        let token = crate::config::setting("BITBUDDIES_CIRCUIT_TOKEN")
             .ok()
             .filter(|value| !value.is_empty());
         let token_file =
-            std::env::var_os("BITBUDDIES_CIRCUIT_TOKEN_FILE").filter(|value| !value.is_empty());
+            crate::config::setting_os("BITBUDDIES_CIRCUIT_TOKEN_FILE").filter(|value| !value.is_empty());
         let (url, credential, local_ca) = match (url, token, token_file) {
             (None, None, None) => match std::fs::read(data.join("circuit-bridge.json")) {
                 Ok(bytes) if bytes.len() <= 4096 => {
@@ -128,20 +124,18 @@ impl Circuit {
                 .tls_built_in_root_certs(false)
                 .add_root_certificate(ca);
         }
-        let base_url = origin_of(&url);
         let client = builder.build().map_err(io::Error::other)?;
         Ok(Some(Self {
             account: account::LocalAccount::load(data, &url)?,
             client,
             url,
-            base_url,
-            local_ca,
             credential,
             inflight: Semaphore::new(1),
             protocol: OnceCell::new(),
         }))
     }
 
+    #[cfg(test)]
     fn from_remote_url(data: &Path, raw_url: &str) -> io::Result<Self> {
         let invalid = || io::Error::other("Invalid Circuit server URL");
         let url = frame_url(raw_url).ok_or_else(invalid)?;
@@ -155,13 +149,10 @@ impl Circuit {
             .timeout(Duration::from_secs(6))
             .build()
             .map_err(io::Error::other)?;
-        let base_url = origin_of(&url);
         Ok(Self {
             account: account::LocalAccount::load(data, &url)?,
             client,
             url,
-            base_url,
-            local_ca: false,
             credential: None,
             inflight: Semaphore::new(1),
             protocol: OnceCell::new(),
@@ -210,15 +201,6 @@ fn loopback_url(url: &reqwest::Url) -> bool {
     url.host_str()
         .and_then(|host| host.parse::<Ipv4Addr>().ok())
         .is_some_and(|ip| ip.is_loopback())
-}
-
-fn origin_of(url: &reqwest::Url) -> String {
-    let mut out = format!("{}://{}", url.scheme(), url.host_str().unwrap_or_default());
-    if let Some(port) = url.port() {
-        out.push(':');
-        out.push_str(&port.to_string());
-    }
-    out
 }
 
 fn valid_token(value: &str) -> bool {
@@ -437,55 +419,20 @@ fn local_circuit(
         .ok_or_else(not_found)
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct HostPublicInfo {
-    url: String,
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ConfigView {
     configured: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    url: Option<String>,
-    local_ca: bool,
-    managed_by_env: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    host_public_url: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct SetConfig {
-    url: String,
-}
-
-fn host_public_url(data: &Path) -> Option<String> {
-    let bytes = fs::read(data.join("circuit-host-public.json")).ok()?;
-    let info: HostPublicInfo = serde_json::from_slice(&bytes).ok()?;
-    let parsed = frame_url(&info.url)?;
-    if parsed.scheme() == "https" {
-        Some(origin_of(&parsed))
-    } else {
-        None
-    }
-}
-
-fn env_configured() -> bool {
-    std::env::var("BITBUDDIES_CIRCUIT_URL")
-        .ok()
-        .is_some_and(|v| !v.is_empty())
+    hosting_url: Option<String>,
 }
 
 fn config_view(app: &App) -> ConfigView {
     let current = app.circuit.read().expect("circuit lock").clone();
     ConfigView {
         configured: current.is_some(),
-        url: current.as_ref().map(|c| c.base_url.clone()),
-        local_ca: current.as_ref().is_some_and(|c| c.local_ca),
-        managed_by_env: env_configured(),
-        host_public_url: host_public_url(&app.config.data),
+        hosting_url: (crate::config::setting("BITBUDDIES_CIRCUIT_LOCAL_HOST").ok().as_deref() == Some("1"))
+            .then(|| "http://127.0.0.1:5921/".into()),
     }
 }
 
@@ -496,58 +443,6 @@ pub(crate) async fn get_config(
     headers: HeaderMap,
 ) -> Result<Json<ConfigView>, ApiError> {
     require_local_request(&app, address, remote, &headers, true)?;
-    Ok(Json(config_view(&app)))
-}
-
-pub(crate) async fn set_config(
-    State(app): State<Arc<App>>,
-    address: Option<Extension<ConnectInfo<SocketAddr>>>,
-    remote: Option<Extension<remote::Access>>,
-    headers: HeaderMap,
-    Json(body): Json<SetConfig>,
-) -> Result<Json<ConfigView>, ApiError> {
-    if remote.is_some() {
-        return Err(error(StatusCode::FORBIDDEN, "circuit_account_on_host_only"));
-    }
-    require_local_request(&app, address, remote, &headers, false)?;
-    if env_configured() {
-        return Err(error(StatusCode::CONFLICT, "circuit_managed_by_env"));
-    }
-    let circuit = Circuit::from_remote_url(&app.config.data, &body.url)
-        .map_err(|_| error(StatusCode::BAD_REQUEST, "circuit_invalid_url"))?;
-    circuit.ensure_protocol().await?;
-    let bridge = LocalBridge {
-        url: circuit.base_url.clone(),
-        token: None,
-        local_ca: false,
-    };
-    let payload = serde_json::to_value(&bridge)
-        .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "circuit_config_storage"))?;
-    atomic_json(&app.config.data.join("circuit-bridge.json"), &payload)
-        .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "circuit_config_storage"))?;
-    *app.circuit.write().expect("circuit lock") = Some(Arc::new(circuit));
-    Ok(Json(config_view(&app)))
-}
-
-pub(crate) async fn delete_config(
-    State(app): State<Arc<App>>,
-    address: Option<Extension<ConnectInfo<SocketAddr>>>,
-    remote: Option<Extension<remote::Access>>,
-    headers: HeaderMap,
-) -> Result<Json<ConfigView>, ApiError> {
-    if remote.is_some() {
-        return Err(error(StatusCode::FORBIDDEN, "circuit_account_on_host_only"));
-    }
-    require_local_request(&app, address, remote, &headers, false)?;
-    if env_configured() {
-        return Err(error(StatusCode::CONFLICT, "circuit_managed_by_env"));
-    }
-    match fs::remove_file(app.config.data.join("circuit-bridge.json")) {
-        Ok(()) => {}
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-        Err(_) => return Err(error(StatusCode::INTERNAL_SERVER_ERROR, "circuit_config_storage")),
-    }
-    *app.circuit.write().expect("circuit lock") = None;
     Ok(Json(config_view(&app)))
 }
 

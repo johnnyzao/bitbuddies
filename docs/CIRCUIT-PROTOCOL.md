@@ -2,6 +2,10 @@
 
 Este documento define a interface entre o backend local BitBuddies e a autoridade Circuit. O navegador usa apenas as rotas locais `/api/circuit/*`. O backend guarda as credenciais na área privada, associa-as à origem que as emitiu e nunca as envia ao navegador. A autoridade não recebe snapshots privados do escritório, código, conversas, terminais, IDs de sessão nem caminhos locais.
 
+O alojamento através de convite web é uma superfície separada, descrita em [Alojar servidor](CIRCUIT-ALOJAR-SERVIDOR.md). O relay não executa o motor da rua. O anfitrião prepara uma credencial aleatória e entrega ao browser só o identificador de emparelhamento derivado dela. O dono autentica-se no portal e confirma a abertura antes de o relay aceitar a ligação desse anfitrião. O convite público só fica disponível depois da primeira ligação autenticada do anfitrião.
+
+O anfitrião usa pedidos de saída para `POST /api/circuit/relay/poll` e `POST /api/circuit/relay/close`. O relay encaminha apenas frames de movimento e o perfil mínimo `{id,name,appearance?}`. A resposta do anfitrião é reduzida novamente aos campos de presença da rua, sem visitas, comandos de escritório ou dados de conta. A ligação do anfitrião é independente do cookie do browser e perde validade se a máquina deixar de responder.
+
 ## Descoberta e compatibilidade
 
 `GET /health` é público e não precisa de credencial. A autoridade v1 responde `200` com `Content-Type: application/json` e os seguintes campos obrigatórios:

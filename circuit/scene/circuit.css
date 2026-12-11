@@ -57,15 +57,8 @@
 .street-server-panel h2{margin:0}
 .street-server-panel p{margin:8px 0 0}
 .street-server-panel p:empty{display:none}
-.street-server-address{display:grid;gap:4px;margin-top:12px}
-.street-server-address label{font-weight:650}
-.street-server-address input{width:100%;min-width:0;min-height:32px;padding:4px 8px;
-  color:var(--ink);background:var(--bg);border:1px solid var(--border);font:inherit}
-.street-server-address input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .street-server-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.street-server-address .street-server-actions{margin-top:0}
 .street-server-actions input{flex:1 1 11rem}
-.street-server-note{color:var(--muted)}
 .circuit-login{display:grid;align-content:center;gap:14px;min-height:100dvh;width:min(100%,440px)}
 .circuit-account{display:grid;gap:12px;padding:20px;background:var(--panel);border:1px solid var(--border)}
 .circuit-account h1{margin:0;font:500 28px/1 Pixelify,monospace}

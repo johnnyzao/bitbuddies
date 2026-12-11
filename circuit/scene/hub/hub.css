@@ -1,0 +1,31 @@
+.hosting-shell {
+  min-height: 100dvh;
+  width: min(100% - 2rem, 42rem);
+  margin: 0 auto;
+  padding-bottom: 2rem;
+}
+.hosting-bar, .hosting-actions, .hosting-avatar {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+.hosting-bar { justify-content: space-between; padding: 1.25rem 0; }
+.hosting-bar a { color: inherit; text-decoration: none; }
+.hosting-shell .hosting-card { margin: 0; width: auto; max-width: none; }
+.account-topbar a.brand-lockup { color: inherit; text-decoration: none; }
+.hosting-card .account-title { margin: .55rem 0; }
+.hosting-card [hidden] { display: none; }
+.hosting-card a.btn-primary { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.hosting-card a.btn-primary[hidden] { display: none; }
+.hosting-card input, .hosting-card select { max-width: 100%; }
+.hosting-card .account-description { margin-bottom: 1rem; }
+.hosting-card details { margin-top: 1.3rem; padding-top: .9rem; border-top: 1px solid var(--bb-structure-soft); }
+.hosting-account-actions { margin-top: 1rem; }
+.hosting-card #hosting-join { width: 100%; margin-bottom: .85rem; }
+.hosting-card #hosting-street { margin: .5rem 0 0; font-family: var(--bb-font-title); font-size: 1.15rem; }
+.hosting-card summary { cursor: pointer; font-family: var(--bb-font-title); font-size: 1.2rem; }
+.hosting-actions > * { flex: 1 1 9rem; }
+.hosting-colors { display: grid; gap: .4rem; }
+.hosting-colors label { display: flex; align-items: center; gap: .7rem; justify-content: space-between; }
+.hosting-avatar canvas { border: 1px solid var(--bb-structure); background: var(--bb-surface); image-rendering: pixelated; }

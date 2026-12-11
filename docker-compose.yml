@@ -28,6 +28,7 @@ services:
     environment:
       BITBUDDIES_DOCKER_PORT: ${BITBUDDIES_PORT:-4747}
       BITBUDDIES_ALLOWED_HOSTS: ${BITBUDDIES_ALLOWED_HOSTS:-}
+      BITBUDDIES_CIRCUIT_LOCAL_HOST: ${BITBUDDIES_CIRCUIT_LOCAL_HOST:-}
       BITBUDDIES_DEMO: ${BITBUDDIES_DEMO:-}
       # Match the published port binding. Session controls require a loopback binding.
       BITBUDDIES_BIND: ${BITBUDDIES_BIND:-127.0.0.1}
@@ -66,6 +67,31 @@ services:
       - no-new-privileges:true
     # Use a minimal init process to forward signals and reap children.
     init: true
+
+  circuit-local:
+    profiles: [circuit-hosting]
+    build:
+      context: .
+      dockerfile: circuit/Dockerfile
+    entrypoint: ["node", "/app/circuit/local-street-host.mjs"]
+    environment:
+      BITBUDDIES_CIRCUIT_RELAY_ORIGIN: ${BITBUDDIES_CIRCUIT_RELAY_ORIGIN:-}
+      BITBUDDIES_CIRCUIT_LAUNCHER_BIND: "0.0.0.0"
+      BITBUDDIES_CIRCUIT_LOCAL_STREETS: /data
+    ports:
+      - "127.0.0.1:5921:5921"
+    volumes:
+      - circuit-local-state:/data
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5921/',{signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
 
   bitbuddies-circuit:
     profiles:
@@ -141,3 +167,4 @@ services:
 
 volumes:
   bitbuddies-data:
+  circuit-local-state:

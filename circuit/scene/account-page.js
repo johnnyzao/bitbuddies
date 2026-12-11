@@ -19,9 +19,13 @@
 
   const returning = callback ? flow?.returning === true : query.get('from') === 'office';
   const inApp = callback ? flow?.inApp === true : query.get('view') === 'app';
+  const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+  const ownerSetup = loopback && !remoteOffice && inApp
+    && (callback ? flow?.ownerSetup === true : query.get('intent') === 'owner');
   const pageUrl = page => {
     if (remoteOffice) return page ? '/circuit/login/' : '/';
     if (!inApp) return api.pageUrl(page, returning);
+    if (ownerSetup) return page ? api.pageUrl(page, false) + '?view=app&intent=owner' : '/';
     return page ? api.pageUrl(page, false) + '?view=app' : '/?view=circuit';
   };
 
@@ -61,37 +65,16 @@
   switchPage.href = pageUrl(mode === 'register' ? 'login' : 'register');
 
   (switchWrap || switchPage).insertAdjacentHTML('beforebegin', `
-    <div id="circuit-server-bar" class="circuit-server-bar" hidden>
-      <div class="circuit-server-bar__info">
-        <span class="circuit-server-bar__label">Servidor Circuit</span>
-        <span id="circuit-server-url" class="circuit-server-bar__url"></span>
-      </div>
-      <div class="circuit-server-bar__actions">
-        <button type="button" id="circuit-server-change" class="circuit-server-mini">Mudar</button>
-      </div>
+    <div id="circuit-invite-welcome" class="account-form" hidden>
+      <button type="button" class="btn-primary" id="circuit-invite-open" aria-expanded="false" aria-controls="circuit-invite-form">Entrar por convite</button>
+      <form id="circuit-invite-form" class="account-form" hidden novalidate>
+        <label for="circuit-invite-input" class="field-label">Link de convite</label>
+        <input id="circuit-invite-input" class="text-input" type="url" autocomplete="off" spellcheck="false" required>
+        <label id="circuit-invite-look-option" hidden><input id="circuit-invite-look" type="checkbox" checked> Levar o meu boneco local</label>
+        <button type="submit" class="btn-primary">Abrir convite</button>
+      </form>
     </div>
-
-    <div id="circuit-host-share" class="circuit-host-share" hidden>
-      <div class="circuit-host-share__row">
-        <span class="circuit-host-share__badge">Host público ativo</span>
-        <button type="button" id="circuit-host-copy" class="circuit-server-mini circuit-server-mini--accent">Copiar convite</button>
-      </div>
-      <span id="circuit-host-url" class="circuit-server-bar__url"></span>
-    </div>
-
-    <form id="circuit-server-form" class="account-form" hidden novalidate>
-      <div class="field-group">
-        <label for="circuit-server-input" class="field-label">Endereço do Circuit</label>
-        <input id="circuit-server-input" class="text-input" type="url" autocomplete="off" spellcheck="false" placeholder="https://nome-da-rua.trycloudflare.com" required>
-        <p class="circuit-server-hint">Cola o endereço HTTPS de quem dá host. O BitBuddies testa a ligação e guarda-a sem reiniciar.</p>
-      </div>
-      <button type="submit" id="circuit-server-submit" class="btn-primary">Testar e ligar</button>
-      <div id="circuit-server-extra" class="account-links-row" hidden>
-        <button type="button" class="btn-secondary" id="circuit-server-cancel">Cancelar</button>
-        <button type="button" class="btn-secondary" id="circuit-server-disconnect">Desligar</button>
-      </div>
-    </form>
-
+    <button type="button" class="btn-secondary" id="circuit-host-start" hidden>Alojar servidor</button>
     <div id="account-player-ready" class="player-ready-box" hidden>
       <canvas id="player-ready-canvas" class="player-preview-canvas" width="44" height="56" aria-hidden="true"></canvas>
       <div class="player-ready-copy">
@@ -219,7 +202,6 @@
         </div>
       </div>
       <button type="button" class="btn-primary" id="account-retry">Tentar novamente</button>
-      <button type="button" class="btn-secondary" id="account-unavailable-change">Mudar servidor Circuit</button>
     </div>
 
     <p id="account-message" class="account-message" role="status" aria-live="polite"></p>
@@ -229,60 +211,29 @@
   const authDivider = document.getElementById('auth-divider');
   const googleLoading = document.getElementById('account-google-loading');
   const message = document.getElementById('account-message');
-  const serverBar = document.getElementById('circuit-server-bar');
-  const serverUrlEl = document.getElementById('circuit-server-url');
-  const serverChangeBtn = document.getElementById('circuit-server-change');
-  const unavailableChangeBtn = document.getElementById('account-unavailable-change');
-  const hostShare = document.getElementById('circuit-host-share');
-  const hostUrlEl = document.getElementById('circuit-host-url');
-  const hostCopyBtn = document.getElementById('circuit-host-copy');
-  const serverForm = document.getElementById('circuit-server-form');
-  const serverInput = document.getElementById('circuit-server-input');
-  const serverSubmit = document.getElementById('circuit-server-submit');
-  const serverExtra = document.getElementById('circuit-server-extra');
-  const serverCancel = document.getElementById('circuit-server-cancel');
-  const serverDisconnect = document.getElementById('circuit-server-disconnect');
+  const hostingStart = document.getElementById('circuit-host-start');
+  const canLaunch = loopback && !remoteOffice && !ownerSetup && mode === 'login';
+  hostingStart.hidden = !canLaunch;
+  const welcome = document.getElementById('circuit-invite-welcome');
+  const inviteOpen = document.getElementById('circuit-invite-open');
+  const inviteForm = document.getElementById('circuit-invite-form');
+  const inviteInput = document.getElementById('circuit-invite-input');
+  const localPlayer = loopback && !remoteOffice ? window.CircuitActors?.playerState() : undefined;
+  const localLook = localPlayer?.hasStoredAppearance || localPlayer?.hasLocalDraft
+    ? JSON.stringify(localPlayer.wirePayload) : '';
+  const inviteLook = document.getElementById('circuit-invite-look');
+  document.getElementById('circuit-invite-look-option').hidden = !localLook;
   let googleEnabled = false, signedOut = false, checkingGoogle = false;
-  let serverConfig = null, editingServer = false;
+  let serverConfig;
 
-  const accountForms = () => ['account-email', 'account-code', 'account-name', 'account-appearance-choice', 'account-unavailable', 'account-player-ready']
-    .map(id => document.getElementById(id)).filter(Boolean);
-
-  function renderServerUi() {
-    if (callback || !serverConfig) return;
-    const configured = Boolean(serverConfig.configured);
-    const managed = Boolean(serverConfig.managedByEnv);
-    if (hostShare && hostUrlEl) {
-      hostShare.hidden = !serverConfig.hostPublicUrl;
-      hostUrlEl.textContent = serverConfig.hostPublicUrl || '';
-    }
-    if (serverChangeBtn) serverChangeBtn.hidden = managed;
-    if (unavailableChangeBtn) unavailableChangeBtn.hidden = managed;
-    if (editingServer || !configured) {
-      if (serverBar) serverBar.hidden = true;
-      if (serverForm) serverForm.hidden = false;
-      if (serverExtra) serverExtra.hidden = !configured;
-      for (const el of accountForms()) el.hidden = true;
-      switchPage.hidden = true;
-      if (switchWrap) switchWrap.hidden = true;
-      const modeTag = document.getElementById('account-mode-tag');
-      const stepIndicator = document.getElementById('account-step-indicator');
-      const title = document.getElementById('account-title');
-      const desc = document.getElementById('account-description');
-      if (modeTag) modeTag.textContent = 'Servidor';
-      if (stepIndicator) stepIndicator.textContent = 'Passo 1 · Ligar a um Circuit';
-      if (title) title.textContent = 'Ligar a um Circuit';
-      if (desc) desc.textContent = 'Cola o endereço HTTPS do servidor de um amigo (ou o teu) para entrares na rua partilhada.';
-      if (serverInput && !serverInput.value && serverConfig.url && !serverConfig.localCa) {
-        serverInput.value = serverConfig.url;
-      }
-      return;
-    }
-    if (serverForm) serverForm.hidden = true;
-    if (serverBar && serverUrlEl) {
-      serverBar.hidden = false;
-      serverUrlEl.textContent = serverConfig.url || '';
-    }
+  function showWelcome() {
+    welcome.hidden = false;
+    switchPage.hidden = true;
+    if (switchWrap) switchWrap.hidden = true;
+    document.getElementById('account-mode-tag').textContent = 'Multijogador';
+    document.getElementById('account-step-indicator').textContent = '';
+    document.getElementById('account-title').textContent = 'Entrar no Circuit';
+    document.getElementById('account-description').textContent = 'Abre o convite de um amigo ou aloja uma rua neste computador.';
   }
 
   async function loadServerConfig() {
@@ -291,108 +242,46 @@
       const response = await fetch('/api/circuit/config', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
       if (!response.ok) return null;
       serverConfig = await response.json();
-      renderServerUi();
       return serverConfig;
     } catch { return null; }
   }
 
-  function openServerEditor() {
-    editingServer = true;
-    message.textContent = '';
-    message.dataset.tone = '';
-    if (serverInput && serverConfig?.url && !serverConfig.localCa) serverInput.value = serverConfig.url;
-    renderServerUi();
-    serverInput?.focus({ preventScroll: true });
-  }
-
-  serverChangeBtn?.addEventListener('click', openServerEditor);
-  unavailableChangeBtn?.addEventListener('click', openServerEditor);
-  serverCancel?.addEventListener('click', () => {
-    editingServer = false;
-    message.textContent = '';
-    message.dataset.tone = '';
-    renderServerUi();
-    account.refresh();
+  inviteOpen.addEventListener('click', () => {
+    inviteForm.hidden = !inviteForm.hidden;
+    inviteOpen.setAttribute('aria-expanded', String(!inviteForm.hidden));
+    if (!inviteForm.hidden) inviteInput.focus();
   });
-
-  serverDisconnect?.addEventListener('click', async () => {
-    if (serverDisconnect.disabled) return;
-    serverDisconnect.disabled = true;
-    message.textContent = '';
-    try {
-      const response = await fetch('/api/circuit/config', {
-        method: 'DELETE', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
-      });
-      if (response.ok) {
-        serverConfig = await response.json();
-        editingServer = false;
-        if (serverInput) serverInput.value = '';
-        renderServerUi();
-        message.textContent = 'Ligação ao servidor removida.';
-        message.dataset.tone = '';
-      }
-    } catch {
-      message.textContent = 'Não foi possível desligar o servidor.';
-      message.dataset.tone = 'error';
-    } finally { serverDisconnect.disabled = false; }
-  });
-
-  serverForm?.addEventListener('submit', async event => {
+  inviteForm.addEventListener('submit', event => {
     event.preventDefault();
-    const url = serverInput?.value.trim() || '';
-    if (!url) {
-      message.textContent = 'Cola o endereço HTTPS do servidor Circuit.';
-      message.dataset.tone = 'error';
-      serverInput?.focus();
-      return;
-    }
-    serverSubmit.disabled = true;
-    serverSubmit.textContent = 'A testar ligação…';
-    message.textContent = '';
-    message.dataset.tone = '';
     try {
-      const response = await fetch('/api/circuit/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
-        cache: 'no-store',
-        signal: AbortSignal.timeout(7000),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (payload.error === 'circuit_invalid_url') {
-          message.textContent = 'Endereço inválido. Usa um URL https:// válido (ex.: https://nome.trycloudflare.com).';
-        } else if (payload.error === 'circuit_incompatible_protocol') {
-          message.textContent = 'Este servidor não é compatível com esta versão do Circuit.';
-        } else if (payload.error === 'circuit_managed_by_env') {
-          message.textContent = 'Este servidor Circuit está fixado por variável de ambiente.';
-        } else {
-          message.textContent = 'Não foi possível contactar esse servidor Circuit. Confirma se está online.';
-        }
-        message.dataset.tone = 'error';
-        return;
-      }
-      serverConfig = payload;
-      editingServer = false;
-      renderServerUi();
-      account.refresh();
+      const url = new URL(inviteInput.value.trim());
+      if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
+          !/^\/i\/[A-Za-z0-9_-]{32}$/.test(url.pathname)) throw new Error();
+      if (localLook && inviteLook.checked) url.hash = new URLSearchParams({ look: localLook });
+      location.assign(url.href);
     } catch {
-      message.textContent = 'Não foi possível contactar esse servidor Circuit.';
+      message.textContent = 'Cola o link de convite completo que recebeste.';
+      message.dataset.tone = 'error';
+      inviteInput.focus();
+    }
+  });
+  hostingStart.addEventListener('click', async () => {
+    hostingStart.disabled = true;
+    try {
+      const config = serverConfig ?? await loadServerConfig();
+      const url = new URL(config?.hostingUrl);
+      if (url.href !== 'http://127.0.0.1:5921/') throw new Error();
+      url.searchParams.set('back', location.origin);
+      url.searchParams.set('theme', document.documentElement.dataset.theme);
+      if (localLook) url.hash = new URLSearchParams({ look: localLook });
+      location.assign(url.href);
+    } catch {
+      message.textContent = 'O alojamento do Circuit ainda não está disponível nesta instalação.';
       message.dataset.tone = 'error';
     } finally {
-      serverSubmit.disabled = false;
-      serverSubmit.textContent = 'Testar e ligar';
+      hostingStart.disabled = false;
     }
   });
-
-  hostCopyBtn?.addEventListener('click', async () => {
-    const value = serverConfig?.hostPublicUrl;
-    if (!value) return;
-    try { await navigator.clipboard.writeText(value); } catch { /* Clipboard optional. */ }
-    hostCopyBtn.textContent = 'Copiado!';
-    setTimeout(() => { hostCopyBtn.textContent = 'Copiar convite'; }, 1800);
-  });
-
   const showGoogle = () => {
     const visible = signedOut && googleEnabled;
     googleButton.hidden = !visible;
@@ -468,7 +357,7 @@
       if (!reply.ok) throw new Error(api.messages.get(data.error));
       const url = new URL(data.url);
       if (url.origin !== 'https://accounts.google.com' || url.pathname !== '/o/oauth2/v2/auth') throw new Error();
-      sessionStorage.setItem(flowKey, JSON.stringify({ secret, mode, returning, inApp }));
+      sessionStorage.setItem(flowKey, JSON.stringify({ secret, mode, returning, inApp, ownerSetup }));
       location.assign(url.href);
     } catch (error) {
       message.textContent = error.message || 'Não foi possível iniciar a entrada com Google.';
@@ -477,8 +366,9 @@
   });
 
   addEventListener('pageshow', event => { if (event.persisted && (!serverConfig || serverConfig.configured)) account.refresh(); });
-  if (remoteOffice) account.refresh();
+  if (remoteOffice || ownerSetup) account.refresh();
   else void loadServerConfig().then(cfg => {
     if (!cfg || cfg.configured) account.refresh();
+    else showWelcome();
   });
 })();

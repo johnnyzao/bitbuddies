@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-PT" data-palette="bitbuddies" data-theme="dia" data-mode="day">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alojar servidor · BitBuddies Circuit</title>
+  <link rel="icon" href="/circuit/assets/icon-32.png">
+  <link rel="stylesheet" href="/circuit/account.css">
+  <script defer src="/circuit/map-art.js"></script>
+  <script defer src="/circuit/layout.js"></script>
+  <script defer src="/circuit/environment-layout.js"></script>
+  <script defer src="/circuit/blocks-layout.js"></script>
+  <script defer src="/circuit/extension-art.js"></script>
+  <script defer src="/circuit/blocks-art.js"></script>
+  <script defer src="/circuit/landscape-art.js"></script>
+  <script defer src="/circuit/street-art.js"></script>
+  <script defer src="/circuit/blocks-world.js"></script>
+  <script defer src="/circuit/ambience.js"></script>
+  <script defer src="/circuit/actors.js"></script>
+  <script defer src="/circuit/motion.js"></script>
+  <script defer src="/circuit/account-stage.js"></script>
+  <script defer src="/circuit/host/launcher.js"></script>
+</head>
+<body>
+  <div class="circuit-shell">
+    <aside class="street-stage" aria-label="Palco vivo da rua BitBuddies Circuit">
+      <canvas id="street-canvas" aria-hidden="true"></canvas>
+      <div class="stage-vignette" aria-hidden="true"></div>
+    </aside>
+    <main class="account-column">
+      <header class="account-topbar">
+        <div class="brand-lockup">
+          <div class="brand-mark-wrap">
+            <img class="brand-mark" src="/circuit/assets/animated.png" width="32" height="32" alt="">
+          </div>
+          <div class="brand-copy">
+            <p class="brand-name">BitBuddies</p>
+            <p class="brand-tagline">Dois bits, um beat.</p>
+          </div>
+        </div>
+        <div class="theme-toggle" role="group" aria-label="Alternar tema Dia e Noite">
+          <button type="button" id="theme-day" class="theme-btn" aria-pressed="true">Dia</button>
+          <button type="button" id="theme-night" class="theme-btn" aria-pressed="false">Noite</button>
+        </div>
+      </header>
+      <div class="account-main">
+        <section class="account-card" aria-labelledby="account-title" aria-describedby="account-description">
+          <div class="card-meta-row">
+            <span class="mode-tag">Multijogador</span>
+            <span class="step-indicator">Neste computador</span>
+          </div>
+          <div class="card-header">
+            <h1 id="account-title" class="account-title">Alojar servidor</h1>
+            <p id="account-description" class="account-description">A rua corre neste computador. Mantém-no ligado enquanto quiseres receber convidados.</p>
+          </div>
+          <form method="post" action="/start" class="account-form">
+            <label id="launcher-look-option" hidden><input id="launcher-look" type="checkbox" checked> Levar o meu boneco local</label>
+            <button class="btn-primary" type="submit">Abrir servidor neste PC</button>
+          </form>
+          <p class="account-message" role="status" data-tone="error"><!-- launcher-status --></p>
+          <div class="card-footer-switch">
+            <a id="launcher-back" class="switch-link" href="http://127.0.0.1:4747/circuit/login/">Voltar ao login</a>
+          </div>
+        </section>
+      </div>
+      <footer class="account-footnote"><span>BitBuddies Circuit</span><span>Alojamento local</span></footer>
+    </main>
+  </div>
+</body>
+</html>

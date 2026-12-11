@@ -20,7 +20,6 @@ import '../../../circuit/scene/actors-source';
 import '../../../circuit/scene/motion-source';
 import '../../../circuit/scene/roof-labels.js';
 import '../../../circuit/scene/account.js';
-import '../../../circuit/scene/server-panel.js';
 import '../../../circuit/scene/visits-panel.js';
 import '../../../circuit/scene/circuit.js';
 
@@ -33,37 +32,6 @@ type Options = {
   onAccount(path: string): void;
   daylight(): DaylightMode;
 };
-function serverPanelText() {
-  return {
-    labels: {
-      '': tr("Server"),
-      heading: tr("Circuit server"),
-      close: tr("Close"),
-      'current-label': tr("Current server"),
-      'invite-label': tr("Public invite from this PC"),
-      copy: tr("Copy invite"),
-      'no-invite': tr("This PC has no public invite."),
-      change: tr("Switch server"),
-      disconnect: tr("Disconnect from this server"),
-      'next-label': tr("HTTPS address of the new server"),
-      connect: tr("Test and connect"),
-      cancel: tr("Cancel"),
-    },
-    messages: {
-      loading: tr("Checking the server…"),
-      unavailable: tr("The server configuration could not be loaded."),
-      connecting: tr("Testing the connection…"),
-      disconnecting: tr("Disconnecting from the server…"),
-      invalid: tr("Use a valid HTTPS address."),
-      unreachable: tr("Could not connect to that Circuit server."),
-      incompatible: tr("This server is not compatible with this Circuit version."),
-      managed: tr("This Circuit server is managed by this installation."),
-      disconnectFailed: tr("Could not disconnect from this server."),
-      copied: tr("Invite copied."),
-      copyFailed: tr("Could not copy. You can copy the selected address."),
-    },
-  };
-}
 function visitsPanelText() {
   return {
     labels: {
@@ -83,7 +51,7 @@ function visitsPanelText() {
 }
 declare global {
   interface Window { CircuitScene: { mount(root: ShadowRoot, options: Options & {
-    serverPanel: ReturnType<typeof serverPanelText>;
+    incompatibleServerMessage: string;
     visitsPanel: ReturnType<typeof visitsPanelText>;
   }): SceneView } }
 }
@@ -155,7 +123,7 @@ export function mountCircuitView(options: Options): View {
     `;
   root.append(styles, main);
   document.body.append(host);
-  const scene = window.CircuitScene.mount(root, { ...options, serverPanel: serverPanelText(), visitsPanel: visitsPanelText() });
+  const scene = window.CircuitScene.mount(root, { ...options, incompatibleServerMessage: tr("This server is not compatible with this Circuit version."), visitsPanel: visitsPanelText() });
   return {
     show() {
       host.style.visibility = '';

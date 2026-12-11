@@ -432,10 +432,7 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/host/{kind}/ack", post(jobs::host_ack))
         .route(
             "/api/circuit/config",
-            get(crate::circuit::get_config)
-                .post(crate::circuit::set_config)
-                .delete(crate::circuit::delete_config)
-                .layer(DefaultBodyLimit::max(2048)),
+            get(crate::circuit::get_config),
         )
         .route("/api/circuit/frame", post(crate::circuit::frame).layer(DefaultBodyLimit::max(1024)))
         .route("/api/circuit/account", post(crate::circuit::account).layer(DefaultBodyLimit::max(16384)))

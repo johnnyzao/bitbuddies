@@ -24,7 +24,6 @@
   <script defer src="motion.js?v=nameplate-1"></script>
   <script defer src="roof-labels.js?v=nameplate-1"></script>
   <script defer src="account.js"></script>
-  <script defer src="server-panel.js"></script>
   <script defer src="visits-panel.js"></script>
   <script defer src="circuit.js?v=office-visits-1"></script>
   <script defer src="circuit-main.js"></script>
@@ -39,10 +38,9 @@
     </section>
     <section class="scene" aria-label="BitBuddies Circuit" data-scene="street" hidden>
       <div class="circuit-street-tools">
+        <a id="street-hosting" class="control street-server-trigger" href="/" hidden>Conta e servidor</a>
         <button id="street-visits" type="button" class="control street-server-trigger" aria-haspopup="dialog"
           aria-controls="street-visits-panel" hidden>Visitas</button>
-        <button id="street-server" type="button" class="control street-server-trigger" aria-haspopup="dialog"
-          aria-controls="street-server-panel" hidden>Servidor</button>
       </div>
       <dialog id="street-visits-panel" class="street-server-panel" aria-labelledby="street-visits-heading">
         <header>
@@ -54,40 +52,6 @@
         <div class="street-server-actions">
           <button id="street-visits-toggle" type="button" class="control">Permitir visitas</button>
         </div>
-      </dialog>
-      <dialog id="street-server-panel" class="street-server-panel" aria-labelledby="street-server-heading">
-        <header>
-          <h2 id="street-server-heading">Servidor Circuit</h2>
-          <button id="street-server-close" type="button" class="control" autofocus>Fechar</button>
-        </header>
-        <p id="street-server-status" role="status"></p>
-        <div id="street-server-details" hidden>
-          <div class="street-server-address">
-            <label id="street-server-current-label" for="street-server-current">Servidor atual</label>
-            <input id="street-server-current" type="text" readonly>
-          </div>
-          <div id="street-server-invite" class="street-server-address" hidden>
-            <label id="street-server-invite-label" for="street-server-invite-url">Convite público deste PC</label>
-            <div class="street-server-actions">
-              <input id="street-server-invite-url" type="text" readonly>
-              <button id="street-server-copy" type="button" class="control">Copiar convite</button>
-            </div>
-          </div>
-          <p id="street-server-no-invite" class="street-server-note" hidden>Este PC não tem convite público.</p>
-          <div id="street-server-actions" class="street-server-actions" hidden>
-            <button id="street-server-change" type="button" class="control" aria-expanded="false"
-              aria-controls="street-server-form">Mudar servidor</button>
-            <button id="street-server-disconnect" type="button" class="control">Desligar deste servidor</button>
-          </div>
-        </div>
-        <form id="street-server-form" class="street-server-address" hidden>
-          <label id="street-server-next-label" for="street-server-next">Endereço HTTPS do novo servidor</label>
-          <input id="street-server-next" type="url" required autocomplete="off" spellcheck="false" placeholder="https://…">
-          <div class="street-server-actions">
-            <button id="street-server-connect" type="submit" class="control">Testar e ligar</button>
-            <button id="street-server-cancel" type="button" class="control">Cancelar</button>
-          </div>
-        </form>
       </dialog>
       <div class="stage">
         <canvas id="map" width="640" height="320" aria-label="Mapa BitBuddies Circuit. Usa as setas para andar." tabindex="0"></canvas>

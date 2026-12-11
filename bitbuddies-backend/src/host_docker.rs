@@ -5,7 +5,7 @@ use crate::{
     host_tls,
     office::display_path,
 };
-use reqwest::{Client, redirect::Policy};
+use reqwest::{Client, Url, redirect::Policy};
 use serde_json::{Map, Value, json};
 use std::{
     env, io,
@@ -19,6 +19,7 @@ mod dot_drain;
 
 const OVERRIDE: &str = "docker-compose.rust.override.yml";
 const SERVICE: &str = "bitbuddies";
+const DEFAULT_CIRCUIT_RELAY: &str = "https://bitbuddies-circuit.tail7bcfd5.ts.net";
 const BASE: &[&str] = &[
     "compose",
     "-f",
@@ -26,6 +27,22 @@ const BASE: &[&str] = &[
     "-f",
     "docker-compose.rust.yml",
 ];
+
+fn circuit_relay_origin<'a>(configured: &'a str, local_host: &str) -> io::Result<Option<&'a str>> {
+    let configured = configured.trim();
+    let local_host = local_host.trim();
+    // Older installations can already have an independently managed launcher on port 5921.
+    if local_host == "0" || (local_host == "1" && configured.is_empty()) {
+        return Ok(None);
+    }
+    let raw = if configured.is_empty() { DEFAULT_CIRCUIT_RELAY } else { configured };
+    let url = Url::parse(raw)
+        .map_err(|_| error("BITBUDDIES_CIRCUIT_RELAY_ORIGIN needs an HTTPS origin."))?;
+    if url.scheme() != "https" || url.origin().ascii_serialization() != raw {
+        return Err(error("BITBUDDIES_CIRCUIT_RELAY_ORIGIN needs an HTTPS origin without a path."));
+    }
+    Ok(Some(raw))
+}
 
 fn quote(value: &str) -> String {
     value.replace('$', "$$")
@@ -543,12 +560,24 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
             &home().ok_or_else(|| error("Home directory unavailable."))?,
         )?;
     }
+    let relay_setting = config::setting("BITBUDDIES_CIRCUIT_RELAY_ORIGIN").unwrap_or_default();
+    let local_host_setting = config::setting("BITBUDDIES_CIRCUIT_LOCAL_HOST").unwrap_or_default();
+    let relay_origin = if matches!(action.as_str(), "up" | "config" | "logs" | "down") {
+        circuit_relay_origin(&relay_setting, &local_host_setting)?
+    } else {
+        None
+    };
     let compose = || {
         let mut command = tokio::process::Command::new(&docker);
         command.current_dir(&root);
         command.args(BASE);
         if root.join(OVERRIDE).is_file() {
             command.args(["-f", OVERRIDE]);
+        }
+        if let Some(origin) = relay_origin {
+            command.args(["--profile", "circuit-hosting"]);
+            command.env("BITBUDDIES_CIRCUIT_RELAY_ORIGIN", origin);
+            command.env("BITBUDDIES_CIRCUIT_LOCAL_HOST", "1");
         }
         command.env("BITBUDDIES_PORT", port.to_string());
         command
@@ -617,6 +646,16 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
 
 #[cfg(test)]
 mod preview_port_tests {
+    #[test]
+    fn new_installations_use_the_default_portal_and_existing_launchers_keep_their_port() {
+        use super::{DEFAULT_CIRCUIT_RELAY, circuit_relay_origin};
+        assert_eq!(circuit_relay_origin("", "").unwrap(), Some(DEFAULT_CIRCUIT_RELAY));
+        assert_eq!(circuit_relay_origin("", "1").unwrap(), None);
+        assert_eq!(circuit_relay_origin("", "0").unwrap(), None);
+        assert_eq!(circuit_relay_origin("https://circuit.example.net", "1").unwrap(), Some("https://circuit.example.net"));
+        assert!(circuit_relay_origin("https://circuit.example.net/path", "").is_err());
+    }
+
     #[test]
     fn previews_publish_their_whole_port_range() {
         let published = super::preview_ports(Some("4800-4849"), false).unwrap();

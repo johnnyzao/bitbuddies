@@ -1,7 +1,18 @@
 'use strict';
 const CIRCUIT_FRAME_VERSION = 1;
+const CIRCUIT_POLL_MS = 200;
+const CIRCUIT_HOSTED_SNAPSHOT_GRACE_MS = 2000;
 
-window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
+window.CircuitScene = { timing(hostedStreet) {
+  // At 96 px/s, 320 ms stays below the authority's 32 px per-frame limit.
+  return {
+    movementWindow: hostedStreet ? .32 : .23,
+    pollDelay: (connected, elapsed) => Math.max(connected && hostedStreet ? 20 : 80,
+      (connected ? CIRCUIT_POLL_MS : 600) - elapsed),
+    peerDuration: interval => hostedStreet ? Math.min(320, Math.max(CIRCUIT_POLL_MS, interval)) : CIRCUIT_POLL_MS,
+    retainSnapshot: (connected, age) => hostedStreet && connected && age < CIRCUIT_HOSTED_SNAPSHOT_GRACE_MS,
+  };
+}, validSnapshot(data, knownAddresses, initialOffices) {
   if (data?.v !== CIRCUIT_FRAME_VERSION || initialOffices !== 11 || knownAddresses.size !== 100 ||
       !Array.isArray(data.offices) || data.offices.length > knownAddresses.size ||
       !Array.isArray(data.peers) || typeof data.corrected !== 'boolean') return false;
@@ -26,6 +37,7 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
 }, mount(root, options = {}) {
   const $ = id => root.getElementById(id);
   const canvas = $('map'), ctx = canvas.getContext('2d');
+  const browserStreet = Boolean(options.hostedStreet);
   const scene = root.querySelector('.scene'), stage = root.querySelector('.stage');
   const doorTarget = $('door-target'), doorArt = window.CircuitDoorArt;
   const doorAges = new Map();
@@ -49,25 +61,21 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
   let miniKey = '', pollTimer, pending, visitKey, visitSyncKey = '', notice;
   let canEnter = false, accountSignedIn = false, accessVersion = 0;
   const returnKey = 'bitbuddies:circuit:own-office';
-  const fromOffice = !options.onOffice && new URLSearchParams(location.search).get('from') === 'office';
+  const fromOffice = !browserStreet && !options.onOffice && new URLSearchParams(location.search).get('from') === 'office';
   let returnPending = fromOffice;
   let returningOwn = false;
   let enteringOwn = false;
   let optimisticEntry = false;
-  if (!options.onOffice) try { returnPending ||= sessionStorage.getItem(returnKey) !== null; } catch { /* The return link still works without storage. */ }
-  const POLL_MS = 200;
-  const movementWindow = .23;
+  if (!browserStreet && !options.onOffice) try { returnPending ||= sessionStorage.getItem(returnKey) !== null; } catch { /* The return link still works without storage. */ }
+  const timing = window.CircuitScene.timing(Boolean(options.hostedStreet));
   let movementSinceSend = 0;
-  const serverPanel = window.CircuitServerPanel.mount(root, {
-    ...options.serverPanel,
-    onOpen: () => motion.stop(),
-    onConnectionChanged: () => showAccount(window.CircuitAccount.firstAccountPage()),
-  });
+  let lastPeerSnapshot;
+  let lastGoodFrameAt = -Infinity;
   const visitsPanel = window.CircuitVisitsPanel.mount(root, {
     ...options.visitsPanel,
     onOpen: () => motion.stop(),
   });
-  const modalOpen = () => serverPanel.open || visitsPanel.open;
+  const modalOpen = () => visitsPanel.open;
   const motion = window.CircuitMotion.create(canvas, {
     width: net.all.layout.width, height: net.all.layout.height, start: base.start, firstFrame: base.west.art,
     walkable: street.layout.canStep, active: () => !stopped && connected && !modalOpen() && !snapshot?.visit && !snapshot?.ownOffice, use: enterNearby,
@@ -99,6 +107,7 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
   }
 
   function nearbyOffice() {
+    if (options.hostedStreet) return undefined;
     const { x, y } = motion.player;
     return snapshot?.offices.find(office => {
       const door = doors.get(office.addressId);
@@ -165,7 +174,7 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
     connected = next;
     scene.dataset.connected = String(next);
     if (next) movementSinceSend = 0;
-    else { motion.stop(); peerTracks.clear(); }
+    else { motion.stop(); peerTracks.clear(); lastGoodFrameAt = -Infinity; }
   }
   function walkToOffice(door, run, id) {
     if (!door || !connected || snapshot?.visit || snapshot?.ownOffice) return;
@@ -178,7 +187,6 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
   }
   function updateVisitUi(nearby) {
     const visit = connected && snapshot?.visit;
-    serverPanel.setAvailable(canEnter && !visit && !snapshot?.ownOffice);
     const own = nearby && nearby.id === snapshot.self.id;
     const key = JSON.stringify([visit?.officeId, nearby?.id, nearby?.name, nearby?.visitsOpen, Boolean(pending), notice]);
     if (key === visitKey) return;
@@ -256,7 +264,7 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
     options.onVisit(payload);
   }
   function peerAt(track, time) {
-    const k = Math.max(0, Math.min(1, (time - track.at) / POLL_MS));
+    const k = Math.max(0, Math.min(1, (time - track.at) / track.duration));
     return {
       ...track.to,
       x: track.from.x + (track.to.x - track.from.x) * k,
@@ -265,6 +273,8 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
     };
   }
   function updatePeers(peers, time) {
+    const duration = timing.peerDuration(time - (lastPeerSnapshot ?? time));
+    lastPeerSnapshot = time;
     const live = new Set();
     for (const { id, position, appearance } of peers) {
       live.add(id);
@@ -275,7 +285,7 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
       }
       const from = previous ? peerAt(previous, time) : position;
       const jump = Math.hypot(position.x - from.x, position.y - from.y) > 40;
-      peerTracks.set(id, { from: jump ? position : from, to: position, at: time, appearance });
+      peerTracks.set(id, { from: jump ? position : from, to: position, at: time, appearance, duration });
     }
     for (const id of peerTracks.keys()) if (!live.has(id)) peerTracks.delete(id);
   }
@@ -289,6 +299,7 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
     pollAbort = controller;
     const start = performance.now(), wasConnected = connected, command = pending, version = accessVersion;
     const { x, y, dir, moving } = motion.player;
+    const previousMovement = movementSinceSend;
     movementSinceSend = 0;
     const frame = wasConnected ? { v: CIRCUIT_FRAME_VERSION, position: { x, y, dir, moving } } : { v: CIRCUIT_FRAME_VERSION };
     if (wasConnected && snapshot?.visit && options.interiorPosition) {
@@ -300,8 +311,10 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
     if (!wasConnected && (returnPending || options.onOffice)) frame.command = { type: 'return_own' };
     if (wasConnected && command) frame.command = command;
     let refreshAccess = false;
+    let retryable = true;
     try {
-      const response = await fetch('/api/circuit/frame', {
+      const endpoint = options.hostedStreet ? '/api/circuit/frame?street=' + options.hostedStreet : '/api/circuit/frame';
+      const response = await fetch(endpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(frame),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6500)]),
@@ -309,8 +322,14 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
       });
       if (stopped || version !== accessVersion) return;
       if (response.status === 401) { showAccount('login'); return; }
+      if (options.hostedStreet && response.status === 410) {
+        location.replace('/?closed=1');
+        return;
+      }
+      retryable = response.status === 408 || response.status === 429 || response.status >= 500;
       const data = await response.json();
       if (stopped || version !== accessVersion) return;
+      if (browserStreet && data?.error === 'street_full') { setAccess('full'); return; }
       if (data?.error === 'circuit_incompatible_protocol' || (response.ok && !window.CircuitScene.validSnapshot(data, knownAddresses, initialOffices))) {
         setAccess('incompatible');
         return;
@@ -330,7 +349,7 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
         movementSinceSend = 0;
       }
       snapshot = data;
-      visitsPanel.sync(accountSignedIn && !data.visit && !data.ownOffice,
+      visitsPanel.sync(!browserStreet && accountSignedIn && !data.visit && !data.ownOffice,
         data.offices.find(office => office.id === data.self.id)?.visitsOpen === true);
       if (command?.type === 'enter_own' && data.ownOffice) {
         returnPending = true;
@@ -354,9 +373,11 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
         if (fromOffice) history.replaceState(null, '', '/circuit/');
       }
       if (data.notice) notice = data.notice;
-      updatePeers(data.peers, performance.now());
+      const receivedAt = performance.now();
+      updatePeers(data.peers, receivedAt);
       roofs.sync(data);
       syncVisit(data);
+      lastGoodFrameAt = receivedAt;
       updateConnection(true);
       if (leaving || (!wasConnected && (position.x !== base.start.x || position.y !== base.start.y))) {
         // A newly mounted street has not sized its canvas before the first frame.
@@ -364,11 +385,16 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
       }
     } catch {
       if (!stopped && version === accessVersion) {
-        refreshAccess = optimisticEntry;
-        returningOwn = false;
-        optimisticEntry = false;
-        updateConnection(false);
-        syncVisit(undefined);
+        // The relay can miss a frame while the street itself is still running.
+        if (retryable && timing.retainSnapshot(connected, performance.now() - lastGoodFrameAt)) {
+          movementSinceSend = Math.min(timing.movementWindow, movementSinceSend + previousMovement);
+        } else {
+          refreshAccess = optimisticEntry;
+          returningOwn = false;
+          optimisticEntry = false;
+          updateConnection(false);
+          syncVisit(undefined);
+        }
       }
     } finally {
       if (pollAbort === controller) pollAbort = undefined;
@@ -377,7 +403,7 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
       const immediate = pollQueued || Boolean(pending);
       pollQueued = false;
       if (refreshAccess) void checkAccess();
-      else if (!stopped && canEnter) pollTimer = setTimeout(poll, immediate ? 0 : Math.max(80, (connected ? POLL_MS : 600) - (performance.now() - start)));
+      else if (!stopped && canEnter) pollTimer = setTimeout(poll, immediate ? 0 : timing.pollDelay(connected, performance.now() - start));
     }
   }
 
@@ -389,7 +415,8 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
       ctx.fillStyle = own ? '#a9e9e9' : '#f2c887';
       ctx.beginPath(); ctx.arc(p.x, p.y, 2.8 / k, 0, Math.PI * 2); ctx.fill();
     } else {
-      window.CircuitActors.draw(ctx, own ? 0 : (p.appearance || 1), p.x, p.y, p.dir, p.moving ? (p.running ? 'run' : 'walk') : 'stand', own ? p.animT : time);
+      const appearance = own ? (browserStreet ? snapshot?.self.appearance || 0 : 0) : p.appearance || 1;
+      window.CircuitActors.draw(ctx, appearance, p.x, p.y, p.dir, p.moving ? (p.running ? 'run' : 'walk') : 'stand', own ? p.animT : time);
     }
   }
   function frame(time) {
@@ -404,7 +431,7 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
     }
     // Do not advance farther than an authoritative frame can accept when a
     // reply from the local office is delayed by workload or network jitter.
-    const movementDt = Math.min(dt, Math.max(0, movementWindow - movementSinceSend));
+    const movementDt = Math.min(dt, Math.max(0, timing.movementWindow - movementSinceSend));
     movementSinceSend += movementDt;
     motion.update(movementDt);
     clock.tick(dt * 1000);
@@ -467,6 +494,7 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
     animation = requestAnimationFrame(frame);
   }
   function showAccount(mode) {
+    if (options.hostedStreet) { location.replace('/?join=' + options.hostedStreet); return; }
     hide();
     if (options.onAccount) options.onAccount(window.CircuitAccount.pageUrl(mode, false));
     else location.replace(window.CircuitAccount.pageUrl(mode, fromOffice));
@@ -478,12 +506,14 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
     scene.hidden = !canEnter;
     $('circuit-entry').hidden = canEnter;
     $('circuit-enter').hidden = state !== 'notice';
-    $('circuit-return-local').hidden = state !== 'notice';
+    $('circuit-return-local').hidden = state !== 'notice' && state !== 'full';
     $('circuit-entry-status').textContent = state === 'notice'
       ? 'Ao entrar, os membros podem visitar o teu escritório e ver as salas, os nomes dos projetos e a atividade dos agentes. Código, terminais e conversas não são partilhados.'
-      : state === 'incompatible'
-        ? options.serverPanel?.messages?.incompatible ?? 'Este servidor não é compatível com esta versão do Circuit.'
-        : 'Não foi possível contactar o Circuit.';
+      : state === 'full'
+        ? 'Esta rua atingiu o limite de moradas.'
+        : state === 'incompatible'
+          ? options.incompatibleServerMessage ?? 'Este servidor não é compatível com esta versão do Circuit.'
+          : 'Não foi possível contactar o Circuit.';
     $('circuit-retry').hidden = canEnter || state === 'notice';
     accessVersion++;
     clearTimeout(pollTimer);
@@ -513,7 +543,7 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
       const payload = await response.json().catch(() => ({}));
       const info = response.ok ? payload : { state: payload.error === 'circuit_incompatible_protocol' ? 'incompatible' : 'unavailable' };
       // Only the standalone lab couples entry with publishing its test office.
-      const needsLabConsent = !options.onOffice && info.state === 'signed_in' && !info.officeShared;
+      const needsLabConsent = !browserStreet && !options.onOffice && info.state === 'signed_in' && !info.officeShared;
       setAccess(needsLabConsent ? 'notice' : info.state);
     } catch { if (!stopped) setAccess('unavailable'); }
     finally { checking = false; $('circuit-retry').disabled = false; }
@@ -553,7 +583,6 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
   }
   function hide() {
     stopped = true;
-    serverPanel.setAvailable(false);
     visitsPanel.sync(false, false);
     returningOwn = false;
     enteringOwn = false;

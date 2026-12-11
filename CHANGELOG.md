@@ -8,7 +8,18 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+
+
+- Nas ruas abertas por convite, o movimento deixa de fazer pequenas pausas entre respostas do servidor. A posição dos outros bonecos acompanha o intervalo real das atualizações.
+- Os bonecos das ruas por convite deixam de desaparecer e reaparecer quando falha uma atualização isolada.
+- O Circuit simplifica a entrada por convite e o alojamento local. O login e a rua deixam de ter formulários de ligação manual. O arranque Docker instala o alojador deste PC e usa o portal público do Circuit por defeito.
+- Quem entra pelo BitBuddies pode levar o boneco e os conjuntos locais para uma conta Circuit sem visual guardado. O perfil permite guardar hobbies e frases.
+- Em **Conta e servidor**, a rua e a conta aparecem no mesmo formato do login. **Voltar à rua** mantém o convite atual, e os controlos de alojamento só aparecem ao anfitrião.
+
 - A **Central de Inteligência** sorteia cinco personagens livres de cada vez. O líder e o motor, modelo e esforço de cada sessão são escolhidos antes da delegação. A mesa redonda do escritório reserva até dez lugares, incluindo o líder. A Central separa o chat com o líder das mensagens internas da equipa.
+
+
+- A página de login do Circuit oferece **Alojar servidor**. Com o componente local configurado, abre uma rua nesse computador e partilha um convite de browser. A conta Google liga-se a um perfil Circuit que leva o boneco e o guarda-roupa de rua em rua, sem acesso ao escritório privado.
 
 - As placas das salas com Git mostram o ícone de folhas sobrepostas e o número de ficheiros alterados, mesmo quando o agente está inativo. A janela maior tem um índice lateral por pasta, pesquisa por caminho e diffs com números de linha. Quando um ficheiro tem alterações nos dois estados, podes alternar entre o que está por preparar e o que entra no próximo commit sem perder a seleção.
 

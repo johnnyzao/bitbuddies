@@ -66,6 +66,18 @@ export function validateWardrobe(raw) {
   }
   return out;
 }
+
+function validateBio(raw) {
+  if (!plainObject(raw) || !exact(raw, 'hobbies', 'phrases')) return null;
+  const bio = {};
+  for (const [field, count, length] of [['hobbies', 5, 28], ['phrases', 3, 80]]) {
+    if (!Array.isArray(raw[field]) || raw[field].length > count) return null;
+    const values = raw[field].map(value => typeof value === 'string' ? value.trim() : '');
+    if (values.some(value => !value || value.length > length || /\p{Cc}/u.test(value))) return null;
+    bio[field] = [...new Set(values)];
+  }
+  return bio;
+}
 const digest = value => createHash('sha256').update(value).digest('hex');
 const token = () => randomBytes(32).toString('base64url');
 const failure = (status, error) => ({ status, body: { error } });
@@ -93,6 +105,7 @@ function readAccounts(path, capacity) {
         (row.googleSub !== undefined && (typeof row.googleSub !== 'string' || !googleId.test(row.googleSub) || googleIds.has(row.googleSub))) ||
         (row.appearance !== undefined && !validateAppearance(row.appearance)) ||
         (row.wardrobe !== undefined && !validateWardrobe(row.wardrobe)) ||
+        (row.bio !== undefined && !validateBio(row.bio)) ||
         ids.has(row.id) || emails.has(row.email) || names.has(row.name.toLowerCase())) {
       throw new Error('Invalid Circuit account store');
     }
@@ -103,18 +116,19 @@ function readAccounts(path, capacity) {
 }
 
 export function createAccounts({ path, capacity, sendCode, google, members, now = Date.now }) {
-  if (typeof sendCode !== 'function') throw new Error('Circuit account delivery is not configured');
+  if (typeof sendCode !== 'function' && !google) throw new Error('Circuit account delivery is not configured');
   let accounts = readAccounts(path, capacity);
   const challenges = new Map(), enrollments = new Map(), mailBudget = new Map();
   let sent = [];
   const codeKey = randomBytes(32);
   const codeDigest = (id, code) => createHmac('sha256', codeKey).update(id + ':' + code).digest();
   const member = email => !members || members(email) === true;
-  const profile = ({ id, name, appearance, wardrobe }) => ({
+  const profile = ({ id, name, appearance, wardrobe, bio }) => ({
     id,
     name,
     ...(appearance && { appearance }),
     ...(wardrobe && { wardrobe }),
+    ...(bio && { bio }),
   });
   function save(next) {
     const temporary = path + '.' + token() + '.tmp';
@@ -202,6 +216,7 @@ export function createAccounts({ path, capacity, sendCode, google, members, now 
         return googleAccount(email, identity.sub) ?? enroll(email, now(), identity.sub);
       }
       case 'request-code': {
+        if (typeof sendCode !== 'function') return failure(503, 'mail_unavailable');
         const email = exact(input, 'email') && normalizeEmail(input.email);
         if (!email) return failure(400, 'invalid_email');
         // Do not disclose the linked address or deliver an office code to another account.
@@ -269,9 +284,22 @@ export function createAccounts({ path, capacity, sendCode, google, members, now 
         save(accounts.map(row => row.id === account.id ? { ...row, session: null } : row));
         return { ...success({ state: 'signed_out' }), reset: account.id };
       }
+      case 'save-bio': {
+        const account = authenticate(header);
+        if (!account) return failure(401, 'invalid_credential');
+        const bio = validateBio(input);
+        if (!bio) return failure(400, 'invalid_bio');
+        const updated = { ...account, bio };
+        save(accounts.map(row => row.id === account.id ? updated : row));
+        return success({ state: 'signed_in', profile: profile(updated) });
+      }
+      case 'import-appearance':
       case 'save-appearance': {
         const account = authenticate(header);
         if (!account) return failure(401, 'invalid_credential');
+        if (action === 'import-appearance' && (account.appearance || account.wardrobe)) {
+          return failure(409, 'appearance_already_saved');
+        }
         const inputKeys = Object.keys(input);
         if (!inputKeys.length || inputKeys.some(key => key !== 'appearance' && key !== 'wardrobe')) {
           return failure(400, 'invalid_appearance');

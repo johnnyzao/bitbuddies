@@ -2,6 +2,8 @@
 
 O [protocolo HTTP v1](../docs/CIRCUIT-PROTOCOL.md) define a compatibilidade das instalações, as rotas e os dados que atravessam a ligação.
 
+O [bairro partilhado no browser](../docs/CIRCUIT-BAIRRO.md) funciona no portal web com Google e visitas de leitura. As ruas locais por convite e o acesso privado ao escritório continuam separados.
+
 Para testar a simulação de crescimento completo (11 → 100 moradas) sem contas nem serviços, usa a [simulação do catálogo arquivada na identidade](../identity/circuit/catalogo-crescimento/README.md) (ou a [prévia R09 «Proposta UI»](../identity/circuit/r09-proposta-ui/README.md)).
 
 Este ensaio corre no mesmo código do backend Rust do BitBuddies e serve a cena em `/circuit/`. O serviço central é separado. Das 100 moradas do catálogo modular (27 blocos de 3 e 4 lotes), 11 estão abertas de início (Núcleo + 2 blocos). A primeira atribuição num novo troço abre-o para todos. Quem já estiver na rua vê o encaixe, o pavimento e as fachadas a aparecer. Quem entrar depois vê o troço concluído. As moradas mantêm-se ao sair ou reiniciar. Só os prédios ocupados têm placas com nomes de jogador. A visita é só de leitura.
@@ -67,6 +69,10 @@ O avatar sai da rua enquanto estás dentro, mas os outros membros podem continua
 
 `node scripts/circuit-native-smoke.mjs` testa a ida e volta no Chrome, incluindo a identidade do escritório antes e depois e o que a segunda instância vê na rua. Define `BITBUDDIES_CIRCUIT_TEST_ORIGIN` para repetir o teste numa instância já configurada.
 
+## Alojar uma rua com convite no browser
+
+O fluxo **Alojar servidor** corre a rua no computador do anfitrião. Uma autoridade comum trata do login Google e do perfil portátil e encaminha o tráfego para a rua. Os convites HTTPS abrem no browser sem instalar o BitBuddies. A autoridade e o anfitrião não têm acesso aos escritórios privados dos visitantes. [Instalação e teste](../docs/CIRCUIT-ALOJAR-SERVIDOR.md)
+
 ## Alojar o Circuit num PC (Docker + Túnel HTTPS pela internet)
 
 Para alojar o Circuit de forma permanente num PC (sem relay separado nem processos presos a um terminal), usa o serviço opcional `bitbuddies-circuit` no Docker Compose (`restart: unless-stopped`), com HTTPS direto em `circuit/service.mjs`:
@@ -80,7 +86,7 @@ Para alojar o Circuit de forma permanente num PC (sem relay separado nem process
 
    O comando arranca `bitbuddies-circuit` + `bitbuddies-circuit-tunnel`, publica um endereço HTTPS (`https://*.trycloudflare.com`), liga o teu próprio BitBuddies e mostra o endereço pronto a copiar (também visível na UI do Circuit).
 
-3. Os amigos noutras casas não precisam de terminal nem de copiar ficheiros: abrem o BitBuddies → **Entrar no Circuit** → colam o endereço `https://...` no ecrã **Ligar a um Circuit** → clicam em **Testar e ligar** → criam conta por e-mail e entram na rua partilhada.
+3. Este modo publica o protocolo usado pelas ligações entre instalações. Para convidar jogadores no browser, usa **Alojar uma rua com convite no browser**.
 4. Para alojamento apenas na LAN (sem túnel público), usa `npm run circuit:host` e `npm run circuit:join -- <caminho-para-circuit-lan-invite.json>`. Para parar tudo no host, usa `npm run circuit:stop`.
 
 ## Prova com dois computadores
@@ -92,7 +98,7 @@ Usa duas instalações independentes com uma versão que suporte o protocolo def
 Escolhe um dos percursos e regista qual foi usado:
 
 - **LAN.** Em A, executa `npm run circuit:host`. Copia para B apenas o `circuit-lan-invite.json` indicado pelo comando. Em B, corre `npm run circuit:join -- <caminho-do-convite>` com o BitBuddies Docker em execução. Numa instalação nativa, acrescenta `--data-dir <pasta-de-dados-do-BitBuddies>` e reinicia essa instalação. O comando de adesão valida o certificado e os metadados v1 antes de guardar a configuração. Se falhar, confirma o IPv4 privado do convite, a versão da autoridade e se B chega à porta HTTPS anunciada.
-- **Túnel HTTPS.** Em A, executa `npm run circuit:host:public` e copia o endereço HTTPS que aparece depois da verificação. Em B, abre **Entrar no Circuit → Ligar a um Circuit**, cola o endereço e escolhe **Testar e ligar**. Como confirmação adicional, corre `curl.exe --fail --silent "<URL-HTTPS>/health"` em B, usando o endereço publicado. A resposta deve indicar `ok=true`, `protocol=1`, `maxOffices=100` e `initialOffices=11`.
+- **Túnel HTTPS entre instalações.** Em A, executa `npm run circuit:host:public` e usa o endereço publicado na configuração do backend autenticado. Confirma `curl.exe --fail --silent "<URL-HTTPS>/health"`. A resposta deve indicar `ok=true`, `protocol=1`, `maxOffices=100` e `initialOffices=11`.
 
 | Passo | Resultado esperado |
 | --- | --- |

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-PT" data-palette="bitbuddies" data-theme="dia" data-mode="day">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Alojar servidor · BitBuddies Circuit</title>
+  <link rel="icon" href="/circuit/assets/icon-32.png">
+  <link rel="stylesheet" href="/circuit/account.css">
+  <link rel="stylesheet" href="/circuit/hub/hub.css">
+  <script defer src="/circuit/map-art.js"></script>
+  <script defer src="/circuit/layout.js"></script>
+  <script defer src="/circuit/environment-layout.js"></script>
+  <script defer src="/circuit/blocks-layout.js"></script>
+  <script defer src="/circuit/extension-art.js"></script>
+  <script defer src="/circuit/blocks-art.js"></script>
+  <script defer src="/circuit/landscape-art.js"></script>
+  <script defer src="/circuit/street-art.js"></script>
+  <script defer src="/circuit/blocks-world.js"></script>
+  <script defer src="/circuit/ambience.js"></script>
+  <script defer src="/circuit/actors.js"></script>
+  <script defer src="/circuit/motion.js"></script>
+  <script defer src="/circuit/account-stage.js"></script>
+  <script defer src="/circuit/hub/hub.js"></script>
+</head>
+<body>
+  <div class="circuit-shell">
+    <aside class="street-stage" aria-label="Rua BitBuddies Circuit">
+      <canvas id="street-canvas" aria-hidden="true"></canvas>
+      <div class="stage-vignette" aria-hidden="true"></div>
+    </aside>
+    <main class="account-column">
+    <header class="account-topbar">
+      <a class="brand-lockup" href="/">
+        <div class="brand-mark-wrap">
+          <img class="brand-mark" src="/circuit/assets/animated.png" alt="" width="32" height="32">
+        </div>
+        <div class="brand-copy">
+          <span class="brand-name">BitBuddies</span>
+          <span class="brand-tagline">Dois bits, um beat.</span>
+        </div>
+      </a>
+      <div class="theme-toggle" role="group" aria-label="Alternar tema Dia e Noite">
+        <button id="hosting-day" type="button" class="theme-btn" aria-pressed="true">Dia</button>
+        <button id="hosting-night" type="button" class="theme-btn" aria-pressed="false">Noite</button>
+      </div>
+    </header>
+    <div class="account-main">
+    <section class="account-card hosting-card" aria-labelledby="hosting-title">
+      <div class="card-meta-row">
+        <span id="hosting-mode" class="mode-tag">Multijogador</span>
+        <span id="hosting-role" class="step-indicator" hidden></span>
+      </div>
+      <h1 class="account-title" id="hosting-title">Alojar servidor</h1>
+      <p class="account-description" id="hosting-description">Cria uma rua e convida amigos, mesmo fora da tua rede.</p>
+      <button id="hosting-google" class="btn-secondary" type="button" hidden>Continuar com Google</button>
+      <form id="hosting-register" class="account-form" hidden>
+        <label class="field-label" for="hosting-handle">Nome no Circuit</label>
+        <input id="hosting-handle" class="text-input" name="name" autocomplete="nickname" minlength="3" maxlength="20" required>
+        <button class="btn-primary" type="submit">Criar conta Circuit</button>
+      </form>
+      <div id="hosting-controls" hidden>
+        <a id="hosting-join" class="btn-primary" hidden>Entrar na rua</a>
+        <p id="hosting-instructions" hidden>Para criar uma rua, abre «Alojar servidor» no BitBuddies do computador que vai alojá-la.</p>
+        <form id="hosting-create" class="account-form">
+          <label class="field-label" for="hosting-name">Nome da rua</label>
+          <input id="hosting-name" class="text-input" minlength="2" maxlength="60" required>
+          <button class="btn-primary" type="submit">Alojar servidor</button>
+        </form>
+        <div id="hosting-active" class="account-form" hidden>
+          <h2 id="hosting-street"></h2>
+          <label class="field-label" for="hosting-invite">Convite da rua</label>
+          <input id="hosting-invite" class="text-input" readonly>
+          <div class="hosting-actions">
+            <button id="hosting-copy" class="btn-secondary" type="button">Copiar convite</button>
+            <a id="hosting-play" class="btn-primary">Entrar na rua</a>
+            <button id="hosting-stop" class="btn-secondary" type="button">Parar servidor</button>
+          </div>
+        </div>
+        <details id="hosting-appearance">
+          <summary>O meu boneco</summary>
+          <form id="hosting-look" class="account-form">
+            <div class="hosting-avatar">
+              <canvas id="hosting-portrait" width="72" height="88" aria-label="Pré-visualização do boneco"></canvas>
+              <div class="hosting-colors">
+                <label>Pele <input name="skin" type="color"></label>
+                <label>Cabelo <input name="hair" type="color"></label>
+                <label>Camisola <input name="top" type="color"></label>
+              </div>
+            </div>
+            <label class="field-label" for="hosting-preset">Conjunto guardado</label>
+            <select id="hosting-preset" class="text-input" name="preset"></select>
+            <div class="hosting-actions">
+              <button class="btn-primary" type="submit">Guardar visual</button>
+              <button class="btn-secondary" id="hosting-save-outfit" type="button">Guardar conjunto</button>
+            </div>
+          </form>
+        </details>
+        <button id="hosting-import-look" class="btn-secondary" type="button" hidden>Usar o meu boneco local</button>
+        <details>
+          <summary>O meu perfil</summary>
+          <form id="hosting-bio" class="account-form">
+            <label class="field-label" for="hosting-hobbies">Hobbies</label>
+            <input id="hosting-hobbies" class="text-input" maxlength="150" aria-describedby="hosting-hobbies-hint">
+            <p id="hosting-hobbies-hint">Até cinco, separados por vírgulas.</p>
+            <label class="field-label" for="hosting-phrases">Frases</label>
+            <textarea id="hosting-phrases" class="text-input" rows="3" maxlength="242" aria-describedby="hosting-phrases-hint"></textarea>
+            <p id="hosting-phrases-hint">Até três, uma por linha.</p>
+            <button type="submit" class="btn-secondary">Guardar perfil</button>
+          </form>
+        </details>
+        <div class="account-links-row hosting-account-actions">
+          <button id="hosting-logout" class="btn-secondary" type="button" hidden>Terminar sessão</button>
+        </div>
+      </div>
+      <p id="hosting-status" class="account-message" role="status" aria-live="polite"></p>
+    </section>
+    </div>
+    <footer class="account-footnote">
+      <a href="/privacidade/">Privacidade</a>
+      <span>BitBuddies Circuit</span>
+      <span>Acesso seguro por Google</span>
+    </footer>
+    </main>
+  </div>
+</body>
+</html>
