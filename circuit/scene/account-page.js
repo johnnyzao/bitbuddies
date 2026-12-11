@@ -1,4 +1,4 @@
-(() => {
+(async () => {
   'use strict';
   const api = window.CircuitAccount;
   const mode = document.documentElement.dataset.accountMode;
@@ -6,6 +6,10 @@
   const flowKey = 'bitbuddies-circuit-google-flow';
   const themeKey = 'bitbuddies-circuit-theme';
   const callback = mode === 'google';
+  const remoteOffice = mode !== 'register' && await fetch('/api/remote/login', {
+    cache: 'no-store', signal: AbortSignal.timeout(4000),
+  }).then(async reply => reply.ok && (await reply.json()).remote === true).catch(() => false);
+  const request = (action, data) => api.request(action, data, remoteOffice);
 
   let flow;
   if (callback) {
@@ -16,6 +20,7 @@
   const returning = callback ? flow?.returning === true : query.get('from') === 'office';
   const inApp = callback ? flow?.inApp === true : query.get('view') === 'app';
   const pageUrl = page => {
+    if (remoteOffice) return page ? '/circuit/login/' : '/';
     if (!inApp) return api.pageUrl(page, returning);
     return page ? api.pageUrl(page, false) + '?view=app' : '/?view=circuit';
   };
@@ -45,9 +50,15 @@
   nightBtn?.addEventListener('click', () => applyTheme('noite'));
 
   const switchWrap = document.getElementById('account-switch-wrap');
+  if (remoteOffice) {
+    if (switchWrap) switchWrap.hidden = true;
+    document.querySelector('.account-office-link').hidden = true;
+    const certificate = document.getElementById('account-remote-certificate');
+    if (certificate && location.protocol === 'https:') certificate.hidden = false;
+  }
+
   const switchPage = document.getElementById('account-switch');
   switchPage.href = pageUrl(mode === 'register' ? 'login' : 'register');
-  if (mode === 'register') switchPage.addEventListener('click', api.rememberRegistration);
 
   (switchWrap || switchPage).insertAdjacentHTML('beforebegin', `
     <div id="circuit-server-bar" class="circuit-server-bar" hidden>
@@ -392,7 +403,7 @@
     if (callback || checkingGoogle) return;
     checkingGoogle = true;
     try {
-      const result = await api.request('google_available');
+      const result = await request('google_available');
       googleEnabled = result.ok && (await result.json()).enabled === true;
       showGoogle();
     } catch { /* Email sign-in is independent of Google availability. */ }
@@ -402,14 +413,15 @@
   const account = api.mount({
     mode,
     stage,
+    transport: request,
+    remoteOffice,
     onAccess(state) {
       signedOut = state === 'signed_out';
-      const hideSwitch = callback ? state !== 'signed_out' : state !== 'signed_out' && state !== 'unavailable';
+      const hideSwitch = remoteOffice || (callback ? state !== 'signed_out' : state !== 'signed_out' && state !== 'unavailable');
       switchPage.hidden = hideSwitch;
       if (switchWrap) switchWrap.hidden = hideSwitch;
       showGoogle();
       if (signedOut) void checkGoogle();
-      if ((state === 'signed_out' && mode === 'register') || state === 'signed_in') api.rememberRegistration();
       if (state === 'signed_in' || state === 'test_credential') location.replace(pageUrl(''));
     },
   });
@@ -419,7 +431,7 @@
     async function finish() {
       try {
         if (!flow?.secret || query.getAll('code').length !== 1 || query.getAll('state').length !== 1 || query.has('error')) throw new Error();
-        const reply = await api.request('google_finish', { state: query.get('state'), code: query.get('code'), flowSecret: flow.secret });
+        const reply = await request('google_finish', { state: query.get('state'), code: query.get('code'), flowSecret: flow.secret });
         const data = await reply.json();
         if (!reply.ok) throw new Error(api.messages.get(data.error));
         if (data.state !== 'signed_in' && data.state !== 'choose_name') throw new Error();
@@ -451,7 +463,7 @@
     try {
       const secret = base64url(crypto.getRandomValues(new Uint8Array(32)));
       const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
-      const reply = await api.request('google_start', { flowProof: base64url(new Uint8Array(hash)) });
+      const reply = await request('google_start', { flowProof: base64url(new Uint8Array(hash)) });
       const data = await reply.json();
       if (!reply.ok) throw new Error(api.messages.get(data.error));
       const url = new URL(data.url);
@@ -465,7 +477,8 @@
   });
 
   addEventListener('pageshow', event => { if (event.persisted && (!serverConfig || serverConfig.configured)) account.refresh(); });
-  void loadServerConfig().then(cfg => {
+  if (remoteOffice) account.refresh();
+  else void loadServerConfig().then(cfg => {
     if (!cfg || cfg.configured) account.refresh();
   });
 })();

@@ -10,27 +10,27 @@ do meio (0.**3**.0).
 
 - **A minha equipa**, nas Definições, guarda funções, modelos e esforço por motor para novas sessões. O editor reutiliza a régua de esforço do Centro de chats e os subagentes continuam a aparecer no Circuito de bits.
 
-- O Centro de chats substitui a Central de Projetos no perfil. O computador da Sala de Planeamento abre o mesmo separador com uma transição de monitor CRT. O seletor junto à escrita reutiliza os efeitos da régua de esforço e só mostra as opções que o motor anuncia para o modelo.
-
 - **O meu Dot** permite emparelhar uma instalação através de um código quando o serviço de ligação está configurado. O visual fica no perfil do Dot e pode ser neutro, Salazar, personalizado no Camarim ou importado de uma captura PNG. Só a versão em pixel art é guardada.
-
-- O Dot associado tem um posto fixo junto à entrada do escritório local. O Salazar sinaliza o pedido ao recebê-lo e entrega o documento animado ao novo agente Codex na Receção, antes de ele seguir para o projeto. No Circuito de bits, o Dot está afixado no topo e reúne os agentes que chamou e os respetivos subagentes.
-
-- No Circuito de bits, o Salazar, os agentes que chamou e os subagentes ficam no mesmo cartão. Os traços ligam os retratos, com os agentes num nível e os subagentes no seguinte.
-
-- `npm run --silent dot:link -- --coauthor` devolve a linha de coautoria do Dot apenas para uma sessão Codex com vínculo registado pelo BitBuddies. O comando não altera o Git nem cria commits.
 
 - As atualizações do escritório esperam pelos pedidos do Dot e pelas respetivas respostas guardadas. Se o escritório reiniciar a meio de um pedido, o Dot recebe a indicação de interrupção e o pedido não volta a correr por si só.
 
 - O sinal **Passar trabalho** aparece por defeito aos 5 milhões de tokens acumulados. Os limites já guardados no navegador mantêm-se.
 
-- Os ícones pixel art do Claude Code, Codex e Antigravity substituem as letras nos filtros, nas linhas de agente e de projeto e nas etiquetas da planta. O perfil do agente, o histórico e os restantes painéis usam os mesmos ícones, sem repetir o antigo selo Codex.
+- O Centro de chats substitui a Central de Projetos no perfil. O computador da Sala de Planeamento abre o mesmo separador com uma transição de monitor CRT. O seletor junto à escrita reutiliza os efeitos da régua de esforço e só mostra as opções que o motor anuncia para o modelo.
 
 - No Centro de chats, é possível colar o URL de uma pré-visualização já registada na conversa. O painel distingue um diagnóstico de compilação do Vite de um servidor indisponível. As capturas de comparação podem ser guardadas manualmente neste navegador por projeto, conversa e pré-visualização.
 
-- A Sala de Revisão compila automaticamente os estilos Sass ligados a entregas estáticas. Para apps com um script de build, `preview open --build` executa-o e publica a cópia estática sem manter um servidor de desenvolvimento.
+- O Circuit usa a mesma página e a mesma conta para a rua e para o acesso remoto. O escritório local continua a funcionar sem conta. Depois de ligares a tua conta localmente, podes abrir o escritório noutro dispositivo sem uma palavra-passe separada nem desligar a sessão no computador anfitrião.
 
-- A **Sala de Revisão** abre entregas HTML de projetos conhecidos com os estilos, imagens e fontes referenciados, mesmo quando estão noutra pasta do mesmo projeto. O seletor da TV também mostra os servidores de desenvolvimento registados no escritório, com atualização a quente e indicação quando deixam de responder.
+- Os ícones pixel art do Claude Code, Codex e Antigravity substituem as letras nos filtros, nas linhas de agente e de projeto e nas etiquetas da planta. O perfil do agente, o histórico e os restantes painéis usam os mesmos ícones, sem repetir o antigo selo Codex.
+
+- O Dot associado tem um posto fixo junto à entrada do escritório local. O Salazar sinaliza o pedido ao recebê-lo e entrega o documento animado ao novo agente Codex na Receção, antes de ele seguir para o projeto. No Circuito de bits, o Dot está afixado no topo e reúne os agentes que chamou e os respetivos subagentes.
+
+- No Circuito de bits, o Salazar, os agentes que chamou e os subagentes ficam no mesmo cartão. Os traços ligam os retratos, com os agentes num nível e os subagentes no seguinte.
+
+- No Caderno da Receção, um bilhete com três traços de tinta abre o resumo ao centro sem zoom. O painel mais largo agrupa as notas por área e recolhe as ações de cada nota em **Rever**.
+
+- O antigo painel Passagem de Turno foi removido. O Caderno da Receção mantém os resumos diários e o atalho **Precisa de uma resposta** abre diretamente o pedido ou a sessão. **Passar trabalho** mantém-se na ficha do agente.
 
 - O piloto de escritórios pessoais permite escolher um executor no Centro de chats, mostra a máquina da conversa e recusa um acesso a outro escritório. As previews têm nome próprio e exigem o mesmo login que as abriu. O modo pessoal não usa a conta de IA nem a ponte do dono.
 
@@ -38,37 +38,37 @@ do meio (0.**3**.0).
 
 - O operador pode acrescentar ou revogar executores sem reiniciar o gateway. Revogar corta as ligações em curso para essa máquina. A migração de escritórios pode importar os históricos Codex para um perfil distinto e atualizar os caminhos dos projetos sem copiar credenciais.
 
-- No **acesso remoto**, o Claude Code arranca em segundo plano sem abrir a aplicação no computador do escritório. Os links para `localhost` nas respostas abrem a pré-visualização registada, quando existe, e não o serviço local de quem lê. O Circuit não salta para um endereço do host e as entregas em ficheiro podem ser descarregadas diretamente do visualizador.
+- No painel **Passar trabalho**, podes **Dispensar** a sessão do escritório quando o trabalho já estiver feito, sem abrir outra conversa nem perder o histórico.
 
-- As **pré-visualizações estáticas** em `.runtime/previews/` podem ser publicadas com `bitbuddies-backend preview open --dir DIRETÓRIO`, sem deixar um servidor a correr. Republicar o mesmo diretório atualiza a página aberta no Centro de chats. No acesso remoto, o link de uso único só abre na sessão autenticada que o pediu, e terminar sessão fecha o acesso à página nos pedidos seguintes.
-
-- No Caderno da Receção, um bilhete com três traços de tinta abre o resumo ao centro sem zoom. O painel mais largo agrupa as notas por área e recolhe as ações de cada nota em **Rever**.
+- `npm run --silent dot:link -- --coauthor` devolve a linha de coautoria do Dot apenas para uma sessão Codex com vínculo registado pelo BitBuddies. O comando não altera o Git nem cria commits.
 
 - O Caderno da Receção recolhe resultados concretos das conversas enviadas pelo BitBuddies, sem um pedido extra ao agente. Podes rever cada nota, passá-la para amanhã e copiar o resumo do dia. Os terminais externos mantêm o fluxo manual.
 
-- No painel **Passar trabalho**, podes **Dispensar** a sessão do escritório quando o trabalho já estiver feito, sem abrir outra conversa nem perder o histórico.
-
-- As **sessões Codex geridas pelo BitBuddies** mostram o estado observado dos conectores e, quando o Codex os fornece, o número e o nome das ferramentas. Nas sessões sem uma leitura do motor, continua a aparecer só a configuração.
-
-- **Contexto** passa a mostrar a última leitura de `/context` do Claude Code, com as categorias estimadas, a reserva, a janela de compactação e a hora da leitura. O total medido continua separado e não é preciso enviar o comando pelo BitBuddies.
+- A Sala de Revisão compila automaticamente os estilos Sass ligados a entregas estáticas. Para apps com um script de build, `preview open --build` executa-o e publica a cópia estática sem manter um servidor de desenvolvimento.
 
 - Na abertura do website, a animação do Turno da Noite serve de capa 16:9 ao vídeo «BitBuddies — Turno do Dia». Ao carregar em «Ver apresentação», a faísca entre os Bits aciona um zoom para o início do vídeo, na mesma moldura e com o áudio original.
-
-- O Centro de chats tem um piloto de sugestões de resposta em sessões Codex. A opção começa desligada nas Definições. Quando há uma sugestão no campo, Tab insere-a como rascunho sem a enviar.
 
 - A secção Salas do website passa a destacar a Sala de Inteligência, com uma captura da Central em Revisão cruzada e uma explicação breve de como coordenar vários agentes. No diorama, o cubo junto ao Planeamento leva diretamente a esse destaque, com a etiqueta perto da mesa.
 
 - No website, a identificação dos pisos fica no diorama e a legenda por baixo do vídeo do Centro de chats deixa de aparecer.
 
-- **Estou cansado…** é uma folha azul que salta e fica a pulsar por cima do agente de Codex, Claude Code ou Antigravity aos 400 000 tokens por sessão (ajustáveis nas Definições). O sinal é independente dos pedidos de aprovação e abre a revisão do contexto no chat. Continuar na sessão atual não lança outra. Depois de confirmar o destino, o escritório mostra os dois agentes a trocar umas palavras. O Boletim e **Próximo pedido** mantêm-se.
+- As **sessões Codex geridas pelo BitBuddies** mostram o estado observado dos conectores e, quando o Codex os fornece, o número e o nome das ferramentas. Nas sessões sem uma leitura do motor, continua a aparecer só a configuração.
 
-- No painel **Sessão** do Centro de chats, **Alterações** lista os ficheiros que o Codex, o Claude Code ou o Antigravity (ACP) confirmaram ter alterado. As tentativas pendentes, falhadas ou recusadas não entram na lista.
+- O Centro de chats tem um piloto de sugestões de resposta em sessões Codex. A opção começa desligada nas Definições. Quando há uma sugestão no campo, Tab insere-a como rascunho sem a enviar.
+
+- A **Sala de Revisão** abre entregas HTML de projetos conhecidos com os estilos, imagens e fontes referenciados, mesmo quando estão noutra pasta do mesmo projeto. O seletor da TV também mostra os servidores de desenvolvimento registados no escritório, com atualização a quente e indicação quando deixam de responder.
+
+- **Estou cansado…** é uma folha azul que salta e fica a pulsar por cima do agente de Codex, Claude Code ou Antigravity aos 400 000 tokens por sessão (ajustáveis nas Definições). O sinal é independente dos pedidos de aprovação e abre a revisão do contexto no chat. Continuar na sessão atual não lança outra. Depois de confirmar o destino, o escritório mostra os dois agentes a trocar umas palavras. O Boletim e **Próximo pedido** mantêm-se.
 
 - Na **Pré-visualização web**, **Ajustar** permite experimentar texto, tamanho e tipo de letra, cor, espaçamento entre letras e opacidade em elementos compatíveis, desfazer a experiência e juntar ao pedido os valores antes/depois. **Comparar revisões** põe duas capturas lado a lado, sobrepõe-nas ou assinala os píxeis que mudaram. Os pontos do pedido podem ser marcados como revistos no mesmo separador.
 
-- No painel de **Pré-visualização web**, **Pedir alterações** deixa marcar um elemento, uma área (incluindo canvas) ou a vista inteira. Revê os comentários e o contexto de cada marcação e junta-os à mensagem da mesma sessão. Podes anexar e retirar uma captura no compositor quando a sessão aceitar imagens. Se não puderes enviar por ali, o resumo pode ser copiado.
+- No painel **Sessão** do Centro de chats, **Alterações** lista os ficheiros que o Codex, o Claude Code ou o Antigravity (ACP) confirmaram ter alterado. As tentativas pendentes, falhadas ou recusadas não entram na lista.
 
 - O website mostra o quadro de Planeamento, a TV de Revisão e o Centro de chats em gravações curtas do BitBuddies. A rua do Circuit fica no diorama, e o elevador desce agora à Cave, onde estão o arranque rápido e as perguntas frequentes.
+
+- **Contexto** passa a mostrar a última leitura de `/context` do Claude Code, com as categorias estimadas, a reserva, a janela de compactação e a hora da leitura. O total medido continua separado e não é preciso enviar o comando pelo BitBuddies.
+
+- No painel de **Pré-visualização web**, **Pedir alterações** deixa marcar um elemento, uma área (incluindo canvas) ou a vista inteira. Revê os comentários e o contexto de cada marcação e junta-os à mensagem da mesma sessão. Podes anexar e retirar uma captura no compositor quando a sessão aceitar imagens. Se não puderes enviar por ali, o resumo pode ser copiado.
 
 - As sessões iniciadas fora do BitBuddies passam a conversar com paridade no **Centro de chats** em todos os motores. No **Antigravity**, a porta ativa é escrita em `~/.bitbuddies/antigravity-hook.json`, e sessões externas paradas no prompt (ou com imagens/troca de modelo) são retomadas por `agy acp` (`session/resume`) preservando o histórico local do `brain`, enquanto turnos ativos no terminal continuam a receber texto pelo hook. No **Codex**, sessões externas em projetos conhecidos passam a aceitar imagens e escolha de modelo/esforço via `thread/resume` quando paradas. No **Claude Code**, sessões externas ligadas pelo plugin `bitbuddies-messages` aplicam `/model` e `/effort` antes de enviar a mensagem e recebem imagens gravadas em pasta privada no host para leitura com `Read`.
 
@@ -77,6 +77,10 @@ do meio (0.**3**.0).
 - No **Centro de chats**, um anel pixel art junto ao compositor mostra quanto do **contexto** a sessão ocupa, em verde, âmbar ou vermelho consoante o uso. Clicar no anel abre o painel da sessão nas novas secções **Contexto** e **Conectores**, na janela própria e no escritório. O Contexto mostra o total, o limite do modelo e a última compactação. Quando um motor só dá o total ou não regista o contexto, o painel di-lo. Os Conectores listam os servidores MCP configurados para a sessão, com a origem e o estado. Chaves, tokens, cabeçalhos e variáveis de ambiente nunca chegam ao navegador. No Claude Code, o limite da janela chega pela status line do BitBuddies. Com outra status line, o painel mostra só a ocupação e explica porquê.
 
 - O **acesso remoto** ganha o nível `full` (`bitbuddies-backend remote setup --allow full`). No portátil ou noutro PC, o dono do escritório pode abrir terminais, conversar com Codex, Claude e Antigravity, lançar e parar agentes e entrar no Circuit, tal como no host. As rotas do host e dos agentes locais continuam fechadas, e cada alteração feita à distância fica registada em `remote-audit.jsonl`.
+
+- No **acesso remoto**, o Claude Code arranca em segundo plano sem abrir a aplicação no computador do escritório. Os links para `localhost` nas respostas abrem a pré-visualização registada, quando existe, e não o serviço local de quem lê. O Circuit não salta para um endereço do host e as entregas em ficheiro podem ser descarregadas diretamente do visualizador.
+
+- As **pré-visualizações estáticas** em `.runtime/previews/` podem ser publicadas com `bitbuddies-backend preview open --dir DIRETÓRIO`, sem deixar um servidor a correr. Republicar o mesmo diretório atualiza a página aberta no Centro de chats. No acesso remoto, o link de uso único só abre na sessão autenticada que o pediu, e terminar sessão fecha o acesso à página nos pedidos seguintes.
 
 - Quando um agente mostra um servidor de desenvolvimento, o **Centro de chats** apresenta o cartão **Pré-visualização web** no turno em que a página apareceu, com uma miniatura ao vivo e o estado do servidor. **Abrir** mostra a página ao lado da conversa, num painel redimensionável com recuar, avançar, recarregar, endereço, ecrã inteiro e **Abrir no browser**. Fechar o painel conserva a página e o que lá estava escrito. Se o servidor parar, o painel avisa e volta a abrir a página quando ele regressar. Em ecrãs estreitos, alterna-se entre **Conversa** e **Página**. No Claude Code, `preview open` associa a página à sessão que correu o comando.
 

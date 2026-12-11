@@ -54,10 +54,10 @@ O vídeo `website/assets/shots/turno-do-dia.mp4` combina uma entrada de 1,2 s de
 
 ## Capturas do README
 
+A vista geral em `docs/images/readme/escritorio.png` foi capturada no Chrome em modo claro e sem decoração sazonal, com sessões fictícias dos três motores. Os botões de simulação não aparecem na captura.
+
 A [folha de passagem de trabalho](../bitbuddies-frontend/src/ui/work-transfer-sheet.svg) é pixel art original de 16 × 16, criada por GPT-6.2 Astra para as propostas do BitBuddies. A [captura do sinal](images/readme/passar-trabalho-sinal.png) usa um cenário sintético em Chrome do teste de passagem de trabalho, com um pedido fictício ao lado.
 
 O [atlas do Caderno da Receção](../bitbuddies-frontend/src/ui/assets/reception-notebook.png) é pixel art original de 16 × 13 por fotograma, desenhada para o balcão existente. O bilhete e os três traços de tinta são desenhados pelo cliente em CSS e SVG. A [captura do resumo](../website/assets/shots/caderno-rececao.webp) foi feita no Chrome com uma nota simulada do próprio BitBuddies.
-
-A vista geral em `docs/images/readme/escritorio.png` foi capturada no Chrome em modo claro e sem decoração sazonal, com sessões fictícias dos três motores. Os botões de simulação não aparecem na captura.
 
 A imagem `docs/images/readme/centro-de-chats.webp` foi capturada no Chrome com o cliente BitBuddies em modo de demonstração e uma transcrição fictícia. Os projetos, agentes e dados do painel Sessão são simulados. A imagem da TV da Sala de Revisão reutiliza o poster do vídeo de demonstração do website.

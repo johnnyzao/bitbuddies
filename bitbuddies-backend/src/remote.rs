@@ -1,6 +1,6 @@
 use crate::{
     api::{ApiError, error, json_body_type, matches_origin, outside_browser_origin},
-    office::str_at,
+    circuit::{Action, OfficeConnection, OfficeSignIn, remote_binding},
     sources::now,
 };
 use axum::{
@@ -9,32 +9,29 @@ use axum::{
     extract::{Request, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header, uri::Authority},
     middleware::{self, Next},
-    response::{Html, IntoResponse, Redirect, Response},
+    response::{IntoResponse, Redirect, Response},
 };
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hyper::server::conn::http1;
 use hyper_util::{rt::TokioIo, service::TowerToHyperService};
 use native_tls::{Identity, Protocol, TlsAcceptor};
-use scrypt::{Params, scrypt};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     fs, io,
     net::{IpAddr, SocketAddr},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, RwLock},
+    sync::{Arc, Mutex, RwLock, Weak},
     time::Duration,
 };
-use subtle::ConstantTimeEq;
 use tokio::{net::TcpListener, sync::Semaphore, time::timeout};
-use unicode_normalization::UnicodeNormalization;
 
 mod session;
 use session::{LIFETIME_MS, Sessions};
 
 pub(crate) const COOKIE: &str = "bitbuddies_remote";
-const LOGIN: &str = include_str!("assets/login.html");
+const LOGIN_PAGE: &str = "/circuit/login/";
+const CHALLENGE_COOKIE: &str = "bitbuddies_circuit_challenge";
+const OWNER_PROOF_TTL_MS: u64 = 60_000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PreviewOwner([u8; 32]);
@@ -120,51 +117,11 @@ fn host_only(path: &str) -> bool {
     )
 }
 
-struct Password {
-    params: Params,
-    salt: Vec<u8>,
-    hash: [u8; 32],
-}
-
-impl Password {
-    fn parse(raw: &str) -> Option<Self> {
-        let parts: Vec<_> = raw.split(':').collect();
-        let ["scrypt", n, r, p, salt, hash] = parts.as_slice() else {
-            return None;
-        };
-        let n: u8 = n.parse().ok()?;
-        let r: u32 = r.parse().ok()?;
-        let p: u32 = p.parse().ok()?;
-        if !(10..=20).contains(&n)
-            || !(1..=32).contains(&r)
-            || !(1..=16).contains(&p)
-            || (128u64 << n) * u64::from(r) > 128 * 1024 * 1024
-            || (1u64 << n) * u64::from(r) * u64::from(p) > (1 << 21)
-        {
-            return None;
-        }
-        let salt = URL_SAFE_NO_PAD.decode(salt).ok()?;
-        if !(12..=128).contains(&salt.len()) {
-            return None;
-        }
-        Some(Self {
-            params: Params::new(n, r, p, 32).ok()?,
-            salt,
-            hash: URL_SAFE_NO_PAD.decode(hash).ok()?.try_into().ok()?,
-        })
-    }
-
-    fn verify(&self, password: &str) -> bool {
-        let password: String = password.nfc().collect();
-        let mut actual = [0; 32];
-        scrypt(password.as_bytes(), &self.salt, &self.params, &mut actual).is_ok()
-            && bool::from(actual.ct_eq(&self.hash))
-    }
-}
-
 pub struct Remote {
-    user: String,
-    password: Password,
+    app: Weak<crate::api::App>,
+    verified_owner: Mutex<Option<([u8; 32], u64)>>,
+    #[cfg(test)]
+    fixture_binding: Option<[u8; 32]>,
     sessions: Sessions,
     addrs: SocketAddr,
     http_addr: Option<SocketAddr>,
@@ -178,17 +135,14 @@ pub struct Remote {
 }
 
 impl Remote {
-    pub fn load(state: &Path) -> io::Result<Option<Arc<Self>>> {
-        let user = crate::config::setting("BITBUDDIES_REMOTE_USER").unwrap_or_default();
-        let hash = crate::config::setting("BITBUDDIES_REMOTE_PASSWORD_HASH").unwrap_or_default();
-        if user.trim().is_empty() && hash.trim().is_empty() {
+    pub fn load(app: &Arc<crate::api::App>) -> io::Result<Option<Arc<Self>>> {
+        if !configured() {
             return Ok(None);
         }
-        if user.trim().is_empty() {
-            return Err(invalid("Remote user configuration incomplete."));
+        if !app.config.local {
+            return Err(invalid("Remote Circuit access needs a loopback-only office."));
         }
-        let password = Password::parse(hash.trim())
-            .ok_or_else(|| invalid("Invalid remote password hash."))?;
+        let state = &app.config.data;
         let host: IpAddr = crate::config::setting("BITBUDDIES_REMOTE_HOST")
             .or_else(|_| crate::config::setting("BITBUDDIES_REMOTE_BIND"))
             .unwrap_or_else(|_| "0.0.0.0".to_owned())
@@ -241,10 +195,12 @@ impl Remote {
             .filter(|h| !h.is_empty())
             .collect();
         let secret = secret(&state.join("remote-secret"))?;
-        let sessions = Sessions::load(state, &secret, user.trim(), hash.trim(), now());
+        let sessions = Sessions::load(state, &secret, now());
         Ok(Some(Arc::new(Self {
-            user: user.trim().to_owned(),
-            password,
+            app: Arc::downgrade(app),
+            verified_owner: Mutex::default(),
+            #[cfg(test)]
+            fixture_binding: None,
             sessions,
             addrs: SocketAddr::new(host, port),
             http_addr: tls.then_some(http_addr).flatten(),
@@ -279,7 +235,31 @@ impl Remote {
         if !self.access.full || !self.allowed_host(&host) || secure != self.cert.is_some() {
             return None;
         }
-        self.sessions.active_proof(token(headers)?, now()).map(PreviewOwner)
+        self.active_session(headers).map(PreviewOwner)
+    }
+
+    fn binding(&self) -> Option<[u8; 32]> {
+        #[cfg(test)]
+        if self.fixture_binding.is_some() {
+            return self.fixture_binding;
+        }
+        remote_binding(self.app.upgrade()?.as_ref())
+    }
+
+    fn confirm(&self, binding: [u8; 32]) {
+        if self.binding() == Some(binding) {
+            *self.verified_owner.lock().expect("Circuit owner validation") = Some((binding, now()));
+        }
+    }
+
+    fn active_session(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
+        let at = now();
+        let binding = self.binding()?;
+        let (confirmed, verified_at) = (*self.verified_owner.lock().expect("Circuit owner validation"))?;
+        if binding != confirmed || at.saturating_sub(verified_at) >= OWNER_PROOF_TTL_MS {
+            return None;
+        }
+        self.sessions.active_proof(&binding, cookie(headers, COOKIE)?, at)
     }
 
     fn allowed_host(&self, host: &Authority) -> bool {
@@ -297,6 +277,16 @@ impl Remote {
                     || matches!(ip,IpAddr::V4(ip) if ip.is_private() || ip.is_link_local() ||
                     matches!(ip.octets(),[100,64..=127,_,_]))
             })
+    }
+}
+
+pub(crate) fn configured() -> bool {
+    let active = |key| crate::config::setting(key).is_ok_and(|value| !value.trim().is_empty());
+    match crate::config::setting("BITBUDDIES_REMOTE_ENABLED").as_deref().map(str::trim) {
+        Ok("1") => true,
+        // Existing TLS installations stay configured, but their old password is never used.
+        Ok("") | Err(_) => active("BITBUDDIES_REMOTE_USER") && active("BITBUDDIES_REMOTE_PASSWORD_HASH"),
+        Ok(_) => false,
     }
 }
 
@@ -353,6 +343,18 @@ pub async fn start(remote: Arc<Remote>, app: Router) -> io::Result<()> {
         listeners.push(TcpListener::bind(address).await?);
     }
     let connections = Arc::new(Semaphore::new(128));
+    let validation = Arc::downgrade(&remote);
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(20));
+        loop {
+            interval.tick().await;
+            let Some(remote) = validation.upgrade() else { break; };
+            let Some(app) = remote.app.upgrade() else { break; };
+            if let Some(connection) = OfficeConnection::linked(&app).await && connection.validate().await {
+                remote.confirm(connection.binding);
+            }
+        }
+    });
     println!(
         "BitBuddies Rust remote access at {} ({})",
         listeners[0].local_addr()?,
@@ -450,6 +452,9 @@ fn redirect_http(remote: &Remote, headers: &HeaderMap, uri: &Uri) -> Response {
     else {
         return failure(StatusCode::FORBIDDEN, "Remote host not allowed");
     };
+    if retired_login(uri.path()) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let path = uri
         .path_and_query()
         .map(|path| path.as_str())
@@ -484,10 +489,48 @@ fn identity(dir: &Path) -> io::Result<tokio_native_tls::TlsAcceptor> {
 enum RemoteRoute {
     SignIn,
     SignOut,
+    SignInInfo,
+    LoginWithoutSlash,
     LoginPage,
     Certificate,
     PublicAsset,
     Office,
+}
+
+fn retired_login(path: &str) -> bool {
+    matches!(path, "/login" | "/login/")
+}
+
+// Only the visual dependencies of the shared sign-in page are public, not the street,
+// the other account pages, or any of the Circuit API.
+fn circuit_login_asset(path: &str) -> bool {
+    matches!(
+        path,
+        "/circuit/account.css"
+            | "/circuit/return-office.css"
+            | "/circuit/return-office.js"
+            | "/circuit/map-art.js"
+            | "/circuit/layout.js"
+            | "/circuit/environment-layout.js"
+            | "/circuit/blocks-layout.js"
+            | "/circuit/extension-art.js"
+            | "/circuit/blocks-art.js"
+            | "/circuit/landscape-art.js"
+            | "/circuit/street-art.js"
+            | "/circuit/blocks-world.js"
+            | "/circuit/ambience.js"
+            | "/circuit/actors.js"
+            | "/circuit/motion.js"
+            | "/circuit/account-stage.js"
+            | "/circuit/account.js"
+            | "/circuit/account-page.js"
+            | "/circuit/assets/icon-32.png"
+            | "/circuit/assets/animated.png"
+            | "/circuit/assets/google-g.png"
+            | "/circuit/assets/return-office-01.png"
+            | "/circuit/assets/pixelifysans.ttf"
+            | "/circuit/assets/jersey15.ttf"
+    )
 }
 
 impl RemoteRoute {
@@ -495,10 +538,13 @@ impl RemoteRoute {
         match (method, path) {
             (&Method::POST, "/api/remote/login") => Self::SignIn,
             (&Method::POST, "/api/remote/logout") => Self::SignOut,
-            (&Method::GET | &Method::HEAD, "/login") => Self::LoginPage,
+            (&Method::GET, "/api/remote/login") => Self::SignInInfo,
+            (&Method::GET | &Method::HEAD, "/circuit/login") => Self::LoginWithoutSlash,
+            (&Method::GET | &Method::HEAD, LOGIN_PAGE | "/circuit/google/") => Self::LoginPage,
             (&Method::GET | &Method::HEAD, "/remote/ca.crt") => Self::Certificate,
             (&Method::GET | &Method::HEAD, "/manifest.webmanifest" | "/favicon.ico") => Self::PublicAsset,
             (&Method::GET | &Method::HEAD, asset) if asset.starts_with("/assets/brand/") => Self::PublicAsset,
+            (&Method::GET | &Method::HEAD, asset) if circuit_login_asset(asset) => Self::PublicAsset,
             _ => Self::Office,
         }
     }
@@ -520,6 +566,10 @@ async fn gate(
     };
     let scheme = if remote.cert.is_some() { "https" } else { "http" };
     let path = request.uri().path();
+    // The retired entry must not fall through to the guest authentication redirect.
+    if retired_login(path) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let api = path.starts_with("/api/");
     let headers = request.headers();
     if api && (outside_browser_origin(headers) || !matches_origin(headers, scheme, Some(&host))) {
@@ -527,33 +577,31 @@ async fn gate(
     }
 
     match RemoteRoute::for_request(request.method(), path) {
-        RemoteRoute::SignIn => return login(remote, peer, request).await,
+        RemoteRoute::SignIn => return login(remote, peer, &format!("{scheme}://{host}/circuit/google/"), request).await,
         RemoteRoute::SignOut => return logout(&remote, headers),
+        RemoteRoute::SignInInfo => return (
+            [(header::CACHE_CONTROL, "no-store")],
+            Json(json!({ "remote": true })),
+        ).into_response(),
+        RemoteRoute::LoginWithoutSlash => return Redirect::to(LOGIN_PAGE).into_response(),
         RemoteRoute::Certificate => return ca_certificate(&remote),
         RemoteRoute::PublicAsset => {}
-        route => {
-            let authenticated = token(headers)
-                .is_some_and(|cookie| remote.sessions.is_active(cookie, now()));
-            if matches!(route, RemoteRoute::LoginPage) {
-                return if authenticated {
-                    Redirect::to("/").into_response()
-                } else {
-                    (
-                        [
-                            ("cache-control", "no-store"),
-                            ("x-frame-options", "DENY"),
-                            ("referrer-policy", "no-referrer"),
-                        ],
-                        Html(LOGIN),
-                    )
-                        .into_response()
-                };
+        RemoteRoute::LoginPage => {
+            if remote.active_session(headers).is_some() {
+                return Redirect::to("/").into_response();
             }
-            if !authenticated {
+            request.extensions_mut().insert(remote.access.clone());
+            let mut response = next.run(request).await;
+            response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            response.headers_mut().remove(header::LAST_MODIFIED);
+            return response;
+        }
+        RemoteRoute::Office => {
+            if remote.active_session(headers).is_none() {
                 return if api {
                     failure(StatusCode::UNAUTHORIZED, "log in to the office")
                 } else {
-                    Redirect::to("/login").into_response()
+                    Redirect::to(LOGIN_PAGE).into_response()
                 };
             }
         }
@@ -611,10 +659,11 @@ fn logout(remote: &Remote, headers: &HeaderMap) -> Response {
     if !json_body_type(headers) {
         return failure(StatusCode::UNSUPPORTED_MEDIA_TYPE, "envie JSON");
     }
-    if remote.sessions.end(token(headers).unwrap_or_default(), now()).is_err() {
+    if let Some(binding) = remote.binding() && let Some(encoded) = cookie(headers, COOKIE)
+        && remote.sessions.end(&binding, encoded, now()).is_err() {
         return failure(StatusCode::INTERNAL_SERVER_ERROR, "could not save revocation");
     }
-    cookie_response("", 0, remote.cert.is_some())
+    cookie_response(COOKIE, "", 0, remote.cert.is_some(), json!({ "ok": true }))
 }
 
 fn ca_certificate(remote: &Remote) -> Response {
@@ -635,7 +684,7 @@ fn ca_certificate(remote: &Remote) -> Response {
     }
 }
 
-fn token(headers: &HeaderMap) -> Option<&str> {
+fn cookie<'a>(headers: &'a HeaderMap, key: &str) -> Option<&'a str> {
     headers
         .get(header::COOKIE)?
         .to_str()
@@ -643,26 +692,40 @@ fn token(headers: &HeaderMap) -> Option<&str> {
         .split(';')
         .find_map(|part| {
             let (name, value) = part.trim().split_once('=')?;
-            (name == COOKIE).then_some(value)
+            (name == key).then_some(value)
         })
 }
 
-async fn login(remote: Arc<Remote>, peer: IpAddr, request: Request) -> Response {
+async fn login(remote: Arc<Remote>, peer: IpAddr, redirect: &str, request: Request) -> Response {
     if !json_body_type(request.headers()) {
         return failure(StatusCode::UNSUPPORTED_MEDIA_TYPE, "envie JSON");
     }
+    let challenge = cookie(request.headers(), CHALLENGE_COOKIE).map(str::to_owned);
+    let authenticated = remote.active_session(request.headers()).is_some();
     let Ok(Ok(body)) = timeout(Duration::from_secs(10), to_bytes(request.into_body(), 8192)).await
     else {
         return failure(StatusCode::BAD_REQUEST, "invalid login data");
     };
-    let Ok(json) = serde_json::from_slice::<Value>(&body) else {
-        return failure(StatusCode::BAD_REQUEST, "invalid login data");
+    let Ok(action) = serde_json::from_slice::<Action>(&body) else {
+        return failure(StatusCode::BAD_REQUEST, "circuit_invalid_login");
     };
+    if matches!(action, Action::Status) {
+        return ([(header::CACHE_CONTROL, "no-store")], Json(if authenticated {
+            json!({ "state": "signed_in" })
+        } else if remote.binding().is_some() {
+            json!({ "state": "signed_out" })
+        } else {
+            json!({ "state": "remote_unlinked" })
+        })).into_response();
+    }
+    if authenticated {
+        return failure(StatusCode::CONFLICT, "circuit_signed_in");
+    }
     let at = now();
-    let Ok(permit) = remote.login_slots.try_acquire() else {
+    let Ok(_permit) = remote.login_slots.try_acquire() else {
         return slow_down();
     };
-    {
+    if matches!(action, Action::RequestCode { .. } | Action::GoogleStart { .. }) {
         let mut attempts = remote.attempts.lock().expect("login timing");
         attempts.retain(|_, (start, _)| at.saturating_sub(*start) < 60_000);
         if attempts.len() > 4096 {
@@ -674,47 +737,57 @@ async fn login(remote: Arc<Remote>, peer: IpAddr, request: Request) -> Response 
         }
         entry.1 += 1;
     }
-    let verify = remote.clone();
-    let user = str_at(&json, "user").trim().to_owned();
-    let password = str_at(&json, "password").to_owned();
-    let ty = tokio::task::spawn_blocking(move || {
-        let name = Sha256::digest(user);
-        let expected = Sha256::digest(&verify.user);
-        verify.password.verify(&password) & bool::from(name.ct_eq(&expected))
-    })
-    .await
-    .unwrap_or(false);
-    drop(permit);
-    if !ty {
-        return failure(
-            StatusCode::UNAUTHORIZED,
-            "incorrect username or password",
-        );
-    }
-    remote.attempts.lock().expect("login timing").remove(&peer);
-    match remote.sessions.issue(now()) {
-        Ok(token) => cookie_response(&token, LIFETIME_MS / 1000, remote.cert.is_some()),
-        Err(_) => failure(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "could not create a session",
-        ),
-    }
+    let Some(app) = remote.app.upgrade() else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "circuit_remote_unavailable");
+    };
+    let Some(connection) = OfficeConnection::linked(&app).await else {
+        return failure(StatusCode::FORBIDDEN, "circuit_remote_unavailable");
+    };
+    let secure = remote.cert.is_some();
+    let response = match connection.sign_in(action, challenge.as_deref(), redirect).await {
+        Ok(OfficeSignIn::CodeSent(challenge)) =>
+            cookie_response(CHALLENGE_COOKIE, &challenge, 600, secure, json!({ "state": "code_sent" })),
+        Ok(OfficeSignIn::GoogleAvailable(enabled)) => Json(json!({ "enabled": enabled })).into_response(),
+        Ok(OfficeSignIn::GoogleStarted(url)) => Json(json!({ "url": url })).into_response(),
+        Ok(OfficeSignIn::Verified) if remote.binding() == Some(connection.binding) => {
+            remote.confirm(connection.binding);
+            remote.attempts.lock().expect("login timing").remove(&peer);
+            match remote.sessions.issue(&connection.binding, now()) {
+                Ok(token) => {
+                    let mut response = cookie_response(COOKIE, &token, LIFETIME_MS / 1000, secure, json!({ "state": "signed_in" }));
+                    response.headers_mut().append(header::SET_COOKIE, login_cookie(CHALLENGE_COOKIE, "", 0, secure));
+                    response
+                }
+                Err(_) => failure(StatusCode::INTERNAL_SERVER_ERROR, "could not create a session"),
+            }
+        }
+        Ok(OfficeSignIn::Verified) => failure(StatusCode::FORBIDDEN, "circuit_remote_unavailable"),
+        Err(problem) => problem.into_response(),
+    };
+    let mut response = response;
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
-fn cookie_response(token: &str, max_age: u64, secure: bool) -> Response {
+fn login_cookie(name: &str, token: &str, max_age: u64, secure: bool) -> HeaderValue {
+    let path = if name == CHALLENGE_COOKIE { "/api/remote/login" } else { "/" };
     let value = format!(
-        "{COOKIE}={token}; Max-Age={max_age}; Path=/; HttpOnly; SameSite=Strict{}",
+        "{name}={token}; Max-Age={max_age}; Path={path}; HttpOnly; SameSite=Strict{}",
         if secure { "; Secure" } else { "" }
     );
+    HeaderValue::from_str(&value).expect("safe cookie")
+}
+
+fn cookie_response(name: &str, token: &str, max_age: u64, secure: bool, body: Value) -> Response {
     (
         [
             (
                 header::SET_COOKIE,
-                HeaderValue::from_str(&value).expect("safe cookie"),
+                login_cookie(name, token, max_age, secure),
             ),
             (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
         ],
-        Json(json!({"ok":true})),
+        Json(body),
     )
         .into_response()
 }
@@ -729,7 +802,7 @@ fn failure(status: StatusCode, message: &'static str) -> Response {
 }
 
 fn slow_down() -> Response {
-    let mut response = failure(StatusCode::TOO_MANY_REQUESTS, "too many login attempts");
+    let mut response = failure(StatusCode::TOO_MANY_REQUESTS, "circuit_code_rate_limited");
     response
         .headers_mut()
         .insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
@@ -741,16 +814,19 @@ mod tests {
     use super::*;
     use crate::tests::{Fixture, json_body, request};
     use axum::body::Body;
+    use base64::Engine;
     use tower::ServiceExt;
+    const BINDING: [u8; 32] = [83; 32];
 
     #[tokio::test]
     async fn preview_access_stays_with_the_browser_that_requested_the_link() {
         let fixture = Fixture::new();
         let (state, local) = fixture.app();
         let remote = Arc::new(Remote {
-            user: "fixture".into(),
-            password: Password { params: Params::new(10, 8, 1, 32).unwrap(), salt: vec![0; 16], hash: [0; 32] },
-            sessions: Sessions::load(&fixture.root, &[71; 32], "fixture", "fixture-hash", now()),
+            app: Weak::new(),
+            verified_owner: Mutex::new(Some((BINDING, now()))),
+            fixture_binding: Some(BINDING),
+            sessions: Sessions::load(&fixture.root, &[71; 32], now()),
             addrs: "127.0.0.1:5480".parse().unwrap(),
             http_addr: None,
             public_port: 5480,
@@ -762,8 +838,8 @@ mod tests {
             login_slots: Semaphore::new(2),
         });
         state.previews.serve_remote(remote.clone());
-        let first = format!("{COOKIE}={}", remote.sessions.issue(now()).unwrap());
-        let other = format!("{COOKIE}={}", remote.sessions.issue(now()).unwrap());
+        let first = format!("{COOKIE}={}", remote.sessions.issue(&BINDING, now()).unwrap());
+        let other = format!("{COOKIE}={}", remote.sessions.issue(&BINDING, now()).unwrap());
         let fixture_page = base64::engine::general_purpose::STANDARD.encode("<h1>Signed preview fixture</h1>");
         let local_publish = Request::builder().method(Method::POST).uri("/api/host/previews/static")
             .header(header::HOST, format!("127.0.0.1:{}", fixture.config.port))
@@ -827,9 +903,10 @@ mod tests {
         let detail = format!("/api/permissions/{}", registered["id"].as_str().unwrap());
         let decide = format!("{detail}/decision");
         let remote = Arc::new(Remote {
-            user: "test".into(),
-            password: Password { params: Params::new(10, 8, 1, 32).unwrap(), salt: vec![0; 16], hash: [0; 32] },
-            sessions: Sessions::load(&fixture.root, &[71; 32], "test", "synthetic-hash", now()),
+            app: Weak::new(),
+            verified_owner: Mutex::new(Some((BINDING, now()))),
+            fixture_binding: Some(BINDING),
+            sessions: Sessions::load(&fixture.root, &[71; 32], now()),
             addrs: "127.0.0.1:5480".parse().unwrap(),
             http_addr: None,
             public_port: 5480,
@@ -840,7 +917,7 @@ mod tests {
             attempts: Mutex::default(),
             login_slots: Semaphore::new(2),
         });
-        let token = remote.sessions.issue(now()).unwrap();
+        let token = remote.sessions.issue(&BINDING, now()).unwrap();
         let restricted = local.clone().layer(middleware::from_fn_with_state(
             (remote, "127.0.0.1".parse::<IpAddr>().unwrap()), gate,
         ));
@@ -877,9 +954,10 @@ mod tests {
         let (_, local) = fixture.app();
         let audit = fixture.root.join("remote-audit.jsonl");
         let remote = Arc::new(Remote {
-            user: "test".into(),
-            password: Password { params: Params::new(10, 8, 1, 32).unwrap(), salt: vec![0; 16], hash: [0; 32] },
-            sessions: Sessions::load(&fixture.root, &[71; 32], "test", "synthetic-hash", now()),
+            app: Weak::new(),
+            verified_owner: Mutex::new(Some((BINDING, now()))),
+            fixture_binding: Some(BINDING),
+            sessions: Sessions::load(&fixture.root, &[71; 32], now()),
             addrs: "127.0.0.1:5480".parse().unwrap(),
             http_addr: None,
             public_port: 5480,
@@ -890,7 +968,7 @@ mod tests {
             attempts: Mutex::default(),
             login_slots: Semaphore::new(2),
         });
-        let token = remote.sessions.issue(now()).unwrap();
+        let token = remote.sessions.issue(&BINDING, now()).unwrap();
         let owner = local.layer(middleware::from_fn_with_state(
             (remote, "100.64.0.7".parse::<IpAddr>().unwrap()), gate,
         ));
@@ -940,15 +1018,16 @@ mod tests {
     #[tokio::test]
     async fn authenticated_remote_listener_preserves_local_only_boundaries() {
         let fixture = Fixture::new();
+        let circuit = fixture.config.client.join("circuit");
+        fs::create_dir_all(circuit.join("login")).unwrap();
+        fs::write(circuit.join("login/index.html"), "<title>Circuit login fixture</title>").unwrap();
+        fs::write(circuit.join("account.css"), ".account-card {}").unwrap();
         let (_, local) = fixture.app();
-        let salt = vec![77; 16];
-        let params = Params::new(10, 8, 1, 32).unwrap();
-        let mut hash = [0; 32];
-        scrypt(b"private test password", &salt, &params, &mut hash).unwrap();
         let remote = Arc::new(Remote {
-            user: "test".into(),
-            password: Password { params, salt, hash },
-            sessions: Sessions::load(&fixture.root, &[71; 32], "test", "synthetic-hash", now()),
+            app: Weak::new(),
+            verified_owner: Mutex::new(Some((BINDING, now()))),
+            fixture_binding: Some(BINDING),
+            sessions: Sessions::load(&fixture.root, &[71; 32], now()),
             addrs: "127.0.0.1:5480".parse().unwrap(),
             http_addr: None,
             public_port: 5480,
@@ -972,6 +1051,10 @@ mod tests {
         assert_eq!(
             redirect.headers()[header::LOCATION],
             "https://127.0.0.1:5480/?mobile=1"
+        );
+        assert_eq!(
+            redirect_http(&remote, &headers, &"/login".parse().unwrap()).status(),
+            StatusCode::NOT_FOUND
         );
         headers.insert(header::HOST, HeaderValue::from_static("untrusted.example"));
         assert_eq!(
@@ -1011,14 +1094,36 @@ mod tests {
             401
         );
         let page = app.clone()
-            .oneshot(req(Method::GET, "/login", None, None, None)).await.unwrap();
+            .oneshot(req(Method::GET, LOGIN_PAGE, None, None, None)).await.unwrap();
         assert_eq!(page.status(), StatusCode::OK);
+        assert_eq!(page.headers()[header::CACHE_CONTROL], "no-store");
+        assert_eq!(page.headers()[header::X_FRAME_OPTIONS], "DENY");
+        assert_eq!(page.headers()[header::REFERRER_POLICY], "no-referrer");
+        let body = to_bytes(page.into_body(), 100).await.unwrap();
+        assert_eq!(body.as_ref(), b"<title>Circuit login fixture</title>");
+        let asset = app.clone()
+            .oneshot(req(Method::GET, "/circuit/account.css", None, None, None)).await.unwrap();
+        assert_eq!(asset.status(), StatusCode::OK);
+        for path in ["/login", "/login/"] {
+            let response = app.clone()
+                .oneshot(req(Method::GET, path, None, None, None)).await.unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+            assert!(!response.headers().contains_key(header::LOCATION));
+        }
+        for path in ["/circuit/login", "/circuit/", "/circuit/login/index.html", "/circuit/register/", "/bundle/app.js"] {
+            let response = app.clone()
+                .oneshot(req(Method::GET, path, None, None, None)).await.unwrap();
+            assert_eq!(response.headers()[header::LOCATION], LOGIN_PAGE, "{path}");
+        }
+        let account = app.clone()
+            .oneshot(req(Method::POST, "/api/circuit/account", None, None, Some(json!({"action":"status"})))).await.unwrap();
+        assert_eq!(account.status(), StatusCode::UNAUTHORIZED);
         let style = app.clone()
             .oneshot(req(Method::GET, "/manifest.webmanifest", None, None, None)).await.unwrap();
         assert_eq!(style.status(), StatusCode::NOT_FOUND); // Reached static serving without a cookie.
         let root = app.clone()
             .oneshot(req(Method::GET, "/", None, None, None)).await.unwrap();
-        assert_eq!(root.headers()[header::LOCATION], "/login");
+        assert_eq!(root.headers()[header::LOCATION], LOGIN_PAGE);
         let wrong_scheme = app.clone()
             .oneshot(req(Method::GET, "/api/access", None, Some("https://127.0.0.1:5480"), None))
             .await.unwrap();
@@ -1034,10 +1139,12 @@ mod tests {
             ))
             .await
             .unwrap();
-        assert_eq!(login.status(), 200);
-        let set_cookie = login.headers()[header::SET_COOKIE].to_str().unwrap();
-        assert!(set_cookie.contains("HttpOnly"));
-        let cookie = set_cookie.split(';').next().unwrap();
+        assert_eq!(login.status(), StatusCode::BAD_REQUEST);
+        assert!(!login.headers().contains_key(header::SET_COOKIE));
+        let cookie = &format!("{COOKIE}={}", remote.sessions.issue(&BINDING, now()).unwrap());
+        let signed_in = app.clone()
+            .oneshot(req(Method::GET, LOGIN_PAGE, Some(cookie), None, None)).await.unwrap();
+        assert_eq!(signed_in.headers()[header::LOCATION], "/");
         let access = app
             .clone()
             .oneshot(req(Method::GET, "/api/access", Some(cookie), None, None))
@@ -1077,7 +1184,7 @@ mod tests {
             .unwrap();
         assert_eq!(cross.status(), 403);
         assert!(
-            remote.sessions.is_active(cookie.trim_start_matches("bitbuddies_remote="), now())
+            remote.sessions.active_proof(&BINDING, cookie.trim_start_matches("bitbuddies_remote="), now()).is_some()
         );
         let logout = app
             .clone()

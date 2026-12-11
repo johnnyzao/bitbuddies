@@ -5,21 +5,19 @@ use crate::{
     host_tls::{self, REMOTE_PREFIX},
     office::display_path,
 };
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use scrypt::{Params, scrypt};
 use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs,
-    io::{self, BufRead, Read, Write},
+    io::{self, IsTerminal, Write},
     net::{Ipv4Addr, TcpListener},
     path::Path,
     process::{Command, Stdio},
 };
-use unicode_normalization::UnicodeNormalization;
 
 const SERVICE: &str = "com.bitbuddies.remote-mdns";
 const UNIT: &str = "bitbuddies-remote-mdns.service";
 const REMOTE_KEYS: &[&str] = &[
+    "ENABLED",
     "USER",
     "PASSWORD",
     "PASSWORD_HASH",
@@ -33,12 +31,10 @@ const REMOTE_KEYS: &[&str] = &[
 
 #[derive(Default)]
 struct Options {
-    user: Option<String>,
     name: Option<String>,
     domain: Option<String>,
     port: Option<u16>,
     allow: Option<String>,
-    password_stdin: bool,
     no_service: bool,
     off: bool,
 }
@@ -57,11 +53,10 @@ fn parse(mut args: impl Iterator<Item = String>) -> io::Result<Option<Options>> 
         match arg.as_str() {
             "-h" | "--help" => {
                 println!(
-                    "remote setup [--user USERNAME] [--name HOSTNAME] [--domain DOMAIN] [--port PORT]\n  [--allow permissions,terminal,messages,spawn|full|none] [--password-stdin] [--no-service] [--off]"
+                    "remote setup [--name HOSTNAME] [--domain DOMAIN] [--port PORT]\n  [--allow permissions,terminal,messages,spawn|full|none] [--no-service] [--off]\n  Sign in remotely with the Circuit account linked on this computer."
                 );
                 return Ok(None);
             }
-            "--user" => options.user = Some(value()?),
             "--name" => options.name = Some(value()?),
             "--domain" => options.domain = Some(value()?),
             "--port" => {
@@ -74,35 +69,12 @@ fn parse(mut args: impl Iterator<Item = String>) -> io::Result<Option<Options>> 
                 )
             }
             "--allow" => options.allow = Some(value()?),
-            "--password-stdin" => options.password_stdin = true,
             "--no-service" => options.no_service = true,
             "--off" => options.off = true,
             _ => return Err(error(format!("Unknown option: {arg}."))),
         }
     }
     Ok(Some(options))
-}
-
-fn password_hash(password: &str) -> io::Result<String> {
-    let pass = password.nfc().collect::<String>();
-    let mut salt = [0u8; 16];
-    getrandom::fill(&mut salt).map_err(|err| error(err.to_string()))?;
-    let mut hash = [0u8; 32];
-    let params = Params::new(15, 8, 1, 32).map_err(|_| error("Invalid scrypt parameters."))?;
-    scrypt(pass.as_bytes(), &salt, &params, &mut hash)
-        .map_err(|_| error("Could not hash the password."))?;
-    Ok(format!(
-        "scrypt:15:8:1:{}:{}",
-        URL_SAFE_NO_PAD.encode(salt),
-        URL_SAFE_NO_PAD.encode(hash)
-    ))
-}
-
-fn valid_password(password: &str, user: &str) -> bool {
-    (10..=1024).contains(&password.chars().count())
-        && password.trim() == password
-        && !password.chars().any(char::is_control)
-        && password.to_lowercase() != user.to_lowercase()
 }
 
 fn ask(question: &str, default: &str) -> io::Result<String> {
@@ -283,34 +255,14 @@ pub fn run(args: impl Iterator<Item = String>) -> io::Result<()> {
         .filter_map(Result::ok)
         .collect();
     let previous = |key: &str| existing.get(key).map(String::as_str);
-    let interactive = !options.password_stdin;
-    let user = match options.user {
-        Some(user) => user,
-        None if interactive => {
-            let account = env::var("USERNAME")
-                .or_else(|_| env::var("USER"))
-                .unwrap_or_default();
-            ask(
-                "Username",
-                previous("BITBUDDIES_REMOTE_USER").unwrap_or(&account),
-            )?
-        }
-        None => return Err(error("Enter --user when using --password-stdin .")),
-    };
-    if user.is_empty()
-        || user
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_control() || c == '\'' || c == '\\')
-    {
-        return Err(error("Invalid username."));
-    }
+    let interactive = io::stdin().is_terminal();
     let name = match options.name {
         Some(name) => name,
         None if interactive => ask(
             ".local hostname",
             previous("BITBUDDIES_REMOTE_NAME").unwrap_or("bitbuddies"),
         )?,
-        None => "bitbuddies".into(),
+        None => previous("BITBUDDIES_REMOTE_NAME").unwrap_or("bitbuddies").into(),
     }
     .to_ascii_lowercase();
     let domain = match options.domain {
@@ -319,7 +271,7 @@ pub fn run(args: impl Iterator<Item = String>) -> io::Result<()> {
             "Custom domain (optional)",
             previous("BITBUDDIES_REMOTE_DOMAIN").unwrap_or(""),
         )?,
-        None => "".into(),
+        None => previous("BITBUDDIES_REMOTE_DOMAIN").unwrap_or("").into(),
     }
     .trim()
     .to_ascii_lowercase();
@@ -347,26 +299,6 @@ pub fn run(args: impl Iterator<Item = String>) -> io::Result<()> {
     }) {
         return Err(error("Invalid remote access capabilities."));
     }
-    let password = if interactive {
-        loop {
-            let password = rpassword::prompt_password("Password (at least 10 characters): ")?;
-            if valid_password(&password, &user)
-                && rpassword::prompt_password("Confirm the password: ")? == password
-            {
-                break password;
-            }
-            eprintln!("Use a valid password and confirm it again.");
-        }
-    } else {
-        let mut password = String::new();
-        io::stdin().lock().take(8192).read_line(&mut password)?;
-        password.trim_end_matches(['\r', '\n']).to_owned()
-    };
-    if !valid_password(&password, &user) {
-        return Err(error(
-            "Invalid password. Use at least 10 characters, omit leading and trailing spaces, and choose a value different from the username.",
-        ));
-    }
     let free = |port| TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).is_ok();
     let port = options
         .port
@@ -387,12 +319,9 @@ pub fn run(args: impl Iterator<Item = String>) -> io::Result<()> {
         .collect();
     hosts.insert(format!("{name}.local"));
     hosts.extend(domain.iter().cloned());
-    let digest = password_hash(&password)?;
-    drop(password);
     let cert = host_tls::ensure(&home, &name, domain.as_deref(), true)?;
     for (key, value) in [
-        ("USER", Some(user)),
-        ("PASSWORD_HASH", Some(digest)),
+        ("ENABLED", Some("1".into())),
         ("BIND", Some("0.0.0.0".into())),
         ("PORT", Some(port.to_string())),
         ("HTTP_PORT", http),
@@ -412,7 +341,8 @@ pub fn run(args: impl Iterator<Item = String>) -> io::Result<()> {
     } else {
         format!(":{port}")
     };
-    println!("HTTPS configured for https://{name}.local{port_suffix}");
+    println!("Circuit login: https://{name}.local{port_suffix}/circuit/login/");
+    println!("Link your Circuit account in the local office before signing in remotely.");
     if let Some(domain) = domain {
         println!("Configured domain: https://{domain}{port_suffix}");
     }

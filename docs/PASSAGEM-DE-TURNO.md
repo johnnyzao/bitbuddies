@@ -1,6 +1,6 @@
-# Transferir trabalho e acompanhar verificações
+# Passar trabalho e acompanhar verificações
 
-Para organizar o resumo do dia, abre o [Caderno da Receção](../README.md#caderno-da-receção) no balcão ou em **Mais ferramentas**. Os pedidos pendentes continuam acessíveis no Boletim e em **Precisa de uma resposta** no Caderno. Transferir uma sessão e acompanhar as verificações de um projeto continuam a ser ações distintas na ficha do agente.
+O antigo painel Passagem de Turno foi removido. Para os resumos diários, usa o [Caderno da Receção](../README.md#caderno-da-receção). Para responder a um pedido pendente, usa o Boletim ou **Precisa de uma resposta** no Caderno.
 
 ## Passar o trabalho a uma sessão nova
 
@@ -14,10 +14,10 @@ Se o trabalho já terminou, usa **Dispensar** ao lado de **Passar trabalho** e c
 
 ## Cruzar trabalho entre agentes
 
-Na ficha de um agente do projeto, escolhe **Registar objetivo** e indica a revisão e as verificações que faltam. Podes associar a entrega com a recomendação. Em cada verificação, **Registar resultado** pede a entrega do projeto que contém o resultado, a revisão efetivamente testada e se passou ou falhou. A ficha do agente mostra o progresso e liga às entregas originais. Os objetivos são guardados no navegador do escritório local e não são partilhados com as visitas.
+Na ficha de um agente do projeto, escolhe **Registar objetivo** e indica a revisão e as verificações que faltam. Podes associar a entrega com a recomendação. Em cada verificação, **Registar resultado** pede a entrega do projeto que contém o resultado, a revisão efetivamente testada e se passou ou falhou. A ficha mostra o progresso e abre as entregas originais. Os objetivos são guardados no navegador do escritório local e não são partilhados com as visitas.
 
 Um resultado de outra revisão fica visível mas não conta no progresso. O BitBuddies não compara texto das conversas para inferir resultados nem interpreta uma entrega concluída como prova de um teste. A associação às entregas é confirmada por quem regista o resultado.
 
-O caso inicial é uma revisão do Quinas no Codex que recomenda dois testes. Uma sessão posterior do Claude Code pode verificar um teste. A ficha permite ver o teste confirmado e abrir as duas entregas, sem dar o segundo teste como feito.
+O caso inicial é uma revisão do Quinas no Codex que recomenda dois testes. Uma sessão posterior do Claude Code pode verificar um teste. A ficha do agente mostra qual foi verificado, liga à recomendação e ao resultado, e deixa o segundo por confirmar.
 
 O cruzamento precisa de um identificador comum ou de uma associação confirmada ao mesmo projeto, teste e versão. A semelhança de nomes, o horário e a conclusão de uma sessão não bastam. Quando as fontes divergem ou falta evidência, indicar a incerteza e abrir as duas sessões. O primeiro ensaio deve usar resultados explícitos de duas sessões e testar também uma versão diferente, um resultado que falhou e um teste sem correspondência. Não é necessário lançar agentes nem enviar-lhes instruções para apresentar essa evidência.

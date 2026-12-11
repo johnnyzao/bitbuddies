@@ -11,7 +11,7 @@ pub(crate) fn configure(config: &mut Config) -> io::Result<()> {
         return Ok(());
     }
     if !config.host.is_loopback() || config.docker
-        || matches!(config::setting("BITBUDDIES_REMOTE_USER"), Ok(user) if !user.is_empty())
+        || crate::remote::configured()
     {
         return Err(io::Error::new(io::ErrorKind::InvalidInput,
             "A personal executor needs a loopback-only local listener and cannot use a shared host bridge or owner login."));

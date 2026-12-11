@@ -367,14 +367,14 @@ export function createCircuitServer(config) {
       const isFrame = request.url === '/v1/circuit/frame';
       const isOffice = accounts && request.url === '/v1/circuit/office';
       const isSharing = accounts && request.url === '/v1/circuit/office/sharing';
-      const action = accounts && /^\/v1\/circuit\/account\/(request-code|verify-code|choose-name|session|logout|save-appearance|google-available|google-start|google-finish)$/.exec(request.url)?.[1];
+      const action = accounts && /^\/v1\/circuit\/account\/((?:office-)?(?:request-code|verify-code|google-available|google-start|google-finish)|choose-name|session|logout|save-appearance)$/.exec(request.url)?.[1];
       if (request.method !== 'POST' || !(isFrame || action || isOffice || isSharing)) return json(response, 404, { error: 'unknown_route' });
       if (request.headers.origin || request.headers['sec-fetch-site']) return json(response, 403, { error: 'backend_only' });
       if ((isFrame || isOffice || isSharing) && !circuit.authorize(request.headers.authorization)) return json(response, 401, { error: 'invalid_credential' });
       if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
         return json(response, 415, { error: 'json_required' });
       }
-      const limit = isOffice ? officeBodyLimit : action === 'save-appearance' ? 16 * 1024 : action === 'google-finish' ? 4096 : bodyLimit;
+      const limit = isOffice ? officeBodyLimit : action === 'save-appearance' ? 16 * 1024 : action?.endsWith('google-finish') ? 4096 : bodyLimit;
       if (Number(request.headers['content-length']) > limit) {
         response.setHeader('Connection', 'close');
         return json(response, 413, { error: 'frame_too_large' });

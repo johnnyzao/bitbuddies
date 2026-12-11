@@ -339,6 +339,7 @@ impl App {
 pub fn router(state: Arc<App>) -> Router {
     let static_dir = ServeDir::new(&state.config.client);
     Router::new()
+        .route("/api/remote/login", get(|| async { Json(json!({ "remote": false })) }))
         .route("/api/health", get(health))
         .route("/api/access", get(access))
         .route("/api/snapshot", get(snapshot))

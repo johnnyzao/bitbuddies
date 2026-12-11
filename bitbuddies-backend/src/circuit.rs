@@ -20,7 +20,7 @@ use std::{
 use tokio::sync::{OnceCell, Semaphore};
 
 mod account;
-pub(crate) use account::account;
+pub(crate) use account::{Action, OfficeConnection, OfficeSignIn, account, remote_binding};
 mod visit;
 pub(crate) use visit::{AppearanceParts, publish};
 
@@ -506,6 +506,9 @@ pub(crate) async fn set_config(
     headers: HeaderMap,
     Json(body): Json<SetConfig>,
 ) -> Result<Json<ConfigView>, ApiError> {
+    if remote.is_some() {
+        return Err(error(StatusCode::FORBIDDEN, "circuit_account_on_host_only"));
+    }
     require_local_request(&app, address, remote, &headers, false)?;
     if env_configured() {
         return Err(error(StatusCode::CONFLICT, "circuit_managed_by_env"));
@@ -532,6 +535,9 @@ pub(crate) async fn delete_config(
     remote: Option<Extension<remote::Access>>,
     headers: HeaderMap,
 ) -> Result<Json<ConfigView>, ApiError> {
+    if remote.is_some() {
+        return Err(error(StatusCode::FORBIDDEN, "circuit_account_on_host_only"));
+    }
     require_local_request(&app, address, remote, &headers, false)?;
     if env_configured() {
         return Err(error(StatusCode::CONFLICT, "circuit_managed_by_env"));

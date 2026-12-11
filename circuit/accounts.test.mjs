@@ -73,6 +73,36 @@ test('verification codes expire, are bound to their challenge and stop after fai
   assert.equal((await unavailable.handle('request-code', { email: 'ana@circuit.test' })).status, 503);
 });
 
+test('office sign-in proves the linked account without rotating or sharing the street session', async t => {
+  const config = { ...fixture(t), capacity: 2 };
+  const accounts = createAccounts(config);
+  const email = 'owner@circuit.test', other = 'other@circuit.test';
+  const enroll = async (address, name) => {
+    const request = await accounts.handle('request-code', { email: address });
+    const code = config.sent.at(-1).code;
+    const verify = await accounts.handle('verify-code', { challenge: request.body.challenge, code });
+    return (await accounts.handle('choose-name', { ticket: verify.body.ticket, name })).body;
+  };
+  const owner = await enroll(email, 'Owner');
+  const visitor = await enroll(other, 'Visitor');
+  const auth = bearer(owner.token), wrong = bearer(visitor.token);
+  config.advance(31_000);
+  assert.equal((await accounts.handle('office-request-code', { email })).status, 401);
+  const count = config.sent.length;
+  const dummy = await accounts.handle('office-request-code', { email: other }, auth);
+  assert.equal(dummy.body.state, 'code_sent');
+  assert.equal(config.sent.length, count);
+  const { body: { challenge } } = await accounts.handle('office-request-code', { email }, auth);
+  const code = config.sent.at(-1).code;
+  assert.equal((await accounts.handle('office-verify-code', { challenge: dummy.body.challenge, code }, auth)).status, 401);
+  assert.equal((await accounts.handle('office-verify-code', { challenge, code }, wrong)).status, 401);
+  assert.equal((await accounts.handle('verify-code', { challenge, code })).status, 401);
+  assert.deepEqual((await accounts.handle('office-verify-code', { challenge, code }, auth)).body, { state: 'office_verified' });
+  assert.equal((await accounts.handle('office-verify-code', { challenge, code }, auth)).status, 401);
+  assert.equal(accounts.authorize(auth), owner.profile.id);
+  assert.equal(accounts.authorize(wrong), visitor.profile.id);
+});
+
 test('the central API requires a session for street frames and revokes it on logout', async t => {
   const config = fixture(t);
   const server = createCircuitServer({ ...config, accountPath: config.path });

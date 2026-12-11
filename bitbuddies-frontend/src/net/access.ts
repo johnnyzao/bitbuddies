@@ -75,6 +75,7 @@ class BrowserPolicy {
 
 const policy = new BrowserPolicy();
 const openLogin: Navigate = path => location.assign(path);
+const LOGIN_PAGE = '/circuit/login/';
 export const ACCESS_TIMEOUT_MS = 5_000;
 
 export function onAccessChange(listener: () => void): () => void {
@@ -90,7 +91,7 @@ export async function loadAccess(fetchImpl: typeof fetch = fetch, go: Navigate =
     const response = await fetchImpl('/api/access', {
       credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(ACCESS_TIMEOUT_MS),
     });
-    if (response.status === 401) go('/login');
+    if (response.status === 401) go(LOGIN_PAGE);
     else if (response.ok) policy.accept(await response.json());
   } catch {
     // Keep the last accepted policy when reconnecting to a temporarily unavailable server.
@@ -100,7 +101,7 @@ export async function loadAccess(fetchImpl: typeof fetch = fetch, go: Navigate =
 
 export async function remoteLogout(fetchImpl: typeof fetch = fetch, go: Navigate = openLogin): Promise<boolean> {
   let succeeded: boolean;
-  let destination = '/login';
+  let destination = LOGIN_PAGE;
   try {
     const response = await fetchImpl('/api/remote/logout', {
       method: 'POST', credentials: 'same-origin', cache: 'no-store',

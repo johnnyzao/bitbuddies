@@ -14,7 +14,7 @@ const origin = 'http://127.0.0.1:5911', redirect = origin + '/circuit/google/';
 const digest = value => createHash('sha256').update(value).digest('base64url');
 const secret = () => randomBytes(32).toString('base64url');
 
-test('Google accepts only the configured loopback callback, a matching browser, state, PKCE and a fresh nonce', async () => {
+test('Google accepts only the configured callback, matching browser and purpose, state, PKCE and a fresh nonce', async () => {
   let time = Date.now(), attempts = 0, nonce, challenge;
   const google = circuitGoogle({ clientId, clientSecret: 'synthetic', origins: origin, now: () => time,
     exchange({ code, verifier }) {
@@ -24,8 +24,8 @@ test('Google accepts only the configured loopback callback, a matching browser, 
     },
   });
   const flow = secret();
-  const start = () => {
-    const url = new URL(google.start(redirect, digest(flow)));
+  const start = (scope = '') => {
+    const url = new URL(google.start(redirect, digest(flow), scope));
     assert.equal(url.origin, 'https://accounts.google.com');
     assert.equal(url.searchParams.get('redirect_uri'), redirect);
     assert.equal(url.searchParams.get('scope'), 'openid email');
@@ -34,7 +34,9 @@ test('Google accepts only the configured loopback callback, a matching browser, 
     challenge = url.searchParams.get('code_challenge');
     return url.searchParams.get('state');
   };
-  assert.throws(() => googleRedirects('https://outside.test'));
+  assert.throws(() => googleRedirects('http://outside.test'));
+  assert.throws(() => googleRedirects('https://outside.test/callback'));
+  assert.deepEqual([...googleRedirects('https://outside.test')], ['https://outside.test/circuit/google/']);
   assert.equal(google.start('http://127.0.0.1:5912/circuit/google/', digest(flow)), null);
   const state = start();
   assert.equal(await google.finish(redirect, state, 'code', secret()), null);
@@ -44,11 +46,15 @@ test('Google accepts only the configured loopback callback, a matching browser, 
     sub: 'synthetic-google-sub', email: 'pilot@gmail.com', authoritative: true,
   });
   assert.equal(await google.finish(redirect, state, 'code', flow), null);
+  const office = start('fixture-office');
+  assert.equal(await google.finish(redirect, office, 'code', flow), null);
+  assert.equal(await google.finish(redirect, office, 'code', flow, 'other-office'), null);
+  assert.ok(await google.finish(redirect, office, 'code', flow, 'fixture-office'));
   assert.equal(await google.finish(redirect, start(), 'wrong-nonce', flow), null);
   const expired = start();
   time += 5 * 60_000;
   assert.equal(await google.finish(redirect, expired, 'code', flow), null);
-  assert.equal(attempts, 2);
+  assert.equal(attempts, 3);
 });
 
 test('OIDC verifies signing key, issuer, audience and expiration', async () => {

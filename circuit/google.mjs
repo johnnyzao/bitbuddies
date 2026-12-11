@@ -23,8 +23,9 @@ export function googleRedirects(origins = '') {
   const allowed = new Set();
   for (const raw of origins.split(',').map(value => value.trim()).filter(Boolean)) {
     const url = new URL(raw);
-    if (!/^http:\/\/(?:127\.0\.0\.1|localhost):[0-9]+$/.test(raw) || url.origin !== raw || !url.port) {
-      throw new Error('Invalid Circuit Google loopback origin');
+    const loopback = /^http:\/\/(?:127\.0\.0\.1|localhost):[0-9]+$/.test(raw) && url.port;
+    if (url.origin !== raw || (!loopback && url.protocol !== 'https:')) {
+      throw new Error('Invalid Circuit Google origin');
     }
     allowed.add(url.origin + '/circuit/google/');
   }
@@ -58,12 +59,12 @@ export function circuitGoogle({ clientId, clientSecret, origins, now = Date.now,
   }
   return {
     allows: redirect => redirects.has(redirect),
-    start(redirect, flowProof) {
+    start(redirect, flowProof, scope = '') {
       if (!redirects.has(redirect) || typeof flowProof !== 'string' || !secret.test(flowProof)) return null;
       const at = prune();
       if (flows.size >= 128) return null;
       const state = random(), verifier = random(), nonce = random();
-      flows.set(state, { redirect, proof: Buffer.from(flowProof, 'base64url'), verifier, nonce, until: at + ttl });
+      flows.set(state, { redirect, scope, proof: Buffer.from(flowProof, 'base64url'), verifier, nonce, until: at + ttl });
       const url = new URL(authorizationEndpoint);
       url.search = new URLSearchParams({
         client_id: clientId, redirect_uri: redirect, response_type: 'code', scope: 'openid email', state, nonce,
@@ -72,10 +73,10 @@ export function circuitGoogle({ clientId, clientSecret, origins, now = Date.now,
       });
       return url.href;
     },
-    async finish(redirect, state, code, flowSecret) {
+    async finish(redirect, state, code, flowSecret, scope = '') {
       prune();
       const flow = typeof state === 'string' && flows.get(state);
-      if (!flow || redirect !== flow.redirect || typeof flowSecret !== 'string' || !secret.test(flowSecret) ||
+      if (!flow || redirect !== flow.redirect || scope !== flow.scope || typeof flowSecret !== 'string' || !secret.test(flowSecret) ||
           !timingSafeEqual(flow.proof, sha256(flowSecret)) || typeof code !== 'string' || !/^[\x21-\x7e]{1,2048}$/.test(code)) return null;
       flows.delete(state);
       const claims = await verify({ code, redirect, verifier: flow.verifier });

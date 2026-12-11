@@ -22,7 +22,7 @@ O lançador copia o cliente e a cena para `.runtime/circuit-lab/client`. Inicia 
 
 ### Entrar com uma conta de ensaio
 
-1. No escritório, usa o botão **Entrar no Circuit**, à direita dos três pontos. Na primeira entrada sem sessão neste navegador, abre a página de registo, com a opção **Já tenho conta**. Nas seguintes, abre o login com a opção **Criar conta**. Usa um endereço fictício que termine em `.test`, por exemplo `jogador@circuit.test`. Com sessão ativa, usa **Menu de perfil → Voltar ao Circuit** para abrir diretamente a rua.
+1. No escritório, usa o botão **Entrar no Circuit**, à direita dos três pontos. Sem uma sessão, abre o login em `/circuit/login/`. Se for a primeira vez, podes usar **Criar conta**. Usa um endereço fictício que termine em `.test`, por exemplo `jogador@circuit.test`. Com sessão ativa, usa **Menu de perfil → Voltar ao Circuit** para abrir diretamente a rua.
 2. O código é entregue num ficheiro local em `.runtime/circuit-lab/mail/`. Para veres o último código num terminal, corre:
 
    ```powershell
@@ -38,6 +38,8 @@ O serviço guarda as contas e os hashes das sessões em `accounts.json` e as mor
 Para testar neste PC sem pedir um código, cria o ficheiro vazio `.runtime/circuit-lab/no-login` e reinicia o lançador, ou corre `node scripts/circuit-lab.mjs --legacy-credentials`. Este modo é só para ensaio em loopback e mantém os dados das contas intactos. Para voltar aos e-mails de ensaio, retira o ficheiro ou a opção e reinicia.
 
 O botão **Entrar no Circuit** monta a rua na própria página do BitBuddies. A rota autónoma `/circuit/` continua disponível para ensaios e para os fluxos de conta. A vista integrada usa as rotas `/api/circuit/*` do mesmo backend que serve o escritório.
+
+O escritório local funciona sem conta. Ao ligares a tua conta Circuit localmente, ela torna-se a única conta que pode iniciar sessão no acesso remoto desse escritório. Abre `/circuit/login/` no endereço HTTPS do escritório. Confirma o e-mail ou usa Google se estiver configurado para esse endereço. A entrada e a saída no outro dispositivo não alteram a sessão da rua no anfitrião. Se desligares a conta no anfitrião, os acessos remotos terminam.
 
 Nas páginas de login, registo e retorno do Google, o botão **Voltar ao escritório** usa o Percurso 01 aprovado. A figura humana foi desenhada a partir da pessoa à esquerda da imagem facultada pelo utilizador, `WhatsApp Image 2026-11-23 at 22.56.30.jpeg`, com direção artística do GPT-6.2 Astra. A referência não é incluída no cliente. As poses mantêm o ângulo de três quartos à esquerda e assentam em y=31 na faixa de 64 × 36 px. O [selo de entrada](scene/assets/return-office-01.png) reutiliza o [ícone 01 oficial de 16 px](../identity/assets/brand/bitbuddies/icon-16.png). A animação corre ao passar o rato ou focar pelo teclado. A navegação para o escritório não depende do fim da caminhada.
 
@@ -117,7 +119,7 @@ Configura o backend local apenas com `BITBUDDIES_CIRCUIT_URL`. O modo de contas 
 ## Continuar com Google
 
 1. Na [Google Auth Platform](https://console.developers.google.com/auth/clients), cria um projeto e um cliente OAuth do tipo **Web application** para o BitBuddies Circuit. Para um piloto pessoal, mantém a aplicação em teste. Se a consola pedir utilizadores de teste, adiciona a conta que vais usar.
-2. Em **Authorized redirect URIs**, adiciona `http://127.0.0.1:5911/circuit/google/` e, para testar também a instância B, `http://127.0.0.1:5912/circuit/google/`. Mantém a barra final. [Configuração oficial do cliente OAuth](https://support.google.com/cloud/answer/15549257)
+2. Em **Authorized redirect URIs**, adiciona `http://127.0.0.1:5911/circuit/google/` e, para testar também a instância B, `http://127.0.0.1:5912/circuit/google/`. Para a entrada remota, regista também o endereço HTTPS exato do escritório com o caminho `/circuit/google/`. Mantém a barra final. [Configuração oficial do cliente OAuth](https://support.google.com/cloud/answer/15549257)
 3. Preenche o ID e o segredo do cliente em `.runtime/circuit-lab/providers.env`, define `BITBUDDIES_CIRCUIT_GOOGLE_ORIGINS` com as origens das instâncias registadas e reinicia o lançador. O botão aparece no registo e no login apenas nas origens autorizadas. Não é preciso ativar APIs do Gmail.
 
 O Circuit pede identificação e e-mail. Não pede acesso ao Gmail, não guarda tokens Google e só liga automaticamente uma conta existente quando o Google confirma um endereço pelo qual é responsável. Para outros endereços, continua disponível o código de e-mail. [Como o Google confirma a titularidade do e-mail](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)

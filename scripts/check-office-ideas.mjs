@@ -43,6 +43,11 @@ try {
   await page.getByRole('button', { name: /^(Simulate question|Simular pergunta)$/ }).click();
   const drawer = page.locator('.ui-perm');
   await drawer.waitFor();
+  await tool('Caderno da Receção');
+  const notebook = page.locator('#ui-reception-notebook');
+  await notebook.getByRole('button', { name: 'Precisa de uma resposta', exact: true }).click();
+  await notebook.waitFor({ state: 'hidden' });
+  await drawer.waitFor();
   await page.locator('.ui-bulletin-next').click();
   await page.keyboard.press('Alt+j');
   assert.ok(await drawer.isVisible());
@@ -62,13 +67,9 @@ try {
   await editor.getByRole('button', { name: 'Guardar objetivo' }).click();
   await editor.waitFor({ state: 'hidden' });
   assert.match(await goals.innerText(), /0 de 2 verificações confirmadas/);
+  await goals.getByText('Verificar inventário', { exact: true }).waitFor();
   await tool('Caderno da Receção');
-  const notebook = page.locator('#ui-reception-notebook');
-  await notebook.getByText('Pronto a copiar', { exact: true }).waitFor();
-  await notebook.getByText('Corrigida a exportação de relatórios filtrados.', { exact: true }).waitFor();
-  assert.equal(await notebook.getByRole('button', { name: 'Editar nota', exact: true }).count(), 0);
-  await notebook.getByRole('button', { name: 'Rever', exact: true }).click();
-  await notebook.getByRole('button', { name: 'Editar nota', exact: true }).waitFor();
+  await notebook.getByRole('button', { name: 'Copiar resumo do dia', exact: true }).waitFor();
   await notebook.getByRole('button', { name: 'Fechar', exact: true }).click();
   await notebook.waitFor({ state: 'hidden' });
 
@@ -86,6 +87,8 @@ try {
   await page.setViewportSize({ width: 390, height: 740 });
   await menu.click();
   await page.locator('#office-tools').getByRole('button', { name: 'Caderno da Receção', exact: true }).waitFor();
+  assert.equal(await page.locator('#office-tools').getByRole('button', { name: 'Passagem de Turno', exact: true }).count(), 0);
+  assert.equal(await page.locator('#ui-shift-handoff').count(), 0);
   assert.equal(await page.locator('#office-tools').getByRole('button', { name: 'Mini-Boletim', exact: true }).count(), 0);
   assert.equal(await page.locator('#mini-bulletin').count(), 0);
   assert.deepEqual(errors, []);

@@ -121,8 +121,7 @@ fn local_usage(home: &Path) -> io::Result<PathBuf> {
 }
 
 fn tls_dir(home: &Path) -> Option<PathBuf> {
-    let active = |key: &str| config::setting(key).is_ok_and(|value| !value.trim().is_empty());
-    if !active("BITBUDDIES_REMOTE_USER") || !active("BITBUDDIES_REMOTE_PASSWORD_HASH") {
+    if !crate::remote::configured() {
         return None;
     }
     let valid = |dir: &Path| {

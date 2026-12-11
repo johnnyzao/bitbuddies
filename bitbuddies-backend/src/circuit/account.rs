@@ -1,4 +1,4 @@
-use super::{bounded_reply, local_circuit, unavailable, valid_token};
+use super::{Circuit, bounded_reply, local_circuit, unavailable, valid_token};
 use crate::{
     api::{ApiError, App, error},
     office::atomic_json,
@@ -11,11 +11,12 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     fs, io,
     net::SocketAddr,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, RwLock},
 };
 use tokio::sync::Mutex;
 
@@ -23,6 +24,7 @@ pub(super) struct LocalAccount {
     path: PathBuf,
     origin: String,
     state: Mutex<LocalState>,
+    office_binding: RwLock<Option<[u8; 32]>>,
 }
 
 #[derive(Default)]
@@ -80,6 +82,7 @@ enum Upstream {
     GoogleStarted {
         url: String,
     },
+    OfficeVerified,
 }
 
 #[derive(Deserialize)]
@@ -157,6 +160,7 @@ impl LocalAccount {
         let (token, office_shared) = stored.map_or((None, false), |stored| {
             (Some(stored.token), stored.office_shared)
         });
+        let binding = token.as_deref().map(|token| office_binding(&origin, token));
         Ok(Self {
             path,
             origin,
@@ -165,6 +169,7 @@ impl LocalAccount {
                 pending: None,
                 office_shared,
             }),
+            office_binding: RwLock::new(binding),
         })
     }
 
@@ -182,6 +187,7 @@ impl LocalAccount {
     }
 
     fn remove(&self, state: &mut LocalState) -> Result<(), ApiError> {
+        *self.office_binding.write().expect("Circuit office binding") = None;
         state.token = None;
         state.office_shared = false;
         match fs::remove_file(&self.path) {
@@ -206,6 +212,8 @@ impl LocalAccount {
         office_shared: bool,
     ) -> Result<(), ApiError> {
         self.store(&token, office_shared)?;
+        *self.office_binding.write().expect("Circuit office binding") =
+            Some(office_binding(&self.origin, &token));
         state.token = Some(token);
         state.pending = None;
         state.office_shared = office_shared;
@@ -232,6 +240,102 @@ impl LocalAccount {
     }
 }
 
+fn office_binding(origin: &str, token: &str) -> [u8; 32] {
+    Sha256::new().chain_update(origin).chain_update([0]).chain_update(token).finalize().into()
+}
+
+pub(crate) fn remote_binding(app: &App) -> Option<[u8; 32]> {
+    let circuit = app.circuit.read().expect("circuit lock").clone()?;
+    let binding = *circuit.account.office_binding.read().expect("Circuit office binding");
+    binding
+}
+
+pub(crate) enum OfficeSignIn {
+    CodeSent(String),
+    GoogleAvailable(bool),
+    GoogleStarted(String),
+    Verified,
+}
+
+pub(crate) struct OfficeConnection {
+    circuit: Arc<Circuit>,
+    token: String,
+    pub(crate) binding: [u8; 32],
+}
+
+impl OfficeConnection {
+    pub(crate) async fn linked(app: &App) -> Option<Self> {
+        let circuit = app.circuit.read().expect("circuit lock").clone()?;
+        let token = circuit.account.token().await?;
+        let binding = office_binding(&circuit.account.origin, &token);
+        Some(Self { circuit, token, binding })
+    }
+
+    async fn call(&self, action: &str, payload: Value) -> Result<Upstream, ApiError> {
+        self.circuit.ensure_protocol().await?;
+        let url = self.circuit.url.join(&format!("/v1/circuit/account/{action}"))
+            .map_err(|_| unavailable())?;
+        let reply = self.circuit.client.post(url).bearer_auth(&self.token)
+            .timeout(std::time::Duration::from_secs(if action == "office-google-finish" { 10 } else { 6 }))
+            .json(&payload).send().await.map_err(|_| unavailable())?;
+        let status = reply.status();
+        if status.is_success() {
+            return bounded_reply(reply).await;
+        }
+        let payload: Value = bounded_reply(reply).await?;
+        let reason = match payload["error"].as_str() {
+            Some("invalid_credential") if status == StatusCode::UNAUTHORIZED => {
+                self.circuit.account.clear_if(&self.token).await?;
+                "circuit_remote_unavailable"
+            }
+            Some("invalid_email") => "circuit_invalid_email",
+            Some("code_rate_limited") => "circuit_code_rate_limited",
+            Some("mail_unavailable") => "circuit_mail_unavailable",
+            Some("invalid_code") => "circuit_invalid_code",
+            Some("google_unavailable") => "circuit_google_unavailable",
+            Some("invalid_google_flow") => "circuit_google_failed",
+            Some("not_office_owner") => "circuit_not_office_owner",
+            _ => return Err(unavailable()),
+        };
+        Err(error(status, reason))
+    }
+
+    pub(crate) async fn validate(&self) -> bool {
+        matches!(self.call("session", json!({})).await, Ok(Upstream::SignedIn { token: None, .. }))
+    }
+
+    pub(crate) async fn sign_in(&self, action: Action, challenge: Option<&str>, redirect: &str)
+        -> Result<OfficeSignIn, ApiError>
+    {
+        let (route, payload) = match action {
+            Action::RequestCode { email } => ("office-request-code", json!({ "email": email })),
+            Action::VerifyCode { code } => {
+                let challenge = challenge.filter(|value| valid_token(value))
+                    .ok_or_else(|| error(StatusCode::UNAUTHORIZED, "circuit_code_expired"))?;
+                ("office-verify-code", json!({ "challenge": challenge, "code": code }))
+            }
+            Action::GoogleAvailable => ("office-google-available", json!({ "redirect": redirect })),
+            Action::GoogleStart { flow_proof } if valid_token(&flow_proof) =>
+                ("office-google-start", json!({ "redirect": redirect, "flowProof": flow_proof })),
+            Action::GoogleFinish { state, code, flow_secret }
+                if valid_token(&state) && valid_token(&flow_secret) && code.len() <= 2048 =>
+                ("office-google-finish", json!({ "redirect": redirect, "state": state, "code": code, "flowSecret": flow_secret })),
+            _ => return Err(error(StatusCode::FORBIDDEN, "circuit_remote_unavailable")),
+        };
+        match (route, self.call(route, payload).await?) {
+            ("office-request-code", Upstream::CodeSent { challenge }) if valid_token(&challenge) =>
+                Ok(OfficeSignIn::CodeSent(challenge)),
+            ("office-google-available", Upstream::GoogleAvailable { enabled }) =>
+                Ok(OfficeSignIn::GoogleAvailable(enabled)),
+            ("office-google-start", Upstream::GoogleStarted { url }) if google_authorization_url(&url) =>
+                Ok(OfficeSignIn::GoogleStarted(url)),
+            ("office-verify-code" | "office-google-finish", Upstream::OfficeVerified) =>
+                Ok(OfficeSignIn::Verified),
+            _ => Err(unavailable()),
+        }
+    }
+}
+
 pub(crate) async fn account(
     State(app): State<Arc<App>>,
     address: Option<Extension<ConnectInfo<SocketAddr>>>,
@@ -239,6 +343,10 @@ pub(crate) async fn account(
     headers: HeaderMap,
     Json(action): Json<Action>,
 ) -> Result<Json<Value>, ApiError> {
+    if remote.is_some() && !matches!(action, Action::Status | Action::EnterCircuit {} |
+        Action::SetOfficeSharing { .. } | Action::SaveAppearance { .. }) {
+        return Err(error(StatusCode::FORBIDDEN, "circuit_account_on_host_only"));
+    }
     let circuit = local_circuit(&app, address, remote, &headers)?;
     circuit.ensure_protocol().await?;
     if circuit.credential.is_some() {

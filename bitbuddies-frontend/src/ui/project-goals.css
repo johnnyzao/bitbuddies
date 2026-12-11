@@ -1,6 +1,6 @@
-.ui-goal-agent, .ui-goal-handoff { display: grid; gap: 7px; }
-.ui-goal-agent[hidden], .ui-goal-handoff[hidden] { display: none; }
-.ui-goal-agent > h3, .ui-goal-handoff > h3 { margin: 0; font: 700 1.1rem var(--bitbuddies-font-primary); }
+.ui-goal-agent { display: grid; gap: 7px; }
+.ui-goal-agent[hidden] { display: none; }
+.ui-goal-agent > h3 { margin: 0; font: 700 1.1rem var(--bitbuddies-font-primary); }
 .ui-goal-agent > button { justify-self: start; }
 .ui-goal-card { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--ui-line); border-radius: 5px; background: var(--bitbuddies-color-field); }
 .ui-goal-card > header, .ui-goal-card__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

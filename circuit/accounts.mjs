@@ -162,23 +162,39 @@ export function createAccounts({ path, capacity, sendCode, google, members, now 
   async function handle(action, input, header) {
     const at = now();
     prune(at);
+    const office = action.startsWith('office-');
+    const owner = office ? authenticate(header) : null;
+    if (office && !owner) return failure(401, 'invalid_credential');
+    const scope = owner?.session.hash ?? '';
+    if (office) action = action.slice('office-'.length);
+    if (office && !['request-code', 'verify-code', 'google-available', 'google-start', 'google-finish'].includes(action)) {
+      return failure(404, 'unknown_route');
+    }
     switch (action) {
       case 'google-available':
         return exact(input, 'redirect') ? success({ state: 'google_available', enabled: Boolean(google?.allows(input.redirect)) }) :
           failure(400, 'invalid_account_request');
       case 'google-start': {
         if (!google?.allows(input.redirect)) return failure(404, 'google_unavailable');
-        const url = exact(input, 'redirect', 'flowProof') && google.start(input.redirect, input.flowProof);
+        const url = exact(input, 'redirect', 'flowProof') && google.start(input.redirect, input.flowProof, scope);
         return url ? success({ state: 'google_started', url }) : failure(400, 'invalid_google_flow');
       }
       case 'google-finish': {
         if (!google?.allows(input.redirect)) return failure(404, 'google_unavailable');
         if (!exact(input, 'redirect', 'state', 'code', 'flowSecret')) return failure(400, 'invalid_google_flow');
         let identity;
-        try { identity = await google.finish(input.redirect, input.state, input.code, input.flowSecret); }
+        try { identity = await google.finish(input.redirect, input.state, input.code, input.flowSecret, scope); }
         catch { return failure(401, 'invalid_google_flow'); }
         const email = identity && normalizeEmail(identity.email);
         if (!email || typeof identity.sub !== 'string' || !googleId.test(identity.sub)) return failure(401, 'invalid_google_flow');
+        if (office) {
+          const current = authenticate(header);
+          if (!current) return failure(401, 'invalid_credential');
+          const linked = current.googleSub === identity.sub;
+          const byEmail = !current.googleSub && identity.authoritative && current.email === email
+            && !accounts.some(row => row.googleSub === identity.sub);
+          return linked || byEmail ? success({ state: 'office_verified' }) : failure(403, 'not_office_owner');
+        }
         if (!member(email)) return failure(403, 'not_company_member');
         const known = accounts.find(row => row.googleSub === identity.sub);
         if (known) return logIn(known);
@@ -188,6 +204,8 @@ export function createAccounts({ path, capacity, sendCode, google, members, now 
       case 'request-code': {
         const email = exact(input, 'email') && normalizeEmail(input.email);
         if (!email) return failure(400, 'invalid_email');
+        // Do not disclose the linked address or deliver an office code to another account.
+        if (office && email !== owner.email) return success({ state: 'code_sent', challenge: token() });
         if (!member(email)) return failure(403, 'not_company_member');
         const recent = mailBudget.get(email) ?? [];
         if (sent.length >= 12 || recent.length >= 4 || at - (recent.at(-1) ?? -Infinity) < 30_000) {
@@ -195,7 +213,7 @@ export function createAccounts({ path, capacity, sendCode, google, members, now 
         }
         mailBudget.set(email, [...recent, at]); sent.push(at);
         const id = token(), code = String(randomInt(1_000_000)).padStart(6, '0');
-        const row = { email, until: at + codeLifetime, attempts: 5, hash: codeDigest(id, code) };
+        const row = { email, scope, until: at + codeLifetime, attempts: 5, hash: codeDigest(id, code) };
         try { await sendCode({ email, code, id, until: row.until }); }
         catch { return failure(503, 'mail_unavailable'); }
         challenges.set(id, row);
@@ -206,13 +224,14 @@ export function createAccounts({ path, capacity, sendCode, google, members, now 
           return failure(400, 'invalid_code');
         }
         const row = typeof input.challenge === 'string' && challenges.get(input.challenge);
-        if (!row) return failure(401, 'invalid_code');
+        if (!row || row.scope !== scope || (office && row.email !== owner.email)) return failure(401, 'invalid_code');
         if (!member(row.email)) return failure(403, 'not_company_member');
         if (!timingSafeEqual(row.hash, codeDigest(input.challenge, input.code))) {
           if (--row.attempts <= 0) challenges.delete(input.challenge);
           return failure(401, 'invalid_code');
         }
-        for (const [id, other] of challenges) if (other.email === row.email) challenges.delete(id);
+        for (const [id, other] of challenges) if (other.email === row.email && other.scope === scope) challenges.delete(id);
+        if (office) return success({ state: 'office_verified' });
         const existing = accounts.find(account => account.email === row.email);
         if (existing) return logIn(existing);
         return enroll(row.email, at);

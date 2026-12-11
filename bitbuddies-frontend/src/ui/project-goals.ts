@@ -77,34 +77,24 @@ export class ProjectGoals implements UiComponent {
     }
   }
 
-  handoff(container: HTMLElement, leave: () => void): void {
-    const visible = this.available() ? [...this.items.values()].filter(goal => this.allowed(goal.account)) : [];
-    const signature = JSON.stringify([this.change, this.connected(), this.ctx.prefs.hiddenAccounts, visible.map(goal => goal.path)]);
-    if (this.signatures.get(container) === signature) return;
-    this.signatures.set(container, signature);
-    setHidden(container, !visible.length);
-    if (visible.length) container.replaceChildren(h('h3', { text: tr('What remains') }), ...visible.map(goal => this.card(goal, leave)));
-    else container.replaceChildren();
-  }
-
-  private card(goal: ProjectGoal, leave?: () => void): HTMLElement {
+  private card(goal: ProjectGoal): HTMLElement {
     const hidden = this.unavailableSources(goal);
     const checked = goal.checks.filter(check => goalCheckState(goal, check, hidden) === 'passed').length;
     const target: Target = { name: goal.room, path: goal.path, account: goal.account };
-    const edit = action(tr('Edit goal'), () => { if (!this.connected()) return; leave?.(); this.edit(target); });
+    const edit = action(tr('Edit goal'), () => { if (this.connected()) this.edit(target); });
     edit.disabled = !this.connected();
     return h('article', { class: 'ui-goal-card' }, h('header', {}, h('div', {},
       h('p', { class: 'ui-goal-card__detail', text: `${goal.room} · ${tr('Revision {0}', [goal.revision])}` }), h('strong', { text: goal.title })), edit),
     h('progress', { attrs: { value: checked, max: goal.checks.length, 'aria-label': tr('Verified checks') } }),
     h('p', { text: tr('{0} of {1} verified', [formatInt(checked), formatInt(goal.checks.length)]) }),
-    goal.recommendation && this.allowed(goal.recommendation.account) ? this.link(goal.recommendation, tr('Open recommendation'), leave) : null,
+    goal.recommendation && this.allowed(goal.recommendation.account) ? this.link(goal.recommendation, tr('Open recommendation')) : null,
     h('ul', {}, ...goal.checks.map((check, index) => {
       const status = goalCheckState(goal, check, hidden);
       const label = { pending: tr('Unconfirmed'), different: tr('Different revision'), passed: tr('Verified'), failed: tr('Failed') }[status];
-      const record = action(tr('Record result'), () => { if (!this.connected()) return; leave?.(); this.edit(target, index); });
+      const record = action(tr('Record result'), () => { if (this.connected()) this.edit(target, index); });
       record.disabled = !this.connected();
       return h('li', { attrs: { 'data-result': status } }, h('div', {}, h('strong', { text: check.label }), h('span', { class: 'ui-goal-card__state', text: label })),
-        h('div', { class: 'ui-goal-card__actions' }, check.result && this.allowed(check.result.account) ? this.link(check.result, tr('Open result'), leave) : null, record));
+        h('div', { class: 'ui-goal-card__actions' }, check.result && this.allowed(check.result.account) ? this.link(check.result, tr('Open result')) : null, record));
     })));
   }
 
@@ -112,10 +102,10 @@ export class ProjectGoals implements UiComponent {
     return goal.checks.flatMap(check => check.result && !this.allowed(check.result.account) ? [check.result.account] : []);
   }
 
-  private link(source: GoalSource, label: string, leave?: () => void): HTMLButtonElement {
+  private link(source: GoalSource, label: string): HTMLButtonElement {
     const button = action(label, () => {
       if (!this.connected() || !this.allowed(source.account)) return;
-      leave?.(); void this.openDelivery(source.id).then(found => {
+      void this.openDelivery(source.id).then(found => {
         if (!found) this.ctx.announce(tr('This delivery is no longer available.'));
       }).catch(() => this.ctx.announce(tr('This delivery is no longer available.')));
     });

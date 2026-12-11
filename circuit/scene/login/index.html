@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Entrar no BitBuddies Circuit</title>
   <link rel="icon" href="../assets/icon-32.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/brand/bitbuddies/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="BitBuddies">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="theme-color" content="#151C1F">
   <link rel="stylesheet" href="../account.css">
   <link rel="stylesheet" href="../return-office.css">
   <script type="module" src="../return-office.js"></script>
@@ -69,12 +76,16 @@
             <span class="account-office-link__scene" aria-hidden="true"><canvas width="64" height="36"></canvas></span>
             <span>Voltar ao escritório</span>
           </a>
+          <div id="account-remote-certificate" class="card-footer-switch" hidden>
+            <span>Primeira vez neste dispositivo?</span>
+            <a class="switch-link" href="/remote/ca.crt" download="bitbuddies-ca.crt">Instalar certificado local</a>
+          </div>
         </section>
       </div>
 
       <footer class="account-footnote">
         <span>BitBuddies Circuit</span>
-        <span>Acesso seguro por código ou Google</span>
+        <span id="account-auth-method">Acesso seguro por código ou Google</span>
       </footer>
     </main>
   </div>

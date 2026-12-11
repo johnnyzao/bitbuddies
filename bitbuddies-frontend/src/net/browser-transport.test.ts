@@ -79,7 +79,7 @@ describe('browser access boundary', () => {
     setAccess(allowed);
     await loadAccess(request, navigate);
     expect(access()).toEqual(allowed);
-    expect(navigate.mock.calls).toEqual([['/login']]);
+    expect(navigate.mock.calls).toEqual([['/circuit/login/']]);
     expect(await remoteLogout(request, navigate)).toBe(false);
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(await remoteLogout(request, navigate)).toBe(true);

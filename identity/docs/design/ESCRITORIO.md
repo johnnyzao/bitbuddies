@@ -29,6 +29,10 @@ O catálogo do prédio antigo reúne 25 fichas e 33 PNGs de objetos, revestiment
 
 A coleção de mobiliário amplia esse trabalho com 46 peças desenhadas pelo GPT-6.2 Astra e 137 versões. O catálogo do BitBuddies declara as variantes, os estados e os pormenores dos modelos próprios. Cada ficha mostra a peça junto de um robô, sobre os materiais do prédio antigo, e disponibiliza o PNG transparente. [Coleção](../../assets/workspace/concept/catalogo/mobiliario/) · [Design da coleção](../../assets/workspace/concept/catalogo/mobiliario/DESIGN.md)
 
+### Caderno da Receção
+
+O sprite do Caderno da Receção tem cinco fotogramas de 16 × 13 px. A capa verde-petróleo e a fita dourada foram desenhadas na grelha do cenário para a prévia aprovada. A pose aberta conserva as páginas creme do [livro do balcão original](../../assets/workspace/concept/catalogo/mobiliario-astra-comum.js). A sequência abre ao carregar no caderno e é invertida ao fechar as notas. O ponto de exclamação indica apenas uma decisão pendente. [Atlas do caderno](../../../bitbuddies-frontend/src/ui/assets/reception-notebook.png)
+
 ### Jardim do Farol
 
 O utilizador aprovou a variante Com rua para a planta Estúdio do seu escritório. O jardim prolonga-se por trás da barra superior e da Doca translúcidas. O caminho de lioz liga o passeio ao corredor pela porta poente. LaFerrari, Porsche 911 GT3 RS e Lamborghini Aventador SVJ circulam em duas faixas, com os sprites de perfil aprovados e desenhados pelo GPT-6.2 Astra. [Prévia do Jardim](../../escritorio/exterior/) · [Prancha dos carros](../../escritorio/exterior/carros.html)

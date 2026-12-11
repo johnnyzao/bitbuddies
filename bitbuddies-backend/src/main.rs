@@ -116,8 +116,8 @@ async fn serve() -> Result<(), Box<dyn Error>> {
         tokio::spawn(updates::run(state.clone()));
     }
     tokio::spawn(github::watch_ci(state.clone()));
-    let refresh = state.clone();
     tokio::spawn(dot::relay::run(state.clone()));
+    let refresh = state.clone();
     let (stop, stopped) = std::sync::mpsc::channel();
     let scanner = std::thread::Builder::new()
         .name("bitbuddies-sessions".into())
@@ -148,7 +148,7 @@ async fn serve() -> Result<(), Box<dyn Error>> {
         address
     };
     println!("BitBuddies {} available at http://{address}/", config::VERSION);
-    match remote::Remote::load(&config.data) {
+    match remote::Remote::load(&state) {
         Ok(Some(server)) => {
             if let Err(error) = remote::start(server.clone(), api::router(state.clone())).await {
                 eprintln!("Remote access unavailable ({error}).");

@@ -73,12 +73,14 @@ try {
       await page.getByRole('button', { name: signedIn ? 'Voltar ao Circuit' : 'Entrar no Circuit', exact: true }).click();
     };
     await enterFromOffice();
+    await page.waitForURL(url => url.pathname === '/circuit/login/');
+    await page.getByRole('link', { name: 'Criar conta', exact: true }).click();
     await page.waitForURL(url => url.pathname === '/circuit/register/');
     const nativeCircuit = new URL(page.url()).searchParams.get('view') === 'app';
     await page.getByRole('heading', { name: 'Criar conta no Circuit' }).waitFor();
     await page.getByLabel('E-mail', { exact: true }).waitFor();
     assert.equal(await page.locator('#map').count(), 0);
-    // A second visit in the same browser goes to login, with a way back to registration.
+    // The local office always returns to login, with a way back to registration.
     await enterFromOffice();
     await page.waitForURL(url => url.pathname === '/circuit/login/');
     await page.getByRole('heading', { name: 'Entrar no Circuit' }).waitFor();
@@ -259,8 +261,8 @@ try {
   assert.equal((await frame(b)).status, 401);
   if (page) {
     await page.goto(b.url + '/circuit/');
-    await page.waitForURL(b.url + '/circuit/register/');
-    await page.getByRole('heading', { name: 'Criar conta no Circuit' }).waitFor();
+    await page.waitForURL(b.url + '/circuit/login/');
+    await page.getByRole('heading', { name: 'Entrar no Circuit' }).waitFor();
     assert.equal(await page.locator('#roof-labels button').count(), 0);
   }
   process.stdout.write('Circuit accounts · code, registration, two offices, restart, transfer, revocation and logout verified' +

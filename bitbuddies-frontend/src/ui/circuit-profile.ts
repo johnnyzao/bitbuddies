@@ -6,6 +6,7 @@ import {
   subscribeCircuitPlayerAppearance,
 } from '../art/character/circuit-player';
 import { drawProfilePortraitFrame, PROFILE_PORTRAIT_SEQUENCE } from '../art/office-portraits';
+import { access, remoteLogout } from '../net/access';
 import { requestCircuitAccount, type CircuitAccount } from './circuit-account';
 import { h, iconButton, setText } from './dom';
 import { ICONS } from './icons';
@@ -63,7 +64,7 @@ function profilePortrait(animate: boolean, initialAppearance: Appearance) {
 export function mountCircuitProfile(trigger: HTMLButtonElement, panel: HTMLElement, group: HTMLElement, entry: HTMLButtonElement, backButton: HTMLButtonElement, arrivedFromStreet: () => boolean, announce: (message: string) => void) {
   const profileLabel = tr("Profile menu");
   const toolsLabel = tr("More tools");
-  const signOutLabel = tr("Sign out of the Circuit");
+  const signOutLabel = () => access().remote ? tr("Sign out of this device") : tr("Sign out of the Circuit");
   const accountLabel = tr("Circuit account");
   const more = h('span', { class: 'on-call-profile__ellipsis', text: '···', attrs: { 'aria-hidden': 'true' } });
   const initialAppearance = getCircuitPlayerAppearance();
@@ -83,14 +84,15 @@ export function mountCircuitProfile(trigger: HTMLButtonElement, panel: HTMLEleme
   let returning = false;
   let pending: Promise<void> | undefined;
   const opening = () => entry.hasAttribute('aria-busy') || backButton.hasAttribute('aria-busy');
-  const signOut = iconButton(ICONS.circuitReturn, signOutLabel, async () => {
+  const signOut = iconButton(ICONS.circuitReturn, signOutLabel(), async () => {
     if (signOut.disabled || !signedIn || opening()) return;
     signOut.disabled = backButton.disabled = true;
     await pending;
-    if ((await requestCircuitAccount('logout'))?.state === 'signed_out') {
+    const remote = access().remote;
+    if (remote ? await remoteLogout() : (await requestCircuitAccount('logout'))?.state === 'signed_out') {
       try { sessionStorage.removeItem('bitbuddies:circuit:own-office'); } catch { /* Storage is optional. */ }
       // Reload the local office without an arrival flag or a parked Circuit avatar.
-      location.replace('/');
+      if (!remote) location.replace('/');
       return;
     }
     signOut.disabled = backButton.disabled = false;
@@ -99,10 +101,15 @@ export function mountCircuitProfile(trigger: HTMLButtonElement, panel: HTMLEleme
   }, 'on-call-tool on-call-profile__sign-out');
   signOut.hidden = true;
   signOut.dataset.manualControlFeedback = '';
-  signOut.append(h('span', { class: 'on-call-tool__label', text: signOutLabel, attrs: { 'aria-hidden': 'true' } }));
+  const signOutText = h('span', { class: 'on-call-tool__label', text: signOutLabel(), attrs: { 'aria-hidden': 'true' } });
+  signOut.append(signOutText);
   group.append(signOut);
 
   function apply(account: CircuitAccount): void {
+    const label = signOutLabel();
+    signOut.setAttribute('aria-label', label);
+    signOut.title = label;
+    setText(signOutText, label);
     const next = account.state === 'signed_in';
     if (account.state === 'signed_in') {
       hydrateCircuitAccountAppearance(account);

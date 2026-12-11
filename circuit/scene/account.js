@@ -15,30 +15,26 @@
     ['circuit_google_failed', 'Não foi possível confirmar a conta Google. Tenta novamente.'],
     ['circuit_google_unavailable', 'O acesso com Google não está disponível nesta instalação.'],
     ['circuit_google_use_email', 'Para este endereço, confirma a conta com um código de e-mail.'],
+    ['circuit_not_office_owner', 'Entra com a conta Circuit ligada a este escritório.'],
+    ['circuit_remote_unavailable', 'O acesso remoto não está disponível. Confirma a conta Circuit no computador do escritório.'],
     ['circuit_invalid_appearance', 'Não foi possível guardar o visual do boneco. Tenta novamente.'],
     ['circuit_incompatible_protocol', 'Este servidor não é compatível com esta versão do Circuit.'],
   ]);
   const unavailable = 'Não foi possível contactar o Circuit. Tenta novamente.';
-  const registrationSeen = 'bitbuddies-circuit-registration-seen';
-
-  function rememberRegistration() {
-    try { localStorage.setItem(registrationSeen, '1'); } catch { /* Storage is optional for navigation. */ }
-  }
   function firstAccountPage() {
-    try { if (localStorage.getItem(registrationSeen) === '1') return 'login'; } catch { /* Start with registration. */ }
-    return 'register';
+    return 'login';
   }
   function pageUrl(page, returning) {
     return '/circuit/' + (page ? page + '/' : '') + (returning ? '?from=office' : '');
   }
-  function request(action, data = {}) {
-    return fetch('/api/circuit/account', {
+  function request(action, data = {}, remoteOffice = false) {
+    return fetch(remoteOffice ? '/api/remote/login' : '/api/circuit/account', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action, ...data }), signal: AbortSignal.timeout(action === 'google_finish' ? 12000 : 7000), cache: 'no-store',
     });
   }
 
-  function mount({ mode, onAccess, stage }) {
+  function mount({ mode, onAccess, stage, transport = request, remoteOffice = false }) {
     const panel = $('circuit-account'), title = $('account-title'), description = $('account-description');
     const modeTag = $('account-mode-tag'), stepIndicator = $('account-step-indicator');
     const email = $('circuit-email'), name = $('circuit-name');
@@ -273,6 +269,10 @@
     }
 
     function render(data, focus = false) {
+      if (remoteOffice && data.state === 'signed_in') {
+        onAccess('signed_in');
+        return;
+      }
       if (data.state === 'signed_in' && !data._synced) {
         void resolveSignedIn(data, focus);
         return;
@@ -317,6 +317,8 @@
         state === 'code_sent' ? 'O código tem seis dígitos e é válido durante 10 minutos.' :
         state === 'choose_name' ? '3 a 20 caracteres. Usa letras sem acentos, números, hífen ou underscore.' :
         state === 'unavailable' ? 'A ligação ao Circuit está indisponível.' :
+        state === 'remote_unlinked' ? 'Liga uma conta Circuit no próprio escritório para ativares a entrada remota.' :
+        remoteOffice ? 'Entra com a conta Circuit ligada a este escritório.' :
         isRegistration ? 'Confirma o teu e-mail e escolhe o nome que vais usar na cidade.' :
         'Usa o e-mail da tua conta para receberes um código de entrada.';
 
@@ -356,7 +358,7 @@
       setMessage('');
       let next, feedback = '';
       try {
-        const response = await request(action, data);
+        const response = await transport(action, data);
         const payload = await response.json();
         if (response.ok) next = payload;
         else {
@@ -426,7 +428,7 @@
 
       let next, feedback = '', expired = false;
       try {
-        const response = await request('verify_code', { code });
+        const response = await transport('verify_code', { code });
         const payload = await response.json();
         if (response.ok) next = payload;
         else {
@@ -588,5 +590,5 @@
     return { refresh: () => void send('status', {}, false), render };
   }
 
-  window.CircuitAccount = { mount, request, firstAccountPage, rememberRegistration, pageUrl, messages };
+  window.CircuitAccount = { mount, request, firstAccountPage, pageUrl, messages };
 })();

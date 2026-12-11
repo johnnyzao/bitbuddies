@@ -474,7 +474,6 @@ window.CircuitScene = { validSnapshot(data, knownAddresses, initialOffices) {
   function setAccess(state) {
     if (state === 'signed_out') { showAccount(window.CircuitAccount.firstAccountPage()); return; }
     accountSignedIn = state === 'signed_in';
-    if (accountSignedIn) window.CircuitAccount.rememberRegistration();
     canEnter = state === 'signed_in' || state === 'test_credential';
     scene.hidden = !canEnter;
     $('circuit-entry').hidden = canEnter;
