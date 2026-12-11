@@ -70,7 +70,7 @@ try {
     }
     if (pathname === base && req.method() === 'POST') {
       const id = 'fixture-tab-' + ++requests;
-      assert.deepEqual(req.postDataJSON(), { project, text: prompt, attachments: [], skills: [] });
+      assert.deepEqual(req.postDataJSON(), { project, text: prompt, attachments: [], skills: [], receptionNotes: true });
       await nextAck.promise;
       if (failure) return route.fulfill({ status: 503, json: { error: failure } });
       workspace.tabs.push({ id, project, thread: null, status: 'queued', error: null, intervention: null, revision: 1, attachmentIds: [] });
@@ -79,17 +79,14 @@ try {
     if (req.method() !== 'GET') return route.abort();
     return route.continue();
   });
-  const projectCenter = page.locator('#project-center');
-  const chat = page.locator('.ui-chat-center');
+  const launcher = page.locator('.ui-chat-launch');
+  const chat = page.locator('.ui-chat-center:not(.ui-chat-launch)');
   async function submit() {
-    await page.locator('.on-call-menu__trigger').click();
-    await page.locator('#office-tools button[aria-controls="project-center"]').click();
-    await projectCenter.locator('[data-project]').filter({ hasText: project }).click();
-    await projectCenter.locator('textarea').fill(prompt);
+    await launcher.locator('textarea').fill(prompt);
     nextAck = defer();
     await Promise.all([
       page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === base),
-      projectCenter.locator('button[type="submit"].cp-primary').click(),
+      launcher.locator('button[type="submit"].cp-primary').click(),
     ]);
   }
   async function showAgent(number) {
@@ -106,7 +103,7 @@ try {
     return `/api/agents/${id}/terminal`;
   }
 
-  await page.goto(origin);
+  await page.goto(origin + '/?view=chat&lang=en');
   await page.waitForFunction(() => window.bitbuddies?.store.liveSnapshot);
   await submit();
   assert.equal(await chat.isVisible(), false, 'The chat must not open before the start is accepted');
@@ -115,7 +112,7 @@ try {
   nextAck.resolve();
   await chat.waitFor({ state: 'visible', timeout: 2_500 });
   const showMs = Math.round(performance.now() - accepted);
-  assert.equal(await projectCenter.isVisible(), false);
+  assert.equal(await launcher.isVisible(), false);
   assert.equal(await chat.getByText(prompt, { exact: true }).count(), 1);
   assert.equal(await page.evaluate(() => window.fixtureStreams.some(path => path.endsWith('/terminal'))), false);
   blockedOverview.resolve();
@@ -125,14 +122,14 @@ try {
   await page.evaluate(({ path, prompt }) => window.fixtureEvent(path, 'init', {
     agentId: 'fixture-agent-1', truncated: false, entries: [{ kind: 'user', id: 'real-prompt', at: Date.now(), text: prompt }],
   }), { path, prompt });
-  await chat.locator('[role="tab"][data-id="fixture-agent-1"][aria-selected="true"]').waitFor();
+  await chat.locator('[role="tab"][data-id="fixture-agent-1"][aria-selected="true"]').waitFor({ state: 'attached' });
   assert.equal(await chat.getByText(prompt, { exact: true }).count(), 1);
-  await chat.locator('.ui-term__close').click();
+  await page.getByRole('button', { name: 'New chat', exact: true }).click();
 
   await submit();
   nextAck.resolve();
   await chat.waitFor({ state: 'visible' });
-  await chat.locator('.ui-term__close').click();
+  await page.getByRole('button', { name: 'New chat', exact: true }).click();
   const dismissedPath = await showAgent(2);
   await page.waitForFunction(() => window.bitbuddies.store.liveSnapshot.agents.some(agent => agent.id === 'fixture-agent-2'));
   // An overview refresh must happen after the second agent is present without reopening the closed chat.
@@ -144,9 +141,9 @@ try {
   failure = 'The test launch was rejected.';
   await submit();
   nextAck.resolve();
-  await projectCenter.getByText(failure, { exact: true }).waitFor();
+  await launcher.getByText(failure, { exact: true }).waitFor();
   assert.equal(await chat.isVisible(), false);
-  assert.equal(await projectCenter.locator('textarea').inputValue(), prompt);
+  assert.equal(await launcher.locator('textarea').inputValue(), prompt);
   assert.equal(requests, 3);
 
   console.log(`Chrome verified direct opening in ${showMs} ms from the controlled acknowledgement, before the agent or overview, with the live handoff, dismissal, and rejected draft preserved.`);

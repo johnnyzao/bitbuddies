@@ -78,6 +78,7 @@ function notebook({rect}, x, y, cover) {
 }
 const cup = ".wwww../wcddw../spccsk./sfps.ek/.sssek./..kkk..";
 const keyboard = ".sssssssssssssss./sfcfcfcfcfcfcfcs/sccfcfcfcfcfcccs/seeeeeeffeeeeeek/.kkkkkkkkkkkkkk.";
+const mouse = ".ss./sfsk/sekk/.qq.";
 
 function monitor({rect,stamp}, x, y, back, seed) {
   rect(iron,x+8,y+10,4,5);
@@ -107,6 +108,13 @@ function monitor({rect,stamp}, x, y, back, seed) {
   }
 }
 
+export const planningComputer = sprite(24,22, g => {
+  g.rect("#5e4d4080",3,18,18,3);
+  monitor(g,0,0,false,2);
+  g.stamp(1,16,keyboard);
+  g.stamp(20,17,mouse);
+});
+
 function workstation(back) {
   return sprite(62,32, (g,variant,seed) => {
     const {rect,stamp} = g;
@@ -130,7 +138,7 @@ function workstation(back) {
     } else {
       monitor(g,mx,0,false,seed);
       stamp(mx+1,16,keyboard);
-      stamp(mx+19,17,".ss./sfsk/sekk/.qq.");
+      stamp(mx+19,17,mouse);
     }
     if (seed%3===0) {
       notebook(g,side,11,blue);
@@ -455,7 +463,9 @@ const meetingTable = sprite(91,33,(g,variant,seed) => {
     rect(oak,x,1,1,18);
     for(const y of [3,16]) rect(umber,x-1,y,2);
   }
-  if(variant==="intelligence"){
+  if(variant==="planning"){
+    stamp(7,4,cup);
+  } else if(variant==="intelligence"){
     // Leave the middle of the worktop clear for the Intelligence Center's glass cube.
     notebook(g,10,7,petrol);
     stamp(72,4,cup);

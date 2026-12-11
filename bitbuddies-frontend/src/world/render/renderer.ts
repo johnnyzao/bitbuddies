@@ -563,14 +563,6 @@ export class Renderer {
     return officeBoardFrame(this.art, this.areas.get(areaId));
   }
 
-  meetingBookRect(areaId: string): Rect | null {
-    return this.meetingTableDetailRect(areaId, 'book');
-  }
-
-  intelligenceTerminalRect(areaId: string): Rect | null {
-    return this.meetingTableDetailRect(areaId, 'terminal');
-  }
-
   private intelligenceCube: CubeTransition = { from: 0, to: 0, start: 0, duration: 0 };
 
   setIntelligenceCube(open: boolean, duration: number): void {
@@ -580,10 +572,10 @@ export class Renderer {
     };
   }
 
-  private meetingTableDetailRect(areaId: string, detail: 'book' | 'terminal'): Rect | null {
+  meetingTableTerminalRect(areaId: string): Rect | null {
     const table = this.areas.get(areaId)?.furniture.find(item => item.kind === 'meeting_table');
     const sprite = table && furnitureSprites(this.art, table)?.base;
-    const rect = sprite?.rects?.[detail];
+    const rect = sprite?.rects?.terminal;
     if (!table || !sprite || !rect) return null;
     const origin = officeFixtureOrigin(table, sprite);
     return { ...rect, x: origin.x + rect.x, y: origin.y + rect.y };
@@ -625,6 +617,9 @@ export class Renderer {
       return;
     }
     switch (f.kind) {
+      case 'meeting_table':
+        if (screen) paint(screen, 'chat', f.seed);
+        break;
       case 'coffee_machine':
         if (state === 1) paintOfficeSteam(this.ctx, f.ax, y + 2, now, f.seed);
         break;

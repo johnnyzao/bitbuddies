@@ -11,7 +11,6 @@ const menuTrigger = '.on-call-menu__trigger';
 const tools = [
   ['My day', '#ui-day'],
   ['Session history', '#ui-history'],
-  ['Project Center', '#project-center'],
   ['Replay the day', '#ui-timelapse'],
   ['Settings', '#ui-settings'],
   ['Help', '#ui-help'],

@@ -1,4 +1,4 @@
-import { officeFurniture } from '../../../identity/assets/workspace/concept/catalogo/mobiliario-astra-escritorio.js';
+import { officeFurniture, planningComputer } from '../../../identity/assets/workspace/concept/catalogo/mobiliario-astra-escritorio.js';
 import { commonFurniture } from '../../../identity/assets/workspace/concept/catalogo/mobiliario-astra-comum.js';
 import type { FurnitureKind, FurnitureSprites, Rect, Sprite } from './api';
 import { drawIntelligenceCubeOnTable, INTELLIGENCE_CUBE_HEADROOM } from './intelligence-cube';
@@ -35,7 +35,7 @@ const TALL_PLANT: Record<string, readonly Footprint[]> = {
 const FIT: Partial<Record<FurnitureKind, Record<string, Footprint>>> = {
   plant_small: { succulent: [13,15,1], flower: [15,18,1] },
   glass_partition: { v: [10,32,0], end: [10,36,1] },
-  meeting_table: { oak: [48,37,1] }, whiteboard: { meeting: [86,24,-1], projection: [90,29,1] },
+  meeting_table: { oak: [48,37,1], planning: [48,37,1] }, whiteboard: { meeting: [86,24,-1], projection: [90,29,1] },
   cafe_chair: { up: [12,15,1] }, sofa: { up: [50,25,1] }, armchair: { up: [18,24,1] },
 };
 
@@ -143,15 +143,23 @@ function draw(kind: FurnitureKind, fit: ReturnType<typeof officeFurnitureFit>): 
   drawing.paint(painter, 0, 0, kind === 'reception_desk' ? 'notebook' : variant, phase, detail);
   glassOrDial(painter, kind);
   const intelligence = kind === 'meeting_table' && variant === 'intelligence';
-  const headroom = intelligence ? INTELLIGENCE_CUBE_HEADROOM : 0;
+  const planning = kind === 'meeting_table' && variant === 'planning';
+  const headroom = planning ? 13 : intelligence ? INTELLIGENCE_CUBE_HEADROOM : 0;
   const [canvas, ctx] = layer(width, height + headroom);
   ctx.drawImage(native, 0, headroom, width, height);
+  const ax = Math.floor(width / 2), ay = height + headroom - bottom;
+  if (planning) {
+    const left = ax - 11; // Centre the monitor on its stand, with the mouse to its right.
+    planningComputer.paint(ctx, left, 0, undefined, 0, 0);
+    const terminal = { x: left, y: 0, w: planningComputer.width, h: planningComputer.height };
+    const screen = { x: left + 3, y: 2, w: 16, h: 7 };
+    return { base: { canvas, ax, ay, rects: { terminal, screen } } };
+  }
   const x = (n: number) => Math.round(n * width / drawing.width);
   const y = (n: number) => Math.round(n * height / drawing.height);
   const transform = (r: Rect): Rect => ({ x: x(r.x), y: y(r.y), w: Math.max(1, x(r.x + r.w) - x(r.x)), h: Math.max(1, y(r.y + r.h) - y(r.y)) });
   const areas = kind === 'desk' ? { screen: { x: monitorAt[detail] + 3, y: 2, w: 16, h: 7 } }
     : kind === 'meeting_table' && detail === 0 ? { book: meetingBook } : windows[kind];
-  const ax = Math.floor(width / 2), ay = height + headroom - bottom;
   const rects = intelligence ? { terminal: drawIntelligenceCubeOnTable(ctx, ax, phase) }
     : areas && Object.fromEntries(Object.entries(areas).map(([id, r]) => [id, transform(r)]));
   const base = { canvas, ax, ay, rects };

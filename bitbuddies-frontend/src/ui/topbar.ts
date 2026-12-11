@@ -1,5 +1,4 @@
 // Top bar: brand, connection, counters, use on account and control buttons.
-import { ownerAccess } from '../net/access';
 import type { OfficeViewContext, UiComponent, UiContext } from './context';
 import { OfficeCounterBoard } from './office-counter-board';
 import { OfficeLinkIndicator } from './office-link-indicator';
@@ -10,9 +9,7 @@ import { TIMELAPSE_ICONS } from './timelapse';
 import { focusPermission } from './permission';
 import { UsageCards } from './usage';
 import { IntelligenceCenter } from './intelligence-center';
-import { ProjectCenter } from './project-center';
 import type { OfficeSurfaceWorld } from '../world';
-import { CodexWorkspace } from './codex-workspace';
 import { attachVersionChip } from './version';
 import { wordmark } from './widgets';
 import type { DemoPermissionKind } from '../../../shared/demo/permission';
@@ -68,7 +65,7 @@ export class TopBar implements UiComponent {
   private timelapseBtn?: HTMLButtonElement;
   readonly settingsBtn: HTMLButtonElement;
   private readonly wardrobeBtn: HTMLButtonElement;
-  private readonly projects?: ProjectCenter;
+  private readonly chatTool?: HTMLButtonElement;
   private readonly intelligence?: IntelligenceCenter;
   private readonly updateProfile?: () => void;
   private readonly visitorFocus: HTMLButtonElement;
@@ -78,13 +75,12 @@ export class TopBar implements UiComponent {
     ctx: UiContext;
     fromCircuit: boolean;
     circuit?: { readonly arrivedFromStreet: boolean; show(): Promise<void> };
-    planningBook: OfficeSurfaceWorld;
     intelligenceTerminal: OfficeSurfaceWorld;
     focusVisitor(): void;
     openChats?: () => void;
   }) {
     const { visit, signal } = ctx;
-    const { fromCircuit, circuit, planningBook, intelligenceTerminal } = owner ?? {};
+    const { fromCircuit, circuit, intelligenceTerminal, openChats } = owner ?? {};
     const mark = brandMark(32);
 
     this.counters = new OfficeCounterBoard(ctx);
@@ -146,9 +142,6 @@ export class TopBar implements UiComponent {
       this.intelligence = new IntelligenceCenter(owner.ctx);
       ctx.root.append(this.intelligence.el);
       if (intelligenceTerminal) this.intelligence.mountTerminal(intelligenceTerminal);
-      this.projects = new ProjectCenter(owner.ctx, new CodexWorkspace(owner.ctx), draft => this.intelligence?.open(undefined, draft));
-      ctx.root.append(this.projects.el);
-      if (planningBook) this.projects.mountBook(planningBook);
     }
     let circuitProfile: ReturnType<typeof mountCircuitProfile> | undefined;
     let openingCircuit = false;
@@ -193,11 +186,12 @@ export class TopBar implements UiComponent {
     const helpButton = iconButton(ICONS.help, tr("Help (?)"), () => ctx.openHelp());
     helpButton.setAttribute('aria-haspopup', 'dialog');
     helpButton.setAttribute('aria-controls', 'ui-help');
-    for (const button of [this.projects?.button, this.intelligence?.button, this.timelapseBtn, this.wardrobeBtn, dotButton, this.settingsBtn, helpButton]) if (button) this.popupTools.add(button);
+    for (const button of [this.intelligence?.button, this.timelapseBtn, this.wardrobeBtn, dotButton, this.settingsBtn, helpButton]) if (button) this.popupTools.add(button);
+    this.chatTool = openChats && iconButton(ICONS.terminal, tr('Chat center'), openChats, 'on-call-chat-entry');
     this.panelGroup = h(
       'div',
       { class: 'ui-btn-group', role: 'group', attrs: { 'aria-label': tr("Panels") } },
-      this.projects?.button,
+      this.chatTool,
       this.intelligence?.button,
       this.timelapseBtn,
       this.wardrobeBtn,
@@ -206,7 +200,7 @@ export class TopBar implements UiComponent {
       helpButton,
       returnButton,
     );
-    if (this.projects) this.labelTool(this.projects.button, tr("Project Center"));
+    if (this.chatTool) this.labelTool(this.chatTool, tr('Chat center'));
     if (this.intelligence) this.labelTool(this.intelligence.button, tr("Intelligence Center"));
     if (this.timelapseBtn) this.labelTool(this.timelapseBtn, tr("Replay the day"));
     this.labelTool(this.wardrobeBtn, tr("Wardrobe"));
@@ -232,10 +226,6 @@ export class TopBar implements UiComponent {
       window.addEventListener('pageshow', event => { if (event.persisted) circuitProfile?.refresh(); });
     }
     const menu = h('div', { class: 'on-call-menu' }, this.toolsButton, this.tools);
-    const openChats = owner?.openChats;
-    const chats = openChats && iconButton(ICONS.terminal, tr('Chat center'), openChats, 'on-call-chat-window');
-    chats?.append(h('span', { text: tr('Chat center'), attrs: { 'aria-hidden': 'true' } }));
-    if (openChats) this.addPanelButton(iconButton(ICONS.terminal, tr('Chat center'), openChats), tr('Chat center'));
     const clickedTool = (event: Event) => event.target instanceof Element ? event.target.closest('button') : null;
     this.tools.addEventListener('click', event => {
       const tool = clickedTool(event);
@@ -284,7 +274,7 @@ export class TopBar implements UiComponent {
         this.summaryButton,
         this.summary,
       ),
-      h('div', { class: 'ui-topbar__right' }, demoActions, viewGroup, this.usage?.el, chats, menu, entryButton),
+      h('div', { class: 'ui-topbar__right' }, demoActions, viewGroup, this.usage?.el, menu, entryButton),
     );
     if (typeof ResizeObserver === 'function') {
       const observer = new ResizeObserver(() => {
@@ -338,11 +328,6 @@ export class TopBar implements UiComponent {
     this.ctx.root.dispatchEvent(new Event('office-summary-layout'));
   }
 
-  mountChatComposer(openOffice: () => void, openSessions: () => void): ProjectCenter | undefined {
-    if (this.projects) this.ctx.root.append(this.projects.mountChat(openOffice, openSessions));
-    return this.projects;
-  }
-
   dismissTools(): boolean {
     if (!this.tools.inert) {
       this.setTools(false);
@@ -357,11 +342,12 @@ export class TopBar implements UiComponent {
     return false;
   }
 
-  /** Add a window button of your own (e.g. My day) to the start of the panel group. */
+  /** Keep the chat entry first, even as the office mounts additional tools. */
   addPanelButton(btn: HTMLElement, label: string, popup = false): void {
     this.labelTool(btn, label);
     if (popup) this.popupTools.add(btn);
-    this.panelGroup.prepend(btn);
+    if (this.chatTool) this.chatTool.after(btn);
+    else this.panelGroup.prepend(btn);
   }
 
   render(): void {
@@ -376,10 +362,6 @@ export class TopBar implements UiComponent {
     this.usage?.render();
     this.version?.render();
     this.toolsButton.classList.toggle('has-update', this.settingsBtn.classList.contains('has-update'));
-    if (this.projects) {
-      setHidden(this.projects.button, store.mock || !ownerAccess() || store.replaying);
-      this.projects.render();
-    }
     if (this.intelligence) {
       setHidden(this.intelligence.button, store.replaying);
       this.intelligence.render();

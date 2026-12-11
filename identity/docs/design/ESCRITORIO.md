@@ -62,7 +62,7 @@ Use case: illustration-story. Create the BitBuddies virtual office empty-state i
 
 </details>
 
-### Central de Projetos
+### Central de Projetos (referência histórica)
 
 A Central de Projetos reúne numa lista os projetos encontrados na pasta `Projects`. O utilizador escolhe quais podem aparecer no escritório. A lista permite gerir essa escolha mesmo quando a sala de um projeto está ausente do mapa. Ocultar um projeto retira a sala do mapa, mesmo com sessões abertas, e conserva as sessões, a configuração e os ficheiros do projeto.
 
@@ -74,7 +74,7 @@ Aprovado a 7 de dezembro de 2026 para usar num segundo monitor. **Abrir numa jan
 
 O separador segue a [preview aprovada](../../../.runtime/previews/centro-de-chats-janela/index.html). A conversa e o compositor usam a largura disponível entre as barras laterais. O painel **Sessão** abre por defeito em ecrãs largos e reúne o ambiente, o motor, as quotas, a equipa, as alterações registadas e o atalho para a TV da Sala de Revisão. Em ecrãs estreitos, o painel abre a pedido para dar espaço à conversa. A paleta acompanha a preferência do escritório em Automático, Dia e Noite.
 
-O botão **Centro de chats** está na barra do escritório e no menu do perfil e abre o separador mesmo sem um agente selecionado. O cabeçalho mostra a conversa atual. Os comandos e resultados aparecem em blocos recolhidos e os pedidos de intervenção continuam visíveis no fluxo da conversa. O seletor junto à escrita reúne o modelo e o esforço quando o motor aceita essas opções por mensagem.
+O atalho **Centro de chats** ocupa a antiga posição da Central de Projetos no perfil. Não há um segundo botão ao lado do perfil. O separador abre mesmo sem um agente selecionado. Os comandos e resultados aparecem em blocos recolhidos e os pedidos de intervenção continuam visíveis no fluxo da conversa. O seletor junto à escrita reúne o modelo e o esforço que o motor anuncia. A régua reutiliza os efeitos da Central de Projetos, incluindo a pega redonda que se dissolve no efeito e o selo 01 com rastos em Ultra.
 
 **Novo chat** abre no próprio separador, com o projeto e o motor à escolha e as quotas no painel **Subscrições**. As permissões aparecem num cartão âmbar na conversa, com as opções autorizadas pelo motor. Os Bits animados indicam que o agente está a pensar. Durante uma quebra de ligação, o aviso mantém a conversa legível, disponibiliza **Tentar agora** e pausa o envio até a ligação voltar.
 
@@ -94,7 +94,7 @@ A televisão usa a moldura fina e o vidro preto do protótipo aprovado. O painel
 
 A Sala de Planeamento fica do outro lado do corredor. A entrada central liga à mesa de quatro lugares e às duas luminárias. O quadro marfim fica à direita da porta e abre a superfície pontilhada de notas do BitBuddies Legacy. A barra lateral inclui a secção fixa Geral e permite criar ou apagar outras secções. As secções, as notas, as cores e as posições guardam-se no navegador.
 
-O livro aberto em cima da mesa é um atalho para a Central de Projetos. Usa a aproximação do quadro, centrada no livro, e devolve a câmara à vista anterior ao fechar. A Central continua acessível pela barra do escritório.
+O computador em cima da mesa substitui o livro. O monitor projeta uma conversa e partilha com o teclado e o rato o alvo que abre o mesmo separador do Centro de chats, sem perder o rascunho. O monitor acende em 420 ms no escritório antes da troca. No separador do chat, uma linha de luz revela a conversa na vertical em 620 ms, também quando o separador já estava aberto. O atalho no perfil abre sem este efeito. O quadro de notas mantém o seu atalho e a aproximação próprios. [Ver a sala no mapa](../../../docs/images/readme/planeamento.png)
 
 Na Sala de Inteligência, o cubo de vidro aprovado (variante D do estudo «O que abre a Central?») substitui o monitor sobre a mesa. O cubo apoia-se na mesma linha do tampo e conserva as três faces translúcidas em Dia e em Noite. O cérebro de bits do menu sobe dois píxeis dentro do vidro durante a aproximação. O contorno de interação e a abertura e fecho da janela seguem o cubo. [Desenho na grelha nativa](../../../bitbuddies-frontend/src/art/intelligence-cube.ts)
 

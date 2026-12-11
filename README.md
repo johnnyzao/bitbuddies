@@ -90,7 +90,7 @@ Clica no quadro, cria notas de várias cores e organiza-as por secções. Podes 
 
 [![Quadro da Sala de Planeamento com cinco notas adesivas de várias cores e duas secções.](docs/images/readme/planeamento-quadro.png)](docs/images/readme/planeamento-quadro.png)
 
-O livro em cima da mesa abre a **Central de Projetos**. [Ver a sala no mapa](docs/images/readme/planeamento.png) · [Ver a abertura do quadro](https://johnnyzao.github.io/bitbuddies/#p4-room-planning)
+O computador em cima da mesa abre o **Centro de chats**, tal como o atalho no menu do perfil. [Ver a sala no mapa](docs/images/readme/planeamento.png) · [Ver a abertura do quadro](https://johnnyzao.github.io/bitbuddies/#p4-room-planning)
 
 ### 📺 Sala de Revisão
 
@@ -167,7 +167,7 @@ Clica nas zonas do corpo ao espelho para mudar rosto, cabelo, roupa e acessório
 | **Fita de bits** | Os acontecimentos à medida que chegam, sem sair do mapa. |
 | **Boletim** | Os pedidos que precisam da tua atenção, com acesso direto ao agente no mapa. Usa **Próximo pedido** (<kbd>P</kbd> ou <kbd>Alt</kbd>+<kbd>J</kbd>) para passar ao seguinte. |
 | **Painel do agente** | A tarefa, a ação atual, **O que falta**, os comandos em curso e a conversa da sessão selecionada. |
-| **Centro de chats** | Abre pela barra ou pelo menu do perfil e acompanha as conversas num separador próprio ligado ao escritório. Podes começar um chat, consultar o histórico, responder a pedidos de permissão e ver os detalhes da sessão e das subscrições. O painel **Sessão** lista os ficheiros da pasta de trabalho cuja alteração foi confirmada pelo Codex, pelo Claude Code ou pelo Antigravity em ACP. |
+| **Centro de chats** | Abre pelo menu do perfil ou pelo computador da Sala de Planeamento. As conversas abrem num separador próprio ligado ao escritório. Podes começar um chat, consultar o histórico, responder a pedidos de permissão e ver os detalhes da sessão e das subscrições. O painel **Sessão** lista os ficheiros da pasta de trabalho cuja alteração foi confirmada pelo Codex, pelo Claude Code ou pelo Antigravity em ACP. |
 | **Caderno da Receção** | As notas de trabalho que podes rever e copiar como resumo do dia. |
 | **Diário de bordo** | O histórico registado pelo servidor e o replay das sessões disponíveis. |
 | **O meu dia** | Tempos de espera, atividade e consumo, quando há dados. |
@@ -177,13 +177,13 @@ Em **Definições → Centro de chats**, podes ligar **Mostrar sugestões de res
 
 Usa <kbd>/</kbd> para procurar um agente ou projeto, <kbd>O</kbd> para voltar à vista geral, <kbd>M</kbd> para abrir **O meu dia**, <kbd>L</kbd> para reproduzir o dia e <kbd>?</kbd> para consultar os atalhos.
 
-### Central de Projetos
+### Iniciar uma sessão
 
-1. Abre a **Central de Projetos** e escolhe a pasta onde queres trabalhar.
-2. Escolhe o motor no botão ao lado de **Enviar** (**Codex**, **Claude Code** ou **Antigravity**) e envia o primeiro pedido. O BitBuddies inicia a sessão nessa pasta e abre-a no terminal do escritório.
+1. Abre o **Centro de chats**, carrega em **Novo chat** e escolhe a pasta onde queres trabalhar.
+2. Escolhe o motor (**Codex**, **Claude Code** ou **Antigravity**) e envia o primeiro pedido. O BitBuddies inicia a sessão nessa pasta e abre a conversa.
 3. Alterna entre os separadores para acompanhar conversas independentes. O histórico permite consultar sessões anteriores, e o replay percorre a atividade gravada pelo servidor.
 
-Ao escolher **Codex**, o botão **Esforço** mostra os níveis que o modelo do projeto suporta. A escolha aplica-se apenas à conversa iniciada pela Central. Sem escolha explícita, mantém-se a predefinição do Codex.
+O seletor **Modelo e esforço**, junto à escrita, usa as opções anunciadas pelo motor. Quando o modelo dispõe de níveis de esforço, podes escolhê-los na régua animada. Sem uma escolha explícita, mantém-se a predefinição do motor ou da sessão.
 
 Numa conversa do **Centro de Chats** que aceite mensagens, escreve `$` no **Codex** ou `/` no início da mensagem no **Claude Code** e no **Antigravity**. O seletor mostra as skills que essa conversa pode usar. Percorre a lista com as setas, escolhe com Enter ou Tab, acrescenta os argumentos e envia. No Claude Code, usa o plugin `bitbuddies-messages` 1.0.4 ou mais recente para incluir sessões em segundo plano sem terminal aberto. No Antigravity, a sessão precisa de ter sido iniciada pelo BitBuddies.
 
@@ -195,7 +195,7 @@ Para abrir e rever páginas sem sair da conversa, vê o [Centro de chats](#centr
 
 - **A sala agrupa o trabalho por projeto.** Duas sessões abertas no mesmo projeto aparecem na mesma sala, mas cada uma conserva a sua conversa e o seu estado. Os subagentes identificados na sessão aparecem associados ao agente que os chamou.
 - **A sala nem sempre é a pasta de arranque.** Se abrires o Codex na raiz `Projects` e as alterações a ficheiros apontarem para um só projeto, o BitBuddies pode mostrar a sessão nessa sala. Se as alterações abrangerem vários projetos, a sessão fica na sala da raiz e indica os projetos detetados. A pasta de trabalho do Codex não muda.
-- **Escolher um projeto não inicia nenhum motor.** Na Central de Projetos, o motor escolhido só arranca quando envias o primeiro pedido. O Codex, o Claude Code e o Antigravity correm em segundo plano na pasta do projeto, e a conversa continua no terminal do escritório. Em Docker, a ponte local inicia-os no computador onde estão as tuas pastas.
+- **Escolher um projeto não inicia nenhum motor.** No Centro de chats, o motor escolhido só arranca quando envias o primeiro pedido. O Codex, o Claude Code e o Antigravity correm em segundo plano na pasta do projeto. Em Docker, a ponte local inicia-os no computador onde estão as tuas pastas.
 
 ### Estados e pedidos de intervenção
 
@@ -256,9 +256,9 @@ Com Node.js, Rust e o Docker em execução, usa `npm run docker:up` na raiz do r
 
 | Agente | O que podes fazer | Como ligar |
 | --- | --- | --- |
-| **Codex** | Acompanhar sessões existentes e iniciar conversas na Central de Projetos. | A leitura dos registos não precisa de hooks. Para pedidos de permissão no escritório, configura os hooks com `npm run codex:install`. |
+| **Codex** | Acompanhar sessões existentes e iniciar conversas no Centro de chats. | A leitura dos registos não precisa de hooks. Para pedidos de permissão no escritório, configura os hooks com `npm run codex:install`. |
 | **Claude Code** | Acompanhar sessões e, com a integração instalada, responder a pedidos e consultar as quotas disponíveis. | [Instalação e configuração dos plugins](docs/CLAUDE-CODE-PLUGINS.md). |
-| **Antigravity CLI** | Acompanhar sessões interativas e quotas, e iniciar conversas em segundo plano na Central de Projetos (`agy acp`), com transcrição no terminal e pedidos no Boletim. | [Configuração da barra de estado e do motor ACP](docs/RUST-PORT.md#antigravity-cli). |
+| **Antigravity CLI** | Acompanhar sessões interativas e quotas, e iniciar conversas em segundo plano no Centro de chats (`agy acp`), com transcrição no terminal e pedidos no Boletim. | [Configuração da barra de estado e do motor ACP](docs/RUST-PORT.md#antigravity-cli). |
 
 ## BitBuddies Circuit
 
@@ -312,11 +312,11 @@ flowchart TD
     class office browser
 ```
 
-O servidor agrupa a atividade por projeto e envia atualizações ao navegador. Na Central de Projetos, o primeiro pedido segue para o servidor, que inicia o motor escolhido (Codex, Claude Code ou Antigravity) na pasta selecionada. A Central de Inteligência usa o mesmo caminho para enviar um pedido a várias sessões abertas.
+O servidor agrupa a atividade por projeto e envia atualizações ao navegador. No Centro de chats, o primeiro pedido segue para o servidor, que inicia o motor escolhido (Codex, Claude Code ou Antigravity) na pasta selecionada. A Central de Inteligência mantém o envio para várias sessões abertas.
 
 | Onde | O que encontras |
 | --- | --- |
-| [`bitbuddies-frontend/`](bitbuddies-frontend/) | TypeScript e Vite, mapa em Canvas, salas comuns, Central de Projetos e Central de Inteligência |
+| [`bitbuddies-frontend/`](bitbuddies-frontend/) | TypeScript e Vite, mapa em Canvas, salas comuns, Centro de chats e Central de Inteligência |
 | [`bitbuddies-backend/`](bitbuddies-backend/) | Rust e Axum, sessões, histórico e integrações locais |
 | [`shared/`](shared/) | Contratos, traduções e simulador |
 | [`identity/`](identity/README.md) | Marca, paleta, mobiliário e elenco |

@@ -1,0 +1,51 @@
+.ui-meeting-launch.ui-planning-chat-launch { min-width: 0; min-height: 0; }
+.ui-planning-chat-launch::after { content: none; }
+.ui-planning-chat-screen {
+  position: absolute;
+  left: calc(50% - var(--meeting-asset-w) * .375);
+  top: calc(50% - var(--meeting-asset-h) * .409);
+  width: calc(var(--meeting-asset-w) * (16 / 24));
+  height: calc(var(--meeting-asset-h) * (7 / 22));
+  opacity: 0;
+  background: #d7fafa;
+  box-shadow: 0 0 6px 2px #a9e9e9a6;
+  pointer-events: none;
+}
+.ui-planning-chat-retry:not([hidden]) {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  translate: -50% 0;
+  padding: 4px 7px;
+  border: 1px solid var(--bitbuddies-color-structure);
+  border-radius: 4px;
+  background: var(--bitbuddies-color-surface);
+  color: var(--bitbuddies-color-text);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ui-chat-crt-opening { position: fixed; inset: 0; z-index: 200; pointer-events: none; overflow: hidden; }
+.ui-chat-crt-opening > i { position: absolute; display: block; }
+.ui-chat-crt-opening > i:nth-child(-n+2) {
+  inset-inline: 0;
+  height: 50%;
+  background: var(--bitbuddies-color-background, #151c1f);
+}
+.ui-chat-crt-opening > i:first-child { top: 0; transform-origin: top; }
+.ui-chat-crt-opening > i:nth-child(2) { bottom: 0; transform-origin: bottom; }
+.ui-chat-crt-opening > i:last-child {
+  top: 50%;
+  left: 50%;
+  width: min(720px, 85vw);
+  height: 3px;
+  color: #a9e9e9;
+  background: currentColor;
+  box-shadow: 0 0 12px currentColor;
+}
+[data-theme='dia'] .ui-chat-crt-opening > i:last-child {
+  color: #397284;
+  box-shadow: 0 0 12px #76c6cd;
+}
+@media (pointer: coarse) {
+  .ui-meeting-launch.ui-planning-chat-launch { min-width: 44px; min-height: 44px; }
+}

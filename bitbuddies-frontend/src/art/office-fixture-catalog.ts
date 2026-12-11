@@ -57,7 +57,7 @@ const fixtures = {
   desk_back: solid(2, 1, worktops),
   filing_cabinet: solid(),
   meeting_table: solid(3, 2, {
-    ...finishes('standard', 'oak', 'intelligence'),
+    ...finishes('standard', 'oak', 'intelligence', 'planning'),
     variantStates: { intelligence: INTELLIGENCE_CUBE_PHASES * 2 },
   }),
   office_chair: seating(1, upholstery),

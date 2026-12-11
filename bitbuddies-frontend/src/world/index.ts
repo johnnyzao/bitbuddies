@@ -77,7 +77,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
 }, o: CreateWorldOptions = {}): WorldApi & {
   debug: WorldDebug;
   meetingBoard: OfficeSurfaceWorld;
-  planningBook: OfficeSurfaceWorld;
+  planningComputer: OfficeSurfaceWorld;
   intelligenceTerminal: OfficeSurfaceWorld;
   receptionDesk: OfficeSurfaceWorld;
   reviewScreen: ReviewScreenWorld;
@@ -327,7 +327,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
       },
   });
 
-  const intelligenceTerminal = officeSurface(() => current.renderer.intelligenceTerminalRect(INTELLIGENCE_ID));
+  const intelligenceTerminal = officeSurface(() => current.renderer.meetingTableTerminalRect(INTELLIGENCE_ID));
 
   return {
     getOfficeDot: () => playback ? null : dotView,
@@ -453,7 +453,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
       return current.debug;
     },
     meetingBoard: officeSurface(() => current.renderer.whiteboardFrameRect(PLANNING_ID)),
-    planningBook: officeSurface(() => current.renderer.meetingBookRect(PLANNING_ID)),
+    planningComputer: officeSurface(() => current.renderer.meetingTableTerminalRect(PLANNING_ID)),
     intelligenceTerminal: {
       ...intelligenceTerminal,
       approach(target, duration, dive) {

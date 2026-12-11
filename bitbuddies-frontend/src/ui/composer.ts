@@ -76,7 +76,7 @@ export class MessageComposer {
     this.surface = mountComposerSurface(variant, this.dictate.el, dictationStatus, () => { void this.send(); });
     this.el = this.surface.element;
     if (opts.chooseModel) {
-      this.modelControls = new ChatModelControls();
+      this.modelControls = new ChatModelControls('chat', undefined, { signal: ctx.signal });
       this.surface.submit.before(this.modelControls.el);
     }
 

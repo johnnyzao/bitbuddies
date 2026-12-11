@@ -362,7 +362,7 @@ export class IntelligenceCenter {
     if (!list.length) {
       this.teamList.replaceChildren(h('p', {
         class: 'ic-side-empty',
-        text: tr('No active agents in the office right now. Start a session in the Project Center first.'),
+        text: tr('No active agents in the office right now. Start a session in the Chat center first.'),
       }));
       return;
     }

@@ -1,69 +1,97 @@
 import { tr } from '../../../shared/i18n';
 import type { MessageSettings } from '../../../shared/messages';
 import type { AgentInfo, Provider } from '../../../shared/types';
-import { ChoiceMenu } from './component-motion';
-import { h, setHidden, setText } from './dom';
+import { h, iconButton, setHidden, setText } from './dom';
+import { ICONS } from './icons';
+import { ChatEffort, effortLabel } from './project-effort';
 import { PROVIDER_NAME, providerOf } from './provider';
 import { createChatEngineMark } from './usage-portrait';
 
+type Model = { id: string; label: string; levels: string[] };
 export type ChatModelCatalog = {
-  models?: { id: string; label: string; levels: string[] }[];
+  models?: Model[];
   model?: string;
   default?: string | null;
 };
-type Catalog = ChatModelCatalog;
-type Options = { catalog?: Catalog; checked: number; selection: MessageSettings };
+type Options = { catalog?: ChatModelCatalog; checked: number; selection: MessageSettings; sessionModel?: string };
 
-function effortLabel(level: string): string {
-  switch (level) {
-    case 'low': return tr('Low effort');
-    case 'medium': return tr('Medium effort');
-    case 'high': return tr('High effort');
-    case 'xhigh': return tr('Extra high effort');
-    case 'max': return tr('Maximum effort');
-    case 'ultra': return tr('Ultra');
-    default: return level;
-  }
+export function resolveChatOptions(catalog: ChatModelCatalog | undefined, requested: MessageSettings, sessionModel?: string) {
+  const models = catalog?.models ?? [];
+  const find = (value: string | undefined) => models.find(({ id, label }) => id === value || label === value);
+  const engineModel = find(catalog?.model);
+  const inherited = find(sessionModel) ?? engineModel;
+  const explicit = models.find(({ id }) => id === requested.model);
+  const model = explicit ?? inherited;
+  const effort = model?.levels.find(level => level === requested.effort);
+  const fallback = !explicit && (!engineModel || engineModel === inherited)
+    ? model?.levels.find(level => level === catalog?.default) : undefined;
+  const settings = explicit || effort ? { model: model?.id, effort } : undefined;
+  return { inherited, explicit, model, effort, fallback, settings };
 }
 
 export class ChatModelControls {
-  private readonly model: ChoiceMenu;
-  private readonly effort: ChoiceMenu;
+  private readonly model: HTMLSelectElement;
+  private readonly effort: ChatEffort;
   private readonly mark = h('span', { class: 'ui-chat__model-mark' });
   private readonly label = h('span', { class: 'ui-chat__model-label' });
+  private readonly providerLabel = h('small', { class: 'chat-options__engine' });
   private readonly readOnly = h('span', { class: 'ui-chat__model-current' });
-  private readonly trigger = h('summary', { class: 'ui-chat__model-trigger bb-press', attrs: { 'aria-label': tr('Model and effort') } },
-    this.label, h('span', { class: 'bb-choice__chevron', attrs: { 'aria-hidden': 'true' } }));
-  private readonly picker: HTMLDetailsElement;
+  private readonly trigger = h('button', { type: 'button', class: 'ui-chat__model-trigger bb-press',
+    attrs: { 'aria-label': tr('Model and effort'), 'aria-expanded': 'false' } },
+  this.label, h('span', { class: 'bb-choice__chevron', attrs: { 'aria-hidden': 'true' } }));
+  private readonly panel: HTMLElement;
+  private readonly hint = h('p', { class: 'chat-options__hint', hidden: true });
   readonly el: HTMLElement;
   private readonly options = new Map<string, Options>();
   private agent = '';
   private provider?: Provider;
   private sessionModel?: string;
 
-  constructor(id = 'chat', private readonly load?: (project: string) => Promise<Catalog | undefined>) {
-    this.model = new ChoiceMenu(`${id}-model-choices`, tr('Model'), [], value => this.selectModel(value), { placement: 'up' });
-    this.effort = new ChoiceMenu(`${id}-effort-choices`, tr('Effort'), [], value => {
+  constructor(id = 'chat', private readonly load?: (project: string) => Promise<ChatModelCatalog | undefined>,
+    private readonly config: { mode?: 'launch'; signal?: AbortSignal } = {}) {
+    const modelId = id + '-model-choices';
+    this.model = h('select', { attrs: { id: modelId }, on: { change: () => this.updateModel() } });
+    this.effort = new ChatEffort(value => {
       const options = this.options.get(this.agent);
-      if (options) {
-        const model = options.selection.model ?? this.defaultModel(options)?.id;
-        options.selection = model ? { model, effort: value || undefined } : {};
-        this.paintLabel();
-      }
-    }, { placement: 'up' });
-    this.picker = h('details', { class: 'ui-chat__model-picker', hidden: true }, this.trigger,
-      h('div', { class: 'ui-chat__model-menu' }, this.model.el, this.effort.el));
-    this.el = h('div', { class: 'ui-chat__model-controls', hidden: true }, this.mark, this.readOnly, this.picker);
-    this.picker.addEventListener('focusout', event => {
-      if (event.relatedTarget instanceof Node && this.picker.contains(event.relatedTarget)) return;
-      queueMicrotask(() => { if (!this.picker.contains(document.activeElement)) this.picker.open = false; });
+      if (!options) return;
+      options.selection.effort = value;
+      this.paintLabel();
+    }, config.signal);
+    const heading = h('h2', { text: tr('Model and effort'), attrs: { id: id + '-options-title' } });
+    const close = iconButton(ICONS.close, tr('Close'), () => this.dismiss(true), 'ui-icon-btn--sm');
+    this.panel = h('section', { class: 'chat-options', hidden: true, attrs: {
+      id: id + '-options', popover: 'manual', 'aria-labelledby': heading.id,
+    } },
+    h('header', { class: 'chat-options__head' }, h('div', {}, this.providerLabel, heading), close),
+    h('div', { class: 'chat-options__model' }, h('label', { text: tr('Model'), attrs: { for: modelId } }), this.model),
+    this.effort.el, this.hint);
+    this.trigger.setAttribute('aria-controls', this.panel.id);
+    this.el = h('div', { class: 'ui-chat__model-controls', hidden: true }, this.mark, this.readOnly, this.trigger, this.panel);
+    this.trigger.addEventListener('click', () => {
+      if (this.dismiss(true)) return;
+      setHidden(this.panel, false);
+      this.panel.showPopover();
+      this.trigger.setAttribute('aria-expanded', 'true');
+      this.place();
+      this.effort.wake();
+      this.model.focus({ preventScroll: true });
     });
-    this.picker.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || event.defaultPrevented || !this.picker.open) return;
-      this.picker.open = false;
-      this.trigger.focus();
-      event.preventDefault();
+    this.panel.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (CSS.supports('selector(select:open)') && this.model.matches(':open')) return;
+      if (this.dismiss(true)) { event.stopPropagation(); event.preventDefault(); }
     });
+    this.el.addEventListener('focusout', event => {
+      if (event.relatedTarget instanceof Node && this.el.contains(event.relatedTarget)) return;
+      queueMicrotask(() => { if (!this.el.contains(document.activeElement)) this.dismiss(); });
+    });
+    const signal = config.signal;
+    document.addEventListener('pointerdown', event => {
+      if (event.target instanceof Node && !this.el.contains(event.target)) this.dismiss();
+    }, { signal });
+    window.addEventListener('resize', () => this.place(), { signal });
+    window.addEventListener('scroll', () => this.place(), { signal, capture: true });
+    signal?.addEventListener('abort', () => this.dismiss(), { once: true });
   }
 
   sync(recipient: AgentInfo | undefined, editable: boolean): void {
@@ -78,86 +106,101 @@ export class ChatModelControls {
     this.provider = provider;
     this.sessionModel = model;
     setHidden(this.el, !provider);
+    const options = this.options.get(agent) ?? { checked: 0, selection: {} };
+    if (agent) {
+      options.sessionModel = model;
+      this.options.set(agent, options);
+    }
     if (agent !== this.agent) {
-      this.picker.open = false;
-      this.model.close(false, true);
-      this.effort.close(false, true);
+      this.dismiss();
       this.agent = agent;
       this.paint();
-    } else if (identityChanged) this.paintLabel();
+    } else if (identityChanged) this.paint();
     if (!agent) return;
-    const options = this.options.get(agent) ?? { checked: 0, selection: {} };
     const staleMs = modelChanged ? 2_000 : options.catalog ? 120_000 : 20_000;
     if (Date.now() - options.checked < staleMs) return;
     options.checked = Date.now();
-    this.options.set(agent, options);
     const request = this.load?.(agent) ?? fetch('/api/messages/' + encodeURIComponent(agent) + '/turn-options',
       { cache: 'no-store', signal: AbortSignal.timeout(14_000) })
-      .then(response => response.ok ? response.json() as Promise<Catalog> : response.status === 404 ? undefined : options.catalog);
+      .then(response => response.ok ? response.json() as Promise<ChatModelCatalog> : response.status === 404 ? undefined : options.catalog);
     void request.then(catalog => {
-        options.catalog = catalog;
-        if (this.agent === agent) this.paint();
-      }).catch(() => {});
+      options.catalog = catalog;
+      if (this.agent === agent) this.paint();
+    }).catch(() => {});
   }
 
   dismiss(restoreFocus = false): boolean {
-    if (!this.picker.open) return false;
-    this.model.close(false, true);
-    this.effort.close(false, true);
-    this.picker.open = false;
+    if (this.panel.hidden) return false;
+    this.effort.sleep();
+    this.panel.hidePopover();
+    setHidden(this.panel, true);
+    this.trigger.setAttribute('aria-expanded', 'false');
     if (restoreFocus) this.trigger.focus({ preventScroll: true });
     return true;
   }
 
   selection(agent: string): MessageSettings | undefined {
     const options = this.options.get(agent);
-    const settings = options?.catalog && options.selection;
-    return settings && (settings.model || settings.effort) ? { ...settings } : undefined;
+    return options && resolveChatOptions(options.catalog, options.selection, options.sessionModel).settings;
   }
 
-  private selectModel(model: string): void {
+  private updateModel(): void {
     const options = this.options.get(this.agent);
     if (!options) return;
-    options.selection = { model: model || undefined };
-    this.paintEfforts(options);
-    this.paintLabel();
+    if (this.effort.el.contains(document.activeElement)) this.model.focus({ preventScroll: true });
+    options.selection = { model: this.model.value || undefined };
+    this.paint();
   }
 
   private paint(): void {
     const options = this.options.get(this.agent);
     const catalog = options?.catalog;
-    setHidden(this.picker, !catalog?.models?.length);
-    setHidden(this.readOnly, !!catalog?.models?.length);
-    if (!catalog || !options) { this.paintLabel(); return; }
-    const models = catalog.models ?? [];
-    if (options.selection.model && !models.some(model => model.id === options.selection.model)) options.selection = {};
-    this.model.setOptions([{ value: '', label: tr('Use session model') }, ...models.map(({ id, label }) => ({ value: id, label }))],
-      options.selection.model ?? '');
-    setHidden(this.model.el, !models.length);
-    this.paintEfforts(options);
+    const models = catalog?.models ?? [];
+    if (!models.length || !options) {
+      this.dismiss();
+      setHidden(this.trigger, true);
+      setHidden(this.readOnly, false);
+      this.paintLabel();
+      return;
+    }
+    setHidden(this.trigger, false);
+    setHidden(this.readOnly, true);
+    const { inherited, explicit, model, effort, fallback } = resolveChatOptions(catalog, options.selection, this.sessionModel);
+    options.selection = { model: explicit?.id, effort };
+    const launch = this.config.mode === 'launch';
+    const inheritedModel = launch ? tr('Use engine model') : tr('Use session model');
+    const inheritedEffort = launch || explicit ? tr('Use engine effort') : tr('Use session effort');
+    const choices = [new Option(inherited?.label ? inheritedModel + ' · ' + inherited.label : inheritedModel, ''),
+      ...models.map(({ id, label }) => new Option(label, id))];
+    this.model.replaceChildren(...choices);
+    this.model.value = explicit?.id ?? '';
+    this.effort.sync(model?.levels ?? [], effort, fallback, inheritedEffort);
+    setHidden(this.hint, !!model?.levels.length);
+    setText(this.hint, model ? tr('This model has no selectable effort levels.') : tr('Choose a model to see its effort levels.'));
     this.paintLabel();
-  }
-
-  private paintEfforts(options: Options): void {
-    const selected = options.catalog?.models?.find(model => model.id === options.selection.model) ?? this.defaultModel(options);
-    const levels = selected?.levels ?? [];
-    if (options.selection.effort && !levels.includes(options.selection.effort)) options.selection.effort = undefined;
-    this.effort.setOptions([{ value: '', label: tr('Use session effort') }, ...levels.map(level => ({ value: level, label: effortLabel(level) }))],
-      options.selection.effort ?? '');
-    setHidden(this.effort.el, !levels.length);
+    this.place();
   }
 
   private paintLabel(): void {
     const options = this.options.get(this.agent);
-    const model = options?.catalog?.models?.find(item => item.id === options.selection.model)?.label ?? options?.catalog?.model ?? this.sessionModel
-      ?? (this.provider ? PROVIDER_NAME[this.provider] : tr('Use session model'));
-    const effort = options?.selection.effort ?? (!options?.selection.model ? options?.catalog?.default : undefined);
+    const resolved = resolveChatOptions(options?.catalog, options?.selection ?? {}, this.sessionModel);
+    const engine = this.provider && PROVIDER_NAME[this.provider];
+    const model = resolved.model?.label ?? options?.catalog?.model ?? this.sessionModel ?? engine ?? tr('Use session model');
+    const effort = resolved.effort ?? resolved.fallback;
+    setText(this.providerLabel, engine ?? '');
     setText(this.label, effort ? [model, effortLabel(effort)].join(' · ') : model);
     setText(this.readOnly, model);
   }
 
-  private defaultModel(options: Options) {
-    const catalog = options.catalog;
-    return catalog?.model ? catalog.models?.find(model => model.label === catalog.model || model.id === catalog.model) : undefined;
+  private place(): void {
+    if (this.panel.hidden) return;
+    const anchor = this.trigger.getBoundingClientRect();
+    if (!anchor.width || !anchor.height) { this.dismiss(); return; }
+    const { offsetWidth: width, offsetHeight: height } = this.panel;
+    const above = anchor.top - height - 7;
+    const below = anchor.bottom + 7;
+    const top = above >= 8 ? above : below + height <= innerHeight - 8 ? below : 8;
+    this.panel.style.left = `${Math.max(8, Math.min(document.documentElement.clientWidth - width - 8, anchor.left))}px`;
+    this.panel.style.top = `${top}px`;
   }
 }

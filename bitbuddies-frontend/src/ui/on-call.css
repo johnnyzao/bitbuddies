@@ -27,9 +27,7 @@
   --on-call-control-gap: 8px;
   --on-call-camera-button-width: 36px;
   --on-call-camera-half: calc(1.5 * var(--on-call-camera-button-width) + 4px);
-  --on-call-chat-width: var(--on-call-control-width);
-  --on-call-chat-slot: 0px;
-  --on-call-tools-width: calc(var(--on-call-control-width) + var(--on-call-chat-slot));
+  --on-call-tools-width: var(--on-call-control-width);
   position: fixed;
   z-index: 55;
   inset: var(--on-call-top) var(--on-call-edge) auto;
@@ -139,14 +137,11 @@
 #ui.layout-on-call .on-call-counters :is(.ui-counter--shells,.ui-counter--waiting) .ui-counter__icon { display: none; }
 #ui.layout-on-call .ui-topbar__right { position: static; gap: var(--on-call-control-gap); margin: 0; margin-inline-start: auto; }
 #ui.layout-on-call > .ui-topbar:has(.ui-demo-actions) {
-  --on-call-tools-width: calc(var(--on-call-control-width) + var(--on-call-chat-slot) + var(--on-call-demo-actions-width, 72px) + var(--on-call-control-gap));
-}
-#ui.layout-on-call > .ui-topbar:has(.on-call-chat-window) {
-  --on-call-chat-slot: calc(var(--on-call-chat-width) + var(--on-call-control-gap));
+  --on-call-tools-width: calc(var(--on-call-control-width) + var(--on-call-demo-actions-width, 72px) + var(--on-call-control-gap));
 }
 
 #ui.layout-on-call .on-call-menu { position: relative; }
-#ui.layout-on-call :is(.on-call-menu__trigger, .on-call-circuit-entry, .on-call-chat-window):where(:not([hidden])) {
+#ui.layout-on-call :is(.on-call-menu__trigger, .on-call-circuit-entry):where(:not([hidden])) {
   display: grid;
   flex: none;
   place-items: center;
@@ -160,12 +155,6 @@
   cursor: pointer;
 }
 #ui.layout-on-call .on-call-menu__trigger { font: 700 20px/1 system-ui, sans-serif; }
-#ui.layout-on-call .on-call-chat-window:not([hidden]) { display: flex; justify-content: center; gap: 7px; width: var(--on-call-chat-width); }
-#ui.layout-on-call .on-call-chat-window > span { display: none; }
-@media (min-width: 1200px) {
-  #ui.layout-on-call > .ui-topbar { --on-call-chat-width: 124px; }
-  #ui.layout-on-call .on-call-chat-window > span { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-}
 #ui.layout-on-call .on-call-circuit-entry > svg { width: 32px; height: 32px; }
 #ui.layout-on-call .on-call-circuit-entry:is(:hover, :focus-visible) {
   border-color: var(--bitbuddies-color-focus);
@@ -518,7 +507,7 @@
     --usage-strip-width: min(calc(var(--count) * 45px - 1px), 230px, calc(50% - var(--on-call-camera-half) - var(--on-call-tools-width) - 12px));
     --usage-strip-left: calc(75% + (var(--on-call-camera-half) - var(--on-call-tools-width) - var(--usage-strip-width)) / 2);
     left: var(--usage-strip-left);
-    max-width: min(var(--usage-strip-width), calc(100% - var(--usage-strip-left) - 2 * (var(--on-call-control-width) + var(--on-call-control-gap)) - var(--on-call-chat-slot)));
+    max-width: min(var(--usage-strip-width), calc(100% - var(--usage-strip-left) - 2 * (var(--on-call-control-width) + var(--on-call-control-gap))));
     transform: translateY(-50%);
   }
   #ui.layout-on-call {

@@ -159,7 +159,6 @@ html.is-chat-window #world { display: none; }
   gap: 5px;
   min-inline-size: 0;
 }
-.ui-chat__model-picker { position: relative; min-inline-size: 0; }
 .ui-chat__model-trigger {
   display: flex;
   align-items: center;
@@ -167,12 +166,13 @@ html.is-chat-window #world { display: none; }
   min-block-size: 30px;
   padding-inline: 8px;
   list-style: none;
+  border: 0;
+  background: transparent;
   border-radius: 4px;
   cursor: pointer;
   box-shadow: 0 2px var(--chat-rule);
 }
-.ui-chat__model-trigger::-webkit-details-marker { display: none; }
-.ui-chat__model-trigger:hover, .ui-chat__model-picker[open] .ui-chat__model-trigger { background: var(--chat-wash); }
+.ui-chat__model-trigger:hover, .ui-chat__model-trigger[aria-expanded='true'] { background: var(--chat-wash); }
 .ui-chat__model-trigger .bb-choice__chevron { flex: none; }
 .ui-chat__model-trigger[aria-label] { color: var(--chat-text); }
 .ui-chat__model-label, .ui-chat__model-current {
@@ -181,22 +181,6 @@ html.is-chat-window #world { display: none; }
   white-space: nowrap;
   font: 700 15px/1 var(--font-px);
 }
-.ui-chat__model-menu {
-  position: absolute;
-  inset: auto auto calc(100% + 6px) 0;
-  z-index: 6;
-  display: grid;
-  gap: 6px;
-  inline-size: min(224px, calc(100vw - 90px));
-  padding: 7px;
-  border: 1px solid var(--chat-rule);
-  border-radius: 5px;
-  background: var(--chat-surface);
-  box-shadow: 0 6px color-mix(in srgb, #151c1f 18%, transparent);
-}
-.ui-chat__model-controls .bb-choice { min-inline-size: 0; max-inline-size: 100%; }
-.ui-chat__model-controls .bb-choice__trigger { min-block-size: 30px; }
-.ui-chat__model-controls .bb-choice__menu { max-inline-size: min(240px, calc(100vw - 32px)); }
 
 .ui-chat-center.is-window .ui-chat__monitor { flex-basis: var(--chat-panel); }
 .ui-chat-center.is-window .ui-chat__monitor-head {
@@ -481,7 +465,8 @@ html.is-chat-window #world { display: none; }
 @media (max-width: 700px) {
   .ui-root.is-chat-window { --chat-side: 0px; }
   .ui-chat-window { display: none; }
-  .ui-root.is-chat-sessions-open .ui-chat-window { display: flex; inline-size: min(284px, 90vw); box-shadow: 5px 0 12px #151c1f44; }
+  /* The sessions sheet must cover the mobile terminal (z-index 58). */
+  .ui-root.is-chat-sessions-open .ui-chat-window { display: flex; z-index: 59; inline-size: min(284px, 90vw); box-shadow: 5px 0 12px #151c1f44; }
   .ui-chat-center.is-window .ui-term__bar .ui-chat-launch__sessions,
   .ui-chat-window .ui-chat-window__close { display: grid; margin-inline-start: auto; }
   .ui-chat-center.is-window .ui-term__foot { padding-inline: 10px; }

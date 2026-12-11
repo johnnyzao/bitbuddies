@@ -16,25 +16,13 @@ const detail = {
   ultra:  { label: () => tr("Ultra"),      codex: () => tr("Ultra"),      note: () => tr("For the toughest requests"), effect: () => tr("Bits"), effectId: 'bits',    icon: 'bits',    color: [208, 243, 244], attack: .07, release: .167, tail: .22, kick: 1 },
 } as const;
 
-const icons = {
-  neutral: '<circle cx="8" cy="8" r="3" fill="currentColor"/>',
-  flame: '<path fill="currentColor" d="M8 1c1 3-.8 4.7.7 6.1 1.1-.4 1.3-1.6 1.5-2.6C13 6.7 14 8.5 13.8 11c-.2 2.8-2.3 4.2-5.3 4.1-3-.1-5.5-1.7-5.5-4.9 0-1.9 1.3-3.8 2.7-5.1-.4 2 .3 2.9.8 3.2C6 5.2 8.7 4.4 8 1Z"/>',
-  crystal: '<path d="m8 1 4 6-4 7-4-7z" fill="currentColor" opacity=".26"/><path d="m8 1 4 6-4 7-4-7zM8 1v13M4 7l4 2 4-2" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.15"/><path d="m3 9-2-2 2 6 3 1m7-5 2-2-2 6-3 1" fill="none" stroke="currentColor" opacity=".68"/>',
-  plasma: '<path d="M6 8 3 6l-2 1m9 0 3-3 2 1m-7 6 3 1-1 2" fill="none" stroke="currentColor" opacity=".68"/><path d="M9 1 4 9h4l-2 6 7-9H9l1-5z" fill="currentColor"/>',
-  orbit: '<g transform="rotate(-28 8 8)"><path d="M2 7.2c0-1.6 12-1.6 12 0" fill="none" stroke="currentColor" opacity=".48"/><circle cx="8" cy="7.8" r="4.05" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="1.15"/><path d="M3.3 7c-5.8 1.8-1 4.3 4.7 4.3s10.5-2.5 4.7-4.3" fill="none" stroke="currentColor"/><circle cx="12.9" cy="10.4" r="1.05" fill="currentColor"/></g>',
-  bits: '<path d="M0 2h3v1H1v2H0zm13 11h2v-2h1v3h-3z" fill="currentColor" opacity=".61"/><path d="M1 4h6v8H1V4Zm2 2v4h2V6H3Zm7-2h3v6h2v2H9v-2h2V6H9V5h1Z" fill="currentColor"/>',
-};
-
-function svg(name: keyof typeof icons): SVGSVGElement {
-  const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  el.setAttribute('viewBox', '0 0 16 16');
-  el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = icons[name];
-  return el;
+export function effortLabel(level: string): string {
+  if (level in detail && Object.hasOwn(detail, level)) return detail[level as CodexEffort].codex();
+  return level;
 }
 
-export function supportedEfforts(catalog: EffortCatalog): CodexEffort[] {
-  return ids.filter(id => catalog.levels.includes(id));
+function visual(level: string) {
+  return Object.hasOwn(detail, level) ? detail[level as CodexEffort] : detail.low;
 }
 
 const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x));
@@ -42,16 +30,7 @@ const smooth = (x: number) => x * x * (3 - 2 * x);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const approach = (a: number, b: number, dt: number, tau: number) => mix(a, b, 1 - Math.exp(-dt / tau));
 
-export class ProjectEffort {
-  private readonly triggerIcon = h('span', { class: 'cp-effort-icon' }, svg('neutral'));
-  private readonly triggerText = h('span', { text: tr("Effort") });
-  private readonly trigger = h('button', { type: 'button', class: 'cp-effort-trigger', attrs: {
-    'aria-expanded': 'false', 'aria-controls': 'cp-effort-panel', 'aria-label': tr("Effort"),
-  } }, this.triggerIcon, this.triggerText);
-  private readonly badge = h('span', { class: 'effort-recommended', text: tr("Recommended"), attrs: { 'aria-hidden': 'true' } });
-  private readonly info = h('span', { class: 'effort-info', text: 'i', tabIndex: 0, role: 'img',
-    attrs: { 'aria-label': tr("Reasoning effort applies to this Codex conversation."), title: tr("Reasoning effort applies to this Codex conversation.") } });
-  private readonly hint = h('p', { class: 'effort-hint', role: 'status' });
+export class ChatEffort {
   private readonly detents = h('div', { class: 'effort-detents', attrs: { 'aria-hidden': 'true' } });
   private readonly slider = h('div', { class: 'effort-slider', role: 'slider', tabIndex: 0, attrs: {
     'aria-label': tr("Reasoning level"), 'aria-valuemin': 0,
@@ -61,25 +40,18 @@ export class ProjectEffort {
   private readonly ctx = this.canvas.getContext('2d');
   private readonly labels = h('div', { class: 'effort-labels' });
   private readonly name = h('strong');
-  private readonly note = h('span');
-  private readonly codex = h('strong');
-  private readonly effect = h('strong');
-  private readonly restore = h('button', { type: 'button', class: 'effort-restore', text: tr("Use Codex default") });
-  private readonly model = h('span', { class: 'effort-model' });
-  private readonly content = h('div', { hidden: true }, h('div', { class: 'effort-stage' }, this.slider, this.canvas), this.labels,
-    h('div', { class: 'effort-summary', attrs: { 'aria-live': 'polite', 'aria-atomic': 'true' } },
-      h('div', {}, this.name, this.note), h('div', {}, this.codex, h('span', { text: 'Codex' })),
-      h('div', {}, this.effect, h('span', { text: tr("Effect") }))),
-    h('div', { class: 'effort-footer' }, this.model, this.restore));
-  private readonly panel = h('section', { class: 'cp-effort-panel', hidden: true, attrs: { id: 'cp-effort-panel', popover: 'manual', 'aria-labelledby': 'cp-effort-title' } },
-    h('div', { class: 'effort-head' }, h('div', {}, h('h3', { text: tr("Effort"), attrs: { id: 'cp-effort-title' } }), this.info), this.badge), this.hint, this.content);
-  readonly el = h('div', { class: 'cp-effort', hidden: true }, this.trigger, this.panel);
+  private readonly effect = h('span');
+  private readonly restore = h('button', { type: 'button', class: 'effort-restore' });
+  readonly el = h('section', { class: 'chat-effort', hidden: true },
+    h('h3', { class: 'effort-head', text: tr('Effort') }),
+    h('div', { class: 'effort-stage' }, this.slider, this.canvas), this.labels,
+    h('div', { class: 'effort-summary' },
+      h('div', { attrs: { 'aria-live': 'polite', 'aria-atomic': 'true' } }, this.name, this.effect), this.restore));
 
-  private project = '';
-  private epoch = 0;
-  private catalog: EffortCatalog | null = null;
-  private levels: CodexEffort[] = [];
-  private override: CodexEffort | undefined;
+  private levels: string[] = [];
+  private fallback?: string;
+  private inherited = '';
+  private override?: string;
   private readout = -1;
   private labelsByIndex: HTMLButtonElement[] = [];
   private drag: { id: number; offset: number; initial: number; moved: boolean } | null = null;
@@ -95,13 +67,11 @@ export class ProjectEffort {
   private trackWidth = 0;
   private xBase = 0;
   private y = 0;
-  private readonly inset = 14;
-  private layers: { id: CodexEffort; index: number; strength: number; weight: number; pulse: number; latched: boolean }[] = [];
+  private readonly inset = 42;
+  private layers: { id: string; index: number; strength: number; weight: number; pulse: number; latched: boolean }[] = [];
 
-  constructor(private load: (project: string) => Promise<EffortCatalog>) {
-    this.trigger.addEventListener('click', () => void (this.panel.hidden ? this.open() : this.dismiss()));
+  constructor(private readonly choose: (value: string | undefined) => void, signal?: AbortSignal) {
     this.restore.addEventListener('click', () => {
-      this.override = undefined;
       this.setSelection(this.defaultIndex(), false);
       this.slider.focus({ preventScroll: true });
     });
@@ -115,89 +85,51 @@ export class ProjectEffort {
     this.slider.addEventListener('pointerup', event => this.release(event, false));
     this.slider.addEventListener('pointercancel', event => this.release(event, true));
     this.slider.addEventListener('lostpointercapture', event => this.release(event, true));
-    document.addEventListener('pointerdown', event => {
-      if (!this.panel.hidden && event.target instanceof Node && !this.el.contains(event.target)) this.dismiss();
-    });
-    new ResizeObserver(() => this.measure()).observe(this.slider);
-    window.addEventListener('resize', () => this.measure());
-    window.addEventListener('scroll', () => this.place(), true);
+    const observer = new ResizeObserver(() => this.measure());
+    observer.observe(this.slider);
+    signal?.addEventListener('abort', () => { observer.disconnect(); this.sleep(); }, { once: true });
   }
 
-  sync(project: string, busy: boolean): void {
-    if (project !== this.project) {
-      this.dismiss();
-      this.epoch++;
-      this.project = project;
-      this.catalog = null;
-      this.override = undefined;
-      this.levels = [];
-      this.updateTrigger();
-    }
-    this.trigger.disabled = busy;
-    if (busy) this.dismiss();
-    setHidden(this.el, !project);
+  sync(levels: string[], override: string | undefined, fallback: string | undefined, inherited: string): void {
+    const next = [...new Set(levels.filter(Boolean))];
+    if (JSON.stringify(this.levels) === JSON.stringify(next) && this.override === override
+      && this.fallback === fallback && this.inherited === inherited) return;
+    this.levels = next;
+    this.override = override && next.includes(override) ? override : undefined;
+    this.fallback = fallback && next.includes(fallback) ? fallback : undefined;
+    this.inherited = inherited;
+    setText(this.restore, inherited);
+    setHidden(this.el, !next.length);
+    if (next.length) this.renderCatalog();
+    else this.sleep();
   }
 
-  value(project: string): CodexEffort | undefined { return this.project === project ? this.override : undefined; }
+  wake(): void { this.measure(); }
 
-  dismiss(restoreFocus = false): boolean {
-    if (this.panel.hidden) return false;
-    this.epoch++;
-    this.panel.hidePopover?.();
-    this.panel.hidden = true;
-    this.trigger.setAttribute('aria-expanded', 'false');
-    this.drag = null;
-    delete this.slider.dataset.dragging;
+  sleep(): void {
     cancelAnimationFrame(this.frame);
     this.frame = this.lastTick = 0;
-    if (restoreFocus) this.trigger.focus({ preventScroll: true });
-    return true;
-  }
-
-  private async open(): Promise<void> {
-    if (!this.project || this.trigger.disabled) return;
-    const revision = ++this.epoch;
-    this.panel.hidden = false;
-    this.panel.showPopover?.();
-    this.trigger.setAttribute('aria-expanded', 'true');
-    this.badge.setAttribute('aria-hidden', 'true');
-    setHidden(this.content, true);
-    setHidden(this.hint, false);
-    setText(this.hint, tr("Loading Codex reasoning levels…"));
-    this.place();
-    try {
-      const catalog = await this.load(this.project);
-      if (revision !== this.epoch) return;
-      this.catalog = catalog;
-      this.levels = supportedEfforts(catalog);
-      if (!this.levels.some(id => id === this.override)) this.override = undefined;
-      this.updateTrigger();
-      if (!this.levels.length) {
-        setText(this.hint, tr("This Codex model offers no selectable reasoning levels."));
-        this.place();
-        return;
-      }
-      this.renderCatalog();
-    } catch {
-      if (revision !== this.epoch) return;
-      this.override = undefined;
-      this.updateTrigger();
-      setText(this.hint, tr("Could not load Codex reasoning levels."));
-      this.place();
+    this.drag = null;
+    delete this.slider.dataset.dragging;
+    if (this.levels.length) {
+      const index = this.override ? this.levels.indexOf(this.override) : this.defaultIndex();
+      this.position = this.target = this.fraction(index);
+      this.showLevel(index, false);
     }
   }
 
-  private defaultIndex(): number { return this.catalog?.default ? Math.max(0, this.levels.indexOf(this.catalog.default)) : 0; }
+  private defaultIndex(): number { return this.fallback ? this.levels.indexOf(this.fallback) : 0; }
   private get intervals(): number { return Math.max(1, this.levels.length - 1); }
+  private fraction(index: number): number { return this.levels.length === 1 ? .5 : index / this.intervals; }
 
   private renderCatalog(): void {
     const count = this.levels.length;
-    this.panel.style.setProperty('--effort-intervals', String(count - 1));
-    this.panel.dataset.single = String(count === 1);
-    this.detents.replaceChildren(...this.levels.map(() => h('i')));
+    this.el.dataset.single = String(count === 1);
+    this.detents.replaceChildren(...this.levels.map((_, index) => h('i', { attrs: { style: `--detent:${this.fraction(index) * 100}%` } })));
     this.labelsByIndex = this.levels.map((id, i) => {
-      const node = h('button', { type: 'button' }, id === 'max' || id === 'ultra' ? svg(detail[id].icon) : null, detail[id].label(),
-        id === 'high' ? h('i', { attrs: { 'aria-hidden': 'true' } }) : null);
+      const node = h('button', { type: 'button', text: effortLabel(id), attrs: { 'data-level': id,
+        style: `--detent:${this.fraction(i) * 100}%` },
+      });
       node.addEventListener('click', () => this.setSelection(i));
       return node;
     });
@@ -206,23 +138,11 @@ export class ProjectEffort {
     this.layers = this.levels.map((id, index) => ({ id, index, strength: 0, weight: 0, pulse: 0, latched: false }));
     this.readout = -1;
     const initial = this.override ? this.levels.indexOf(this.override) : this.defaultIndex();
-    this.position = this.target = initial / this.intervals;
+    this.position = this.target = this.fraction(initial);
     this.velocity = 0;
     this.follower = undefined;
-    setText(this.model, this.catalog?.model ?? '');
-    setHidden(this.hint, true);
-    setHidden(this.content, false);
     this.showLevel(initial, false);
     this.measure();
-    if (this.trigger === document.activeElement) this.slider.focus({ preventScroll: true });
-  }
-
-  private updateTrigger(): void {
-    const id = this.override;
-    setText(this.triggerText, id ? detail[id].label() : tr("Effort"));
-    this.trigger.setAttribute('aria-label', id ? `${tr("Effort")} · ${detail[id].label()}` : tr("Effort"));
-    this.triggerIcon.replaceChildren(svg(id ? detail[id].icon : 'neutral'));
-    setHidden(this.restore, !id);
   }
 
   private showLevel(index: number, animate = true): void {
@@ -230,15 +150,15 @@ export class ProjectEffort {
     if (!id) return;
     const previous = this.readout;
     this.readout = index;
-    const level = detail[id];
-    const unknownDefault = !this.override && !this.catalog?.default && !this.drag;
-    const label = unknownDefault ? tr("Codex default") : level.label();
+    const unknownDefault = !this.override && !this.fallback && !this.drag;
+    const label = unknownDefault ? this.inherited : effortLabel(id);
     this.slider.setAttribute('aria-valuenow', String(index));
     this.slider.setAttribute('aria-valuetext', label);
-    this.badge.setAttribute('aria-hidden', String(id !== 'high' || unknownDefault));
+    this.slider.dataset.known = String(!unknownDefault);
     this.labelsByIndex.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index && !unknownDefault)));
-    const fields = [[this.name, label], [this.note, unknownDefault ? '' : level.note()],
-      [this.codex, unknownDefault ? '—' : level.codex()], [this.effect, unknownDefault ? '—' : level.effect()]] as const;
+    this.restore.disabled = !this.override;
+    const effect = unknownDefault ? '' : Object.hasOwn(detail, id) ? visual(id).effect() : '';
+    const fields = [[this.name, label], [this.effect, effect]] as const;
     fields.forEach(([el, value], i) => {
       setText(el, value);
       if (!animate || index === previous) return;
@@ -249,9 +169,9 @@ export class ProjectEffort {
   }
 
   private setSelection(index: number, explicit = true): void {
-    this.target = index / this.intervals;
-    if (explicit) this.override = this.levels[index];
-    this.updateTrigger();
+    this.target = this.fraction(index);
+    this.override = explicit ? this.levels[index] : undefined;
+    this.choose(this.override);
     this.showLevel(index);
     this.schedule();
   }
@@ -277,8 +197,8 @@ export class ProjectEffort {
 
   private move(event: PointerEvent): void {
     const rect = this.slider.getBoundingClientRect();
-    this.target = this.levels.length === 1 ? 0 : clamp((event.clientX - (this.drag?.offset ?? 0) - rect.left - this.inset) / Math.max(1, rect.width - this.inset * 2));
-    this.showLevel(Math.round(this.target * this.intervals));
+    this.target = this.levels.length === 1 ? .5 : clamp((event.clientX - (this.drag?.offset ?? 0) - rect.left - this.inset) / Math.max(1, rect.width - this.inset * 2));
+    this.showLevel(this.levels.length === 1 ? 0 : Math.round(this.target * this.intervals));
     this.schedule();
   }
 
@@ -288,56 +208,48 @@ export class ProjectEffort {
     this.drag = null;
     delete this.slider.dataset.dragging;
     if (this.slider.hasPointerCapture(event.pointerId)) this.slider.releasePointerCapture(event.pointerId);
-    const fallback = this.override ? this.levels.indexOf(this.override) : this.defaultIndex();
-    this.setSelection(cancelled ? fallback : Math.round(this.target * this.intervals), !cancelled);
+    if (cancelled) {
+      const previous = this.override ? this.levels.indexOf(this.override) : this.defaultIndex();
+      this.target = this.fraction(previous);
+      this.showLevel(previous);
+      this.schedule();
+      return;
+    }
+    this.setSelection(this.levels.length === 1 ? 0 : Math.round(this.target * this.intervals));
   }
 
   private measure(): void {
-    if (this.panel.hidden) return;
-    this.place();
-    if (this.content.hidden) return;
-    const fx = this.canvas.getBoundingClientRect();
-    const track = this.slider.getBoundingClientRect();
+    if (!this.visible) return;
+    const track = this.slider;
     const ratio = Math.min(2, window.devicePixelRatio || 1);
-    this.width = fx.width;
-    this.height = fx.height;
-    this.trackWidth = track.width;
-    this.xBase = track.left - fx.left;
-    this.y = track.top - fx.top + track.height / 2;
-    this.canvas.width = Math.round(fx.width * ratio);
-    this.canvas.height = Math.round(fx.height * ratio);
+    this.width = this.canvas.clientWidth;
+    this.height = this.canvas.clientHeight;
+    this.trackWidth = track.clientWidth;
+    this.xBase = track.offsetLeft - this.canvas.offsetLeft;
+    this.y = track.offsetTop - this.canvas.offsetTop + track.clientHeight / 2;
+    this.canvas.width = Math.round(this.width * ratio);
+    this.canvas.height = Math.round(this.height * ratio);
     this.ctx?.setTransform(ratio, 0, 0, ratio, 0, 0);
     this.follower = undefined;
     this.schedule();
   }
 
-  private place(): void {
-    if (this.panel.hidden) return;
-    const anchor = this.trigger.getBoundingClientRect();
-    const { width, height } = this.panel.getBoundingClientRect();
-    const left = clamp(anchor.right - width, 10, Math.max(10, window.innerWidth - width - 10));
-    const above = anchor.top - height - 11;
-    const top = above >= 10 ? above : clamp(anchor.bottom + 11, 10, Math.max(10, window.innerHeight - height - 10));
-    this.panel.dataset.side = above >= 10 ? 'above' : 'below';
-    this.panel.style.left = `${left}px`;
-    this.panel.style.top = `${top}px`;
-    this.panel.style.setProperty('--effort-notch', `${clamp(left + width - anchor.left - anchor.width / 2, 14, width - 14)}px`);
-  }
+  private get visible(): boolean { return !this.el.hidden && !!this.slider.offsetWidth; }
 
   private thumb(p: number): number { return this.inset + (this.trackWidth - 2 * this.inset) * p; }
   private schedule(): void {
-    if (!this.frame && !this.panel.hidden) this.frame = requestAnimationFrame(stamp => this.tick(stamp));
+    if (!this.frame && this.visible) this.frame = requestAnimationFrame(stamp => this.tick(stamp));
   }
 
   private tick(stamp: number): void {
     this.frame = 0;
-    if (this.panel.hidden || !this.el.isConnected) { this.lastTick = 0; return; }
+    if (!this.visible) { this.lastTick = 0; return; }
     const dt = this.lastTick ? clamp((stamp - this.lastTick) / 1000, .001, .150) : 1 / 60;
     this.lastTick = stamp;
     const steps = Math.ceil(dt * 90);
     for (let i = 0; i < steps; i++) this.integrate(dt / steps);
     this.paint();
-    if (this.drag || this.position !== this.target || this.layers.some(layer => detail[layer.id].effectId && layer.strength > .003)) this.schedule();
+    if (this.drag || this.position !== this.target || this.layers.some(layer => visual(layer.id).effectId && layer.strength > .003)) this.schedule();
     else this.lastTick = 0;
   }
 
@@ -350,9 +262,10 @@ export class ProjectEffort {
     const x = this.xBase + this.thumb(this.position);
     this.follower = approach(this.follower ?? x, x, dt, .079);
     for (const layer of this.layers) {
-      if (!detail[layer.id].effectId || (!this.override && !this.catalog?.default && !this.drag)) { layer.strength = 0; continue; }
-      const profile = detail[layer.id];
-      layer.weight = smooth(1 - clamp(Math.abs(this.position * this.intervals - layer.index)));
+      if (!visual(layer.id).effectId) continue;
+      const profile = visual(layer.id);
+      layer.weight = this.override || this.fallback || this.drag
+        ? smooth(1 - clamp(this.levels.length === 1 ? 0 : Math.abs(this.position * this.intervals - layer.index))) : 0;
       layer.strength = approach(layer.strength, layer.weight, dt, layer.weight > layer.strength ? profile.attack : profile.release);
       if (!layer.weight && layer.strength < .004) layer.strength = 0;
       if (!layer.latched && layer.weight >= .72) { layer.latched = true; layer.pulse = profile.kick; }
@@ -366,14 +279,14 @@ export class ProjectEffort {
     const { ctx } = this;
     const scaled = this.position * this.intervals;
     const i = Math.floor(scaled);
-    const start = detail[this.levels[i]].color;
-    const end = detail[this.levels[Math.min(i + 1, this.levels.length - 1)]].color;
+    const start = visual(this.levels[Math.min(i, this.levels.length - 1)]).color;
+    const end = visual(this.levels[Math.min(i + 1, this.levels.length - 1)]).color;
     const visible = this.layers.filter(layer => layer.strength > .004).sort((a, b) => a.weight - b.weight);
     const effect = clamp(visible.reduce((sum, item) => sum + item.strength, 0));
     const charge = Math.max(0, ...visible.map(item => item.strength * item.pulse));
     for (const [name, value] of Object.entries({ position: this.position, intensity: effect, charge,
       tip: `rgb(${start.map((c, channel) => Math.round(mix(c, end[channel], scaled - i))).join(' ')})` })) {
-      this.panel.style.setProperty(`--effort-${name}`, String(value));
+      this.el.style.setProperty(`--effort-${name}`, String(value));
     }
     if (!ctx || !this.width) return;
     ctx.clearRect(0, 0, this.width, this.height);
@@ -382,7 +295,7 @@ export class ProjectEffort {
     const lean = 40 * Math.tanh((-this.velocity * .071 + lag * .45) / 40);
     const light = document.documentElement.dataset.theme === 'dia';
     for (const layer of visible) {
-      const { effectId, tail } = detail[layer.id];
+      const { effectId, tail } = visual(layer.id);
       if (!effectId) continue;
       const trailing = Math.max(0, layer.strength - layer.weight);
       effortEffects[effectId](ctx, { x: x + lag * tail * trailing, y: this.y, time: this.clock, strength: layer.strength, pulse: layer.pulse, lean, light });

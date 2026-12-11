@@ -35,13 +35,13 @@ export function connectChatWindowLink(receive: (message: ChatWindowMessage) => v
  * Brings the named tab forward, or opens it at `url` when it does not exist yet. An existing tab is
  * reused without reloading it: the message tells it what to show.
  */
-export function openNamedTab(name: string, url: string, send?: () => void): boolean {
+export function openNamedTab(name: string, url: string, send?: (tab: Window) => void): boolean {
   const tab = window.open('', name);
   if (!tab) return false;
   let blank = false;
   try { blank = tab.location.href === 'about:blank'; } catch { /* Another origin already owns the name. */ }
   if (blank) tab.location.replace(url);
-  else send?.();
+  else send?.(tab);
   tab.focus();
   return true;
 }

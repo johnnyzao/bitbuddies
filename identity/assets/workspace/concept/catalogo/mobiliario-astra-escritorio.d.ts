@@ -5,3 +5,4 @@ export interface FurnitureDrawing {
 }
 
 export const officeFurniture: Record<string, FurnitureDrawing>;
+export const planningComputer: FurnitureDrawing;

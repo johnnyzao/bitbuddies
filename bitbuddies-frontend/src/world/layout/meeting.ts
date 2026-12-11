@@ -23,7 +23,7 @@ export function layoutPlanning(): AreaLayout {
   b.furn('plant_tall', 13, 6, 'ficus');
   b.furn('floor_lamp', 2, 6);
   b.furn('floor_lamp', 13, 3);
-  b.furn('meeting_table', 6, 7, 'oak', { dx: TILE / 2 });
+  b.furn('meeting_table', 6, 7, 'planning', { dx: TILE / 2 });
   b.block(9, 7, 1, 2);
   for (const x of [6, 8]) {
     b.seat('meeting_seat', 'office_chair_front', x, 6, 'down', 'green', { dx: TILE / 2 });

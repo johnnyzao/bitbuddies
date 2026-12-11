@@ -77,6 +77,10 @@ import { TimelapsePlayer } from './timelapse';
 import { TopBar } from './topbar';
 import { FreeArea } from './viewport';
 import { ChatWindow } from './chat-window';
+import { ChatLaunchController } from './chat-launch-controller';
+import { CodexWorkspace } from './codex-workspace';
+import { mountPlanningChat } from './planning-chat';
+import { mountPlanningChatOpening, openPlanningChatWindow } from './planning-chat-opening';
 import { CHAT_WINDOW_NAME, chatWindowUrl, connectChatWindowLink, OFFICE_WINDOW_NAME, openNamedTab } from './chat-window-link';
 import { initialChatAgent } from './chat-window-model';
 import { tr } from '../../../shared/i18n';
@@ -200,12 +204,13 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
 
   // The shared layout never needs local API capabilities. Narrow the context only for the owner.
   const owner = source.kind === 'owner' ? Object.assign(ctx, { store: source.store }) : undefined;
+  const openChats = owner && !chatWindow ? () => {
+    openNamedTab(CHAT_WINDOW_NAME, chatWindowUrl(undefined, owner.store.mock));
+  } : undefined;
   topbar = new TopBar(ctx, owner && source.kind === 'owner' ? {
-    ctx: owner, fromCircuit: source.fromCircuit, circuit, planningBook: world.planningBook,
+    ctx: owner, fromCircuit: source.fromCircuit, circuit,
     intelligenceTerminal: world.intelligenceTerminal, focusVisitor: world.focusVisitor,
-    openChats: chatWindow ? undefined : () => {
-      openNamedTab(CHAT_WINDOW_NAME, chatWindowUrl(undefined, owner.store.mock));
-    },
+    openChats,
   } : undefined);
   sidebar = new Sidebar(ctx);
   if (owner && source.kind === 'owner') tools = mountOfficeTools(owner, world, topbar, source.fromCircuit, circuit, !!chatWindow);
@@ -228,7 +233,11 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
   root.addEventListener('office-arrival', () => { loadProjectIcons(); applyLayout(); invalidate(); }, { signal });
 
   const components: UiComponent[] = [topbar, sidebar, drawer, feed, settings, ...(tools?.components ?? [])];
-  if (chatWindow && tools && owner) mountChatWindow(owner, topbar, tools, chatWindow.agent, components, chatWindow.params);
+  if (openChats) {
+    const render = mountPlanningChat(root, world.planningComputer, () => openPlanningChatWindow(store.mock), () => !store.replaying, signal);
+    components.push({ render });
+  }
+  if (chatWindow && tools && owner) mountChatWindow(owner, tools, chatWindow.agent, components, chatWindow.params);
 
   // ---------------------------------------------------------------- pooled rendering by frame
   const rendering = new OfficeRenderQueue({
@@ -329,14 +338,23 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
 type OfficeTools = ReturnType<typeof mountOfficeTools>;
 
 /** ?view=chat: the chat center fills the tab, with the sessions sidebar beside it. */
-function mountChatWindow(ctx: UiContext, topbar: TopBar, tools: OfficeTools, requested: string | null,
+function mountChatWindow(ctx: UiContext, tools: OfficeTools, requested: string | null,
   components: UiComponent[], params?: URLSearchParams): void {
   const { root, store } = ctx;
   root.classList.add('is-chat-window');
+  mountPlanningChatOpening(ctx.signal);
   document.title = tr('Chats') + ' · BitBuddies';
-  const openOffice = () => { openNamedTab(OFFICE_WINDOW_NAME, '/', () => {}); };
+  const openOffice = () => {
+    try {
+      if (window.opener && !window.opener.closed && window.opener.location.origin === location.origin) {
+        window.opener.focus();
+        return;
+      }
+    } catch { /* The opener no longer belongs to this office. */ }
+    openNamedTab(OFFICE_WINDOW_NAME, store.mock ? '/?mock=1' : '/');
+  };
   const openSessions = () => chats.toggleSidebar(true);
-  const projects = topbar.mountChatComposer(openOffice, openSessions);
+  const launch = new ChatLaunchController(ctx, new CodexWorkspace(ctx), openOffice, openSessions);
   let newChatRequested = false;
   const chats = new ChatWindow(ctx, {
     newChat: () => {
@@ -345,17 +363,17 @@ function mountChatWindow(ctx: UiContext, topbar: TopBar, tools: OfficeTools, req
       const agent = current ? store.agent(current) : undefined;
       const room = agent && store.room(agent.roomId);
       tools.terminal.close();
-      projects?.showChat(true, room?.path, true);
+      launch.showChat(true, room?.path, true);
     },
-    syncNewChat: () => projects?.showChat(!tools.terminal.isOpen),
+    syncNewChat: () => launch.showChat(!tools.terminal.isOpen),
     history: () => tools.history.toggle(),
     openOffice,
     current: () => tools.terminal.agentId,
     open: id => tools.router.open(id),
   });
   tools.terminal.addBarControl(iconButton(ICONS.sidebar, tr('Sessions'), openSessions, 'ui-chat-launch__sessions'));
-  root.append(chats.el);
-  components.push(chats);
+  root.append(launch.el, chats.el);
+  components.push(chats, launch);
   const strict = params?.has('executor-action');
   const intent = params && parseExecutorAction(params);
   const outcome = (text: string) => root.append(h('p', { class: 'ui-executor-plant__outcome', text, role: 'status' }));
