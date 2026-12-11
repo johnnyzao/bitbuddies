@@ -22,7 +22,7 @@ use tokio::sync::{OnceCell, Semaphore};
 mod account;
 pub(crate) use account::account;
 mod visit;
-pub(crate) use visit::publish;
+pub(crate) use visit::{AppearanceParts, publish};
 
 const PROTOCOL_VERSION: u8 = 1;
 const INITIAL_OFFICES: usize = 11;

@@ -28,6 +28,8 @@ COPY Cargo.toml Cargo.lock package.json LICENSE ./
 COPY bitbuddies-backend ./bitbuddies-backend
 COPY shared/bitbuddies-human-cast.json ./shared/bitbuddies-human-cast.json
 COPY shared/bitbuddies-account-palette.json ./shared/bitbuddies-account-palette.json
+ARG BITBUDDIES_PUBLIC_DOT_RELAY_URL
+ARG BITBUDDIES_PUBLIC_DOT_PLUGIN_URL
 RUN set -eu; \
     target="$(rustc -vV | sed -n 's/^host: //p')"; \
     cargo fetch --locked --target "$target"; \

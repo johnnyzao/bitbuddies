@@ -2,21 +2,11 @@
 
 Este roadmap acompanha o BitBuddies na pasta `bitbuddies`.
 
-> [!IMPORTANT]
-> **Em destaque · Dots no BitBuddies.** O Salazar tem um posto fixo junto à entrada. Recebe o novo agente na Receção e entrega-lhe o pedido, antes de o agente seguir para a sala do projeto. Está afixado no topo do Circuito de bits. [Contexto da integração](docs/DOTS.md#dot--escritório-na-live)
-
-> [!NOTE]
-> **README em dia.** Quando uma tarefa altera algo que o [README](README.md) descreve ou mostra (texto, tabelas ou capturas), a tarefa só fica concluída depois de o README ser atualizado. Por exemplo, se a aparência da Sala ou da Central de Inteligência mudar, substituir a captura `docs/images/readme/inteligencia.png` e rever a descrição da secção «Sala de Inteligência».
-
 ## Tarefas do BitBuddies
 
 | ID | Trabalho | Estado | Notas |
 | --- | --- | --- | --- |
-| V2-TESTE-DOT-ROADMAP | [TESTE] Confirmar a edição do roadmap pelo Salazar | Validado pelo Salazar | Entrada fictícia para testar a edição pelo Dot; sem trabalho de implementação. |
-| V2-DOTS | Integrar o Salazar no escritório | Personagem e entrega no escritório local (5847) · falta repetir a partir do telemóvel | O Salazar fica na entrada, sinaliza o pedido e entrega-o ao novo Codex na Receção. O Circuito de bits fixa-o no topo e agrupa abaixo as sessões e subagentes ligados. O painel do agente e o Histórico mantêm a indicação de origem. A conversa centrada continua em mock. [Especificação e provas](docs/DOTS.md#dot--escritório-na-live) |
-| V2-DOTS-PERSONALIZACAO | Estudar o acesso, a ligação e a personalização do Dot no escritório | Estudo concluído · implementação por fazer | Direção recomendada: atalho na barra, configuração nas Definições e Receção para a personagem. Reutilizar peças e o render do Camarim sem gravar no perfil do jogador do Circuito. Manter a aparência independente da ligação e o Salazar como opção. [Estudo](docs/DOTS.md#acesso-ligação-e-personalização-do-dot) |
-| V2-DOTS-DISTRIBUICAO | Facilitar a ligação do Dot para quem usa o BitBuddies | Direção definida · hostname fixo por configurar | Para uso pessoal, substituir o quick tunnel por um túnel com hostname fixo. Para distribuição, reservar o plugin público com emparelhamento no escritório para uma fase própria. [Decisão de distribuição](docs/DOTS.md#dot--escritório-na-live) |
-| V2-DOTS-COAUTORIA | Creditar o Dot como coautor do trabalho que pediu | Consulta explícita implementada e verificada | `dot:link -- --coauthor` devolve o trailer só para uma sessão com vínculo registado. Confirmado com uma sessão real do Salazar e recusado para uma sessão normal. Sem hook global, alterações ao autor Git ou commits automáticos. |
+| V2-DOTS-DISTRIBUICAO | Publicar a ligação do Dot para novas instalações | Aguarda decisão de alojamento | Alojar o serviço em HTTPS, configurar OAuth e submeter o plugin a revisão no ChatGPT. Após aprovação, publicar e testar com duas contas reais e duas instalações limpas. Confirmar que cada pessoa liga o seu Dot sem terminal, vê o seu próprio visual e recebe o resultado de um pedido no projeto certo. [Guia de publicação e verificação](docs/DOT-ONBOARDING.md) |
 | V2-CHAT-PREVIEW-LIVE | Pré-visualização web interativa no Centro de chats | Concluído e verificado na live 5847 | HMR, HTML estático, pedidos de alteração, comparação com histórico manual, abertura por URL elegível e diagnóstico de compilação do Vite. [Entrega e validações](#v2-chat-preview-live--pré-visualização-web-interativa) |
 | V1.1.0 | Fazer a build do BitBuddies v1.1.0 | Por iniciar | A validação do Centro de chats na live 5847 está concluída. |
 | V2-CLAUDE-CODE-MACOS | Suportar sessões externas do Claude Code em macOS | Futuro | Implementar e verificar num Mac o encerramento e a retoma de uma sessão externa de teste. Validar a identidade do processo, a recusa de registos desatualizados e a continuação do mesmo histórico. |

@@ -7,6 +7,8 @@ import { paintOfficePass } from './office-pass';
 import { paintContactShadow } from './contact-shadow';
 import { paintOfficeHead } from './office-human-face';
 import { paintOfficeItem } from './office-human-items';
+import { paintSalazarArm, paintSalazarHead, paintSalazarLeg, paintSalazarTrunk } from './office-salazar';
+import { paintDotAvatar } from './dot-avatar';
 import { actionFor, CHAR_AX, CHAR_AY, CHAR_H, CHAR_W, type Action } from './office-human-motion';
 
 export { CHAR_AX, CHAR_AY, CHAR_H, CHAR_W, POSE_DURATION, POSE_FRAMES, SEAT_DROP, isSeated } from './office-human-motion';
@@ -45,6 +47,7 @@ function leg(b: PixelBuf, req: CharacterFrameRequest, action: Action, far: boole
   const shoe = far ? shade(a.shoes, -.045) : a.shoes;
   const toe = footX - Number(side || far);
   b.stamp(['.hhd', 'sssd'], toe, footY - 1, { h: mix(shoe, '#e3d8b8', .23), s: shoe, d: shade(shoe, -.07) });
+  if (req.variant === 'salazar') paintSalazarLeg(b, { kneeX, kneeY, toe, footY, far });
 }
 
 function trunk(b: PixelBuf, req: CharacterFrameRequest, action: Action) {
@@ -62,6 +65,7 @@ function trunk(b: PixelBuf, req: CharacterFrameRequest, action: Action) {
         '.ddrrrddrrrrdd.', '.ddrrddddrrrdd.', 'dddrdd..ddrrrdd', 'ddrdd....ddrrdd', 'ddd........dddd'];
     b.stamp(cloak, (side ? 11 : 4) + lean, 16 + torsoY, { r: '#923747', d: '#473448' });
   }
+  if (req.variant === 'salazar') return paintSalazarTrunk(b, req, action);
   const cut = (side ? SIDE : view === 'up' ? BACK : FRONT)[a.topStyle];
   b.stamp(cut, (side ? 9 : 7) + lean, 17 + torsoY, {
     l: shade(a.top, .08), h: shade(a.top, .15), t: a.top, d: shade(a.top, -.075),
@@ -91,6 +95,7 @@ function arm(b: PixelBuf, req: CharacterFrameRequest, action: Action, far: boole
   b.line(shoulderX, shoulderY, elbowX, elbowY, shade(sleeve, .065));
   b.rect(handX, handY, 2, 2, a.skin);
   b.set(handX + 1, handY + 1, mix(a.skin, '#6d4b47', .28));
+  if (req.variant === 'salazar') paintSalazarArm(b, { shoulderX, shoulderY, elbowX, elbowY, handX, handY, far });
 }
 
 /**
@@ -110,7 +115,9 @@ export function renderOfficeHuman(req: CharacterFrameRequest): BufSprite {
   // The head covers the far shoulder. A raised hand can cross the cheek naturally.
   if (!side) arm(b, req, action, true);
   arm(b, req, action, false);
-  paintOfficeHead(b, req, action);
+  if (req.dotAvatar) paintDotAvatar(b, action, req.dotAvatar);
+  else if (req.variant === 'salazar') paintSalazarHead(b, req, action);
+  else paintOfficeHead(b, req, action);
   const nearHand = action.hands[1];
   if (nearHand[1] < 17 + action.torsoY && action.view !== 'up') arm(b, req, action, false);
   paintOfficeItem(b, req, action);

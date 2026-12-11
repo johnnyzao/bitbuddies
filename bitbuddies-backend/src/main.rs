@@ -116,6 +116,7 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     }
     tokio::spawn(github::watch_ci(state.clone()));
     let refresh = state.clone();
+    tokio::spawn(dot::relay::run(state.clone()));
     let (stop, stopped) = std::sync::mpsc::channel();
     let scanner = std::thread::Builder::new()
         .name("bitbuddies-sessions".into())

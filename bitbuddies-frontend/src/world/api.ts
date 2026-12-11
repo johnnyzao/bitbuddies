@@ -1,4 +1,5 @@
 // Interface between the canvas office and the browser UI.
+import type { OfficeDotView } from '../net/office-dot';
 
 /** The focused office item, or null when the user has cleared the selection. */
 export type Selection = { type: 'agent'; id: string } | { type: 'room'; id: string } | null;
@@ -74,6 +75,8 @@ export interface WorldApi {
   onHover(cb: (agentId: string | null) => void): () => void;
 
   onAgentNotice?(cb: (agentId: string) => void): () => void;
+  getOfficeDot?(): OfficeDotView | null;
+  onOfficeDotChange?(callback: () => void): () => void;
   focusAgent(id: string, opts?: { follow?: boolean }): void;
   focusRoom(id: string): void;
 

@@ -32,7 +32,7 @@ export function start(entryUrl?: string): void {
   const worldCanvas = document.getElementById('world') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui') as HTMLElement;
   const onDaylight = createDaylightPalette();
-  const world = createWorld(worldCanvas, plant ?? store, { onDaylight });
+  const world = createWorld(worldCanvas, plant ?? store, { onDaylight, trackDot: !chatView && onHost() });
   const fromCircuit = !store.mock && ownerAccess() && params.get('from') === 'circuit';
   const loadCircuitView = () => import('./ui/circuit-view');
   const circuit = !chatView && !store.mock && ownerAccess()

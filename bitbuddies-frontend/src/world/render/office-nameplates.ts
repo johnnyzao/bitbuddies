@@ -4,6 +4,7 @@ import type { Character } from '../sim/character';
 import type { SpotDef } from '../layout/types';
 import type { HeadInfo } from './renderer';
 import { SHORT_LABEL_FONT } from '../typography';
+import { DOT_RESIDENT_ID } from '../sim/office-dot';
 import type { AccountInfo, Provider } from '../../../../shared/types';
 
 export const NAMEPLATE_HEIGHT = 15;
@@ -13,6 +14,7 @@ export const NAMEPLATE_IDLE_TEXT = '#f5f7fb';
 export const PLATE_MARK_FONT = `10px ${SHORT_LABEL_FONT}`;
 export const NAMEPLATE_ENGINE_SIZE = 14;
 export const NAMEPLATE_ENGINE_SLOT = NAMEPLATE_ENGINE_SIZE + 2;
+export const NAMEPLATE_DOT_SLOT = 13;
 type Frame = { x: number; y: number; w: number; h: number };
 type SlotFree = (x: number, y: number, w: number, h: number) => boolean;
 
@@ -103,12 +105,14 @@ export class OfficeNameplates {
     const identity = label.ch.info;
     const { content, compact } = label;
     const account = this.office.account(identity.account);
-    content.engine = identity.provider ?? (account ? account.provider ?? 'claude' : undefined);
+    const isDot = identity.id === DOT_RESIDENT_ID;
+    content.engine = isDot ? undefined : identity.provider ?? (account ? account.provider ?? 'claude' : undefined);
     content.nameWidth = this.ink.width(NAMEPLATE_FONT, identity.name);
     content.role = !compact && identity.kind === 'sub' ? 'SUB' : '';
     content.roleWidth = badgeWidth(this.ink, content.role);
     let panelWidth = 10 + content.nameWidth;
-    if (content.engine) panelWidth += NAMEPLATE_ENGINE_SLOT;
+    if (isDot) panelWidth += NAMEPLATE_DOT_SLOT;
+    else if (content.engine) panelWidth += NAMEPLATE_ENGINE_SLOT;
     if (content.roleWidth) panelWidth += content.roleWidth + 3;
     const { x, width: w } = agentLabelRect(headX, Math.round(panelWidth), viewWidth);
     const frame = nameplateFrame(x, hitWidth({ focus: label.focus, w }), feetY, viewWidth, fits, label.prio >= 90 ? 3 : 2);

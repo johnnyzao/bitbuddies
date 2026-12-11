@@ -11,6 +11,8 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_CIRCUIT_ENTRY_URL: ${BITBUDDIES_CIRCUIT_ENTRY_URL:-}
+        BITBUDDIES_PUBLIC_DOT_RELAY_URL: ${BITBUDDIES_PUBLIC_DOT_RELAY_URL:-}
+        BITBUDDIES_PUBLIC_DOT_PLUGIN_URL: ${BITBUDDIES_PUBLIC_DOT_PLUGIN_URL:-}
     image: bitbuddies:local
     container_name: bitbuddies
     restart: unless-stopped
@@ -39,6 +41,9 @@ services:
       BITBUDDIES_LANG: ${BITBUDDIES_LANG:-}
       # Set to 0 to disable Codex sessions in the office.
       BITBUDDIES_CODEX: ${BITBUDDIES_CODEX:-}
+      # Optional HTTPS relay. An unset address keeps guided Dot pairing unavailable.
+      BITBUDDIES_DOT_RELAY_URL: ${BITBUDDIES_DOT_RELAY_URL:-}
+      BITBUDDIES_DOT_PLUGIN_URL: ${BITBUDDIES_DOT_PLUGIN_URL:-}
       # Set to 1 to allow starting agents through the host bridge (npm run codex:bridge).
       # The interactive terminal runs on the host.
       BITBUDDIES_PTY: ${BITBUDDIES_PTY:-}

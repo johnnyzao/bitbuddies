@@ -163,7 +163,7 @@ Clica nas zonas do corpo ao espelho para mudar rosto, cabelo, roupa e acessório
 
 | Onde olhar | O que encontras |
 | --- | --- |
-| **Circuito de bits** | Os agentes agrupados por projeto e o estado de cada sessão. |
+| **Circuito de bits** | Os agentes agrupados por projeto e o estado de cada sessão. Se tiveres um Dot ligado, fica afixado no topo com os agentes que chamou e os respetivos subagentes. |
 | **Fita de bits** | Os acontecimentos à medida que chegam, sem sair do mapa. |
 | **Boletim** | Os pedidos que precisam da tua atenção, com acesso direto ao agente no mapa. Usa **Próximo pedido** (<kbd>P</kbd> ou <kbd>Alt</kbd>+<kbd>J</kbd>) para passar ao seguinte. |
 | **Painel do agente** | A tarefa, a ação atual, **O que falta**, os comandos em curso e a conversa da sessão selecionada. |

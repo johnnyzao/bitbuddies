@@ -42,6 +42,13 @@ export const OPEN_WARDROBE_EVENT = 'bitbuddies:open-wardrobe';
 type WardrobeTab = 'face' | 'head' | 'torso' | 'bottom' | 'outfits';
 type PieceTab = Exclude<WardrobeTab, 'outfits'>;
 type ThumbCrop = 'hairStyle' | 'accessory' | 'facialHair' | 'topStyle' | 'bottomStyle' | 'full';
+type WardrobeProfile = {
+  id: string;
+  title: string;
+  read: () => Appearance;
+  apply: (next: Appearance) => void;
+  avatar?: () => Uint8ClampedArray<ArrayBuffer> | undefined;
+};
 
 const DIR_ORDER: readonly Dir[] = ['down', 'right', 'up', 'left'];
 
@@ -99,6 +106,7 @@ export class WardrobeModal {
 
   private readonly spriteCache = new Map<string, Sprite>();
   private readonly thumbCache = new Map<string, string>();
+  private dotAvatar?: Uint8ClampedArray<ArrayBuffer>;
 
   private tab: WardrobeTab = 'head';
   private colorRegionByTab: Record<PieceTab, PartKey> = {
@@ -124,16 +132,16 @@ export class WardrobeModal {
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private rafId: number | null = null;
 
-  constructor(private readonly announce: (msg: string) => void = () => {}) {
-    this.originalAppearance = getCircuitPlayerAppearance();
+  constructor(private readonly announce: (msg: string) => void = () => {}, private readonly profile?: WardrobeProfile) {
+    this.originalAppearance = this.profile?.read() ?? getCircuitPlayerAppearance();
     this.appearance = { ...this.originalAppearance };
     this.wardrobeSlots = this.readSlots();
     this.activeSlotIndex = this.findMatchingSlot(this.appearance);
 
     this.el = document.createElement('dialog');
-    this.el.id = 'ui-wardrobe';
+    this.el.id = this.profile?.id ?? 'ui-wardrobe';
     this.el.className = 'bb-wardrobe-dialog';
-    this.el.setAttribute('aria-labelledby', 'bb-wardrobe-title');
+    this.el.setAttribute('aria-labelledby', `${this.el.id}-title`);
 
     const shell = document.createElement('div');
     shell.className = 'bb-wardrobe-shell';
@@ -362,9 +370,9 @@ export class WardrobeModal {
     plateDot.className = 'bb-wardrobe-nameplate__dot';
     plateDot.setAttribute('aria-hidden', 'true');
     const plateText = document.createElement('h2');
-    plateText.id = 'bb-wardrobe-title';
+    plateText.id = `${this.el.id}-title`;
     plateText.className = 'bb-wardrobe-nameplate__text';
-    plateText.textContent = tr("Wardrobe");
+    plateText.textContent = this.profile?.title ?? tr("Wardrobe");
     plateLeft.append(plateDot, plateText);
     const plateTag = document.createElement('span');
     plateTag.className = 'bb-wardrobe-nameplate__tag';
@@ -397,6 +405,7 @@ export class WardrobeModal {
       { id: 'outfits', label: tr("Outfits") },
     ];
     for (const t of tabs) {
+      if (this.profile && t.id === 'outfits') continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'bb-wardrobe-tab';
@@ -434,7 +443,8 @@ export class WardrobeModal {
     closeBtn.textContent = tr("Close");
     closeBtn.addEventListener('click', () => this.close());
 
-    actionsRow.append(saveSlotBtn, applyBtn, closeBtn);
+    if (!this.profile) actionsRow.append(saveSlotBtn);
+    actionsRow.append(applyBtn, closeBtn);
 
     dockInner.append(dockTop, this.statusMount, this.tabsMount, this.controlsMount, actionsRow);
 
@@ -475,7 +485,14 @@ export class WardrobeModal {
   }
 
   show(): void {
-    this.originalAppearance = getCircuitPlayerAppearance();
+    this.originalAppearance = this.profile?.read() ?? getCircuitPlayerAppearance();
+    if (this.profile) {
+      this.dotAvatar = this.profile.avatar?.();
+      this.spriteCache.clear();
+      this.thumbCache.clear();
+      for (const tab of ['face', 'head'] as const) this.tabBtns.get(tab)?.toggleAttribute('hidden', !!this.dotAvatar);
+      if (this.dotAvatar && (this.tab === 'face' || this.tab === 'head')) this.tab = 'torso';
+    }
     this.appearance = fitToOptions({ ...this.originalAppearance });
     this.wardrobeSlots = this.readSlots();
     this.activeSlotIndex = this.findMatchingSlot(this.appearance);
@@ -510,6 +527,7 @@ export class WardrobeModal {
   }
 
   private readSlots(): (WardrobeSlot | null)[] {
+    if (this.profile) return [];
     return loadWardrobeSlots([tr("Office day"), tr("Circuit stroll"), tr("Studio night")]).map((slot) =>
       slot ? { name: slot.name, appearance: fitToOptions({ ...slot.appearance }) } : null,
     );
@@ -531,7 +549,7 @@ export class WardrobeModal {
     const key = `${dir}|${pose}|${f}|${appearanceKey(appearance)}`;
     let hit = this.spriteCache.get(key);
     if (!hit) {
-      hit = officeSprite(renderOfficeHuman({ appearance, dir, pose, frame: f }));
+      hit = officeSprite(renderOfficeHuman({ appearance, dir, pose, frame: f, dotAvatar: this.dotAvatar }));
       if (this.spriteCache.size > 400) {
         const oldest = this.spriteCache.keys().next();
         if (!oldest.done) this.spriteCache.delete(oldest.value);
@@ -586,6 +604,7 @@ export class WardrobeModal {
   }
 
   private handleZoneSelect(zone: WardrobeZone): void {
+    if (this.dotAvatar && zone === 'head') return;
     this.stopZoneTour();
     if (zone === 'head') {
       this.tab = 'head';
@@ -700,6 +719,11 @@ export class WardrobeModal {
   }
 
   private applyLook(): void {
+    if (this.profile) {
+      this.profile.apply({ ...this.appearance });
+      this.close();
+      return;
+    }
     this.commitAppearance();
     this.celebrateUntil = performance.now() + 950;
 

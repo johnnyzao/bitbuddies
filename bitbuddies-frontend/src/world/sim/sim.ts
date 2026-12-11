@@ -24,6 +24,7 @@ import {
 import { Character } from './character';
 import { Elevator } from './elevator';
 import { advanceOfficeActor, proposeOfficePlan } from './office-actor-clock';
+import { OfficeDot } from './office-dot';
 import { scheduleOfficeBreak } from './office-breaks';
 import { leastBusyLift, newOfficeActor, settleInitialActor, stageArrival } from './office-arrivals';
 import { chooseOfficeSize, repairOfficeRoutes } from './office-estate';
@@ -59,7 +60,7 @@ export type WorldEffect =
 
 export { SHELL_DONE_TOOL } from './shell';
 
-export interface SimMode { patioSeed?: number; replay?: boolean }
+export interface SimMode { patioSeed?: number; replay?: boolean; dot?: OfficeDot }
 
 /** Commemoration (shell completed) and regret ( falhou/morto ). */
 const CHEER_MS = 2_200;
@@ -80,6 +81,7 @@ const lookSig = (a: AgentInfo): string => `${a.appearanceSeed ?? a.seed}|${a.loo
 
 export class Sim {
   readonly chars = new Map<string, Character>();
+  readonly dot: OfficeDot;
   readonly rooms = new Map<string, RoomState>();
   readonly spots = new SpotRegistry();
   readonly elevators: Elevator[];
@@ -137,6 +139,7 @@ export class Sim {
     storage: StorageLike | null = browserStorage(),
     mode: SimMode = {},
   ) {
+    this.dot = mode.dot ?? new OfficeDot((seed, options) => this.art.appearanceFromSeed(seed, options));
     this.patioSeed = mode.patioSeed ?? 0;
     this.pets = new OfficePets(this.patioSeed, area => {
       const room = this.rooms.get(area.id);
@@ -390,7 +393,8 @@ export class Sim {
     if (!actor) return null;
     this.chars.set(actor.id, actor);
     if (!initial) {
-      const lift = this.pickElevator(actor);
+      const nearestReceptionLift = this.dot.isDispatch(report, now) ? this.elevators[1] : undefined;
+      const lift = nearestReceptionLift ?? this.pickElevator(actor);
       stageArrival(actor, lift, this.spots.get(lift.spotId)!, now);
     }
     return actor;
@@ -451,6 +455,10 @@ export class Sim {
     this.roomLifecycle.advance(now, this, this.firstVacantSlot);
     this.social.update(now);
     if (this.roomFx.active.size) this.roomFx.update(this, now);
+    const reception = this.building.core.find(area => area.id === RECEPTION_ID);
+    if (reception) this.dot.update({
+      grid: this.building.grid, reception: reception.rect, actors: this.chars,
+    }, dt, now);
     this.rosterTick.run(this.chars, now, dt, this.rosterServices);
     if (this.animatePets) this.pets.update(this.building, this.chars, now, dt);
   }
@@ -495,7 +503,8 @@ export class Sim {
   private readonly actorClock = {
     discard: (person: Character) => this.clearPlan(person),
     execute: (person: Character, command: Step, seconds: number, at: number) => this.runStep(person, command, seconds, at),
-    plan: (person: Character, at: number) => proposeOfficePlan(this.plans, person, at),
+    plan: (person: Character, at: number) =>
+      this.dot.planArrival(person, this.building.grid, this.finder, at) || proposeOfficePlan(this.plans, person, at),
     wait: (person: Character, at: number) => this.restPose(person, at),
   };
 
@@ -534,6 +543,9 @@ export class Sim {
 
   /** Interrupt the current plan (respecting steps that need to be completed). */
   interrupt(ch: Character): void {
+    // A fast turn can change mode before the queued elevator command gets its first frame.
+    // Let the arrival make the actor visible before planning for the new mode.
+    if (ch.mode !== 'leave' && ch.arriving && ch.inside && !ch.step && ch.queue[0]?.t === 'elevOut') return;
     this.planLedger.interrupt(ch, this.now);
   }
 
@@ -677,6 +689,7 @@ export class Sim {
   /** Draw the controlled character after the simulated agents. */
   *people(): IterableIterator<Character> {
     yield* this.chars.values();
+    if (this.dot.actor) yield this.dot.actor;
     for (const remote of this.remoteVisitors.values()) {
       if (!remote.ch.gone) yield remote.ch;
     }
@@ -692,6 +705,7 @@ export class Sim {
   /** A character designed by the id (agent or visitor). */
   person(id: string): Character | undefined {
     return this.chars.get(id)
+      ?? (this.dot.actor?.id === id ? this.dot.actor : undefined)
       ?? (this.visitor?.id === id ? this.visitor : undefined)
       ?? this.remoteVisitors.get(id)?.ch;
   }

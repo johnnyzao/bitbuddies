@@ -42,6 +42,8 @@ export function officeSprite(source: BufSprite): Sprite {
 const sprites = new RecentFrames<Sprite>(12_000);
 const portraits = new RecentFrames<HTMLCanvasElement>(1200);
 const profiles = new WeakMap<Appearance, string>();
+const importedDotStyles = new WeakMap<Uint8ClampedArray, number>();
+let lastImportedDotStyle = 0;
 export const officePoseFrames = (pose: Pose): number => POSE_FRAMES[pose] ?? 1;
 export const officePoseDuration = (pose: Pose): number => POSE_DURATION[pose] ?? 500;
 
@@ -55,7 +57,12 @@ export function officeCharacterSprite(req: CharacterFrameRequest): Sprite {
   const requested = Math.floor(req.frame);
   const frame = Number.isFinite(requested) ? ((requested % count) + count) % count : 0;
   const seated = isSeated(req.pose, req.seated);
-  const key = [style, req.dir, req.pose, frame, req.held ?? 'none', Number(seated), req.costume ?? 'none', req.expression ?? 'neutral'].join('|');
+  let dotStyle = req.dotAvatar && importedDotStyles.get(req.dotAvatar);
+  if (!dotStyle && req.dotAvatar) {
+    dotStyle = ++lastImportedDotStyle;
+    importedDotStyles.set(req.dotAvatar, dotStyle);
+  }
+  const key = [style, req.dir, req.pose, frame, req.held ?? 'none', Number(seated), req.costume ?? 'none', req.expression ?? 'neutral', req.variant ?? 'human', dotStyle ?? 0].join('|');
   return sprites.read(key, () => officeSprite(renderOfficeHuman({ ...req, frame, seated })));
 }
 

@@ -9,6 +9,7 @@ import { bitbuddiesAppearance } from '../art/character/cast';
 import { hash32 } from '../../../shared/hash';
 import { officeArt } from '../art/office-art';
 import type { OfficeViewStore } from '../net/store';
+import { watchOfficeDot, type OfficeDotView } from '../net/office-dot';
 import { DEFAULT_WORLD_OPTIONS, seasonalThemeFor, type SocialEvent, type SoundCue, type WorldApi, type WorldOptions, type WorldPlayback } from './api';
 import { loadWorldAssets } from './assets';
 import { Camera } from './camera';
@@ -29,6 +30,7 @@ import { OfficeInteraction } from './office-interaction';
 import { OfficeScene } from './office-scene';
 import { OfficeCanvasViewport, officeHit, officeMenuRoom, officeRoomAt, putCamera, visibleOfficeHead, visibleSurface } from './office-viewport';
 import { VISITOR_ID, visitorInfo } from './sim/visitor';
+import { DOT_RESIDENT_ID } from './sim/office-dot';
 import type { ReviewDelivery } from './social/gathering';
 import { browserStorage } from './social/wallet';
 import type { WorkTransferPosition } from './render/work-transfer-marker-layout';
@@ -39,6 +41,7 @@ export type { WorldDebug } from './debug';
 export interface CreateWorldOptions {
   /** Receives the night level of the painted frame. */
   onDaylight?: (night: number) => void;
+  trackDot?: boolean;
 }
 
 export interface OfficeSurfaceWorld {
@@ -104,6 +107,13 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
   let workTransfer: { candidates: ReadonlyMap<string, number>; position: (markers: readonly WorkTransferPosition[]) => void } | undefined;
   let reviewPending = false;
   const abort = new AbortController();
+  let dotView: OfficeDotView | null = null;
+  const dotListeners = new Set<() => void>();
+  if (o.trackDot && !store.mock) watchOfficeDot(view => {
+    dotView = view;
+    scene.dot.accept(view);
+    for (const listener of dotListeners) listener();
+  }, abort.signal);
 
   const projectSurface = (bounds: () => Rect | null, listener: (rect: Rect | null) => void) => {
     listener(suspended ? null : visibleSurface(camera, bounds()));
@@ -117,8 +127,9 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
   const noticeCbs = new Set<(agentId: string) => void>();
   const pick = (sx: number, sy: number): Hit => {
     const notice = current.overlay.hitAgentNotice(sx, sy);
-    return notice ? { type: 'agent', id: notice, notice: true }
+    const hit = notice ? { type: 'agent', id: notice, notice: true } as const
       : officeHit(camera.screenToWorld(sx, sy), camera.zoom, current.overlay.hitAgentLabel(sx, sy), current.renderer.heads, current.sim.rooms.values());
+    return hit?.type === 'agent' && hit.id === DOT_RESIDENT_ID ? null : hit;
   };
   const interaction = new OfficeInteraction({
     hit: pick,
@@ -319,6 +330,11 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
   const intelligenceTerminal = officeSurface(() => current.renderer.intelligenceTerminalRect(INTELLIGENCE_ID));
 
   return {
+    getOfficeDot: () => playback ? null : dotView,
+    onOfficeDotChange: listener => {
+      dotListeners.add(listener);
+      return () => { dotListeners.delete(listener); };
+    },
     select: (sel, opts) => interaction.select(sel, !!opts?.focus),
     getSelection: () => interaction.selection,
     onSelect: cb => interaction.onSelect(cb),
@@ -427,6 +443,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: Pick<OfficeViewSto
       socialCbs.clear();
       soundCbs.clear();
       noticeCbs.clear();
+      dotListeners.clear();
       for (const listener of surfacePositions.values()) listener(null);
       surfacePositions.clear();
       workTransfer?.position([]);

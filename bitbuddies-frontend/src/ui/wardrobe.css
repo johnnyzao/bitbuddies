@@ -1242,3 +1242,4 @@
     grid-template-columns: 1fr;
   }
 }
+.bb-wardrobe-tab[hidden] { display: none; }

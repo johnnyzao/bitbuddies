@@ -102,6 +102,8 @@ export interface CharacterFrameRequest {
   held?: HeldItem;
   seated?: boolean;
   costume?: 'santa' | 'witch' | 'pumpkin' | 'vampire';
+  variant?: 'salazar';
+  dotAvatar?: Uint8ClampedArray<ArrayBuffer>;
   expression?: PortraitExpression;
 }
 

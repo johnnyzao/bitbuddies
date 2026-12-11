@@ -116,7 +116,7 @@ function queryMatcher(raw: string): Search {
   if (!query) return () => true;
   const words = query.split(/\s+/);
   return (member, room, account) => {
-    const fields = [member.name, roleLabel(member), member.title, room?.name, room?.path, member.activity?.text];
+    const fields = [member.name, roleLabel(member), member.title, room?.name, room?.path, member.activity?.text, member.dot?.name];
     if (account) fields.push(account.short, account.name, account.email, account.id, account.provider === 'codex' ? 'Codex' : undefined);
     if (member.status === 'shell') fields.push(statusLabel('shell'));
     for (const job of member.shells ?? []) fields.push('shell ' + job.label);

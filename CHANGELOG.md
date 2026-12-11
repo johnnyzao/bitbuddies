@@ -8,6 +8,14 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+- **O meu Dot** permite emparelhar uma instalação através de um código quando o serviço de ligação está configurado. O visual fica no perfil do Dot e pode ser neutro, Salazar, personalizado no Camarim ou importado de uma captura PNG. Só a versão em pixel art é guardada.
+
+- O Dot associado tem um posto fixo junto à entrada do escritório local. O Salazar sinaliza o pedido ao recebê-lo e entrega o documento animado ao novo agente Codex na Receção, antes de ele seguir para o projeto. No Circuito de bits, o Dot está afixado no topo e reúne os agentes que chamou e os respetivos subagentes.
+
+- No Circuito de bits, o Salazar, os agentes que chamou e os subagentes ficam no mesmo cartão. Os traços ligam os retratos, com os agentes num nível e os subagentes no seguinte.
+
+- `npm run --silent dot:link -- --coauthor` devolve a linha de coautoria do Dot apenas para uma sessão Codex com vínculo registado pelo BitBuddies. O comando não altera o Git nem cria commits.
+
 - As atualizações do escritório esperam pelos pedidos do Dot e pelas respetivas respostas guardadas. Se o escritório reiniciar a meio de um pedido, o Dot recebe a indicação de interrupção e o pedido não volta a correr por si só.
 
 - O sinal **Passar trabalho** aparece por defeito aos 5 milhões de tokens acumulados. Os limites já guardados no navegador mantêm-se.

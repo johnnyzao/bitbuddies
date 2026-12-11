@@ -53,6 +53,25 @@ class Atelier {
 const home = (actor: Character) => actor.homeSpot !== null && actor.atSpot === actor.homeSpot && actor.step === null && actor.queue.length === 0;
 const point = (actor: Character) => [actor.x, actor.y] as const;
 
+it('preserves a new Dot arrival when the task completes before the elevator starts', () => {
+  const office = new Atelier();
+  const requestId = 'dot_1234567890abcdef12345678';
+  const workerReport = worker('dot-codex', homes[0].id, { dot: { requestId, name: 'Salazar' } });
+  office.send(homes.slice(0, 1), []);
+  office.scene.dot.accept({
+    name: 'Salazar', linkedAt: opened - 1000,
+    requests: [{ requestId, dot: 'Salazar', sessionId: workerReport.sessionId, status: 'working', createdAt: opened }],
+  });
+  office.advance(.1);
+  office.send(homes.slice(0, 1), [workerReport]);
+  const receiver = office.person(workerReport.id);
+  expect(receiver.queue[0]?.t).toBe('elevOut');
+  office.send(homes.slice(0, 1), [{ ...workerReport, status: 'idle' }]);
+  expect(receiver.queue[0]?.t).toBe('elevOut');
+  office.advance(18, () => office.scene.dot.pass?.requestId === requestId);
+  expect(receiver).toMatchObject({ inside: false, arriving: true, tx: 6, ty: 2 });
+});
+
 it('walks a Circuit visitor through either opening, never through the wall, and keeps it out of the roster', () => {
   const office = new Atelier();
   const resident = worker('printer');

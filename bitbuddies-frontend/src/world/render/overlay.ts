@@ -8,19 +8,21 @@ import { drawCoinReward, coinRewardBounds, coinRewardScale } from '../../art/coi
 import type { WorldOptions } from '../api';
 import type { Camera } from '../camera';
 import type { Character } from '../sim/character';
+import { DOT_RESIDENT_ID } from '../sim/office-dot';
 import { petNames } from '../sim/office-pet-clips';
 import { STORM_LIFT } from '../sim/shell';
 import type { Sim } from '../sim/sim';
 import { SHORT_LABEL_FONT, TITLE_FONT } from '../typography';
 import { AGENT_BIT_SLOT, LABEL_ICE, LABEL_INK, LABEL_PALE, drawAgentLabelBits } from './agent-label-bits';
 import { drawFxBanner } from './github-fx';
+import { paintDotMark } from './dot-mark';
 import { drawEngineMark } from '../../art/engine-mark';
 import { paintOfficeAccountDot } from './office-account-marks';
 import { OfficeActorMarks, type OfficeActorBubble as Bubble } from './office-actor-marks';
 import { OfficeInk } from './office-callout-layout';
 import {
   NAMEPLATE_FONT as LABEL_FONT, NAMEPLATE_IDLE_FILL, NAMEPLATE_IDLE_TEXT, OfficeNameplates,
-  NAMEPLATE_ENGINE_SIZE, NAMEPLATE_ENGINE_SLOT, PLATE_MARK_FONT,
+  NAMEPLATE_DOT_SLOT, NAMEPLATE_ENGINE_SIZE, NAMEPLATE_ENGINE_SLOT, PLATE_MARK_FONT,
   hitWidth, showDefaultNameplates, type OfficeNameplate as Label,
 } from './office-nameplates';
 import { OfficeHeadSignals } from './office-head-signals';
@@ -313,7 +315,10 @@ export class Overlay {
     }
 
     let pen = x + 4;
-    if (engine) {
+    if (ch.id === DOT_RESIDENT_ID) {
+      paintDotMark(ctx, pen - 2, middle - 8);
+      pen += NAMEPLATE_DOT_SLOT;
+    } else if (engine) {
       drawEngineMark(ctx, engine, pen, middle - NAMEPLATE_ENGINE_SIZE / 2, NAMEPLATE_ENGINE_SIZE);
       pen += NAMEPLATE_ENGINE_SLOT;
     }

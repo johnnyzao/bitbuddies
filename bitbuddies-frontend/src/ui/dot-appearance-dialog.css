@@ -1,0 +1,21 @@
+.ui-dot-settings { inline-size: min(510px, calc(100vw - 24px)); }
+.ui-dot-settings__body { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 16px; padding: 16px; }
+.ui-dot-settings__portrait { align-self: start; display: grid; place-items: center; padding-block: 8px; border: 1px solid var(--ui-line); border-radius: 6px; background: var(--ui-bg-soft); }
+.ui-dot-settings__sprite { display: block; inline-size: 96px; block-size: 136px; image-rendering: pixelated; }
+.ui-dot-settings__editor { display: grid; align-content: start; gap: 8px; }
+.ui-dot-settings__editor h3 { margin: 0; }
+.ui-dot-settings__choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.ui-dot-settings__choices [aria-pressed='true'] { border-color: var(--ui-accent); }
+.ui-dot-settings__import, .ui-dot-settings__crop, .ui-dot-settings__crop label { display: grid; gap: 4px; }
+.ui-dot-settings__import input, .ui-dot-settings__crop input { inline-size: 100%; }
+.ui-dot-settings__crop[hidden] { display: none; }
+.ui-dot-settings__pair { display: grid; align-items: start; gap: 8px; padding: 16px; border-block-end: 1px solid var(--ui-line); }
+.ui-dot-settings__pair label { display: grid; gap: 4px; }
+.ui-dot-settings__pair h3 { margin: 0; }
+.ui-dot-settings__pair > .ui-btn { justify-self: start; }
+.ui-dot-settings__code { color: var(--ui-accent); font: 700 1.15rem/1.5 var(--font-mono); letter-spacing: .15em; }
+.ui-dot-settings__pair[hidden] { display: none; }
+@media (width <= 400px) {
+  .ui-dot-settings__body { grid-template-columns: 1fr; }
+  .ui-dot-settings__portrait { inline-size: 116px; }
+}

@@ -21,6 +21,7 @@ import { brandMark } from './brand';
 import { officeReturnHref } from './office-demo';
 import { mountCircuitProfile, mountVisitorProfile } from './circuit-profile';
 import { OPEN_WARDROBE_EVENT, WardrobeModal } from './wardrobe-modal';
+import { DotAppearanceDialog } from './dot-appearance-dialog';
 
 const WARDROBE_ICON = pixelIcon([
   '................',
@@ -115,6 +116,13 @@ export class TopBar implements UiComponent {
       () => window.dispatchEvent(new CustomEvent(OPEN_WARDROBE_EVENT)), 'ui-btn-wardrobe');
     this.wardrobeBtn.setAttribute('aria-haspopup', 'dialog');
     this.wardrobeBtn.setAttribute('aria-controls', 'ui-wardrobe');
+    const dotSettings = owner && !ctx.store.mock ? new DotAppearanceDialog() : null;
+    const dotButton = dotSettings && iconButton(ICONS.office, tr('My Dot'), () => dotSettings.open(), 'ui-btn-dot');
+    if (dotSettings && dotButton) {
+      ctx.root.append(dotSettings.el);
+      dotButton.setAttribute('aria-haspopup', 'dialog');
+      dotButton.setAttribute('aria-controls', dotSettings.el.id);
+    }
     this.version = owner ? attachVersionChip(owner.ctx, this.settingsBtn) : undefined;
     const status = h('div', { class: 'ui-topbar__status' }, this.connection.el, this.version?.el, this.connection.demo);
     this.visitorFocus = iconButton(ICONS.center, tr("Center on my avatar (C)"), () => this.focusVisitor());
@@ -185,7 +193,7 @@ export class TopBar implements UiComponent {
     const helpButton = iconButton(ICONS.help, tr("Help (?)"), () => ctx.openHelp());
     helpButton.setAttribute('aria-haspopup', 'dialog');
     helpButton.setAttribute('aria-controls', 'ui-help');
-    for (const button of [this.projects?.button, this.intelligence?.button, this.timelapseBtn, this.wardrobeBtn, this.settingsBtn, helpButton]) if (button) this.popupTools.add(button);
+    for (const button of [this.projects?.button, this.intelligence?.button, this.timelapseBtn, this.wardrobeBtn, dotButton, this.settingsBtn, helpButton]) if (button) this.popupTools.add(button);
     this.panelGroup = h(
       'div',
       { class: 'ui-btn-group', role: 'group', attrs: { 'aria-label': tr("Panels") } },
@@ -193,6 +201,7 @@ export class TopBar implements UiComponent {
       this.intelligence?.button,
       this.timelapseBtn,
       this.wardrobeBtn,
+      dotButton,
       this.settingsBtn,
       helpButton,
       returnButton,
@@ -201,6 +210,7 @@ export class TopBar implements UiComponent {
     if (this.intelligence) this.labelTool(this.intelligence.button, tr("Intelligence Center"));
     if (this.timelapseBtn) this.labelTool(this.timelapseBtn, tr("Replay the day"));
     this.labelTool(this.wardrobeBtn, tr("Wardrobe"));
+    if (dotButton) this.labelTool(dotButton, tr('My Dot'));
     this.labelTool(this.settingsBtn, tr("Settings"));
     this.labelTool(helpButton, tr("Help"));
     if (returnButton) this.labelTool(returnButton, visit ? tr("Return to street") : tr("Back to the Circuit"));

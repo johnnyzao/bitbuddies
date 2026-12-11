@@ -1,8 +1,13 @@
 import { tr } from '../../../shared/i18n';
 import type { AccountInfo, AgentInfo } from '../../../shared/types';
 import { roomTheme } from '../art/theme';
+import { bitbuddiesAppearance } from '../art/character/cast';
+import { readDotAvatarPixels } from '../art/dot-avatar-pixels';
+import { officeCharacterSprite } from '../art/office-portraits';
+import { dotBody, dotStyleKey, type DotAppearance } from '../net/office-dot';
+import { paintDotMark } from '../world/render/dot-mark';
 import type { AgentNode, RoomGroup } from './model';
-import { dockRoomPresence } from './dock-view';
+import { dockRoomPresence, type DotDockNode } from './dock-view';
 import { h, KeyedList, setAttr, setHidden, setStyleVar, setText, setTitle } from './dom';
 import { plural, shortPath } from './format';
 import { ICONS } from './icons';
@@ -30,6 +35,7 @@ class AgentCard {
   private readonly row;
   private readonly terminal?: HTMLButtonElement;
   private readonly heading;
+  private readonly project = h('span', { class: 'ui-room__path ui-dot__project', hidden: true });
   private readonly caption = h('span', { class: 'ui-subs__caption' });
   private readonly children;
   private readonly tree;
@@ -54,7 +60,7 @@ class AgentCard {
       create: actor => h('li', { class: 'ui-subs__item' }, createAgentRow(actor, actions.openAgent, 'sm')),
       update: (item, actor) => actions.paintAgent(item.firstElementChild as HTMLButtonElement, actor),
     });
-    this.el = h('li', { class: 'ui-node' }, this.heading, this.tree);
+    this.el = h('li', { class: 'ui-node' }, this.heading, this.project, this.tree);
   }
 
   apply(node: AgentNode): void {
@@ -78,6 +84,71 @@ class AgentCard {
       const full = plural(node.subTotal, tr("subagent"), tr("subagents"));
       setText(this.caption, node.subs.length === node.subTotal ? full : `${node.subs.length} de ${full}`);
     }
+  }
+
+  showProject(project: string): void {
+    setText(this.project, project);
+    setHidden(this.project, !project);
+  }
+}
+
+/** The linked coordinator is pinned independently of the project cards. */
+export class DockDotCard {
+  readonly head: HTMLButtonElement;
+  readonly tree: HTMLElement;
+  private readonly name = h('span', { class: 'ui-room__name' });
+  private readonly count = h('span', { class: 'ui-room__count' });
+  private readonly mark = h('canvas', { class: 'ui-dot__mark', attrs: { width: '40', height: '40', 'aria-hidden': 'true' } });
+  private portraitKey: string | undefined;
+  private readonly agents: KeyedList<DotDockNode>;
+
+  constructor(actions: CardActions, focus: () => void) {
+    this.head = h('button', { type: 'button', class: 'ui-dot__head', hidden: true, on: { click: focus } },
+      this.mark, h('span', { class: 'ui-dot__identity' }, this.name, h('span', { class: 'ui-room__path', text: tr("Reception") })), this.count);
+    const list = h('ul', { class: 'ui-nodes' });
+    this.tree = h('section', { class: 'ui-room ui-dot__children', hidden: true }, list);
+    const cards = new WeakMap<HTMLElement, AgentCard>();
+    const fixed = { ...actions, dragAgent: () => {} };
+    this.agents = new KeyedList<DotDockNode>(list, {
+      key: node => node.agent.id,
+      create: node => {
+        const card = new AgentCard(node, fixed);
+        cards.set(card.el, card);
+        return card.el;
+      },
+      update: (element, node) => {
+        const card = cards.get(element)!;
+        card.apply(node);
+        card.showProject(node.project);
+      },
+    });
+  }
+
+  private paintPortrait(style?: DotAppearance): void {
+    const key = dotStyleKey(style);
+    if (key === this.portraitKey) return;
+    this.portraitKey = key;
+    const isSalazar = !style || style.kind === 'salazar';
+    this.head.classList.toggle('has-personal-dot', !isSalazar);
+    const ctx = this.mark.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, 40, 40);
+    if (isSalazar) { paintDotMark(ctx, 12, 12); return; }
+    const face = style?.kind === 'imported' ? readDotAvatarPixels(style.pixels) : undefined;
+    const appearance = bitbuddiesAppearance(13, dotBody(style) ?? { look: 'm' });
+    const frame = officeCharacterSprite({ appearance, dotAvatar: face, dir: 'down', pose: 'stand', frame: 0 });
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(frame.canvas, 2, 2, 20, 20, 0, 0, 40, 40);
+  }
+
+  update(name: string | null, nodes: DotDockNode[], appearance?: DotAppearance): void {
+    setHidden(this.head, !name);
+    setHidden(this.tree, !name || nodes.length === 0);
+    setText(this.name, name ?? '');
+    setText(this.count, String(nodes.length));
+    setAttr(this.tree, 'aria-label', name);
+    this.agents.sync(name ? nodes : []);
+    if (name) this.paintPortrait(appearance);
   }
 }
 

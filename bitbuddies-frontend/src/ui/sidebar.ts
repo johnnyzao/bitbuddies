@@ -2,7 +2,7 @@
 import type { AgentInfo } from '../../../shared/types';
 import type { Selection } from '../world/api';
 import type { UiComponent, OfficeViewContext } from './context';
-import { DockRoomList } from './dock-cards';
+import { DockDotCard, DockRoomList } from './dock-cards';
 import { DockDrag } from './dock-drag';
 import { mountDockFilters } from './dock-filters';
 import { moveAgent, moveRoom } from './dock-order';
@@ -14,6 +14,7 @@ import type { AgentNode } from './model';
 import { officeIsEmpty } from './overlays';
 import { updateAgentRow } from './rows';
 import { tr } from '../../../shared/i18n';
+import { DOT_RESIDENT_ID } from '../world/sim/office-dot';
 
 export class Sidebar implements UiComponent {
   readonly el: HTMLElement;
@@ -22,6 +23,7 @@ export class Sidebar implements UiComponent {
   private scroller: HTMLElement;
   private rail: ReturnType<typeof attachScrollbar>;
   private rooms: DockRoomList;
+  private dot: DockDotCard;
   /** Agents from each room in the order shown (to drag and drop). */
   private shown: ReadonlyMap<string, AgentNode[]> = new Map();
   private drag = new DockDrag((source, target, after) => {
@@ -56,8 +58,7 @@ export class Sidebar implements UiComponent {
 
     this.scroller = h('div', { class: 'ui-side__scroll', role: 'region', attrs: { id: 'dock-session-list', tabindex: 0, 'aria-label': tr("Rooms and agents") } });
     const list = h('div', { class: 'ui-rooms', role: 'list', attrs: { 'aria-label': tr("Rooms") } });
-    this.scroller.append(list);
-    this.rooms = new DockRoomList(list, {
+    const roomActions: ConstructorParameters<typeof DockRoomList>[1] = {
       readOnly: !!ctx.visit,
       roomSelected: id => {
         const selection = this.ctx.selection();
@@ -87,7 +88,15 @@ export class Sidebar implements UiComponent {
         return { open: terminal.openAgentId === actor.id, interactive: terminal.interactive(actor.id) };
       },
       toggleTerminal: (actor, button) => this.ctx.terminals?.toggle(actor.id, button),
+    };
+    this.dot = new DockDotCard(roomActions, () => {
+      this.ctx.world.focusAgent(DOT_RESIDENT_ID);
+      if (this.ctx.isNarrow()) this.ctx.togglePanel('sidebar', false);
     });
+    this.scroller.append(this.dot.head, this.dot.tree, list);
+    this.rooms = new DockRoomList(list, roomActions);
+    const stopDot = this.ctx.world.onOfficeDotChange?.(() => this.ctx.invalidate());
+    if (stopDot) this.ctx.signal?.addEventListener('abort', stopDot, { once: true });
 
     this.emptyText = h('p');
     this.clearBtn = h('button', {
@@ -134,12 +143,14 @@ export class Sidebar implements UiComponent {
   }
 
   render(): void {
+    const dot = this.ctx.world.getOfficeDot?.() ?? null;
     const view = dockView(this.ctx.store.snapshot, this.input.value, this.ctx.prefs.hiddenAccounts,
-      () => !this.ctx.isPanelOpen('sidebar') && officeIsEmpty(this.ctx));
+      () => !this.ctx.isPanelOpen('sidebar') && officeIsEmpty(this.ctx), dot);
     this.shown = view.arranging;
     this.shownRooms = [...view.arranging.keys()];
     this.filters.show(view.accounts, this.ctx.prefs.hiddenAccounts);
     this.rooms.update(view.groups, this.shown);
+    this.dot.update(dot?.name ?? null, view.dotNodes, dot?.appearance);
     setHidden(this.empty, view.empty === null);
     if (view.empty) {
       const { empty } = view;

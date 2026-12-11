@@ -1,6 +1,6 @@
 # Dots na receção do BitBuddies
 
-**Estado — proposta para avaliação.** A 2 de dezembro de 2026, a OpenAI anunciou a chegada dos Dots à União Europeia. A hipótese a testar é simples. Quando alguém pede trabalho pelo telemóvel e regressa ao escritório, consegue perceber onde foi feito, abrir o resultado e ver se há alguma decisão à sua espera? [Anúncio da OpenAI](https://x.com/OpenAI/status/2128136924430991456)
+**Estado.** A delegação pelo conector está em uso no JohnnyPC. O Salazar tem um posto fixo na entrada do escritório local. Despacha os pedidos do conector na Receção e aparece afixado no topo do Circuito de bits. A conversa centrada continua em mock.
 
 ## Experiência proposta
 
@@ -65,21 +65,64 @@ O registo (`dot.json`, no volume de dados) guarda, para cada pedido, a ligação
 
 **Decisão.** O Dot só usa ferramentas registadas na conta do ChatGPT, por isso a ligação continua a ser feita pelo conector. Para outras pessoas o configurarem facilmente, os caminhos são um endereço fixo, para configurar uma só vez, ou uma app BitBuddies publicada com emparelhamento a partir do escritório (ver V2-DOTS-PERSONALIZACAO).
 
-**Falta.** Adicionar o conector ao Salazar e fazer um pedido real pelo telemóvel, por exemplo: «Delega ao Codex pelo BitBuddies, no projeto quinas: revê as alterações de hoje e diz-me o que preciso de testar.»
+**Verificação com o Salazar real (10 de dezembro de 2026).** O plugin privado BitBuddies foi criado e ligado no ChatGPT. No Chrome, o Salazar chamou o conector, o Codex abriu em `Projects\bitbuddies` e devolveu `SALAZAR-CHROME-OK` ao Salazar. A sessão `01a261df-1cba-7530-8826-4e80816e60b9` apareceu no painel «Agora» e no Histórico da live (5847) com «Pedido pelo teu Dot · Salazar».
+
+No segundo pedido, o Salazar voltou a delegar pelo plugin. A sessão `01a261e0-245f-7591-88bc-034625856a8a` alterou só o estado de `V2-TESTE-DOT-ROADMAP`, de «Por fazer» para «Validado pelo Salazar». O SHA-256 do ficheiro coincidiu com o da substituição esperada. O ensaio não fez commit, push ou publicação.
+
+**Primeiro ensaio pelo telemóvel.** Ao pedido «Consegues dar-me o roadmap do BitBuddies?», o Salazar respondeu com uma ligação para o roadmap da `main` no GitHub. Não entrou nenhum pedido no conector, por isso o escritório não abriu nem mostrou uma sessão. A causa foi a opção do Salazar pela consulta no GitHub, não uma falha a desenhar o agente. O registo prova o uso do conector ligado ao Salazar e da sessão correspondente, não permite por si só distinguir uma chamada feita pelo Dot de uma chamada ao mesmo conector noutra conversa da mesma conta.
+
+Para pedidos naturais sobre este repositório, o utilizador confirmou no Salazar uma instrução própria: delegar primeiro pelo plugin BitBuddies, tratar consultas como só leitura, devolver o resultado com `get_delegation` e avisar se não conseguir usar essa via. A instrução preserva pedidos explícitos noutra via e não dá permissões adicionais. Uma consulta subsequente à documentação do conector, sem nomear o plugin, abriu a sessão `01a261f0-28e2-77a2-8aad-1944699493b1`. [Instruções do Dot](https://learn.chatgpt.com/docs/dots/controls#set-custom-instructions)
+
+O âmbito da instrução foi depois alargado aos projetos oferecidos pelo conector do BitBuddies no JohnnyPC. Quando o pedido explícito diz respeito a uma pasta, ficheiro ou aplicação fora desse catálogo, o Salazar pode usar a ligação nativa ao computador e indica que a tarefa não passou pelo escritório. O conector público não ganha acesso a caminhos arbitrários. As aprovações do ChatGPT e do computador continuam a aplicar-se aos dois percursos. [Ligação nativa do Dot ao computador](https://learn.chatgpt.com/docs/dots/computers-and-apps#connect-your-computers)
+
+Uma consulta ao README do Quinas no Chrome, sem pedir o plugin, abriu a sessão `01a261f7-474f-7410-b833-47380d303e05` no projeto `quinas` e devolveu o resultado ao Salazar. Assim, o comportamento foi exercitado num segundo projeto além do BitBuddies.
+
+**Prova de acesso fora do escritório.** O Salazar verificou um ficheiro de sistema do Windows no JohnnyPC em só leitura. O tamanho e o SHA-256 devolveram os mesmos valores medidos localmente. Não entrou nenhum pedido no conector do BitBuddies, como esperado.
 
 ## Mock aprovado e próxima revisão
 
 O mock no cliente do BitBuddies confirmou a direção da personagem R03 e da interação no escritório. O Salazar recebe o pedido, passa o documento ao Codex e recebe o resultado. Mantêm-se o passe animado e os ícones de estado aprovados. O pedido e a resposta do mock são simulados. [Mock no escritório](http://127.0.0.1:5931/?mock=1)
 
-Na próxima revisão do mock:
+Na revisão R2 do mock:
 
-- **Identificador do Salazar.** Criar um ícone exclusivo na etiqueta da personagem, com a linguagem pixel art do BitBuddies e legível à escala normal do escritório. O Salazar não usa C, X nem G. Os restantes agentes mantêm os seus identificadores.
-- **Conversa centrada.** Remover a janela inferior fixa. Clicar no Salazar abre uma vista centrada inspirada na conversa do ChatGPT, com o avatar e o nome, o histórico de pedidos e respostas e o campo de mensagem em baixo. Fechar a conversa volta ao escritório, onde continua a ser possível acompanhar a delegação.
+- **Identificador do Salazar.** Um anel de píxeis com um bit no centro substitui a letra da conta na etiqueta da personagem. Os restantes agentes mantêm os seus identificadores.
+- **Conversa centrada.** Clicar no Salazar abre a conversa com avatar, histórico e compositor. Enviar fecha a conversa para mostrar o passe animado. Ao reabrir, o pedido e a resposta mantêm-se. Há um botão acessível para abrir a conversa sem selecionar a personagem no mapa.
 
 A conversa é a do BitBuddies com o Salazar. O mock não importa o histórico pessoal do ChatGPT e não fica ligado ao Dot real nesta revisão.
 
+## Personagem residente no escritório local
+
+O Salazar mantém a aparência R03 do mock, na grelha de 24 × 34 px com a mesma âncora nos pés, o ícone de 16 × 16 px da revisão R2 e o passe de papel. Fica no mesmo posto junto à entrada enquanto está ligado, sem se apresentar como sessão Codex, ocupar uma secretária ou entrar no Histórico como agente de trabalho.
+
+Quando chega um pedido pelo conector, o Salazar sinaliza a receção e segura o documento. Cada pedido abre uma sessão nova do Codex, que o escritório identifica pelo vínculo registado. Depois de o novo agente sair do elevador, aproxima-se do Salazar e recebe o documento na Receção. Só a personagem faz a paragem. A sessão real pode começar logo e não espera pela animação. Se não existir confirmação do vínculo ou acesso ao posto, o agente prossegue sem encenar a entrega. Pedidos antigos, sessões já instaladas e trabalho nativo no JohnnyPC não disparam um passe. Desligar o Dot retira a personagem.
+
+No Circuito de bits, o Dot fica afixado no topo com um retrato gerado a partir da personagem R03, no mesmo enquadramento dos avatares dos agentes. Selecioná-lo abre a vista da Receção. A composição aprovada usa um só cartão, com os agentes vinculados um nível abaixo do Dot e os subagentes um nível dentro do respetivo agente. Os traços ligam os retratos, de 36 px para o Dot, 28 px para os agentes e 22 px para os subagentes. O nome do projeto acompanha cada agente principal. Estas entradas não se repetem nas salas do Circuito. As sessões restantes conservam o agrupamento por projeto. Esta versão não publica conversas pessoais nem liga o compositor do mock à conta do ChatGPT.
+
+**Verificação na live (5847).** O pedido de leitura `dot_0574c840bdedb9f003f42df8` abriu a sessão `01a2623c-a6d5-7a23-a1b8-0375624e669e` do Codex no BitBuddies. No Chrome, o Salazar sinalizou o pedido sem sair do posto, o Codex recebeu o documento junto ao elevador e só depois a personagem seguiu para o projeto. O passe ocorreu cerca de 14 segundos após o registo do pedido. A sessão apareceu só no ramo afixado do Salazar e devolveu o resultado ao Dot. Os testes cobrem também a fila de duas chegadas, a conclusão antes de o elevador abrir e a hierarquia dos subagentes.
+
 ## Acesso, ligação e personalização do Dot
 
-**Por estudar.** Comparar um ícone de Dot na barra superior, junto ao grupo de três atalhos do escritório, com outros locais, como a receção ou as definições. O objetivo é que se perceba onde ligar o próprio Dot quando ainda não está associado e onde voltar para o configurar depois. A posição e o símbolo ficam em aberto até ao estudo.
+**Direção recomendada.** Na barra superior, junto aos atalhos atuais, um acesso «Dot» é fácil de encontrar antes e depois de ligar. Nas Definições, cabem os detalhes de ligação, revogação e aparência, mas é mais difícil descobrir lá o primeiro passo. Na Receção, a personagem encaixa na narrativa do escritório depois de associada, mas ainda não existe como ponto de entrada quando o Dot está por ligar. A primeira versão pode combinar o atalho na barra com a configuração em Definições. A Receção fica para a personagem e a retoma de pedidos, caso o uso confirme essa necessidade. Em ecrãs estreitos, o mesmo atalho pode entrar no menu «Mais ferramentas».
 
-O Salazar mantém-se como opção de personagem. Quem preferir outra aparência pode personalizar o corpo e o vestuário do seu Dot, com uma personagem de corpo inteiro visível no escritório. Estudar se o editor de personagem e vestuário do BitBuddies pode ser reaproveitado. Mudar a aparência no escritório deve ser independente de ligar ou trocar o Dot associado.
+O Salazar mantém-se como opção de personagem. Para a alternativa personalizável, reaproveitar o render de corpo inteiro, as zonas de edição e o catálogo de vestuário do Camarim. O `WardrobeModal` atual grava o perfil do jogador do Circuito, por isso o editor do Dot precisa de armazenamento próprio. Mudar corpo ou roupa não muda o vínculo nem revoga o conector. Trocar ou desligar o conector não apaga a aparência nem reatribui pedidos antigos. O editor e o atalho ainda não foram aplicados ao cliente live.
+
+## Distribuição em duas fases
+
+O percurso guiado e as instruções de operação estão em [Ligar um Dot a uma instalação do BitBuddies](DOT-ONBOARDING.md). A validação local não publica o plugin no catálogo do ChatGPT.
+
+1. **Ligação pessoal estável.** Usar um túnel Cloudflare com nome e um hostname num domínio controlado pelo utilizador, mantendo o acesso público limitado ao endpoint MCP. Guardar a associação e o URL no ChatGPT uma vez. O reinício do túnel não deve mudar o endereço nem revogar o token. A rotação continua a ser explícita. O quick tunnel fica para ensaios. Falta escolher o hostname e configurar o túnel permanente. [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/concepts/)
+2. **Distribuição a outras pessoas.** Só quando a instalação manual for um obstáculo, publicar o plugin BitBuddies e emparelhar a conta com a instância a partir do escritório. Usar código curto de uso único, confirmação no escritório, revogação e um vínculo por utilizador. A app e o serviço de emparelhamento não foram publicados. [Guia de plugins](https://developers.openai.com/plugins/quickstart)
+
+## Coautoria de pedidos do Dot
+
+Quando um commit **autorizado** resulta efetivamente de um pedido do Dot, obter o trailer pela sessão Codex que executou o trabalho:
+
+```powershell
+npm run --silent dot:link -- --coauthor
+# Fora da sessão, indica o ID devolvido pelo conector:
+npm run --silent dot:link -- --coauthor --session "ID_DA_SESSAO"
+```
+
+O comando usa `CODEX_THREAD_ID` por defeito e verifica a correspondência exata no registo do BitBuddies. Sem correspondência inequívoca, não devolve trailer. O endereço `dot-…@bitbuddies.invalid` é sintético e estável para o nome do Dot. Conta como crédito na mensagem Git e não representa uma conta GitHub. Acrescentar o trailer ao commit autorizado, sem duplicar trailers nem substituir o autor Git ou a coautoria do Codex ou de outras IAs.
+
+Escolheu-se a consulta explícita em vez de um hook global. A mesma sessão pode ser retomada para trabalho não relacionado, e um hook não consegue saber a que pedido pertence o commit. Foi verificado que a sessão real do Salazar devolve o trailer que o Git reconhece e que uma sessão normal não devolve nenhum. Não foi criado um commit de ensaio.

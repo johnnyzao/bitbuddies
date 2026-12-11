@@ -2,6 +2,7 @@
 // sorted by depth -> lighting and darkness -> icons. Pass in screen space (text
 // clear) is in overlay.ts .
 import { officeFixtureOrigin, withOfficeFixture } from './office-fixture-space';
+import { paintOfficeDotPass } from './office-dot-pass';
 import { TILE, type ArtModule, type CharacterFrameRequest, type IconName, type Rect, type ScreenMode, type Sprite } from '../../art/api';
 import { isBitBuddiesProcessIcon } from '../../art/bitbuddies-processes';
 import { intelligenceCubeState, intelligenceCubeStrength, type CubeTransition } from '../../art/intelligence-cube';
@@ -404,6 +405,7 @@ export class Renderer {
         case 'vehicle': this.drawCar(command.car); return;
       }
     });
+    paintOfficeDotPass(ctx, this.sim.dot.pass, now);
     paintOfficeRallies(ctx, this.sim.social.gatherings, id => this.sim.chars.get(id), now);
     this.advanceAtmosphere(now, dt);
     this.paintParticles(this.particles, view, now);
@@ -691,7 +693,10 @@ export class Renderer {
     request.pose = actor.pose;
     request.held = actor.held;
     request.seated = actor.seated;
-    request.costume = officePlayer ? undefined : seasonalCostume(this.theme, actor.info.seed);
+    const receptionDot = actor === this.sim.dot.actor;
+    request.variant = receptionDot && this.sim.dot.usesSalazar ? 'salazar' : undefined;
+    request.dotAvatar = receptionDot ? this.sim.dot.avatar : undefined;
+    request.costume = officePlayer || receptionDot ? undefined : seasonalCostume(this.theme, actor.info.seed);
     // An idle participant gestures without reserving the agent or altering its work plan.
     const pet = this.sim.pets.guestOf(actor.id);
     if (pet) {

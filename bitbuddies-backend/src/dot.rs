@@ -20,6 +20,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -32,6 +33,7 @@ use std::{
 };
 use subtle::ConstantTimeEq;
 
+pub(crate) mod relay;
 pub(crate) mod maintenance;
 
 const KEEP: usize = 200;
@@ -52,6 +54,56 @@ struct Link {
     dot: String,
     token_sha256: String,
     created_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    relay_key: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum DotAppearance {
+    Neutral,
+    Salazar,
+    Custom { body: DotBody },
+    Imported { pixels: String, #[serde(default, skip_serializing_if = "Option::is_none")] body: Option<DotBody> },
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+struct DotBody {
+    look: String,
+    parts: crate::circuit::AppearanceParts,
+}
+
+impl DotBody {
+    fn valid(&self) -> bool { matches!(self.look.as_str(), "f" | "m") && self.parts.valid() }
+}
+
+impl DotAppearance {
+    fn valid(&self) -> bool {
+        let pixels = match self {
+            Self::Custom { body } => return body.valid(),
+            Self::Imported { pixels, body } if body.as_ref().is_none_or(DotBody::valid) => pixels,
+            Self::Imported { .. } => return false,
+            _ => return true,
+        };
+        const SIZE: usize = 16 * 16 * 4;
+        if pixels.len() != SIZE.div_ceil(3) * 4 {
+            return false;
+        }
+        let Ok(raw) = STANDARD.decode(pixels) else { return false };
+        let mut opaque = 0;
+        raw.len() == SIZE && raw.chunks_exact(4).all(|p| {
+            if p[3] == 255 { opaque += 1; true } else { p == [0, 0, 0, 0] }
+        }) && opaque >= 4
+    }
+}
+
+impl Link {
+    fn appearance_key(&self) -> &str {
+        self.profile_id.as_deref().unwrap_or("legacy-local")
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -77,6 +129,15 @@ struct Store {
     link: Option<Link>,
     #[serde(default)]
     requests: Vec<Request>,
+    #[serde(default)]
+    appearances: HashMap<String, DotAppearance>,
+}
+
+impl Store {
+    fn appearance(&self, link: &Link) -> DotAppearance {
+        self.appearances.get(link.appearance_key()).filter(|style| style.valid()).cloned()
+            .unwrap_or(if link.profile_id.is_some() { DotAppearance::Neutral } else { DotAppearance::Salazar })
+    }
 }
 
 pub(crate) struct Registry {
@@ -84,6 +145,7 @@ pub(crate) struct Registry {
     store: Store,
     /// Changes whenever the request links change, so the office can copy them once.
     revision: u64,
+    pairing: Option<relay::Pending>,
     maintenance: Option<maintenance::Lease>,
     dirty: bool,
 }
@@ -95,7 +157,7 @@ impl Registry {
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
         let mut registry = Self {
-            path, store, revision: 1, maintenance: None, dirty: false,
+            path, store, revision: 1, pairing: None, maintenance: None, dirty: false,
         };
         for request in &mut registry.store.requests {
             if is_active(&request.status) {
@@ -118,6 +180,7 @@ impl Registry {
 
     fn link_for(&self, token: &str) -> Option<Link> {
         let link = self.store.link.as_ref()?;
+        if link.relay_key.is_some() { return None; }
         let digest = digest(token);
         bool::from(digest.as_bytes().ct_eq(link.token_sha256.as_bytes())).then(|| link.clone())
     }
@@ -234,6 +297,8 @@ fn is_active(status: &str) -> bool {
 pub(crate) fn local_routes() -> Router<Arc<App>> {
     Router::new()
         .route("/api/dot", get(overview))
+        .route("/api/dot/appearance", post(update_appearance).layer(DefaultBodyLimit::max(3 * 1024)))
+        .merge(relay::routes())
         .route("/api/dot/link", post(create_link))
         .route("/api/dot/unlink", post(unlink))
 }
@@ -247,13 +312,46 @@ async fn overview(State(app): State<Arc<App>>) -> ApiResult {
         "linked": link.is_some(),
         "dot": link.map(|link| &link.dot),
         "linkedAt": link.map(|link| link.created_at),
+        "appearanceBinding": link.map(|link| &link.id),
+        "appearance": link.map(|link| registry.store.appearance(link)),
+        "pairingAvailable": relay::configuration().is_some(),
+        "pluginUrl": relay::plugin_url(),
+        "connection": link.map(|link| if link.relay_key.is_some() { "paired" } else { "manual" }),
         "tunnel": tunnel,
-        "requests": registry.store.requests.iter().rev().map(|request| json!({
+        "requests": registry.store.requests.iter().rev().filter(|request| link.is_some_and(|link| request.link == link.id)).map(|request| json!({
             "requestId": request.id, "dot": request.dot, "project": request.project,
             "sessionId": request.thread, "tab": request.tab, "status": request.status,
             "createdAt": request.created_at,
         })).collect::<Vec<_>>(),
     })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AppearanceBody {
+    binding: String,
+    appearance: DotAppearance,
+}
+
+async fn update_appearance(State(app): State<Arc<App>>, Json(body): Json<AppearanceBody>) -> ApiResult {
+    let style = body.appearance;
+    if !style.valid() {
+        return Err(bad_input());
+    }
+    let mut registry = app.dot.lock().expect("dot lock");
+    let link = registry.store.link.as_ref()
+        .ok_or_else(|| error(StatusCode::CONFLICT, "no Dot connected"))?;
+    if link.id != body.binding {
+        return Err(error(StatusCode::CONFLICT, "Dot connection changed"));
+    }
+    let key = link.appearance_key().to_owned();
+    let saved = registry.store.appearances.insert(key.clone(), style.clone());
+    if let Err(failure) = registry.save() {
+        if let Some(saved) = saved { registry.store.appearances.insert(key, saved); }
+        else { registry.store.appearances.remove(&key); }
+        return Err(failure);
+    }
+    Ok(Json(json!({"appearance": style})))
 }
 
 #[derive(Deserialize)]
@@ -272,9 +370,17 @@ async fn create_link(State(app): State<Arc<App>>, Json(body): Json<LinkBody>) ->
         dot: name.to_owned(),
         token_sha256: digest(&token),
         created_at: now(),
+        profile_id: None,
+        relay_key: None,
     };
     {
         let mut registry = app.dot.lock().expect("dot lock");
+        if registry.store.link.as_ref().is_some_and(|active| active.relay_key.is_some()) {
+            return Err(error(StatusCode::CONFLICT, "disconnect the paired Dot first"));
+        }
+        if registry.store.link.is_none() {
+            registry.store.appearances.entry("legacy-local".into()).or_insert(DotAppearance::Neutral);
+        }
         registry.store.link = Some(link.clone());
         registry.save()?;
     }
@@ -288,9 +394,7 @@ async fn create_link(State(app): State<Arc<App>>, Json(body): Json<LinkBody>) ->
 }
 
 async fn unlink(State(app): State<Arc<App>>) -> ApiResult {
-    let mut registry = app.dot.lock().expect("dot lock");
-    registry.store.link = None;
-    registry.save()?;
+    relay::revoke(&app).await?;
     Ok(Json(json!({"linked": false})))
 }
 
@@ -604,9 +708,29 @@ mod tests {
             dot: "Salazar".into(),
             token_sha256: digest(&token),
             created_at: 1,
+            profile_id: None,
+            relay_key: None,
         });
         assert_eq!(registry.link_for(&token).map(|link| link.dot), Some("Salazar".into()));
         assert!(registry.link_for(&random_hex(32)).is_none());
+    }
+
+    #[test]
+    fn dot_appearance_does_not_follow_another_profile() {
+        let link = |id: &str| Link { id: id.into(), dot: "Same name".into(), token_sha256: String::new(),
+            created_at: 1, profile_id: Some(id.into()), relay_key: None };
+        let (one, two) = (link("profile-one"), link("profile-two"));
+        let mut store = Store::default();
+        assert_eq!(store.appearance(&one), DotAppearance::Neutral);
+        let mut raster = [0; 16 * 16 * 4];
+        raster[..16].fill(255);
+        let style = DotAppearance::Imported { pixels: STANDARD.encode(raster), body: None };
+        assert!(style.valid());
+        store.appearances.insert(one.appearance_key().into(), style.clone());
+        assert_eq!(store.appearance(&one), style);
+        assert_eq!(store.appearance(&two), DotAppearance::Neutral);
+        raster[3] = 128;
+        assert!(!DotAppearance::Imported { pixels: STANDARD.encode(raster), body: None }.valid());
     }
 
     #[test]
@@ -770,6 +894,15 @@ mod tests {
         let overview = json_body(request(&local, Method::GET, "/api/dot", None).await).await;
         assert_eq!(overview["linked"], true);
         assert_eq!(overview["requests"], json!([]));
+        assert_eq!(overview["appearance"], json!({"kind":"neutral"}));
+        assert_eq!(public("/api/dot/appearance".into(), json!({"kind":"neutral"})).await.status(), StatusCode::FORBIDDEN);
+        let binding = &overview["appearanceBinding"];
+        assert_eq!(office_post("/api/dot/appearance", json!({"binding":binding,"appearance":{"kind":"imported","pixels":"not raster"}})).await.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(office_post("/api/dot/appearance", json!({"binding":"old link","appearance":{"kind":"neutral"}})).await.status(), StatusCode::CONFLICT);
+        assert_eq!(office_post("/api/dot/appearance", json!({"binding":binding,"appearance":{"kind":"custom","body":{"look":"other","parts":{}}}})).await.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(office_post("/api/dot/appearance", json!({"binding":binding,"appearance":{"kind":"salazar"}})).await.status(), StatusCode::OK);
+        let changed = json_body(request(&local, Method::GET, "/api/dot", None).await).await;
+        assert_eq!(changed["appearance"], json!({"kind":"salazar"}));
         assert_eq!(office_post("/api/dot/unlink", json!({})).await.status(), StatusCode::OK);
         assert_eq!(public(path, list).await.status(), StatusCode::NOT_FOUND);
     }

@@ -1,0 +1,10 @@
+FROM node:24-bookworm-slim
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --workspaces=false --ignore-scripts
+COPY hosting/dot-pairing-store.mjs hosting/dot-relay.mjs ./hosting/
+RUN install -d -o node -g node -m 0700 /data
+USER node
+ENV BITBUDDIES_DOT_DATABASE=/data/relay.sqlite BITBUDDIES_DOT_RELAY_BIND=0.0.0.0 BITBUDDIES_DOT_RELAY_PORT=8549
+EXPOSE 8549
+CMD ["node", "hosting/dot-relay.mjs"]

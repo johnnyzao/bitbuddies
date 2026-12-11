@@ -5,11 +5,13 @@ import type { Camera } from './camera';
 import { createDebug } from './debug';
 import { Overlay } from './render/overlay';
 import { Renderer } from './render/renderer';
+import { OfficeDot } from './sim/office-dot';
 import { Sim } from './sim/sim';
 import { SoundCues } from './sound-cues';
 
 /** Rebuild the scene as a unit while retaining the camera and loaded artwork. */
 export class OfficeScene {
+  readonly dot = new OfficeDot((seed, options) => this.art.appearanceFromSeed(seed, options));
   private assets: WorldAssets | null = null;
   private active?: ReturnType<OfficeScene['create']>;
 
@@ -35,7 +37,7 @@ export class OfficeScene {
 
   private create(playback: WorldPlayback | null) {
     const sim = new Sim(this.art, this.options, playback ? null : undefined, {
-      patioSeed: this.patioSeed, replay: Boolean(playback),
+      patioSeed: this.patioSeed, replay: Boolean(playback), dot: playback ? undefined : this.dot,
     });
     const renderer = new Renderer(this.canvas, this.art, sim, this.camera);
     if (this.assets) renderer.setAssets(this.assets);

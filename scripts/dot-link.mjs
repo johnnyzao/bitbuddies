@@ -4,6 +4,7 @@
 //   npm run dot:link                  start the tunnel and issue a connector URL for "Salazar"
 //   npm run dot:link -- --dot Name    issue the URL for another Dot name
 //   npm run dot:link -- --status      show the link and the recorded Dot requests
+//   npm run dot:link -- --coauthor    print the trailer for this Codex thread, if linked
 //   npm run dot:link -- --revoke      revoke the token and stop the tunnel
 //
 // Each new link revokes the previous token. Paste the URL printed here as the MCP server URL
@@ -12,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dotCoauthorTrailer } from './dot-coauthor.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -52,6 +54,15 @@ function compose(...command) {
 }
 
 async function main() {
+  if (flag('--coauthor')) {
+    const sessionId = flag('--session') ? option('--session') : process.env.CODEX_THREAD_ID;
+    if (!sessionId || sessionId.startsWith('--')) throw new Error('Provide --session ID or run inside the Codex thread.');
+    const state = await api('/api/dot');
+    const trailer = dotCoauthorTrailer(state.requests, sessionId);
+    if (!trailer) throw new Error('This Codex thread has no usable Dot delegation in BitBuddies.');
+    console.log(trailer);
+    return;
+  }
   if (flag('--status')) {
     const state = await api('/api/dot');
     console.log(state.linked ? `Linked Dot: ${state.dot}` : 'No Dot is linked.');

@@ -92,7 +92,7 @@ enum ActivityKind {
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub(super) struct AppearanceParts {
+pub(crate) struct AppearanceParts {
     #[serde(skip_serializing_if = "Option::is_none")]
     skin: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -122,7 +122,7 @@ pub(super) struct AppearanceParts {
 }
 
 impl AppearanceParts {
-    fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         self.skin.as_deref().is_none_or(valid_hex)
             && self.hair.as_deref().is_none_or(valid_hex)
             && self.hair_style.as_deref().is_none_or(|v| HAIR_STYLES.contains(&v))

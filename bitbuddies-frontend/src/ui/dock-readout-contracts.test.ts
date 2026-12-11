@@ -55,6 +55,50 @@ it('uses the shell age rather than an older monitor and counts a delegated wait 
   expect(groupRooms({ ...roster, rooms: [room], agents }, { query: 'proof copy deck', hiddenAccounts: new Set() })[0].matches).toBe(1);
 });
 
+it('pins only real linked sessions under the Dot without duplicating them in project groups', () => {
+  const requestId = 'dot_1234567890abcdef12345678';
+  const origin = { requestId, name: 'Salazar' };
+  const lead = actor('Editor', { dot: origin });
+  const child = actor('Beatriz', { parentId: lead.id, kind: 'sub' });
+  const lookalike = actor('Other editor', { dot: origin });
+  const ordinary = actor('Local work');
+  const office = { ...roster, rooms: [room], agents: [lead, child, lookalike, ordinary] };
+  const dot = { name: 'Salazar', linkedAt: now - 500, requests: [
+    { requestId, dot: 'Salazar', sessionId: lead.sessionId, status: 'working', createdAt: now },
+  ] };
+  const dock = dockView(office, '', [], () => false, dot);
+  expect(dock.dotNodes).toEqual([{ agent: lead, subs: [child], subTotal: 1, project: room.name }]);
+  expect(dock.groups[0].nodes.map(node => node.agent.id)).toEqual([ordinary.id, lookalike.id]);
+  expect(dockRoomPresence(dock.groups[0])).toBe(2);
+  expect(dockView(office, 'Beatriz', [], () => false, dot).dotNodes).toHaveLength(1);
+  expect(dockView(office, '', [account.id], () => false, dot).dotNodes).toEqual([]);
+  expect(dockView(office, '', [], () => false).dotNodes).toEqual([]);
+});
+
+it('keeps two Dot requests at the same level with their own subagent branches', () => {
+  const firstTicket = 'dot_1234567890abcdef12345678';
+  const secondTicket = 'dot_1234567890abcdef12345679';
+  const name = 'Salazar';
+  const first = actor('Editor', { dot: { requestId: firstTicket, name }, startedAt: now - 100 });
+  const second = actor('Reviewer', { dot: { requestId: secondTicket, name }, startedAt: now - 200 });
+  const child = (id: string, parentId: string) => actor(id, { parentId, kind: 'sub' });
+  const draft = child('Draft', first.id);
+  const verify = child('Verify', first.id);
+  const proof = child('Proof', second.id);
+  const local = actor('Local work');
+  const dot = { name, linkedAt: now - 500, requests: [
+    { requestId: firstTicket, dot: name, sessionId: first.sessionId, status: 'working' as const, createdAt: now },
+    { requestId: secondTicket, dot: name, sessionId: second.sessionId, status: 'working' as const, createdAt: now },
+  ] };
+  const office = { ...roster, rooms: [room], agents: [second, verify, proof, first, draft, local] };
+  const view = dockView(office, '', [], () => false, dot);
+  expect(view.dotNodes.map(({ agent, subs }) => [agent.id, subs.map(sub => sub.id).sort()])).toEqual([
+    [first.id, [draft.id, verify.id]], [second.id, [proof.id]],
+  ]);
+  expect(view.groups[0].nodes.map(node => node.agent.id)).toEqual([local.id]);
+  expect(dockView(office, 'Proof', [], () => false, dot).dotNodes.map(node => node.agent.id)).toEqual([second.id]);
+});
+
 it('keeps replay history behind the seek point and keeps captions useful without optional details', () => {
   const historical = [{ id: 'old', at: 100 }, { id: 'fork', at: 120 }, { id: 'unseen', at: 160 }];
   expect(mergeHistory(historical, [{ id: 'fork', at: 140 }, { id: 'future', at: 170 }], 200, 150))
