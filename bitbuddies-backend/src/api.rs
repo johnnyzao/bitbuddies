@@ -76,6 +76,7 @@ pub struct App {
     events: broadcast::Sender<Events>,
     samples: watch::Sender<u64>,
     office_streams: Arc<Semaphore>,
+    pub(crate) admissions: AtomicUsize,
     trusted_viewers: Arc<AtomicUsize>,
     terminal_streams: Arc<Semaphore>,
     bitbuddies_office: OnceLock<crate::bitbuddies_office::Office>,
@@ -136,6 +137,7 @@ impl App {
             reception: Mutex::new(crate::reception::Book::load(config.data.join("reception.json"))),
             team: Mutex::new(crate::team::Store::load(config.data.join("team.json"))),
             intelligence: Mutex::default(),
+            codex_workspace: Mutex::new(crate::codex_workspace::Workspace::load(config.data.join("chat-receipts.json"))),
             config,
             port,
             hooks: Mutex::new(HashMap::new()),
@@ -144,7 +146,6 @@ impl App {
             permissions: Mutex::default(),
             messages: Mutex::default(),
             jobs: Mutex::default(),
-            codex_workspace: Mutex::default(),
             codex_processes: crate::codex_workspace::Processes::default(),
             acp,
             deliveries: Mutex::default(),
@@ -156,6 +157,7 @@ impl App {
             events,
             samples,
             office_streams: Arc::new(Semaphore::new(64)),
+            admissions: AtomicUsize::default(),
             trusted_viewers: Arc::default(),
             terminal_streams: Arc::new(Semaphore::new(8)),
             bitbuddies_office: OnceLock::new(),
@@ -487,6 +489,7 @@ pub fn router(state: Arc<App>) -> Router {
         .merge(crate::bitbuddies_office::routes(state.clone()))
         .merge(crate::dot::maintenance::routes())
         .fallback_service(static_dir)
+        .layer(middleware::from_fn_with_state(state.clone(), crate::dot::maintenance::admit))
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         // The Dot connector arrives through a public tunnel with its own token, so it sits
         // outside the host and origin guard. Every other path keeps that guard.

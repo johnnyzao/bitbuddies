@@ -229,6 +229,7 @@ pub(crate) fn routes(app: Arc<crate::api::App>) -> Router<Arc<crate::api::App>> 
             get(sessions::files::view),
         )
         .route("/api/bitbuddies/codex/{tab}/close", post(sessions::close))
+        .route("/api/bitbuddies/codex/{tab}/interrupt", post(sessions::interrupt))
         .route("/api/bitbuddies/codex/{tab}/decision", post(sessions::decide))
         .route("/api/host/bitbuddies-codex/poll", post(sessions::poll))
         .route("/api/host/bitbuddies-codex/ack", post(sessions::ack))

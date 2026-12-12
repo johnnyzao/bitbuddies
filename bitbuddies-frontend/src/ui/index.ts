@@ -79,7 +79,6 @@ import { TopBar } from './topbar';
 import { FreeArea } from './viewport';
 import { ChatWindow } from './chat-window';
 import { ChatLaunchController } from './chat-launch-controller';
-import { CodexWorkspace } from './codex-workspace';
 import { mountPlanningChat } from './planning-chat';
 import { mountPlanningChatOpening, openPlanningChatWindow } from './planning-chat-opening';
 import { CHAT_WINDOW_NAME, chatWindowUrl, connectChatWindowLink, OFFICE_WINDOW_NAME, openNamedTab } from './chat-window-link';
@@ -357,7 +356,7 @@ function mountChatWindow(ctx: UiContext, tools: OfficeTools, requested: string |
     openNamedTab(OFFICE_WINDOW_NAME, store.mock ? '/?mock=1' : '/');
   };
   const openSessions = () => chats.toggleSidebar(true);
-  const launch = new ChatLaunchController(ctx, new CodexWorkspace(ctx), openOffice, openSessions);
+  const launch = new ChatLaunchController(ctx, tools.terminal.workspace, openOffice, openSessions);
   const strict = params?.has('executor-action');
   let newChatRequested = params?.get('new') === '1' && !strict && !requested && access().terminal && ownerAccess();
   if (newChatRequested && !store.mock && params?.get('task') === '1') launch.prepareTask();

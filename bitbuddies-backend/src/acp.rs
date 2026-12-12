@@ -25,7 +25,7 @@ use std::{
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
     process::{Child, ChildStdin, ChildStdout, Command},
-    sync::{mpsc, oneshot},
+    sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot},
     time::Instant,
 };
 use transcript::Log;
@@ -34,6 +34,8 @@ const MAX_SESSIONS: usize = 8;
 const MAX_QUEUE: usize = 8;
 const MAX_PROMPT: usize = 20_000;
 const OPEN_TIMEOUT: Duration = Duration::from_secs(45);
+const SETTINGS_TIMEOUT: Duration = Duration::from_secs(15);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(15);
 /// Close the process after this long without work; the next message reopens it with `session/load`.
 const IDLE: Duration = Duration::from_secs(30 * 60);
 /// Forget a closed session after this long.
@@ -48,6 +50,8 @@ const LINE_BYTES: usize = 8 * 1024 * 1024;
 
 type Reply<T> = Result<T, &'static str>;
 const ENDED: &str = "The connection to Antigravity ended.";
+const QUEUE_INTERRUPTED: &str = "Antigravity disconnected before taking this message. Review it before sending again.";
+const SETTINGS_UNCONFIRMED: &str = "Antigravity did not confirm the selected model or effort.";
 
 /// The office's answer to a `session/request_permission`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -231,8 +235,21 @@ fn permission_result(params: &Value, decision: Decision) -> Value {
 }
 
 enum Order {
-    Prompt(Prompt, oneshot::Sender<Reply<()>>),
+    Prompt(QueuedPrompt),
     Close,
+}
+
+/// Rejects the orders waiting at the moment the connection was lost.
+fn reject_buffered(commands: &mut mpsc::Receiver<Order>) -> bool {
+    let mut closing = false;
+    for _ in 0..commands.len() {
+        match commands.try_recv() {
+            Ok(Order::Prompt(next)) => { let _ = next.receipt.send(Err(QUEUE_INTERRUPTED)); }
+            Ok(Order::Close) => closing = true,
+            Err(_) => break,
+        }
+    }
+    closing
 }
 
 struct Prompt {
@@ -265,6 +282,7 @@ pub(crate) struct Engine {
     bin: PathBuf,
     asker: Asker,
     sessions: Mutex<HashMap<String, mpsc::Sender<Order>>>,
+    session_slots: Arc<Semaphore>,
 }
 
 impl Engine {
@@ -274,11 +292,17 @@ impl Engine {
             bin,
             asker,
             sessions: Mutex::default(),
+            session_slots: Arc::new(Semaphore::new(MAX_SESSIONS)),
         })
     }
 
     pub(crate) fn bin(&self) -> &Path {
         &self.bin
+    }
+
+    fn reserve_session(&self) -> Reply<OwnedSemaphorePermit> {
+        self.session_slots.clone().try_acquire_owned()
+            .map_err(|_| "too many Antigravity sessions are open")
     }
 
     /// Opens a session in the folder and queues the first request. Returns the session id.
@@ -295,13 +319,9 @@ impl Engine {
             .ok()
             .filter(|folder| folder.is_dir())
             .ok_or("folder not found on this computer")?;
-        {
-            let mut sessions = self.sessions.lock().expect("acp sessions");
-            sessions.retain(|_, sender| !sender.is_closed());
-            if sessions.len() >= MAX_SESSIONS {
-                return Err("too many Antigravity sessions are open");
-            }
-        }
+        let slot = self.reserve_session()?;
+        self.sessions.lock().expect("acp sessions")
+            .retain(|_, sender| !sender.is_closed());
         let team_files = team.map(crate::team::SessionTeam::antigravity_files).transpose()
             .map_err(|_| crate::team::UNAVAILABLE)?;
         let (mut connection, mut opened) = tokio::time::timeout(
@@ -311,14 +331,15 @@ impl Engine {
         .await
         .map_err(|_| "Antigravity did not open the session in time")??;
         if let Some(settings) = &settings {
-            connection
-                .apply_settings(
+            tokio::time::timeout(
+                SETTINGS_TIMEOUT,
+                connection.apply_settings(
                     &opened.session,
                     settings,
                     &mut opened.models,
                     &mut opened.config_options,
-                )
-                .await?;
+                ),
+            ).await.map_err(|_| SETTINGS_UNCONFIRMED)??;
             opened.model = models::display_label(&opened.models, &opened.config_options);
         }
         let id = opened.session.clone();
@@ -334,7 +355,8 @@ impl Engine {
         if record.transcript(&log.snapshot()).is_ok() {
             log.saved();
         }
-        let live = Live {
+        let mut live = Live {
+            _slot: slot,
             id: id.clone(),
             bin: self.bin.clone(),
             folder,
@@ -348,18 +370,15 @@ impl Engine {
             queue: VecDeque::new(),
             turn: None,
             asking: 0,
+            generation: 0,
             active: Instant::now(),
         };
         if !prompt.is_empty() {
-            let (done, _) = oneshot::channel();
-            let _ = sender.try_send(Order::Prompt(
-                Prompt {
-                    text: prompt.to_owned(),
-                    images: Vec::new(),
-                    settings: None,
-                },
-                done,
-            ));
+            live.write_prompt(&Prompt {
+                text: prompt.to_owned(),
+                images: Vec::new(),
+                settings: None,
+            }).await?;
         }
         self.sessions
             .lock()
@@ -400,19 +419,16 @@ impl Engine {
         };
         let (done, reply) = oneshot::channel();
         sender
-            .try_send(Order::Prompt(
-                Prompt {
+            .try_send(Order::Prompt(QueuedPrompt {
+                prompt: Prompt {
                     text: text.to_owned(),
                     images,
                     settings,
                 },
-                done,
-            ))
+                receipt: done,
+            }))
             .map_err(|_| "the Antigravity session queue is full")?;
-        tokio::time::timeout(OPEN_TIMEOUT + Duration::from_secs(5), reply)
-            .await
-            .map_err(|_| "Antigravity did not take the message in time")?
-            .map_err(|_| ENDED)?
+        reply.await.map_err(|_| ENDED)?
     }
 
     async fn adopt(self: &Arc<Self>, session: &str, folder: &Path) -> Reply<mpsc::Sender<Order>> {
@@ -435,10 +451,8 @@ impl Engine {
             if let Some(sender) = sessions.get(session).cloned() {
                 return Ok(sender);
             }
-            if sessions.len() >= MAX_SESSIONS {
-                return Err("too many Antigravity sessions are open");
-            }
         }
+        let slot = self.reserve_session()?;
         let (mut connection, opened) = tokio::time::timeout(
             OPEN_TIMEOUT,
             Connection::open(&self.bin, &folder, Some(session), None),
@@ -458,6 +472,7 @@ impl Engine {
             log.saved();
         }
         let live = Live {
+            _slot: slot,
             id: session.to_owned(),
             bin: self.bin.clone(),
             folder,
@@ -471,15 +486,18 @@ impl Engine {
             queue: VecDeque::new(),
             turn: None,
             asking: 0,
+            generation: 0,
             active: Instant::now(),
         };
         let mut sessions = self.sessions.lock().expect("acp sessions");
         if let Some(existing) = sessions.get(session).filter(|s| !s.is_closed()).cloned() {
             drop(sessions);
+            let (connection, slot) = (live.connection, live._slot);
             tokio::spawn(async move {
-                if let Some(connection) = live.connection {
+                if let Some(connection) = connection {
                     connection.shutdown().await;
                 }
+                drop(slot);
             });
             return Ok(existing);
         }
@@ -563,9 +581,15 @@ fn valid_prompt(text: &str) -> Reply<&str> {
 }
 
 /// JSON-RPC id, result and an optional chat line for a permission reply.
-type Answer = (Value, Value, Option<String>);
+type Answer = (u64, Value, Value, Option<String>);
+
+struct QueuedPrompt {
+    prompt: Prompt,
+    receipt: oneshot::Sender<Reply<()>>,
+}
 
 struct Live {
+    _slot: OwnedSemaphorePermit,
     id: String,
     bin: PathBuf,
     folder: PathBuf,
@@ -576,10 +600,11 @@ struct Live {
     config_options: Value,
     connection: Option<Connection>,
     team_files: Option<crate::team::TeamFiles>,
-    queue: VecDeque<Prompt>,
+    queue: VecDeque<QueuedPrompt>,
     /// JSON-RPC id of the `session/prompt` in progress.
     turn: Option<u64>,
     asking: usize,
+    generation: u64,
     active: Instant,
 }
 
@@ -588,12 +613,10 @@ impl Live {
         let (answers, mut answered) = mpsc::channel::<Answer>(8);
         let mut tick = tokio::time::interval(TICK);
         loop {
+            let generation = self.generation;
             tokio::select! {
                 command = commands.recv() => match command {
-                    Some(Order::Prompt(text, done)) => {
-                        let reply = self.enqueue(text).await;
-                        let _ = done.send(reply);
-                    }
+                    Some(Order::Prompt(next)) => self.enqueue(next).await,
                     Some(Order::Close) | None => break,
                 },
                 line = async {
@@ -605,7 +628,10 @@ impl Live {
                     Some(message) => self.receive(message, &answers).await,
                     None => self.lost(),
                 },
-                Some((id, result, notice)) = answered.recv() => {
+                Some((generation, id, result, notice)) = answered.recv() => {
+                    if generation != self.generation {
+                        continue;
+                    }
                     if let Some(notice) = notice {
                         self.log.system(&notice, now());
                     }
@@ -634,16 +660,39 @@ impl Live {
                     }
                 }
             }
+            if self.generation != generation && reject_buffered(&mut commands) {
+                break;
+            }
         }
+        self.reject_queue(ENDED);
         if let Some(connection) = self.connection.take() {
             connection.shutdown().await;
         }
     }
 
-    async fn enqueue(&mut self, prompt: Prompt) -> Reply<()> {
-        if self.queue.len() >= MAX_QUEUE {
-            return Err("the Antigravity session queue is full");
+    async fn enqueue(&mut self, next: QueuedPrompt) {
+        if next.receipt.is_closed() {
+            return;
         }
+        let reason = if self.queue.len() >= MAX_QUEUE {
+            Some("the Antigravity session queue is full")
+        } else if let Err(reason) = self.connect().await {
+            Some(reason)
+        } else if !next.prompt.images.is_empty() && self.connection.as_ref().is_none_or(|connection| !connection.prompt_images) {
+            Some("Attach images in the session terminal.")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            let _ = next.receipt.send(Err(reason));
+            return;
+        }
+        self.active = Instant::now();
+        self.queue.push_back(next);
+        self.dispatch().await;
+    }
+
+    async fn connect(&mut self) -> Reply<()> {
         if self.connection.is_none() {
             let (mut connection, opened) = tokio::time::timeout(
                 OPEN_TIMEOUT,
@@ -661,12 +710,6 @@ impl Live {
             self.sync_model_state();
             self.connection = Some(connection);
         }
-        if !prompt.images.is_empty() && self.connection.as_ref().is_none_or(|connection| !connection.prompt_images) {
-            return Err("Attach images in the session terminal.");
-        }
-        self.active = Instant::now();
-        self.queue.push_back(prompt);
-        self.dispatch().await;
         Ok(())
     }
 
@@ -683,53 +726,46 @@ impl Live {
     }
 
     async fn dispatch(&mut self) {
-        if self.turn.is_some() {
-            return;
-        }
-        let Some(mut prompt) = self.queue.pop_front() else {
-            return;
-        };
-        if let Some(settings) = prompt.settings.take() {
-            let applied = {
-                let Some(connection) = self.connection.as_mut() else {
-                    self.queue.push_front(prompt);
-                    return;
-                };
-                connection
-                    .apply_settings(&self.id, &settings, &mut self.models, &mut self.config_options)
-                    .await
+        while self.turn.is_none() && let Some(next) = self.queue.pop_front() {
+            if next.receipt.is_closed() {
+                continue;
+            }
+            let result = self.prepare_settings(&next.prompt).await;
+            let result = match result {
+                Ok(()) if next.receipt.is_closed() => continue,
+                Ok(()) => self.write_prompt(&next.prompt).await,
+                Err(reason) => Err(reason),
             };
-            match applied {
-                Ok(()) => self.sync_model_state(),
-                Err(ENDED) => {
-                    prompt.settings = Some(settings);
-                    self.queue.push_front(prompt);
-                    self.lost();
-                    return;
-                }
-                Err(_) => {
-                    self.log.system(
-                        "Antigravity could not apply the selected model or effort for this turn.",
-                        now(),
-                    );
-                }
+            let _ = next.receipt.send(result);
+            if result == Err(ENDED) {
+                self.lost();
             }
         }
-        let Some(connection) = self.connection.as_mut() else {
-            self.queue.push_front(prompt);
-            return;
+    }
+
+    async fn prepare_settings(&mut self, prompt: &Prompt) -> Reply<()> {
+        let Some(settings) = &prompt.settings else {
+            return Ok(());
         };
+        let connection = self.connection.as_mut().ok_or(ENDED)?;
+        let applied = tokio::time::timeout(
+            SETTINGS_TIMEOUT,
+            connection.apply_settings(&self.id, settings, &mut self.models, &mut self.config_options),
+        ).await.map_err(|_| SETTINGS_UNCONFIRMED)?;
+        self.sync_model_state();
+        applied
+    }
+
+    async fn write_prompt(&mut self, prompt: &Prompt) -> Reply<()> {
+        let connection = self.connection.as_mut().ok_or(ENDED)?;
         let id = connection.id();
         let request = json!({"jsonrpc":"2.0","id":id,"method":"session/prompt",
             "params":{"sessionId":self.id,"prompt":prompt.content()}});
-        if connection.write(&request).await.is_err() {
-            self.queue.push_front(prompt);
-            self.lost();
-            return;
-        }
+        connection.write(&request).await?;
         self.turn = Some(id);
         self.log.user(if prompt.text.is_empty() { "Image attachment" } else { &prompt.text }, now());
         self.record.state("working");
+        Ok(())
     }
 
     async fn receive(&mut self, message: Value, answers: &mpsc::Sender<Answer>) {
@@ -753,32 +789,34 @@ impl Live {
             (Some(id), Some("session/request_permission")) => {
                 self.asking += 1;
                 self.record.state("waiting");
-                let (id, params, asker, session, answers) = (
+                let (id, params, asker, session, answers, generation) = (
                     id.clone(),
                     message["params"].clone(),
                     self.asker.clone(),
                     self.id.clone(),
                     answers.clone(),
+                    self.generation,
                 );
                 tokio::spawn(async move {
                     let decision = asker.ask(&session, &params).await;
                     let notice = decision.notice(&tool_title(&params));
-                    let _ = answers.send((id, permission_result(&params, decision), notice)).await;
+                    let _ = answers.send((generation, id, permission_result(&params, decision), notice)).await;
                 });
             }
             (Some(id), Some("elicitation/create")) if message["params"]["sessionId"] == self.id.as_str() => {
                 self.asking += 1;
                 self.record.state("waiting");
-                let (id, params, asker, session, answers) = (
+                let (id, params, asker, session, answers, generation) = (
                     id.clone(),
                     message["params"].clone(),
                     self.asker.clone(),
                     self.id.clone(),
                     answers.clone(),
+                    self.generation,
                 );
                 tokio::spawn(async move {
                     let (result, notice) = asker.answer(&session, &params).await;
-                    let _ = answers.send((id, result, notice)).await;
+                    let _ = answers.send((generation, id, result, notice)).await;
                 });
             }
             (Some(id), Some(_)) => {
@@ -807,11 +845,19 @@ impl Live {
     /// The process ended: keep the session so that the next message reopens it.
     fn lost(&mut self) {
         self.connection = None;
+        self.generation += 1;
+        self.reject_queue(QUEUE_INTERRUPTED);
         self.asking = 0;
         if self.turn.take().is_some() {
             self.log.system("Antigravity stopped before finishing the request.", now());
         }
         self.record.state("idle");
+    }
+
+    fn reject_queue(&mut self, reason: &'static str) {
+        for queued in self.queue.drain(..) {
+            let _ = queued.receipt.send(Err(reason));
+        }
     }
 }
 
@@ -920,51 +966,38 @@ impl Connection {
         config_options: &mut Value,
     ) -> Reply<()> {
         if config_options.is_array() {
-            if let Some(model) = settings.model.as_deref() {
-                if !models::has_config_option(config_options, "model", model) {
+            let changes = [("model", settings.model.as_deref()), ("thought_level", settings.effort.as_deref())];
+            // Reapply each explicit selection because a timed-out RPC may have changed the engine.
+            for (key, selected) in changes {
+                let Some(selected) = selected else { continue };
+                if !models::has_config_option(config_options, key, selected) {
                     return Err("Model selection is unavailable for this session.");
                 }
-                if models::current_config_value(config_options, "model") != Some(model) {
-                    let reply = self
-                        .call(
-                            "session/set_config_option",
-                            json!({"sessionId":session,"configId":"model","value":model}),
-                        )
-                        .await?;
-                    if reply["configOptions"].is_array() {
-                        *config_options = reply["configOptions"].clone();
-                    }
-                }
+                let reply = self.call(
+                    "session/set_config_option",
+                    json!({"sessionId":session,"configId":key,"value":selected}),
+                ).await?;
+                let applied = reply.get("configOptions")
+                    .filter(|value| value.is_array())
+                    .ok_or(SETTINGS_UNCONFIRMED)?;
+                *config_options = applied.clone();
             }
-            if let Some(effort) = settings.effort.as_deref() {
-                if !models::has_config_option(config_options, "thought_level", effort) {
-                    return Err("Model selection is unavailable for this session.");
-                }
-                if models::current_config_value(config_options, "thought_level") != Some(effort) {
-                    let reply = self
-                        .call(
-                            "session/set_config_option",
-                            json!({"sessionId":session,"configId":"thought_level","value":effort}),
-                        )
-                        .await?;
-                    if reply["configOptions"].is_array() {
-                        *config_options = reply["configOptions"].clone();
-                    }
-                }
+            if changes.into_iter().any(|(key, selected)| {
+                selected.is_some_and(|selected| models::current_config_value(config_options, key) != Some(selected))
+            }) {
+                return Err(SETTINGS_UNCONFIRMED);
             }
             return Ok(());
         }
         let model_id = models::resolve_model_id(models_value, settings)
             .ok_or("Model selection is unavailable for this session.")?;
-        if models_value["currentModelId"].as_str() != Some(model_id.as_str()) {
-            self.call(
-                "session/set_model",
-                json!({"sessionId":session,"modelId":model_id}),
-            )
-            .await?;
-            if let Some(object) = models_value.as_object_mut() {
-                object.insert("currentModelId".into(), json!(model_id));
-            }
+        self.call(
+            "session/set_model",
+            json!({"sessionId":session,"modelId":model_id}),
+        )
+        .await?;
+        if let Some(object) = models_value.as_object_mut() {
+            object.insert("currentModelId".into(), json!(model_id));
         }
         Ok(())
     }
@@ -993,9 +1026,10 @@ impl Connection {
     }
 
     async fn write(&mut self, message: &Value) -> Reply<()> {
-        self.input
-            .write_all(format!("{message}\n").as_bytes())
+        let line = format!("{message}\n");
+        tokio::time::timeout(WRITE_TIMEOUT, self.input.write_all(line.as_bytes()))
             .await
+            .map_err(|_| ENDED)?
             .map_err(|_| ENDED)
     }
 
@@ -1054,6 +1088,50 @@ mod tests {
 
     fn selected(id: &str) -> Value {
         json!({"outcome":{"outcome":"selected","optionId":id}})
+    }
+
+    #[test]
+    fn pending_session_opens_use_the_same_slots_as_registered_sessions() {
+        let engine = Engine {
+            bin: PathBuf::new(),
+            asker: Asker::new(reqwest::Client::new(), String::new()),
+            sessions: Mutex::default(),
+            session_slots: Arc::new(Semaphore::new(MAX_SESSIONS)),
+        };
+        let mut pending = (0..MAX_SESSIONS)
+            .map(|_| engine.reserve_session().unwrap())
+            .collect::<Vec<_>>();
+        assert!(engine.sessions.lock().unwrap().is_empty());
+        assert!(engine.reserve_session().is_err());
+        drop(pending.pop());
+        let _next = engine.reserve_session().unwrap();
+        assert!(engine.reserve_session().is_err());
+    }
+
+    #[test]
+    fn a_lost_connection_rejects_buffered_messages_before_any_later_submission() {
+        let (sender, mut commands) = mpsc::channel(3);
+        let submit = |text| {
+            let (receipt, result) = oneshot::channel();
+            let sent = sender.try_send(Order::Prompt(QueuedPrompt {
+                prompt: Prompt { text: String::from(text), images: Vec::new(), settings: None },
+                receipt,
+            }));
+            assert!(sent.is_ok());
+            result
+        };
+        let mut first = submit("Earlier message");
+        let mut second = submit("Another waiting message");
+        assert!(first.try_recv().is_err());
+        assert!(second.try_recv().is_err());
+        assert!(!reject_buffered(&mut commands));
+        assert_eq!(first.try_recv(), Ok(Err(QUEUE_INTERRUPTED)));
+        assert_eq!(second.try_recv(), Ok(Err(QUEUE_INTERRUPTED)));
+        let _later = submit("Explicit continuation");
+        let Ok(Order::Prompt(later)) = commands.try_recv() else { panic!("continuation not received") };
+        assert_eq!(later.prompt.text, "Explicit continuation");
+        assert!(sender.try_send(Order::Close).is_ok());
+        assert!(reject_buffered(&mut commands));
     }
 
     #[test]

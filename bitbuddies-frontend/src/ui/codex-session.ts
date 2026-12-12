@@ -4,7 +4,7 @@ import { conversationFileLink, tabAction, type CodexMessage, type CodexTab, type
 import type { UiContext } from './context';
 import { h, setHidden, setText } from './dom';
 import { renderMarkdown } from './markdown';
-import { ChoiceMenu } from './component-motion';
+import { CodexReview } from './codex-review';
 import { ProjectComposer } from './project-composer';
 import { completedWorkspaceReply, markVisibleReply } from './session-reply';
 
@@ -15,12 +15,11 @@ export class CodexSession {
   private composer: ProjectComposer;
   private log = h('div', { class: 'cp-messages', role: 'log', attrs: { 'aria-live': 'polite' } });
   private transcript = h('div', { class: 'cp-transcript', attrs: { 'aria-label': tr("Session conversation"), tabindex: 0 } }, this.log);
-  private review = h('div', { class: 'cp-review', hidden: true });
+  private review = new CodexReview((id, _, data) => this.act(id, 'decision', data));
   private feedback = h('p', { class: 'cp-feedback', role: 'status', hidden: true });
   private close = h('button', { class: 'cp-quiet-button', type: 'button', text: tr("Close session") });
   private transcriptKey = '';
   private transcriptMessages: readonly CodexMessage[] | undefined;
-  private reviewKey = '';
   private problem = '';
 
   constructor(private ctx: UiContext, private workspace: CodexWorkspace) {
@@ -35,7 +34,7 @@ export class CodexSession {
     });
     this.transcript.addEventListener('scroll', () => this.rememberVisibleReply(), { passive: true });
     this.el = h('div', { class: 'cp-session', hidden: true },
-      this.review, this.composer.el, this.feedback, this.transcript, this.close,
+      this.review.el, this.composer.el, this.feedback, this.transcript, this.close,
     );
   }
 
@@ -77,7 +76,7 @@ export class CodexSession {
       setHidden(this.transcript, !this.log.childElementCount);
       if (follow) this.transcript.scrollTop = this.transcript.scrollHeight;
     }
-    this.renderReview(tab, ready);
+    this.review.render(tab, ready, this.ctx.now());
     this.rememberVisibleReply();
     return true;
   }
@@ -116,56 +115,6 @@ export class CodexSession {
       }),
     ));
     return h('article', { class: 'cp-message', attrs: { 'data-role': fromUser ? 'user' : 'agent' } }, content);
-  }
-
-  private renderReview(tab: CodexTab, ready: boolean): void {
-    const intervention = tab.intervention;
-    const key = intervention ? `${tab.id}:${intervention.id}` : '';
-    if (key !== this.reviewKey) {
-      this.reviewKey = key;
-      this.review.replaceChildren();
-      if (intervention) {
-        const { id, title, detail, questions } = intervention;
-        const form = h('form', {}, h('strong', { text: title }));
-        if (detail) form.append(h('p', { text: detail }));
-        const fields = questions.map((question, index) => {
-          if (question.options.length && !question.other) {
-            const menu = new ChoiceMenu(
-              `cp-review-q-${index}`,
-              question.label,
-              [
-                { value: '', label: tr("Choose an option") },
-                ...question.options.map(option => ({ value: option, label: option })),
-              ],
-              () => {},
-            );
-            menu.setValue('');
-            form.append(h('div', { class: 'cp-review-field' }, h('span', { text: question.label }), menu.el));
-            return [question.id, menu] as const;
-          }
-          const field = h('input', { type: question.secret ? 'password' : 'text', attrs: { required: true, maxlength: 4000, autocomplete: 'off' } });
-          form.append(h('label', {}, question.label, h('span', { class: 'bb-field' }, field)));
-          return [question.id, field] as const;
-        });
-        form.append(
-          h('button', { class: 'cp-primary', type: 'submit', text: fields.length ? tr("Reply") : tr("Allow once") }),
-          h('button', { class: 'cp-quiet-button', type: 'button', text: fields.length ? tr("Skip") : tr("Deny"),
-            on: { click: () => void this.act(tab.id, 'decision', { id, accept: false }) } }),
-        );
-        form.addEventListener('submit', event => {
-          event.preventDefault();
-          const missing = fields.find(([, field]) => field instanceof ChoiceMenu && !field.value);
-          if (missing && missing[1] instanceof ChoiceMenu) {
-            missing[1].trigger.focus();
-            return;
-          }
-          void this.act(tab.id, 'decision', { id, accept: true, answers: Object.fromEntries(fields.map(([key, field]) => [key, field.value])) });
-        });
-        this.review.append(form);
-      }
-    }
-    setHidden(this.review, !intervention);
-    this.review.querySelectorAll<HTMLButtonElement>('button:not(.bb-choice__item)').forEach(button => { button.disabled = !ready; });
   }
 
   private async act(id: string, action: 'turn' | 'close' | 'decision', data: object): Promise<boolean> {

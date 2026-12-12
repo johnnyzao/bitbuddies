@@ -19,7 +19,7 @@ const CAPACITY: usize = 10;
 const MAX_TRANSCRIPT: usize = 80;
 const MAX_REPLAYS: usize = 128;
 const BIND_TIMEOUT: Duration = Duration::from_secs(90);
-const TURN_TIMEOUT: Duration = Duration::from_secs(900);
+const INACTIVE_TIMEOUT: Duration = Duration::from_secs(900);
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -106,6 +106,12 @@ impl Run {
 pub(crate) struct Table {
     active: Option<Run>,
     retired: VecDeque<String>,
+}
+
+impl Table {
+    pub(crate) fn is_busy(&self) -> bool {
+        self.active.as_ref().is_some_and(|run| run.busy)
+    }
 }
 
 fn conflict(message: &'static str) -> ApiError { error(StatusCode::CONFLICT, message) }
@@ -267,17 +273,19 @@ async fn launch(app: &Arc<App>, project: &str, folder: &str, pick: &Pick, prompt
 }
 
 async fn bind(app: &Arc<App>, folder: &str, receipt: Receipt) -> Result<Bound, &'static str> {
-    let deadline = Instant::now() + BIND_TIMEOUT;
+    let mut deadline = Instant::now() + BIND_TIMEOUT;
     while Instant::now() < deadline {
         let (provider, id) = match &receipt {
             Receipt::Codex(tab) => {
-                let (thread, error) = codex_workspace::intelligence_thread(app, tab).ok_or("The engine removed the start receipt.")?;
+                let (thread, error, running) = codex_workspace::intelligence_thread(app, tab).ok_or("The engine removed the start receipt.")?;
                 if error.is_some() { return Err("The engine could not start the session."); }
+                if running { deadline = Instant::now() + BIND_TIMEOUT; }
                 (Provider::Codex, thread)
             }
             Receipt::Claude(job) => {
                 let view = jobs::spawned(State(app.clone()), Path(job.clone())).await.map_err(|_| "The engine no longer confirms the start.")?.0;
                 if view["status"] == "failed" { return Err("Claude Code could not start the session."); }
+                if view["status"] == "sent" || view["status"] == "uncertain" { deadline = Instant::now() + BIND_TIMEOUT; }
                 let id = if view["status"] == "opened" {
                     if view["how"] != "cli" { return Err("Claude Code did not confirm a background session."); }
                     Some(view["jobId"].as_str().filter(|id| jobs::valid_job_id(id)).ok_or("Claude Code did not identify its background session.")?.to_owned())
@@ -287,6 +295,7 @@ async fn bind(app: &Arc<App>, folder: &str, receipt: Receipt) -> Result<Bound, &
             Receipt::Antigravity(job) => {
                 let view = jobs::antigravity_started(State(app.clone()), Path(job.clone())).await.map_err(|_| "The engine no longer confirms the start.")?.0;
                 if view["status"] == "failed" { return Err("Antigravity could not start the session."); }
+                if view["status"] == "sent" || view["status"] == "uncertain" { deadline = Instant::now() + BIND_TIMEOUT; }
                 (Provider::Antigravity, view["session"].as_str().filter(|s| !s.is_empty()).map(str::to_owned))
             }
         };
@@ -337,18 +346,31 @@ fn limit(input: &str, size: usize) -> String {
 }
 
 async fn wait_reply(app: &App, folder: &str, engine: Engine, bound: &Bound, mark: &str) -> Result<String, &'static str> {
-    let deadline = Instant::now() + TURN_TIMEOUT;
-    while Instant::now() < deadline {
+    let mut deadline = Instant::now() + INACTIVE_TIMEOUT;
+    loop {
         {
             let office = app.office.lock().expect("office");
             let provider = engine.provider();
             if let Some(s) = office.sessions.iter().find(|s| s.account == bound.account && s.id == bound.thread
                 && s.provider == provider && s.data.parent.is_none() && path_eq(&s.data.cwd, folder))
-                && let Some(reply) = observed_reply(&s.data, provider, mark) { return Ok(reply); }
+                {
+                if let Some(reply) = observed_reply(&s.data, provider, mark) { return Ok(reply); }
+                if active_turn(&s.data, mark) {
+                    deadline = Instant::now() + INACTIVE_TIMEOUT;
+                }
+            }
+        }
+        if Instant::now() >= deadline {
+            return Err("The engine stopped reporting this turn. Check the original session before retrying.");
         }
         sleep(Duration::from_secs(1)).await;
     }
-    Err("The engine did not confirm a response in time.")
+}
+
+fn active_turn(data: &Transcript, mark: &str) -> bool {
+    matches!(data.status, "working" | "waiting" | "shell")
+        && data.entries.iter().rev().find(|entry| entry["kind"] == "user")
+            .and_then(|entry| entry["text"].as_str()).is_some_and(|text| text.starts_with(mark))
 }
 
 async fn speak(app: &Arc<App>, run: &str, seat: usize, text: &str) -> Result<String, &'static str> {
@@ -540,6 +562,13 @@ mod tests {
             json!({"kind":"assistant","id":"a","text":"result"})
         ];
         assert!(observed_reply(&transcript, Provider::Claude, "[turn A]\n").is_none());
+        transcript.status = "working";
+        assert!(active_turn(&transcript, "[turn A]\n"));
+        assert!(!active_turn(&transcript, "[turn B]\n"));
+        transcript.status = "waiting";
+        assert!(active_turn(&transcript, "[turn A]\n"));
+        transcript.status = "idle";
+        assert!(!active_turn(&transcript, "[turn A]\n"));
         transcript.response_ends.insert("a".into(), true);
         assert_eq!(observed_reply(&transcript, Provider::Claude, "[turn A]\n").as_deref(), Some("result"));
         assert!(observed_reply(&transcript, Provider::Claude, "[turn B]\n").is_none());

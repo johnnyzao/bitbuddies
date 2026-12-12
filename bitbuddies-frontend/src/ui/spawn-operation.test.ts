@@ -23,6 +23,7 @@ describe('host launch workflow', () => {
     const { channel, op } = setup();
     const progress = vi.fn();
     channel.status.mockResolvedValueOnce({ id: 'opaque', status: 'sent' });
+    channel.status.mockResolvedValueOnce({ id: 'opaque', status: 'uncertain' });
     const files = [sample('a.txt'), sample('b.txt')];
     const request = op.begin({ ...draft, files }, progress);
     expect(op.busy).toBe(true);
@@ -30,8 +31,8 @@ describe('host launch workflow', () => {
     expect(await request).toEqual(accepted);
     expect(channel.upload.mock.calls.flat()).toEqual(files);
     expect(channel.open).toHaveBeenCalledExactlyOnceWith('/project', 'Prepare notes', ['ref-a.txt', 'ref-b.txt']);
-    expect(channel.status.mock.calls).toEqual([['opaque'], ['opaque']]);
-    expect(channel.pause.mock.calls).toEqual([[700], [700]]);
+    expect(channel.status.mock.calls).toEqual([['opaque'], ['opaque'], ['opaque']]);
+    expect(channel.pause.mock.calls).toEqual([[700], [700], [700]]);
     expect(progress.mock.calls.flat()).toEqual([{phase:'upload',done:1,total:2},{phase:'upload',done:2,total:2},{phase:'start'}]);
     expect(op.busy).toBe(false);
   });

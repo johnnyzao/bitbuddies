@@ -722,7 +722,7 @@ export interface PermissionDecision {
 }
 
 /** Receipt states. Queue acceptance is distinct from confirmed delivery. */
-export type OutboxStatus = 'queued' | 'sent' | 'delivered' | 'failed';
+export type OutboxStatus = 'queued' | 'sent' | 'delivered' | 'uncertain' | 'failed';
 
 /** The current receipt for a message addressed to an agent. */
 export interface OutboxMessage {

@@ -5,6 +5,21 @@ import { CodexWorkspace } from './codex-workspace';
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('keeps new chat available after a failed turn leaves the office', () => {
+  const workspace = new CodexWorkspace({ store: { snapshot: { agents: [], rooms: [] } } } as unknown as UiContext);
+  const failed = {
+    id: 'existing', project: 'Work', thread: 'thread', status: 'idle' as const, error: 'Interrupted',
+    revision: 3, attachmentIds: [], intervention: null,
+  };
+  workspace.data = { ready: true, root: '/projects', projects: ['Work'], attachments: true, tabs: [failed] };
+  expect(workspace.failedStart('Work')).toBeUndefined();
+  workspace.data.tabs.push({ ...failed, id: 'unstarted', thread: null });
+  expect(workspace.failedStart('Work')?.id).toBe('unstarted');
+  expect(workspace.failedStart('Work', new Set(['unstarted']))).toBeUndefined();
+  expect(workspace.data.tabs.some(tab => tab.id === 'unstarted')).toBe(true);
+  expect(workspace.failedStart('Other')).toBeUndefined();
+});
+
 it('fetches messages only when the selected conversation revision changes', async () => {
   const agent = {
     id: 'agent', kind: 'main', provider: 'codex', status: 'idle', sessionId: 'session', roomId: 'room',

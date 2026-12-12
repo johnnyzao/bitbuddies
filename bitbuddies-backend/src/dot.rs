@@ -794,7 +794,11 @@ mod tests {
         assert_eq!(post(&router, poll, catalog.clone(), peer, "bridge").await.unwrap().status(), StatusCode::OK);
         launch(&app, &link, done, "Team", "Read the roadmap").unwrap();
         let wait = json_body(post(&router, maintenance::PATH, lease.clone(), peer, "").await.unwrap()).await;
-        assert_eq!(wait, json!({"active":1, "saved":true}));
+        assert_eq!(wait, json!({"active":1, "saved":true, "chatActive":false}));
+        for route in ["/api/messages", "/api/spawn", "/api/bitbuddies/codex", "/api/bitbuddies/codex/example/turn"] {
+            assert_eq!(post(&router, route, json!({}), peer, "browser").await.unwrap().status(),
+                StatusCode::SERVICE_UNAVAILABLE, "{route}");
+        }
         assert_eq!(post(&router, maintenance::PATH, other_owner, peer, "").await.unwrap().status(), StatusCode::CONFLICT);
         assert_eq!(launch(&app, &link, refusal, "Team", "Do not run"), Err(maintenance::UNAVAILABLE));
         let delegated = json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
@@ -809,7 +813,7 @@ mod tests {
             "result":{"thread":"b159489a-9c2c-4c4a-af67-371dc8fe3dff","reply":"Saved roadmap result"}});
         assert_eq!(post(&router, ack, result, peer, "bridge").await.unwrap().status(), StatusCode::OK);
         let ready = json_body(post(&router, maintenance::PATH, lease, peer, "").await.unwrap()).await;
-        assert_eq!(ready, json!({"active":0,"saved":true}));
+        assert_eq!(ready, json!({"active":0,"saved":true,"chatActive":false}));
         let released = post(&router, maintenance::PATH, json!({"owner":owner,"release":true}), peer, "").await.unwrap();
         assert_eq!(released.status(), StatusCode::OK);
         launch(&app, &link, interrupted, "Team", "A request that may change files").unwrap();

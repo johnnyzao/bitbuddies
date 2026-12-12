@@ -286,7 +286,9 @@ export class OfficeStore {
       const message = this.pending.get(id);
       return message ? { ...message } : null;
     }
-    const response = await fetch('/api/messages/' + encodeURIComponent(id));
+    const response = await fetch('/api/messages/' + encodeURIComponent(id), {
+      cache: 'no-store', signal: AbortSignal.timeout(5_000),
+    });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(tr('error {0}', [response.status]));
     return (await response.json()) as OutboxMessage;

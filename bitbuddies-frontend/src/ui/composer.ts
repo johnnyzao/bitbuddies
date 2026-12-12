@@ -3,12 +3,17 @@ import { MESSAGE_MAX } from '../../../shared/messages';
 import { tr } from '../../../shared/i18n';
 import type { AgentInfo, Provider } from '../../../shared/types';
 import {
+  antigravityLimitNotice,
   canSend,
   composerMode,
+  exceedsAntigravityLimit,
+  isSettled,
+  messageText,
+  sendStatusText,
   type ComposerMode,
 } from './composer-model';
 import { ComposerFieldBinding, composerKey, fitComposer } from './composer-field';
-import { ComposerOutbox } from './composer-outbox';
+import { ComposerOutbox, type ComposerReceipt } from './composer-outbox';
 import { ChatImages } from './chat-images';
 import { ChatModelControls } from './chat-model-controls';
 import type { UiContext } from './context';
@@ -17,6 +22,7 @@ import { composerControls, composerDictationStatus, mountComposerSurface, type C
 import { access } from '../net/access';
 import { ProjectSkillPicker, type ProjectSkill, type SkillTrigger } from './project-skills';
 import { suggestionKey } from './chat-suggestion';
+import { copyText, h, setHidden, setText } from './dom';
 
 export type { ComposerVariant } from './composer-surface';
 
@@ -33,6 +39,9 @@ export class MessageComposer {
   private agentId = '';
   private mode: ComposerMode = { kind: 'off', text: '' };
   private readonly delivery: ComposerOutbox;
+  private readonly deliveryNotices = h('div', { hidden: true });
+  private readonly lengthNotice = h('p', { class: 'ui-msg__status is-error', role: 'status', hidden: true });
+  private noticeSignature = '';
   /** Box agent tool. */
   private provider: Provider = 'claude';
   private readonly fieldBinding = new ComposerFieldBinding();
@@ -54,14 +63,26 @@ export class MessageComposer {
     private variant: ComposerVariant,
     private opts: ComposerOptions = {},
   ) {
+    const storageKey = `bitbuddies:composer:${variant}`;
     this.delivery = new ComposerOutbox({
       clock: () => Date.now(),
-      later: (delay, run) => { setTimeout(run, delay); },
+      later: (delay, run) => {
+        if (!ctx.signal?.aborted) setTimeout(() => { if (!ctx.signal?.aborted) run(); }, delay);
+      },
       send: (agent, text, images, settings) => ctx.store.sendMessage(agent, text, images, settings, true),
-      state: id => ctx.store.messageStatus(id),
+      state: id => ctx.store.mock || ctx.store.connection === 'open' ? ctx.store.messageStatus(id) : Promise.resolve(undefined),
     }, agent => {
-      if (agent === this.agentId) this.syncButton();
+      if (agent === this.agentId) {
+        this.syncButton();
+        this.showDelivery();
+      }
       ctx.invalidate();
+    }, ctx.store.mock ? undefined : {
+      read: () => sessionStorage.getItem(storageKey),
+      write: snapshot => {
+        if (snapshot === '[]') sessionStorage.removeItem(storageKey);
+        else sessionStorage.setItem(storageKey, snapshot);
+      },
     });
     const dictationStatus = composerDictationStatus();
     const notice = new DictationNotice(dictationStatus);
@@ -75,6 +96,7 @@ export class MessageComposer {
     this.dictate.el.hidden = true;
     this.surface = mountComposerSurface(variant, this.dictate.el, dictationStatus, () => { void this.send(); });
     this.el = this.surface.element;
+    this.surface.row.after(this.lengthNotice, this.deliveryNotices);
     if (opts.chooseModel) {
       this.modelControls = new ChatModelControls('chat', undefined, { signal: ctx.signal });
       this.surface.submit.before(this.modelControls.el);
@@ -104,6 +126,7 @@ export class MessageComposer {
       this.delivery.edit(this.agentId, field.value);
       this.resize();
       this.syncButton();
+      this.showDelivery();
       this.skills?.update();
     });
   }
@@ -127,8 +150,7 @@ export class MessageComposer {
     this.skills?.setProject(available && !store.mock ? recipient?.id : undefined, this.skillTrigger);
     this.syncButton();
     if (available && this.images) this.checkImageInput(draft);
-    const receipt = this.delivery.receipt(draft);
-    this.surface.showReceipt(receipt.status, Date.now(), receipt.provider ?? this.provider);
+    this.showDelivery();
     return this.mode.kind;
   }
 
@@ -180,7 +202,7 @@ export class MessageComposer {
   appendDraft(key: string, text: string): boolean {
     if (key !== this.agentId || this.mode.kind !== 'ready' || this.delivery.busy(key)) return false;
     const draft = [this.box.value.trimEnd(), text].filter(Boolean).join('\n\n');
-    if (!canSend(draft)) return false;
+    if (!canSend(draft, this.provider)) return false;
     this.box.value = draft;
     this.box.setSelectionRange(draft.length, draft.length);
     this.box.dispatchEvent(new Event('input'));
@@ -238,6 +260,7 @@ export class MessageComposer {
       this.delivery.edit(key, box.value);
       this.resize();
       this.syncButton();
+      this.showDelivery();
       box.focus({ preventScroll: true });
       box.setSelectionRange(caret, caret);
     } else {
@@ -253,7 +276,53 @@ export class MessageComposer {
     this.images?.render(this.agentId, ready, ready && !sending, maxBytes);
     const hasImages = this.images?.has(this.agentId);
     const imageOnly = !this.box.value.trim() && hasImages;
-    this.surface.submit.disabled = !ready || this.officeOffline || sending || !!(hasImages && !maxBytes) || !(canSend(this.box.value) || imageOnly);
+    this.surface.submit.disabled = !ready || this.officeOffline || sending || !!(hasImages && !maxBytes)
+      || !(canSend(this.box.value, this.provider) || imageOnly);
+    const overLimit = ready && this.provider === 'antigravity' && exceedsAntigravityLimit(messageText(this.box.value));
+    setText(this.lengthNotice, overLimit ? antigravityLimitNotice() : '');
+    setHidden(this.lengthNotice, !overLimit);
+  }
+
+  private showDelivery(): void {
+    const agent = this.agentId;
+    const now = Date.now();
+    const canRecover = this.mode.kind === 'ready' && !this.box.value && !this.images?.has(agent);
+    const items = this.delivery.receipts(agent).filter(receipt => !receipt.dismissed).map(receipt => ({
+      receipt, text: sendStatusText(receipt.status, now, receipt.provider),
+    })).filter(item => item.text);
+    const signature = JSON.stringify([agent, canRecover, items.map(({ receipt, text }) =>
+      [receipt.status, receipt.preview, !!receipt.text, text])]);
+    if (signature === this.noticeSignature) return;
+    this.noticeSignature = signature;
+    this.deliveryNotices.replaceChildren(...items.map(({ receipt, text }) => this.deliveryNotice(agent, receipt, text, canRecover)));
+    setHidden(this.deliveryNotices, !items.length);
+  }
+
+  private deliveryNotice(agent: string, receipt: ComposerReceipt, text: string, canRecover: boolean): HTMLElement {
+    const { phase } = receipt.status;
+    const failed = phase === 'failed' || phase === 'rejected';
+    const dismissible = isSettled(phase) || phase === 'uncertain';
+    const recoverable = receipt.text && (phase === 'failed' || phase === 'uncertain');
+    const recover = recoverable && h('button', {
+      class: 'ui-btn', type: 'button', text: canRecover ? tr('Recover draft') : tr('Copy'),
+      on: { click: () => {
+        const draft = canRecover && this.delivery.recover(agent, receipt);
+        if (draft) {
+          this.box.value = draft;
+          this.box.dispatchEvent(new Event('input'));
+          this.focus();
+        } else if (receipt.text) {
+          void copyText(receipt.text).then(ok => this.ctx.announce(ok ? tr('Copied.') : tr("Couldn't copy.")));
+        }
+      } },
+    });
+    const dismiss = dismissible && phase !== 'delivered' && h('button', {
+      class: 'ui-btn', type: 'button', text: tr('Dismiss'),
+      on: { click: () => this.delivery.dismiss(agent, receipt) },
+    });
+    return h('div', { class: `ui-msg__status${failed ? ' is-error' : phase === 'delivered' ? ' is-ok' : ''}` },
+      h('span', { role: 'status', text }), receipt.preview ? h('div', { text: receipt.preview }) : null,
+      recover || null, dismiss || null);
   }
 
   private get officeOffline(): boolean {
@@ -282,7 +351,7 @@ export class MessageComposer {
     const agent = this.agentId;
     if (this.images?.has(agent) && !this.imageLimits.get(agent)?.bytes) return;
     const raw = this.box.value;
-    if (canSend(raw) || this.images?.has(agent)) this.clearSuggestion();
+    if (canSend(raw, this.provider) || this.images?.has(agent)) this.clearSuggestion();
     await this.delivery.submit(agent, raw, this.provider, () => {
       if (this.agentId !== agent || this.box.value !== raw) return;
       this.box.value = '';

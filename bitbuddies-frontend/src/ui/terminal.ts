@@ -9,6 +9,8 @@ import { ChatOfficeConnection } from './chat-office-connection';
 import { ChatQuestion, TerminalQuestion, terminalChatQuestion } from './chat-question';
 import './chat-center.css';
 import { attachScrollbar } from './component-motion';
+import { CodexWorkspace } from './codex-workspace';
+import { CodexTurnControls } from './codex-turn-controls';
 import { MessageComposer } from './composer';
 import { ContextRing } from './chat-context';
 import { ChatPreview } from './chat-preview';
@@ -23,6 +25,7 @@ import { PermissionCard } from './permission';
 import { providerOf } from './provider';
 import type { PtyControl } from './pty';
 import { completedReply, markVisibleReply } from './session-reply';
+import { unconfirmedLaunch } from './spawn-operation';
 import { TermActions } from './termactions';
 import { paintThinkingGlyph, syncThinkingPhase } from './terminal-rows';
 import { TermTabs } from './termtabs';
@@ -171,6 +174,8 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private readonly alert: HTMLElement;
   private readonly stream: TranscriptStream;
   private readonly viewport: TranscriptViewport;
+  readonly workspace: CodexWorkspace;
+  private readonly codexControls: CodexTurnControls;
   private readonly question: ChatQuestion;
   private readonly permission?: PermissionCard;
   private readonly officeConnection?: ChatOfficeConnection;
@@ -239,6 +244,8 @@ export class TerminalPanel implements UiComponent, TerminalControl {
         const source = agent ?? (this.target?.type === 'archive' ? this.target.session : undefined);
         return { name: agent?.name ?? tr('Agent'), provider: source && providerOf(source) };
       } : undefined);
+    this.workspace = new CodexWorkspace(ctx);
+    this.codexControls = new CodexTurnControls(ctx, this.workspace, (id, text) => this.composer.appendDraft(id, text));
     this.question = new ChatQuestion(ctx);
     if (this.windowed) {
       this.permission = new PermissionCard(ctx, true);
@@ -421,6 +428,8 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     this.tabs.render(null);
     this.actions?.render(null);
     this.viewport.search.hide(false);
+    if (!this.windowed) this.workspace.track(false, undefined);
+    this.codexControls.render(undefined);
     this.question.render(undefined);
     this.viewport.presentQuestion();
     this.viewport.begin(false);
@@ -453,11 +462,14 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const composer = this.composer.render(live, target.id);
     this.permission?.render(live);
     const permission = this.permission?.visible ? this.permission.el : undefined;
-    const question = permission ? undefined : this.question.render(live);
-    const terminalQuestion = permission || question ? undefined : this.terminalQuestion.render(live);
-    if (!this.suggestionSession() || permission || question || terminalQuestion) this.composer.clearSuggestion();
+    if (!this.windowed) this.workspace.track(false, live);
+    const controls = this.codexControls.render(live);
+    const direct = controls?.decision ? controls.el : undefined;
+    const question = permission || direct ? undefined : this.question.render(live);
+    const terminalQuestion = permission || direct || question ? undefined : this.terminalQuestion.render(live);
+    if (!this.suggestionSession() || permission || direct || question || terminalQuestion) this.composer.clearSuggestion();
     const receipt = this.permission && !this.permission.receipt.hidden ? this.permission.receipt : undefined;
-    this.viewport.presentQuestion(permission ?? (question ? this.question.el : terminalQuestion ?? receipt), question?.questionUseId);
+    this.viewport.presentQuestion(permission ?? direct ?? (question ? this.question.el : terminalQuestion ?? receipt ?? controls?.el), question?.questionUseId);
     const working = live?.status === 'working' && !live.permission && !this.ctx.store.replaying;
     const starting = target.type === 'starting-codex' && !target.launch.error;
     this.viewport.setLiveThinking((working && (this.connection === 'open' || (this.windowed && disconnected))) || (this.windowed && starting),
@@ -469,13 +481,15 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const titleElement = this.windowed ? this.headingTitle : this.caption;
     setText(titleElement, title || tr('Chat center'));
     setTitle(titleElement, title);
-    const status = target.type === 'starting-codex' ? target.launch.error || tr("Starting the {0} session…", [target.launch.engine ?? 'Codex'])
+    const status = target.type === 'starting-codex' ? target.launch.error || (target.launch.uncertain ? unconfirmedLaunch()
+      : tr("Starting the {0} session…", [target.launch.engine ?? 'Codex']))
       : this.connection === 'open' ? tr('Connected') : this.connection === 'failed' ? tr('Connection unavailable') : tr('reconnecting…');
     this.ring.update(live);
     this.monitor.render(live, title, status, target.type === 'archive' ? target.session : undefined);
     if (target.type === 'starting-codex') {
-      setHidden(this.alert, !target.launch.error);
-      if (target.launch.error) setText(this.alertText, target.launch.error);
+      const notice = target.launch.error || (target.launch.uncertain ? unconfirmedLaunch() : '');
+      setHidden(this.alert, !notice);
+      if (notice) setText(this.alertText, notice);
     }
     this.readReply();
   }
@@ -625,7 +639,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const now = this.ctx.now();
     if (target.type === 'starting-codex') {
       const status = { kind: target.launch.error ? 'ended' : 'working', text: target.launch.error ? tr('Connection unavailable')
-        : tr("Starting the {0} session…", [target.launch.engine ?? 'Codex']) } as const;
+        : target.launch.uncertain ? unconfirmedLaunch() : tr("Starting the {0} session…", [target.launch.engine ?? 'Codex']) } as const;
       this.footer.update(status, now);
     } else if (target.type === 'archive') {
       const lastAt = Math.max(target.session.lastAt, this.viewport.latest);

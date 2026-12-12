@@ -5,7 +5,6 @@ use serde_json::{Value, json};
 use std::{path::Path, process::Stdio, time::Duration};
 use tokio::{io::{AsyncBufReadExt, AsyncWriteExt, BufReader}, process::Command};
 
-const TURN: Duration = Duration::from_secs(90);
 const MAX_REPLY: usize = 48_000;
 const CLAUDE_MODELS: &[(&str, &str, &[Effort])] = &[
     ("opus", "Opus", &[Effort::Low, Effort::Medium, Effort::High, Effort::XHigh, Effort::Max]),
@@ -118,7 +117,7 @@ pub(super) async fn execute(bin: Option<&Path>, folder: &Path, work: &Work, repo
         cli.args(["--name", "BitBuddies: Claude image pilot"]);
     }
     let mut active = work.thread.clone();
-    let result = tokio::time::timeout(TURN, async {
+    let result: Result<String, &'static str> = async {
         let mut child = cli.spawn().map_err(|_| "Could not start the Claude image pilot.")?;
         let mut stdin = child.stdin.take().ok_or("Could not send to Claude Code.")?;
         let stdout = child.stdout.take().ok_or("Could not read the Claude Code reply.")?;
@@ -155,11 +154,10 @@ pub(super) async fn execute(bin: Option<&Path>, folder: &Path, work: &Work, repo
             return Err("Claude Code could not complete the image pilot turn.");
         }
         reply.ok_or("Claude Code did not return a reply.")
-    }).await;
+    }.await;
     match result {
-        Ok(Ok(reply)) => ResultData { thread: active, reply: Some(reply), error: None },
-        Ok(Err(error)) => failure(active, error),
-        Err(_) => failure(active, "Claude Code did not respond in time."),
+        Ok(reply) => ResultData { thread: active, reply: Some(reply), error: None },
+        Err(error) => failure(active, error),
     }
 }
 

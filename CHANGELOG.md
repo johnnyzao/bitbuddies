@@ -8,6 +8,16 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+### Corrigido
+
+- No **Centro de chats**, cada mensagem mantém o seu recibo. Podes recuperar o texto de um envio por confirmar sem substituir um rascunho novo. O **Novo chat** acompanha arranques tardios e permite dispensar uma tentativa falhada.
+- As atualizações locais do BitBuddies verificam as sessões e os pedidos em curso antes de substituir o escritório. O Codex volta a comunicar a conversa à ponte, mostra perguntas e aprovações no chat e permite pedir a interrupção de um único turno.
+- O Antigravity valida o tamanho em bytes e rejeita mensagens pendentes quando perde a ligação. O piloto de imagens do Claude deixou de encerrar tarefas aos 90 segundos e o **Centro de Inteligência** continua a acompanhar pedidos ativos além dos 15 minutos.
+
+- O BitBuddies deixou de interromper pedidos do Codex aos 270 segundos. A ponte acompanha cada pedido até ao fim, mesmo durante operações silenciosas.
+- Se a ligação ao escritório falhar quando o Codex termina, a ponte volta a entregar a resposta assim que a ligação recuperar, sem repetir a tarefa.
+- Uma falha numa conversa do Codex já iniciada deixa de bloquear **Novo chat** no mesmo projeto quando o agente sai do escritório.
+
 ## [2.0.0] - 2026-12-12
 
 - A **Central de Projetos** abre no menu do escritório e no Centro de chats. Junta pastas locais e repositórios GitHub em galeria, lista e árvore. Podes criar grupos, personalizar capas, acompanhar o CI e preparar a delegação de uma tarefa ou issue a um agente. A organização e o quadro ficam neste navegador. O acesso ao GitHub é de leitura e o pedido só é enviado quando o confirmares no chat.

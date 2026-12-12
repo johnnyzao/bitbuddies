@@ -5,12 +5,14 @@ use crate::{
     host_files::private_dir,
     host_hooks::home,
     jobs::{self, Whisper},
-    messages::queue_codex,
+    messages::{CODEX_NO_CONFIRMATION, queue_codex},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
+use futures_util::{StreamExt, stream::FuturesUnordered};
 use reqwest::{Client, StatusCode, redirect::Policy};
 use serde_json::{Value, json};
 use std::{
+    collections::HashSet,
     fs::{File, OpenOptions, TryLockError},
     io,
     path::{Path, PathBuf},
@@ -25,6 +27,8 @@ const SMALL_REPLY: usize = 256 * 1024;
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const CONNECTOR_INTERVAL: Duration = Duration::from_secs(10);
 const DISABLED_INTERVAL: Duration = Duration::from_secs(60);
+const RECEIPT_LIMIT: usize = 32;
+const RECEIPT_WINDOW: Duration = Duration::from_secs(600);
 
 #[derive(Clone, Copy)]
 enum Queue {
@@ -47,6 +51,15 @@ struct Lane {
 }
 
 impl Queue {
+    fn parallelism(self) -> Option<usize> {
+        match self {
+            Self::Codex => Some(5),
+            Self::Spawn | Self::Antigravity => Some(4),
+            Self::ClaudeImages => Some(1),
+            _ => None,
+        }
+    }
+
     fn lane(self) -> Lane {
         let (path, query, key, reply_limit, wait) = match self {
             Self::Codex => ("/api/codex/bridge", "", "messages", SMALL_REPLY, false),
@@ -94,7 +107,13 @@ impl Batch {
 impl Claim {
     fn receipt(self, result: Result<Value, &'static str>) -> (bool, Value) {
         let ok = result.is_ok();
-        let mut receipt = result.unwrap_or_else(|error| json!({"error": error}));
+        let mut receipt = result.unwrap_or_else(|error| {
+            if error == CODEX_NO_CONFIRMATION {
+                json!({"error":error,"uncertain":true})
+            } else {
+                json!({"error":error})
+            }
+        });
         receipt["id"] = json!(self.id);
         receipt["ok"] = json!(ok);
         (ok, json!({"results": [receipt]}))
@@ -279,12 +298,12 @@ impl Bridge {
         }
     }
 
-    async fn claim(&self, lane: &Lane) -> Result<Batch, Round> {
+    async fn claim(&self, lane: &Lane, body: Value) -> Result<Batch, Round> {
         let request = self
             .client
             .post(format!("{}{}/poll{}", self.base, lane.path, lane.query));
         let reply = helper_header(request, lane)
-            .json(&json!({}))
+            .json(&body)
             .timeout(Duration::from_secs(if lane.wait { 30 } else { 5 }))
             .send()
             .await
@@ -299,21 +318,46 @@ impl Bridge {
         }
     }
 
-    async fn acknowledge(&self, lane: &Lane, body: Value) -> bool {
+    async fn acknowledge(&self, lane: &Lane, body: &Value) -> Result<StatusCode, reqwest::Error> {
         let query = if lane.query.contains("github=1") { "?github=1" }
             else if lane.query.contains("git=1") { "?git=1" } else { "" };
         let request = self.client.post(format!("{}{}/ack{query}", self.base, lane.path));
         helper_header(request, lane)
-            .json(&body)
+            .json(body)
             .timeout(Duration::from_secs(5))
             .send()
             .await
-            .is_ok_and(|response| response.status().is_success())
+            .map(|response| response.status())
+    }
+
+    async fn retry_receipt(&self, lane: &Lane, receipt: Value, window: Duration) -> bool {
+        let deadline = Instant::now() + window;
+        let mut delay = Duration::from_secs(1);
+        loop {
+            let Ok(result) = tokio::time::timeout_at(deadline, self.acknowledge(lane, &receipt)).await else {
+                return false;
+            };
+            if let Ok(status) = result {
+                if status.is_success() {
+                    return true;
+                }
+                if status.is_client_error()
+                    && !matches!(status, StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_MANY_REQUESTS)
+                {
+                    return false;
+                }
+            }
+            sleep_until((Instant::now() + delay).min(deadline)).await;
+            if Instant::now() >= deadline {
+                return false;
+            }
+            delay = (delay * 2).min(Duration::from_secs(15));
+        }
     }
 
     async fn round(&self, queue: Queue) -> (Round, usize) {
         let lane = queue.lane();
-        let Batch { listed, malformed, claims } = match self.claim(&lane).await {
+        let Batch { listed, malformed, claims } = match self.claim(&lane, json!({})).await {
             Ok(batch) => batch,
             Err(state) => return (state, 0),
         };
@@ -321,8 +365,11 @@ impl Bridge {
         for claim in claims {
             let result = self.execute(queue, &claim.payload).await;
             let (executed, receipt) = claim.receipt(result);
-            // Settle each claim before taking the next one through the host.
-            let acknowledged = self.acknowledge(&lane, receipt).await;
+            let acknowledged = if queue.parallelism().is_some() {
+                self.retry_receipt(&lane, receipt, Duration::from_secs(20)).await
+            } else {
+                self.acknowledge(&lane, &receipt).await.is_ok_and(|status| status.is_success())
+            };
             complete &= executed && acknowledged;
         }
         let state = if complete { Round::Complete } else { Round::Failed };
@@ -330,6 +377,9 @@ impl Bridge {
     }
 
     async fn listen(&self, queue: Queue) {
+        if let Some(parallelism) = queue.parallelism() {
+            return self.listen_claims(queue, parallelism).await;
+        }
         let name = queue.lane().key;
         let schedule = PollSchedule::for_queue(queue);
         let mut previous = None;
@@ -337,16 +387,68 @@ impl Bridge {
             let started = Instant::now();
             let (round, _) = self.round(queue).await;
             if previous != Some(round) {
-                let label = match round {
-                    Round::Complete => "enabled",
-                    Round::Disabled => "inactive on server",
-                    Round::Offline => "server unavailable",
-                    Round::Failed => "could not process requests",
-                };
-                eprintln!("[{name}] {label}");
+                report_round(name, round);
                 previous = Some(round);
             }
             sleep_until(schedule.next_start(started, round)).await;
+        }
+    }
+
+    async fn listen_claims(&self, queue: Queue, parallelism: usize) {
+        let lane = queue.lane();
+        let mut work = FuturesUnordered::new();
+        let mut receipts = FuturesUnordered::new();
+        let mut active = HashSet::new();
+        let mut next = Instant::now();
+        let schedule = PollSchedule::for_queue(queue);
+        let mut previous = None;
+        // An empty ACK only refreshes presence when all execution slots are occupied.
+        loop {
+            tokio::select! {
+                _ = sleep_until(next) => {
+                    let started = Instant::now();
+                    let room = parallelism.saturating_sub(work.len());
+                    let round = if room == 0 || receipts.len() >= RECEIPT_LIMIT {
+                        let heartbeat = json!({"results":[],"nativeImages":matches!(queue, Queue::Antigravity),"active":active});
+                        match self.acknowledge(&lane, &heartbeat).await {
+                            Ok(status) if status.is_success() => Round::Complete,
+                            Ok(StatusCode::FORBIDDEN | StatusCode::NOT_FOUND) => Round::Disabled,
+                            Ok(_) => Round::Failed,
+                            Err(_) => Round::Offline,
+                        }
+                    } else {
+                        match self.claim(&lane, json!({"limit":room,"active":active})).await {
+                            Ok(batch) => {
+                                for claim in batch.claims {
+                                    active.insert(claim.id.clone());
+                                    work.push(async move {
+                                        let result = self.execute(queue, &claim.payload).await;
+                                        let id = claim.id.clone();
+                                        (id, claim.receipt(result).1)
+                                    });
+                                }
+                                if batch.malformed { Round::Failed } else { Round::Complete }
+                            }
+                            Err(round) => round,
+                        }
+                    };
+                    if previous != Some(round) {
+                        report_round(lane.key, round);
+                        previous = Some(round);
+                    }
+                    next = schedule.next_start(started, round);
+                }
+                Some((id, receipt)) = work.next() => {
+                    let lane = &lane;
+                    receipts.push(async move { (id, self.retry_receipt(lane, receipt, RECEIPT_WINDOW).await) });
+                }
+                Some((id, delivered)) = receipts.next() => {
+                    active.remove(&id);
+                    if !delivered {
+                        eprintln!("[{}] could not confirm a request", lane.key);
+                    }
+                }
+            }
         }
     }
 
@@ -374,6 +476,8 @@ impl Bridge {
         }
         let mut processes = self.codex_processes.lock().expect("bridge processes").clone();
         let mut generation = String::new();
+        let (office, _) = watch::channel(());
+        let mut active = Vec::<(String, tokio::task::JoinHandle<()>)>::new();
         let bridge_id = crate::office::unique_id();
         let prefix = format!("{}/api/host/bitbuddies-codex", self.base);
         let mut team_roster = crate::team::host_codex_roster();
@@ -383,12 +487,14 @@ impl Bridge {
                 team_roster = crate::team::host_codex_roster();
                 team_checked = std::time::Instant::now();
             }
+            active.retain(|(_, task)| !task.is_finished());
+            let running: Vec<_> = active.iter().map(|(id, _)| id).collect();
             let (projects, github_origins) = catalog.borrow().clone().unwrap_or_default();
             if let Ok(response) = self
                 .client
                 .post(format!("{prefix}/poll"))
                 .header(BRIDGE_HEADER, &bridge_id)
-                .json(&json!({"projects":projects,"githubOrigins":github_origins,"githubCli":crate::github::project_hub::gh_enabled(),"attachments":true,"nativeImages":true,"skills":true,"bankedResets":true,"effort":true,
+                .json(&json!({"active":running,"started":processes.active_threads(),"interrupt":true,"projects":projects,"githubOrigins":github_origins,"githubCli":crate::github::project_hub::gh_enabled(),"attachments":true,"nativeImages":true,"skills":true,"bankedResets":true,"effort":true,
                     "team":true,"teamRoster":team_roster,
                     "claudeImagePilot":crate::codex_workspace::claude_pilot::available(self.claude.as_deref())}))
                 .timeout(Duration::from_secs(5))
@@ -407,6 +513,12 @@ impl Bridge {
                     processes = std::sync::Arc::default();
                     *self.codex_processes.lock().expect("bridge processes") = processes.clone();
                     generation = id.to_owned();
+                    office.send_replace(());
+                }
+                if let Some(requests) = payload["interrupts"].as_array() {
+                    for work in requests.iter().filter_map(Value::as_str) {
+                        processes.interrupt(work);
+                    }
                 }
                 let requests = serde_json::from_value::<Vec<skills::CatalogRequest>>(
                     payload["skillRequests"].take(),
@@ -488,23 +600,13 @@ impl Bridge {
                     let id = bridge_id.clone();
                     let bin = bin.clone();
                     let claude = self.claude.clone();
-                    tokio::spawn(async move {
+                    let work_id = work.id.clone();
+                    let current_office = office.subscribe();
+                    let task = tokio::spawn(async move {
                         let completed = processes.execute(Some(&bin), claude.as_deref(), work, reporter).await;
-                        for _ in 0..3 {
-                            if client
-                                .post(&ack)
-                                .header(BRIDGE_HEADER, &id)
-                                .json(&completed)
-                                .timeout(Duration::from_secs(5))
-                                .send()
-                                .await
-                                .is_ok_and(|response| response.status().is_success())
-                            {
-                                break;
-                            }
-                            tokio::time::sleep(Duration::from_secs(1)).await;
-                        }
+                        deliver_completion(&client, &ack, &id, &completed, current_office).await;
                     });
+                    active.push((work_id, task));
                 }
             }
             tokio::time::sleep(Duration::from_millis(750)).await;
@@ -624,6 +726,52 @@ fn helper_header(request: reqwest::RequestBuilder, lane: &Lane) -> reqwest::Requ
     else if lane.query.contains("github=1") { request.header(crate::codex_workspace::BRIDGE_HEADER, "project-hub") }
     else if lane.query.contains("git=1") { request.header(crate::codex_workspace::BRIDGE_HEADER, "project-git") }
     else { request }
+}
+
+fn report_round(name: &str, round: Round) {
+    let label = match round {
+        Round::Complete => "enabled",
+        Round::Disabled => "inactive on server",
+        Round::Offline => "server unavailable",
+        Round::Failed => "could not process requests",
+    };
+    eprintln!("[{name}] {label}");
+}
+
+// A transient outage must not turn a finished request into a lost one. Only retry
+// the idempotent receipt, never the turn, and only for the office that issued it.
+async fn deliver_completion(
+    client: &Client,
+    endpoint: &str,
+    bridge: &str,
+    completion: &crate::codex_workspace::Completion,
+    mut office: watch::Receiver<()>,
+) {
+    let mut delay = Duration::from_secs(1);
+    loop {
+        tokio::select! {
+            biased;
+            _ = office.changed() => return,
+            result = client.post(endpoint)
+                .header(crate::codex_workspace::BRIDGE_HEADER, bridge)
+                .json(completion)
+                .timeout(Duration::from_secs(5))
+                .send() => {
+                if let Ok(response) = result {
+                    let status = response.status();
+                    if status.is_success() || (status.is_client_error()
+                        && !matches!(status, StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_MANY_REQUESTS)) {
+                        return;
+                    }
+                }
+            }
+        }
+        tokio::select! {
+            _ = office.changed() => return,
+            _ = tokio::time::sleep(delay) => {}
+        }
+        delay = (delay * 2).min(Duration::from_secs(15));
+    }
 }
 
 async fn read_reply(mut reply: reqwest::Response, limit: usize) -> Option<Value> {
@@ -844,6 +992,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn completion_survives_three_failed_deliveries_but_never_crosses_offices() {
+        use axum::{Json, Router, routing::post};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let count = attempts.clone();
+        let receipt = json!({"tab":"tab","id":"request","result":{"thread":"thread","reply":"Done"}});
+        let completion = serde_json::from_value(receipt.clone()).unwrap();
+        let app = Router::new().route("/ack", post(move |Json(body): Json<Value>| {
+            assert_eq!(body["id"], receipt["id"]);
+            assert_eq!(body["result"]["reply"], receipt["result"]["reply"]);
+            let attempt = count.fetch_add(1, Ordering::SeqCst);
+            async move { if attempt < 3 { StatusCode::SERVICE_UNAVAILABLE } else { StatusCode::OK } }
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/ack", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let client = Client::builder().no_proxy().build().unwrap();
+        let (office, current) = watch::channel(());
+        let delivered = tokio::time::timeout(Duration::from_secs(15),
+            deliver_completion(&client, &endpoint, "bridge", &completion, current)).await;
+        let old = office.subscribe();
+        office.send_replace(());
+        deliver_completion(&client, &endpoint, "bridge", &completion, old).await;
+        server.abort();
+        delivered.unwrap();
+        assert_eq!(attempts.load(Ordering::SeqCst), 4);
+    }
+
+    #[tokio::test]
     async fn file_lane_settles_successes_and_refusals_in_order() {
         use axum::{Json, Router, routing::post};
         use std::sync::{Arc, Mutex};
@@ -899,6 +1077,72 @@ mod tests {
         assert_eq!(receipts[1]["results"][0]["ok"], false);
         assert!(receipts[1]["results"][0]["error"].is_string());
         assert_eq!(receipts[2]["results"][0], json!({"id":"final","ok":true,"data":data}));
+    }
+
+    #[tokio::test]
+    async fn codex_lane_keeps_checking_out_work_while_retrying_the_original_receipt() {
+        use axum::{Json, Router, routing::post};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::sync::Notify;
+
+        let polls = Arc::new(AtomicUsize::new(0));
+        let first = Arc::new(AtomicUsize::new(0));
+        let second = Arc::new(AtomicUsize::new(0));
+        let done = Arc::new(Notify::new());
+        let (seen_first, seen_second, saw_done) = (first.clone(), second.clone(), done.clone());
+        let app = Router::new()
+            .route("/api/codex/bridge/poll", post(move || {
+                let job = match polls.fetch_add(1, Ordering::SeqCst) {
+                    0 => json!([{"id":"first"}]),
+                    1 => json!([{"id":"second"}]),
+                    _ => json!([]),
+                };
+                async move { Json(json!({"messages":job})) }
+            }))
+            .route("/api/codex/bridge/ack", post(move |Json(body): Json<Value>| {
+                let (first, second, done) = (seen_first.clone(), seen_second.clone(), saw_done.clone());
+                async move {
+                    let receipt = &body["results"][0];
+                    let id = receipt["id"].as_str().unwrap();
+                    assert_eq!(*receipt, json!({"id":id,"ok":false,"error":"Codex unavailable"}));
+                    if id == "second" {
+                        second.fetch_add(1, Ordering::SeqCst);
+                    } else {
+                        first.fetch_add(1, Ordering::SeqCst);
+                        if second.load(Ordering::SeqCst) == 0 {
+                            return StatusCode::SERVICE_UNAVAILABLE;
+                        }
+                        done.notify_one();
+                    }
+                    StatusCode::OK
+                }
+            }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let bridge = Bridge {
+            client: Client::builder().no_proxy().build().unwrap(),
+            base: format!("http://{}", listener.local_addr().unwrap()),
+            codex: None,
+            codex_processes: Default::default(),
+            claude: None,
+            antigravity: None,
+            whisper: None,
+            codex_profiles: vec![],
+            claude_profiles: vec![],
+            attachments: PathBuf::new(),
+            audio_temp: PathBuf::new(),
+            delivery_roots: vec![],
+        };
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let observed = tokio::time::timeout(Duration::from_secs(8), async {
+            tokio::select! {
+                _ = bridge.listen(Queue::Codex) => unreachable!(),
+                _ = done.notified() => {}
+            }
+        }).await;
+        server.abort();
+        observed.unwrap();
+        assert!(first.load(Ordering::SeqCst) >= 2);
+        assert_eq!(second.load(Ordering::SeqCst), 1);
     }
 
     #[test]

@@ -33,7 +33,12 @@ export interface CodexTab {
   messages: CodexMessage[];
   status: 'idle' | 'queued' | 'working' | 'waiting' | 'closing';
   error: string | null;
-  intervention: { id: string; title: string; detail: string; questions: Question[] } | null;
+  workId?: string;
+  startedAt?: number;
+  interrupted?: { state: string; running: [string, number] | null; queued: string[] } | null;
+  interruptPending?: boolean;
+  canInterrupt?: boolean;
+  intervention: { expiresAt?: number; id: string; title: string; detail: string; questions: Question[] } | null;
 }
 
 interface CodexTabSummary extends Omit<CodexTab, 'messages'> {
@@ -69,7 +74,7 @@ export function conversationFileLink(tab: string, message: string, path: string)
   return `${endpoint}/${encodeURIComponent(tab)}/files/${encodeURIComponent(message)}/${encodeURIComponent(path)}/view`;
 }
 
-export function tabAction(id: string, action: 'turn' | 'close' | 'decision'): string {
+export function tabAction(id: string, action: 'turn' | 'close' | 'decision' | 'interrupt'): string {
   return `/${encodeURIComponent(id)}/${action}`;
 }
 
@@ -146,6 +151,18 @@ export class CodexWorkspace {
 
   private summaryFor(agent: AgentInfo): CodexTabSummary | undefined {
     return this.data?.tabs.find(tab => tab.thread === agent.sessionId && this.agentFor(tab)?.id === agent.id);
+  }
+
+  failedStart(project: string, dismissed?: ReadonlySet<string>): CodexTabSummary | undefined {
+    // A turn can fail after launch. Its thread still belongs to the conversation,
+    // even when the agent is no longer visible in the office.
+    return this.data?.tabs.find(tab => !tab.claudeImagePilot && tab.project === project &&
+      tab.status === 'idle' && !!tab.error && !tab.thread && !dismissed?.has(tab.id));
+  }
+
+  async initialPrompt(id: string): Promise<string | undefined> {
+    const { messages } = await request<Conversation>(`/${encodeURIComponent(id)}/conversation`);
+    return messages.find(message => message.role === 'user')?.text;
   }
 
   async skills(project: string): Promise<ProjectSkill[]> {

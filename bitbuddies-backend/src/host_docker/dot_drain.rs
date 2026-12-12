@@ -120,12 +120,26 @@ impl Drain {
         self.request(PATH, Some(json!({"owner": self.owner}))).await
     }
 
+    async fn check_legacy_chats(&self) -> io::Result<()> {
+        let (status, office) = self.request("/api/snapshot", None).await?;
+        if status != 200 || !office["agents"].is_array() || crate::dot::maintenance::busy_snapshot(&office) {
+            return Err(error("Cannot confirm the office is idle. Update deferred."));
+        }
+        let (status, overview) = self.request("/api/bitbuddies/codex/overview", None).await?;
+        if status != 200 || !overview["tabs"].as_array().is_some_and(|tabs|
+            tabs.iter().all(|tab| matches!(tab["status"].as_str(), Some("idle" | "failed")))) {
+            return Err(error("Cannot confirm chat sessions are idle. Update deferred."));
+        }
+        Ok(())
+    }
+
     async fn wait(&self, wait: Duration) -> io::Result<bool> {
         let deadline = Instant::now() + wait;
         let mut announced = false;
         loop {
             let (status, data) = self.state().await?;
             if status == 404 && !announced {
+                self.check_legacy_chats().await?;
                 // First upgrade from a version that had no admission gate.
                 let (status, reading) = self.request("/api/dot", None).await?;
                 let safe = status == 404
@@ -159,7 +173,11 @@ impl Drain {
                     "Could not confirm Dot requests are safe. Update deferred.",
                 ));
             }
+            if data["chatActive"] == true {
+                return Err(error("Chat sessions are still active. Update deferred. BitBuddies is still running."));
+            }
             if data["active"] == 0 && data["saved"] == true {
+                if data["chatActive"] != false { self.check_legacy_chats().await?; }
                 return Ok(true);
             }
             if !announced {

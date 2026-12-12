@@ -34,7 +34,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{collections::HashSet, path::PathBuf, sync::Arc, time::Duration};
 use tokio::sync::Notify;
 
 pub struct Jobs {
@@ -63,6 +63,29 @@ impl Default for Jobs {
 }
 
 impl Jobs {
+    pub(crate) fn has_pending(&self) -> bool {
+        let at = now();
+        self.starts.has_pending(at) || self.antigravity.has_pending(at) || self.claude_images.has_pending(at)
+    }
+
+    pub(crate) fn render_message_handoff(&mut self, id: &str, value: &mut Value, at: u64) {
+        let handoff = self.antigravity.read(id, at).or_else(|| self.claude_images.read(id, at));
+        match handoff.map(|(_, view)| view) {
+            Some(View::Queued) => value["status"] = json!("queued"),
+            Some(View::Sent) => value["status"] = json!("sent"),
+            Some(View::Uncertain) => value["status"] = json!("uncertain"),
+            Some(View::Finished(Err(error))) => {
+                value["status"] = json!("failed");
+                value["error"] = json!(error);
+                return;
+            }
+            _ => return,
+        }
+        if let Some(fields) = value.as_object_mut() {
+            fields.remove("error");
+        }
+    }
+
     pub(crate) fn claude_stage_ready(&self, config: &crate::config::Config, at: u64) -> bool {
         if config.docker {
             self.claude_images.host_ready(at)
@@ -117,7 +140,7 @@ impl Jobs {
         if let Some(settings) = settings {
             job["settings"] = json!(settings);
         }
-        self.antigravity.start(id, String::new(), Some(job), at);
+        self.antigravity.start(id, session.to_owned(), Some(job), at);
         true
     }
 }
@@ -569,6 +592,7 @@ fn render<R>(
     let status = match job {
         View::Queued => "queued",
         View::Sent => "sent",
+        View::Uncertain => "uncertain",
         View::Finished(Ok(result)) => {
             if let Value::Object(extra) = fields(result) {
                 value
@@ -637,6 +661,7 @@ pub async fn host_poll(
     Path(kind): Path<String>,
     Query(query): Query<BridgeQuery>,
     headers: HeaderMap,
+    body: Option<Json<Value>>,
 ) -> ApiResult {
     let limit = query.limit.unwrap_or(usize::MAX).max(1);
     let channel = Channel::select(&state, &kind)?;
@@ -679,12 +704,19 @@ pub async fn host_poll(
             Ok(Json(json!({"dictations":dictations})))
         }
         Channel::Antigravity => {
-            let mut mailbox = state.jobs.lock().expect("jobs lock");
             let at = now();
-            if query.native_images.as_deref() == Some("1") {
-                mailbox.antigravity_images_at = Some(at);
-            }
-            let batch = mailbox.antigravity.checkout(at, limit.min(1));
+            let active = body.as_ref().map_or_else(HashSet::new, |Json(value)| active_claims(value));
+            let batch = {
+                let mut mailbox = state.jobs.lock().expect("jobs lock");
+                if query.native_images.as_deref() == Some("1") {
+                    mailbox.antigravity_images_at = Some(at);
+                }
+                mailbox.antigravity.report_active(&active, at);
+                mailbox.antigravity.checkout_ordered(at, limit.min(1), |id, session| {
+                    id.starts_with("m-").then(|| session.clone())
+                })
+            };
+            crate::messages::report_active(&state, &active, at);
             let jobs: Vec<_> = batch.into_iter().map(|(_, job)| job).collect();
             Ok(Json(json!({"jobs":jobs})))
         }
@@ -709,6 +741,13 @@ fn host_result<T>(result: &Value, parse: impl FnOnce(&Value) -> Option<T>) -> Re
     }
 }
 
+fn active_claims(body: &Value) -> HashSet<&str> {
+    body["active"].as_array().into_iter().flatten().take(64)
+        .filter_map(Value::as_str)
+        .filter(|id| id.len() <= 128)
+        .collect()
+}
+
 pub async fn host_ack(
     State(state): State<Arc<App>>,
     Path(kind): Path<String>,
@@ -721,14 +760,22 @@ pub async fn host_ack(
     let mut staged = Vec::new();
     let mut jobs = state.jobs.lock().expect("jobs lock");
     let at = now();
+    let results = body["results"].as_array().ok_or_else(bad_input)?;
+    let active = if matches!(channel, Channel::Antigravity) { active_claims(&body) } else { HashSet::new() };
     match channel {
         Channel::Spawn => jobs.starts.acknowledge(at),
         Channel::Dictation => jobs.recordings.acknowledge(at),
-        Channel::Antigravity => jobs.antigravity.acknowledge(at),
+        Channel::Antigravity => {
+            jobs.antigravity.report_active(&active, at);
+            jobs.antigravity.acknowledge(at);
+            if body["nativeImages"] == true {
+                jobs.antigravity_images_at = Some(at);
+            }
+        }
         Channel::ClaudeImages => jobs.claude_images.acknowledge(at),
     }
-    for result in body["results"].as_array().into_iter().flatten().take(16) {
-        let Some(id) = result["id"].as_str() else {
+    for result in results.iter().take(16) {
+        let Some(id) = result["id"].as_str().filter(|_| result["ok"].is_boolean()) else {
             continue;
         };
         match channel {
@@ -766,10 +813,10 @@ pub async fn host_ack(
                     let session = reply["session"].as_str().filter(|id| id.len() <= 128);
                     Some(json!({"session":session}))
                 });
-                if id.starts_with("m-") {
-                    settled.push((id.to_owned(), outcome.clone().map(|_| ())));
+                let message_outcome = outcome.as_ref().map(|_| ()).map_err(|error| error.clone());
+                if jobs.antigravity.finish(id, outcome, true, at) && id.starts_with("m-") {
+                    settled.push((id.to_owned(), message_outcome));
                 }
-                jobs.antigravity.finish(id, outcome, true, at);
             }
             Channel::ClaudeImages => {
                 if !jobs.claude_images.checked_out(id) { continue; }
@@ -808,6 +855,7 @@ pub async fn host_ack(
         }
     }
     drop(jobs);
+    crate::messages::report_active(&state, &active, at);
     for (id, paths) in staged {
         crate::messages::release_staged_claude(&state, &id, paths);
     }

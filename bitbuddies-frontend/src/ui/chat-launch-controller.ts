@@ -5,27 +5,37 @@ import type { AgentInfo } from '../../../shared/types';
 import { access } from '../net/access';
 import { ChatLaunchView } from './chat-launch';
 import { ChatModelControls } from './chat-model-controls';
-import { projectFolder, ROOT_PROJECT, tabAction, type CodexWorkspace } from './codex-workspace';
+import { projectFolder, ROOT_PROJECT, type CodexWorkspace } from './codex-workspace';
+import { antigravityLimitNotice, exceedsAntigravityLimit } from './composer-model';
 import type { StartingCodexChat, UiContext } from './context';
-import { h, setHidden, setText } from './dom';
+import { copyText, h, setHidden, setText } from './dom';
 import { ProjectComposer, type Attachment } from './project-composer';
 import { projectPathKey } from './project-icons';
-import { antigravityRequest, spawnRequest, type AntigravityReply, type HostLaunchReply } from './spawn-operation';
+import { antigravityRequest, hostLaunchPending, spawnRequest, unconfirmedLaunch, type AntigravityReply, type HostLaunchReply } from './spawn-operation';
 import './project-center.css';
 
 const storageKey = 'bitbuddies.project-center.recent';
 const engineKey = 'bitbuddies.project-center.engine';
+const launchesKey = 'bitbuddies.chat-launches';
 
 type Engine = 'codex' | 'claude' | 'antigravity';
 const ENGINES: readonly Engine[] = ['codex', 'claude', 'antigravity'];
 const ENGINE_NAME: Record<Engine, string> = { codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity' };
 
-/** A Claude Code session started in the background, until it shows up in the office. */
-/** A background session that is starting: Claude Code is found by folder, Antigravity by its agent id. */
-interface ClaudeLaunch { project: string; path: string; since: number; reveal: boolean; agentId?: string; jobId?: string }
-const CLAUDE_REVEAL_MS = 120_000;
-const CODEX_REVEAL_MS = 45_000;
-interface CodexLaunch { chat: StartingCodexChat; reveal: boolean; opened: boolean; seen: boolean }
+interface HostLaunch {
+  project: string;
+  path: string;
+  engine: Exclude<Engine, 'codex'>;
+  since: number;
+  text: string;
+  reveal: boolean;
+  detached?: boolean;
+  reply: HostLaunchReply & Partial<AntigravityReply>;
+}
+const HOST_CONFIRMATION_MS = 90_000;
+const CODEX_CONFIRMATION_MS = 45_000;
+interface CodexLaunch { project: string; chat: StartingCodexChat; reveal: boolean; opened: boolean; detached?: boolean }
+interface FailedLaunch { id: string; project: string; engine: Engine; text?: string; error: string }
 
 function storedEngines(): Record<string, Engine> {
   try {
@@ -53,15 +63,19 @@ export class ChatLaunchController {
   private feedbackText = h('span');
   private feedbackSpinner = h('span', { class: 'bb-loading-spinner', attrs: { 'aria-hidden': 'true' }, hidden: true });
   private feedback = h('p', { class: 'cp-feedback', role: 'status', hidden: true }, this.feedbackSpinner, this.feedbackText);
-  private cleanup = button(tr("Close session"), () => void this.closeFailed(), 'cp-quiet-button cp-close-failed');
+  private recover = button(tr('Recover draft'), () => void this.recoverFailed());
+  private dismiss = button(tr('Dismiss'), () => this.dismissFailed());
+  private actions = h('div', { class: 'cp-close-failed', hidden: true }, this.recover, this.dismiss);
   private engines = storedEngines();
-  private claudeLaunch: ClaudeLaunch | undefined;
-  private claudeStarting = false;
+  private hostLaunches = new Map<string, HostLaunch>();
+  private hostStarting = false;
   private composer: ProjectComposer;
   private recent = storedRecents();
   private project = '';
   private problem = '';
   private launches = new Map<string, CodexLaunch>();
+  private failures: FailedLaunch[] = [];
+  private dismissed = new Set<string>();
   private readonly chat: ChatLaunchView;
   private readonly chatModel: ChatModelControls;
   private preferredChatRoom = '';
@@ -80,7 +94,7 @@ export class ChatLaunchController {
   ) {
     this.composer = new ProjectComposer(
       'cp-message',
-      (project, text, attachments, skills) => this.start(project, text, attachments, skills),
+      (project, text, attachments, skills) => this.sendRequest(project, text, attachments, skills),
       project => workspace.skills(project),
       workspace.images,
     );
@@ -90,14 +104,18 @@ export class ChatLaunchController {
         ? this.workspace.antigravityModels()
         : this.workspace.effort(key.slice('codex:'.length)), { mode: 'launch', signal: ctx.signal });
     this.composer.mountChatOptions(this.chatModel.el);
-    this.chat = new ChatLaunchView(this.ctx, this.composer.el, this.feedback, this.cleanup,
+    this.chat = new ChatLaunchView(this.ctx, this.composer.el, this.feedback, this.actions,
       project => this.selectProject(project), engine => this.chooseEngine(engine), openOffice, openSessions);
     this.el = this.chat.el;
+    if (!ctx.store.mock) {
+      this.composer.keepDraftsInSession('bitbuddies.new-chat-drafts');
+      this.restoreLaunches();
+    }
   }
 
   private recess(): void {
     for (const launch of this.launches.values()) launch.reveal = false;
-    if (this.claudeLaunch) this.claudeLaunch.reveal = false;
+    for (const launch of this.hostLaunches.values()) launch.reveal = false;
     this.chatModel.dismiss();
     this.composer.close();
     setHidden(this.el, true);
@@ -124,11 +142,11 @@ export class ChatLaunchController {
     const selection = this.ctx.selection();
     this.workspace.track(this.active || this.launches.size > 0, selection?.type === 'agent' ? this.ctx.agent(selection.id) : undefined);
     if (this.workspace.available() && this.revealCodex()) return;
+    if (this.workspace.available() && this.revealHost()) return;
     if (!this.active) return;
     const data = this.workspace.data;
     const mock = this.ctx.store.mock;
     const projects = mock ? (this.ctx.store.snapshot?.rooms.map(room => room.name) ?? []) : (data?.projects ?? []);
-    if (this.revealClaude()) return;
 
     if (this.taskDraft && data && !this.project && (data.root || projects.length)) {
       const draft = this.taskDraft;
@@ -151,38 +169,33 @@ export class ChatLaunchController {
     }
     const project = projects.includes(this.project) || (this.project === ROOT_PROJECT && this.rootAvailable()) ? this.project : '';
     const engine = this.engineFor(project);
-    const launch = this.launches.get(project);
-    const starting = launch && data?.tabs.find(tab => tab.id === launch.chat.id);
-    const codexPending = !!launch && starting?.status !== 'idle';
-    const claudePending = this.claudeStarting || this.claudeLaunch?.project === project || (!!launch?.chat.engine && codexPending);
+    const launch = this.codexLaunch(project, engine);
+    const host = this.hostLaunch(project, engine);
     const codex = engine === 'codex';
-    const pending = codex ? codexPending : claudePending;
-    const failed = codex
-      ? data?.tabs.find(tab => !tab.claudeImagePilot && tab.project === project && tab.status === 'idle' && !!tab.error && !this.workspace.agentFor(tab))
-      : undefined;
-    const codexError = failed?.error === 'This reasoning level is no longer available for the Codex model.'
-      ? tr("This reasoning level is no longer available for the Codex model.")
-      : failed?.error === 'Could not load Codex reasoning levels.' ? tr("Could not load Codex reasoning levels.") : failed?.error;
+    const pending = !!(launch || host);
+    const uncertain = launch?.chat.uncertain || (host && (host.reply.status === 'uncertain' || Date.now() - host.since >= HOST_CONFIRMATION_MS));
+    const failed = !pending && this.failed(project, engine);
     const reason = (!this.workspace.available() ? tr('Starting new chats requires owner access to the office.') : '') ||
-      this.problem || (this.connected ? this.workspace.refreshError : '') || codexError ||
-      (pending ? tr("Starting the {0} session…", [ENGINE_NAME[engine]]) :
+      (uncertain ? unconfirmedLaunch() : '') || this.problem || (this.connected ? this.workspace.refreshError : '') ||
+      (failed ? failed.error : '') || (pending ? tr("Starting the {0} session…", [ENGINE_NAME[engine]]) :
         project && data && !this.engineAvailable(engine) ? tr("{0} is not available on the office computer yet.", [ENGINE_NAME[engine]]) : '');
     setText(this.feedbackText, reason);
-    setHidden(this.feedbackSpinner, !pending || !!(this.problem || this.workspace.refreshError || failed?.error));
+    setHidden(this.feedbackSpinner, !pending || !!(this.problem || this.workspace.refreshError));
     setHidden(this.feedback, !reason);
-    setHidden(this.cleanup, !failed);
-    this.cleanup.disabled = !this.workspace.ready || this.workspace.busy;
-    const busy = codex ? this.workspace.busy : this.claudeStarting;
+    setHidden(this.actions, !failed && !uncertain);
+    setHidden(this.recover, !failed || failed.text === '');
+    const busy = this.workspace.busy || this.hostStarting;
     const modelsAvailable = codex && !mock && data?.effort === true && this.workspace.ready;
     const antigravityAvailable = engine === 'antigravity' && !mock && this.engineAvailable('antigravity');
     this.chatModel.syncKey(engine, project && (modelsAvailable || antigravityAvailable || (engine === 'claude' && !!data?.claudeModels?.length))
       ? `${engine}:${project}` : undefined);
     const options = (this.rootAvailable() ? [ROOT_PROJECT, ...projects] : projects).map(value => ({ value, label: this.projectLabel(value) }));
-    this.chat.render(options, project, engine, option => this.engineAvailable(option), busy || pending);
+    this.chat.render(options, project, engine, option => this.engineAvailable(option), busy);
     this.composer.render(project && !mock ? {
       key: project, first: true, name: ENGINE_NAME[engine], pending: busy || pending,
-      enabled: this.connected && this.engineAvailable(engine) && !busy && !pending && !failed,
-      keepDraftEditable: !this.connected && !busy && !pending,
+      enabled: this.connected && this.engineAvailable(engine) && !busy && !pending,
+      keepDraftEditable: !busy,
+      antigravity: engine === 'antigravity',
       attachments: codex ? data?.attachments === true : engine === 'claude' && data?.claudeImages === true,
       nativeImageLimit: engine === 'claude' && data?.claudeImages ? 64 * 1024 * 1024 : undefined,
       skillProject: codex ? project : undefined,
@@ -206,6 +219,8 @@ export class ChatLaunchController {
 
   private chooseEngine(engine: Engine): void {
     if (!this.project) return;
+    for (const launch of this.launches.values()) launch.reveal = false;
+    for (const launch of this.hostLaunches.values()) launch.reveal = false;
     this.engines[this.project] = engine;
     try { localStorage.setItem(engineKey, JSON.stringify(this.engines)); } catch { /* storage can be disabled */ }
     this.problem = '';
@@ -216,66 +231,88 @@ export class ChatLaunchController {
   /** Opens a background conversation once its agent reaches the office. */
   private revealCodex(): boolean {
     const data = this.workspace.data;
-    for (const [project, launch] of this.launches) {
-      const { chat } = launch;
+    for (const [id, launch] of this.launches) {
+      const { chat, project } = launch;
       const tab = data?.tabs.find(tab => tab.id === chat.id);
-      if (tab) launch.seen = true;
       const agent = tab && this.workspace.agentFor(tab);
       if (agent) {
-        this.linkTask(project, agent.id);
-        this.launches.delete(project);
+        this.linkTask(id, agent.id);
+        this.launches.delete(id);
+        this.saveLaunches();
         if (launch.opened) {
           if (!this.ctx.terminals?.finishStartingCodex(chat.id, agent.id)) continue;
         } else {
-          if (!launch.reveal || !this.active || project !== this.project) continue;
+          if (!launch.reveal || !this.active || project !== this.project || this.engineFor(project) !== this.codexEngine(launch)) continue;
           this.recess();
           this.ctx.terminals?.open(agent.id);
         }
         this.ctx.select({ type: 'agent', id: agent.id }, { focus: true });
         return true;
       }
-      const error = tab?.status === 'idle' ? tab.error : undefined;
-      if (error || (!tab && launch.seen && data && !this.workspace.refreshError) || this.ctx.now() - chat.at >= (chat.engine ? CLAUDE_REVEAL_MS : CODEX_REVEAL_MS)) {
+      const error = tab?.status === 'idle' && !tab.thread ? tab.error : undefined;
+      if (error) {
         chat.error = error === 'Claude image pilot requires the official local Claude Code login.'
           ? tr("Claude image pilot requires the official local Claude Code login.")
-          : error || tr("The terminal could not be opened. Check that you have local access and that the session is still running.");
-        this.launches.delete(project);
+          : messageError(error);
+        this.failures.push({ id, project, engine: this.codexEngine(launch), text: chat.text, error: chat.error });
+        this.startedTasks.delete(id);
+        this.launches.delete(id);
+        this.saveLaunches();
+        this.ctx.invalidate();
+      } else if (!chat.uncertain && this.ctx.now() - chat.at >= CODEX_CONFIRMATION_MS) {
+        chat.uncertain = true;
+        launch.reveal = false;
+        this.saveLaunches();
         this.ctx.invalidate();
       }
     }
     return false;
   }
 
-  private revealClaude(): boolean {
-    const launch = this.claudeLaunch;
-    if (!launch) return false;
-    if (Date.now() - launch.since > CLAUDE_REVEAL_MS) {
-      this.claudeLaunch = undefined;
-      return false;
-    }
-    const agent = this.claudeAgent(launch);
-    if (!agent) return false;
-    this.linkTask(launch.project, agent.id);
-    this.claudeLaunch = undefined;
-    if (!launch.reveal || !this.active || launch.project !== this.project) return false;
-    this.recess();
-    this.ctx.select({ type: 'agent', id: agent.id }, { focus: true });
-    this.ctx.terminals?.open(agent.id);
-    return true;
+  private codexEngine(launch: CodexLaunch): Engine {
+    return launch.chat.engine ? 'claude' : 'codex';
   }
 
-  private claudeAgent(launch: ClaudeLaunch): AgentInfo | undefined {
-    if (launch.agentId) {
-      return this.ctx.store.snapshot?.agents.find(agent => agent.id === launch.agentId && agent.status !== 'offline');
+  private codexLaunch(project: string, engine: Engine): CodexLaunch | undefined {
+    return [...this.launches.values()].find(launch => !launch.detached && launch.project === project && this.codexEngine(launch) === engine);
+  }
+
+  private hostLaunch(project: string, engine: Engine): HostLaunch | undefined {
+    return [...this.hostLaunches.values()].find(launch => !launch.detached && launch.project === project && launch.engine === engine);
+  }
+
+  private revealHost(): boolean {
+    for (const [id, launch] of this.hostLaunches) {
+      if (launch.reply.status !== 'opened') continue;
+      const agent = this.hostAgent(launch);
+      if (!agent) continue;
+      this.linkTask(id, agent.id);
+      this.hostLaunches.delete(id);
+      this.saveLaunches();
+      if (!launch.reveal || !this.active || launch.project !== this.project || this.engineFor(launch.project) !== launch.engine
+        || Date.now() - launch.since >= HOST_CONFIRMATION_MS) continue;
+      this.recess();
+      this.ctx.select({ type: 'agent', id: agent.id }, { focus: true });
+      this.ctx.terminals?.open(agent.id);
+      return true;
     }
+    return false;
+  }
+
+  private hostAgent(launch: HostLaunch): AgentInfo | undefined {
+    const agents = this.ctx.store.snapshot?.agents ?? [];
+    if (launch.reply.agentId) {
+      return agents.find(agent => agent.id === launch.reply.agentId && agent.status !== 'offline');
+    }
+    if (launch.engine !== 'claude') return undefined;
     const path = projectPathKey(launch.path);
     const rooms = this.ctx.store.snapshot?.rooms ?? [];
-    return (this.ctx.store.snapshot?.agents ?? [])
+    const matches = agents
       .filter(agent => agent.kind === 'main' && (agent.provider ?? 'claude') === 'claude'
         && agent.status !== 'offline' && agent.startedAt >= launch.since
-        && (!launch.jobId || agent.claudeJobId === launch.jobId)
-        && rooms.some(room => room.id === agent.roomId && projectPathKey(room.path) === path))
-      .sort((a, b) => a.startedAt - b.startedAt)[0];
+        && (!launch.reply.jobId || agent.claudeJobId === launch.reply.jobId)
+        && rooms.some(room => room.id === agent.roomId && projectPathKey(room.path) === path));
+    return matches.length === 1 ? matches[0] : undefined;
   }
 
   private rootAvailable(): boolean {
@@ -296,10 +333,12 @@ export class ChatLaunchController {
   }
 
   private selectProject(project: string): void {
-    for (const [name, launch] of this.launches) {
-      if (name !== project) launch.reveal = false;
+    for (const launch of this.launches.values()) {
+      if (launch.project !== project) launch.reveal = false;
     }
-    if (this.claudeLaunch && this.claudeLaunch.project !== project) this.claudeLaunch.reveal = false;
+    for (const launch of this.hostLaunches.values()) {
+      if (launch.project !== project) launch.reveal = false;
+    }
     this.project = project;
     this.problem = '';
     if (project !== ROOT_PROJECT) {
@@ -310,23 +349,20 @@ export class ChatLaunchController {
     this.composer.focus();
   }
 
-  private linkTask(project: string, agent: string): void {
-    const draft = this.startedTasks.get(project);
+  private linkTask(id: string, agent: string): void {
+    const draft = this.startedTasks.get(id);
     if (draft) recordLaunch(draft, agent);
-    this.startedTasks.delete(project);
+    this.startedTasks.delete(id);
   }
 
-  private async start(project: string, text: string, attachments: Attachment[], skills: string[]): Promise<boolean> {
+  private rememberTask(id: string, project: string, engine: Engine): void {
     const draft = this.taskDraft;
-    const engine = this.engineFor(project);
-    const sent = await this.sendRequest(project, text, attachments, skills);
-    if (sent && draft && draft.project === project) {
+    if (draft?.project === project) {
       const started = { ...draft, engine, startedAt: Date.now() };
       recordLaunch(started);
-      this.startedTasks.set(project, started);
+      this.startedTasks.set(id, started);
       this.taskDraft = undefined;
     }
-    return sent;
   }
 
   private async sendRequest(project: string, text: string, attachments: Attachment[], skills: string[]): Promise<boolean> {
@@ -335,14 +371,19 @@ export class ChatLaunchController {
     const settings = this.chatModel.selection(`${engine}:${project}`);
     const claudeSettings = engine === 'claude' && settings;
     if (engine === 'claude' && (!claudeSettings || this.workspace.data?.claudeTeamNative)) {
-      return this.startClaude(project, text, attachments, settings);
+      return this.startHost(engine, project, text, attachments, settings);
     }
-    if (engine === 'antigravity') return this.startAntigravity(project, text, settings);
+    if (engine === 'antigravity') {
+      if (exceedsAntigravityLimit(text)) {
+        this.problem = antigravityLimitNotice();
+        this.ctx.invalidate();
+        return false;
+      }
+      return this.startHost(engine, project, text, [], settings);
+    }
     if (engine !== 'codex' && !claudeSettings) return false;
     if (!this.active || !this.workspace.available() || !this.workspace.ready || this.workspace.busy) return false;
-    const launch = this.launches.get(project);
-    const tab = launch && this.workspace.data?.tabs.find(tab => tab.id === launch.chat.id);
-    if (launch && tab?.status !== 'idle') return false;
+    if (this.codexLaunch(project, engine)) return false;
     this.problem = '';
     try {
       const { id } = claudeSettings
@@ -353,7 +394,9 @@ export class ChatLaunchController {
         ...(claudeSettings && { engine: 'Claude Code' }) };
       const reveal = this.active && this.project === project && this.workspace.available();
       const opened = reveal && !!this.ctx.terminals?.openStartingCodex(chat, () => this.recess());
-      this.launches.set(project, { chat, reveal: reveal && !opened, opened, seen: false });
+      this.launches.set(id, { project, chat, reveal: reveal && !opened, opened });
+      this.rememberTask(id, project, engine);
+      this.saveLaunches();
       this.ctx.invalidate();
       return true;
     } catch (error) {
@@ -363,11 +406,11 @@ export class ChatLaunchController {
     }
   }
 
-  /** Starts Claude Code in the background in the project folder. The conversation continues in the office terminal. */
-  private async startClaude(project: string, text: string, attachments: Attachment[], settings?: MessageSettings): Promise<boolean> {
+  private async startHost(engine: 'claude' | 'antigravity', project: string, text: string, attachments: Attachment[],
+    settings?: MessageSettings): Promise<boolean> {
     const path = this.projectPath(project);
-    if (!this.active || !path || this.claudeStarting || !this.engineAvailable('claude')) return false;
-    this.claudeStarting = true;
+    if (!this.active || !path || this.hostStarting || !this.engineAvailable(engine) || this.hostLaunch(project, engine)) return false;
+    this.hostStarting = true;
     this.problem = '';
     const since = Date.now() - 5_000;
     this.ctx.invalidate();
@@ -376,75 +419,140 @@ export class ChatLaunchController {
         throw new Error(tr("Use PNG, JPEG, GIF or WebP images."));
       }
       const images = attachments.map(file => ({ mime: file.mime!, data: file.data }));
-      let reply = await spawnRequest<HostLaunchReply>('', { folder: path, prompt: text, inOffice: true, receptionNotes: true, settings, ...(images.length ? { images } : {}) });
-      const until = Date.now() + 90_000;
-      while ((reply.status === 'queued' || reply.status === 'sent') && Date.now() < until) {
-        await new Promise(resolve => setTimeout(resolve, 700));
-        reply = await spawnRequest<HostLaunchReply>('/' + encodeURIComponent(reply.id));
+      const request = { folder: path, prompt: text, receptionNotes: true, settings };
+      const reply = engine === 'claude'
+        ? await spawnRequest<HostLaunchReply>('', { ...request, inOffice: true, ...(images.length && { images }) })
+        : await antigravityRequest('', request);
+      if (!reply.id) {
+        this.problem = unconfirmedLaunch();
+        return false;
       }
-      if (reply.status !== 'opened') {
-        if (reply.error === 'claude workspace not trusted') {
-          throw new Error(tr("Open Claude Code in this project, review the workspace trust prompt, then retry here."));
-        }
-        if (reply.error === 'claude background launch not confirmed') {
-          throw new Error(tr("Claude Code did not start the session."));
-        }
-        throw new Error(reply.error ? messageError(reply.error) : tr("Claude Code did not start the session."));
-      }
-      if (reply.how === 'app') {
-        // The CLI was unavailable and the Claude app opened instead: there is no background session to follow.
-        this.problem = reply.note || tr("The session opened in the Claude app.");
-        return true;
-      }
-      this.claudeLaunch = { project, path, since, reveal: this.active && this.project === project, jobId: reply.jobId };
+      if (reply.status === 'failed') throw new Error(this.hostError(engine, reply.error));
+      const id = this.hostId(engine, reply.id);
+      const launch = { project, path, since, text, engine, reveal: this.active && this.project === project, reply };
+      this.hostLaunches.set(id, launch);
+      this.rememberTask(id, project, engine);
+      this.acceptHostReply(launch);
       return true;
     } catch (error) {
       this.problem = error instanceof Error ? messageError(error.message) : tr("Could not send the request.");
       return false;
     } finally {
-      this.claudeStarting = false;
+      this.hostStarting = false;
       this.ctx.invalidate();
     }
   }
 
-  /** Starts Antigravity over ACP in the project folder. The conversation continues in the office terminal. */
-  private async startAntigravity(project: string, text: string, settings?: MessageSettings): Promise<boolean> {
-    const path = this.projectPath(project);
-    if (!this.active || !path || this.claudeStarting || !this.engineAvailable('antigravity')) return false;
-    this.claudeStarting = true;
-    this.problem = '';
-    const since = Date.now() - 5_000;
+  private hostError(engine: HostLaunch['engine'], error?: string): string {
+    if (error === 'claude workspace not trusted') return tr("Open Claude Code in this project, review the workspace trust prompt, then retry here.");
+    if (error && error !== 'claude background launch not confirmed') return messageError(error);
+    return engine === 'claude' ? tr('Claude Code did not start the session.') : tr('Antigravity did not start the session.');
+  }
+
+  private hostId(engine: HostLaunch['engine'], id: string): string {
+    return `${engine}:${id}`;
+  }
+
+  private acceptHostReply(launch: HostLaunch): void {
+    const { engine, reply, project, text } = launch;
+    const id = this.hostId(engine, reply.id);
+    if (reply.status === 'failed') {
+      this.failures.push({ id, engine, project, text, error: this.hostError(engine, reply.error) });
+      this.startedTasks.delete(id);
+      this.hostLaunches.delete(id);
+    } else if (reply.status === 'opened' && reply.how === 'app') {
+      if (this.active && this.project === project) this.problem = reply.note || tr("The session opened in the Claude app.");
+      this.startedTasks.delete(id);
+      this.hostLaunches.delete(id);
+    } else if (hostLaunchPending(reply.status)) {
+      const delay = reply.status === 'uncertain' || Date.now() - launch.since >= HOST_CONFIRMATION_MS ? 10_000 : 700;
+      setTimeout(() => { if (!this.ctx.signal?.aborted) void this.pollHost(launch); }, delay);
+    }
+    this.saveLaunches();
     this.ctx.invalidate();
-    try {
-      let reply = await antigravityRequest('', { folder: path, prompt: text, receptionNotes: true, ...(settings ? { settings } : {}) });
-      const until = Date.now() + 90_000;
-      while ((reply.status === 'queued' || reply.status === 'sent') && Date.now() < until) {
-        await new Promise(resolve => setTimeout(resolve, 700));
-        reply = await antigravityRequest<AntigravityReply>('/' + encodeURIComponent(reply.id));
-      }
-      if (reply.status !== 'opened' || !reply.agentId) throw new Error(reply.error ? messageError(reply.error) : tr("Antigravity did not start the session."));
-      this.claudeLaunch = { project, path, since, reveal: this.active && this.project === project, agentId: reply.agentId };
-      return true;
-    } catch (error) {
-      this.problem = error instanceof Error ? messageError(error.message) : tr("Could not send the request.");
-      return false;
-    } finally {
-      this.claudeStarting = false;
-      this.ctx.invalidate();
-    }
   }
 
-  private async closeFailed(): Promise<void> {
-    const tab = this.workspace.data?.tabs.find(tab => !tab.claudeImagePilot && tab.project === this.project && tab.status === 'idle' && !!tab.error && !this.workspace.agentFor(tab));
-    if (!tab || !this.workspace.available() || this.workspace.busy) return;
-    this.problem = '';
+  private async pollHost(launch: HostLaunch): Promise<void> {
+    if (this.connected && this.workspace.available()) {
+      try {
+        const path = '/' + encodeURIComponent(launch.reply.id);
+        const reply = launch.engine === 'claude' ? await spawnRequest<HostLaunchReply>(path) : await antigravityRequest(path);
+        if (reply.id === launch.reply.id) launch.reply = reply;
+      } catch {
+        // A missing receipt or failed request leaves the original start uncertain.
+        launch.reply = { ...launch.reply, status: 'uncertain' };
+      }
+    }
+    this.acceptHostReply(launch);
+  }
+
+  private failed(project: string, engine: Engine): FailedLaunch | undefined {
+    const failed = this.failures.findLast(item => item.project === project && item.engine === engine);
+    if (failed || engine !== 'codex') return failed;
+    const tab = this.workspace.failedStart(project, this.dismissed);
+    if (!tab?.error) return undefined;
+    const error = tab.error === 'This reasoning level is no longer available for the Codex model.'
+      ? tr("This reasoning level is no longer available for the Codex model.")
+      : tab.error === 'Could not load Codex reasoning levels.' ? tr("Could not load Codex reasoning levels.") : messageError(tab.error);
+    return { id: tab.id, project, engine, error, text: tab.interrupted ? '' : undefined };
+  }
+
+  private async recoverFailed(): Promise<void> {
+    const failed = this.failed(this.project, this.engineFor(this.project));
+    if (!failed) return;
     try {
-      await this.workspace.act(tabAction(tab.id, 'close'), {});
-      if (this.launches.get(tab.project)?.chat.id === tab.id) this.launches.delete(tab.project);
+      const text = failed.text ?? await this.workspace.initialPrompt(failed.id);
+      if (!text || this.project !== failed.project) return;
+      if (this.composer.prefill(failed.project, text)) this.composer.focus();
+      else this.ctx.announce(await copyText(text) ? tr('Copied.') : tr("Couldn't copy."));
     } catch (error) {
       this.problem = error instanceof Error ? error.message : tr("Could not send the request.");
-    } finally {
       this.ctx.invalidate();
     }
+  }
+
+  private dismissFailed(): void {
+    const engine = this.engineFor(this.project);
+    const launch = this.codexLaunch(this.project, engine) ?? this.hostLaunch(this.project, engine);
+    if (launch) {
+      launch.detached = true;
+      launch.reveal = false;
+    } else {
+      const failed = this.failed(this.project, engine);
+      if (!failed) return;
+      this.dismissed.add(failed.id);
+      this.failures = this.failures.filter(item => item.id !== failed.id);
+    }
+    this.problem = '';
+    this.saveLaunches();
+    this.render();
+    this.composer.focus();
+  }
+
+  private saveLaunches(): void {
+    try {
+      sessionStorage.setItem(launchesKey, JSON.stringify({
+        codex: [...this.launches.values()].map(launch => ({ ...launch, opened: false, reveal: false })),
+        host: [...this.hostLaunches.values()].map(launch => ({ ...launch, reveal: false })),
+        failures: this.failures, dismissed: [...this.dismissed], tasks: [...this.startedTasks],
+      }));
+    } catch { /* Session storage may be unavailable. */ }
+  }
+
+  private restoreLaunches(): void {
+    try {
+      const data = JSON.parse(sessionStorage.getItem(launchesKey) ?? '{}') as {
+        codex?: CodexLaunch[]; host?: HostLaunch[]; failures?: FailedLaunch[]; dismissed?: string[];
+        tasks?: [string, TaskDraft][];
+      };
+      this.failures = data.failures ?? [];
+      this.dismissed = new Set(data.dismissed ?? []);
+      this.startedTasks = new Map(data.tasks ?? []);
+      for (const launch of data.codex ?? []) this.launches.set(launch.chat.id, launch);
+      for (const launch of data.host ?? []) {
+        this.hostLaunches.set(this.hostId(launch.engine, launch.reply.id), launch);
+        this.acceptHostReply(launch);
+      }
+    } catch { /* Ignore an unreadable snapshot. */ }
   }
 }

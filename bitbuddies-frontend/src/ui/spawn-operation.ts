@@ -2,12 +2,18 @@ import { tr } from '../../../shared/i18n';
 
 export type HostLaunchReply = {
   id: string;
-  status: 'queued' | 'sent' | 'opened' | 'failed';
+  status: 'queued' | 'sent' | 'uncertain' | 'opened' | 'failed';
   error?: string;
   how?: 'cli' | 'app';
   note?: string;
   jobId?: string;
 };
+
+export function hostLaunchPending(status: HostLaunchReply['status']): boolean {
+  return status === 'queued' || status === 'sent' || status === 'uncertain';
+}
+
+export const unconfirmedLaunch = () => tr('Session start unconfirmed. Checking for the original conversation…');
 
 type LaunchRequest = { folder: string; prompt: string; files: readonly File[] };
 
@@ -60,7 +66,7 @@ export class SpawnOperation {
     report({ phase: 'start' });
     let reply = await this.io.open(folder, prompt, attachments);
     const until = this.io.clock() + 90_000;
-    while ((reply.status === 'queued' || reply.status === 'sent') && this.io.clock() < until) {
+    while (hostLaunchPending(reply.status) && this.io.clock() < until) {
       await this.io.pause(700);
       this.requireAccess();
       reply = await this.io.status(reply.id);
@@ -86,7 +92,8 @@ export function antigravityRequest<T = AntigravityReply>(path = '', payload?: ob
 async function launchRequest<T>(base: string, path: string, payload?: object): Promise<T> {
   let response: Response;
   try {
-    const request: RequestInit = { credentials: 'same-origin', cache: 'no-store' };
+    const request: RequestInit = { credentials: 'same-origin', cache: 'no-store',
+      signal: AbortSignal.timeout(payload ? 30_000 : 5_000) };
     if (payload) {
       request.method = 'POST';
       request.headers = { 'Content-Type': 'application/json' };

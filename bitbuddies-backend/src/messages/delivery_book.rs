@@ -14,6 +14,7 @@ enum Phase {
     Reserved,
     Confirmed,
     ExpiredReservation,
+    Unconfirmed,
     Rejected(String),
 }
 
@@ -23,13 +24,14 @@ impl Phase {
             Self::Waiting => "queued",
             Self::Reserved => "sent",
             Self::Confirmed => "delivered",
-            Self::ExpiredReservation | Self::Rejected(_) => "failed",
+            Self::ExpiredReservation | Self::Unconfirmed => "uncertain",
+            Self::Rejected(_) => "failed",
         }
     }
 
     fn description(&self) -> Option<&str> {
         match self {
-            Self::ExpiredReservation => Some("the session didn't confirm delivery"),
+            Self::ExpiredReservation | Self::Unconfirmed => Some("the session didn't confirm delivery"),
             Self::Rejected(detail) => Some(detail),
             _ => None,
         }
@@ -50,6 +52,8 @@ pub(super) struct Delivery {
     pub settings: Option<Value>,
     pub created: u64,
     pub changed: u64,
+    last_contact: u64,
+    pub local_worker: bool,
     /// Waits in the queue for as long as the session lasts: an Antigravity terminal session
     /// only collects messages while it runs a turn.
     pub patient: bool,
@@ -65,6 +69,8 @@ impl Delivery {
             settings: None,
             created: at,
             changed: at,
+            last_contact: at,
+            local_worker: false,
             patient: false,
             phase: Phase::Waiting,
         }
@@ -76,6 +82,9 @@ impl Delivery {
     fn reserved(&self) -> bool {
         self.phase == Phase::Reserved
     }
+    pub fn awaits_receipt(&self) -> bool {
+        matches!(self.phase, Phase::Reserved | Phase::ExpiredReservation)
+    }
     pub fn open(&self) -> bool {
         self.waiting() || self.reserved()
     }
@@ -83,7 +92,15 @@ impl Delivery {
         self.target.agent.starts_with("demo:")
     }
     pub fn retained(&self, now: u64) -> bool {
-        self.open() || now.saturating_sub(self.changed) < OUTCOME_LIFETIME
+        self.open()
+            || (self.local_worker && self.awaits_receipt())
+            || now.saturating_sub(self.changed.max(self.last_contact)) < OUTCOME_LIFETIME
+    }
+
+    pub fn report_active(&mut self, now: u64) {
+        if self.awaits_receipt() {
+            self.last_contact = now;
+        }
     }
 
     #[cfg(test)]
@@ -121,6 +138,10 @@ impl Delivery {
         self.advance(Phase::Confirmed, now);
     }
 
+    pub fn mark_unconfirmed(&mut self, now: u64) {
+        self.advance(Phase::Unconfirmed, now);
+    }
+
     pub fn reject(&mut self, now: u64, reason: &str) {
         self.advance(Phase::Rejected(clean(reason, 300)), now);
     }
@@ -129,10 +150,15 @@ impl Delivery {
         if self.waiting() {
             if !target_present(&self.target) {
                 self.reject(now, CONVERSATION_LEFT);
-            } else if !self.patient && now.saturating_sub(self.created) >= QUEUE_LIMIT {
+            } else if !self.patient && now.saturating_sub(self.changed) >= QUEUE_LIMIT {
                 self.reject(now, "the session did not retrieve the message");
             }
-        } else if self.reserved() && now.saturating_sub(self.changed) >= CONFIRMATION_LIMIT {
+        }
+        self.expire_reservation(now);
+    }
+
+    pub fn expire_reservation(&mut self, now: u64) {
+        if self.reserved() && now.saturating_sub(self.changed) >= CONFIRMATION_LIMIT {
             self.advance(Phase::ExpiredReservation, now);
         }
     }
@@ -163,8 +189,7 @@ pub(super) fn claude_claims(
                 item["settings"] = settings.clone();
             }
             batch.push(item);
-        } else if reservations.contains(delivery.id.as_str())
-            && matches!(delivery.phase, Phase::Reserved | Phase::ExpiredReservation)
+        } else if reservations.contains(delivery.id.as_str()) && delivery.awaits_receipt()
         {
             delivery.reserve(now);
         }
@@ -175,6 +200,7 @@ pub(super) fn claude_claims(
 pub(super) fn bridge_claims(
     queue: &mut VecDeque<Delivery>,
     now: u64,
+    limit: usize,
     mut route: impl FnMut(&Target) -> Option<String>,
 ) -> Vec<Value> {
     let codex = |delivery: &&mut Delivery| {
@@ -187,7 +213,7 @@ pub(super) fn bridge_claims(
         .collect();
     let mut result = Vec::new();
     for delivery in queue.iter_mut().filter(codex) {
-        if result.len() >= MAX_OPEN {
+        if result.len() >= limit.min(MAX_OPEN) {
             break;
         }
         if !claimed.insert(delivery.target.agent.clone()) {
@@ -211,13 +237,12 @@ pub(super) enum ReceiptChannel<'a> {
 
 impl ReceiptChannel<'_> {
     fn owns(&self, delivery: &Delivery) -> bool {
-        match self {
+        delivery.awaits_receipt() && match self {
             Self::Claude(session) => {
                 delivery.target.provider == Provider::Claude
                     && delivery.target.session == *session
-                    && matches!(delivery.phase, Phase::Reserved | Phase::ExpiredReservation)
             }
-            Self::Bridge => delivery.target.provider == Provider::Codex && delivery.reserved(),
+            Self::Bridge => delivery.target.provider == Provider::Codex,
         }
     }
 }
@@ -231,15 +256,17 @@ pub(super) fn commit_receipts(
     let receipts = results.iter().take(50).filter_map(|row| {
         let id = row.get("id")?.as_str()?;
         let ok = row.get("ok")?.as_bool()?;
-        Some((id, ok, row["error"].as_str()))
+        Some((id, ok, row["uncertain"] == true, row["error"].as_str()))
     });
-    for (id, accepted, reason) in receipts {
+    for (id, accepted, uncertain, reason) in receipts {
         if let Some(delivery) = queue
             .iter_mut()
             .find(|row| row.id == id && channel.owns(row))
         {
             if accepted {
                 delivery.confirm(now);
+            } else if uncertain {
+                delivery.mark_unconfirmed(now);
             } else {
                 delivery.reject(
                     now,
@@ -277,7 +304,7 @@ mod tests {
             make("demo", "demo:a", Provider::Codex),
             make("cc", "m:c", Provider::Claude),
         ]);
-        let claim = bridge_claims(&mut queue, 75, |_| Some("/fixture/profile".to_owned()));
+        let claim = bridge_claims(&mut queue, 75, MAX_OPEN, |_| Some("/fixture/profile".to_owned()));
         assert_eq!(
             claim
                 .iter()
@@ -285,7 +312,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["a1", "b1"]
         );
-        assert!(bridge_claims(&mut queue, 80, |_| Some("/fixture/profile".into())).is_empty());
+        assert!(bridge_claims(&mut queue, 80, MAX_OPEN, |_| Some("/fixture/profile".into())).is_empty());
         commit_receipts(
             &mut queue,
             ReceiptChannel::Bridge,
@@ -293,9 +320,28 @@ mod tests {
             91,
         );
         assert_eq!(
-            bridge_claims(&mut queue, 93, |_| Some("/fixture/profile".into()))[0]["id"],
+            bridge_claims(&mut queue, 93, 1, |_| Some("/fixture/profile".into()))[0]["id"],
             "a2"
         );
+    }
+
+    #[test]
+    fn late_codex_receipts_settle_original_claims_without_reissuing_them() {
+        let mut queue: VecDeque<_> = (0..5)
+            .map(|index| make(&format!("m-{index}"), &format!("agent-{index}"), Provider::Codex))
+            .collect();
+        assert_eq!(bridge_claims(&mut queue, 100, MAX_OPEN, |_| Some("/fixture/profile".into())).len(), 5);
+        for index in 0..5 {
+            let at = 100 + (index + 1) as u64 * 16_000;
+            queue[index].expire_reservation(at);
+            assert_eq!(queue[index].view()["status"], if index < 2 { "sent" } else { "uncertain" });
+            let id = format!("m-{index}");
+            commit_receipts(&mut queue, ReceiptChannel::Bridge, &[json!({"id":id,"ok":true})], at);
+            commit_receipts(&mut queue, ReceiptChannel::Bridge, &[json!({"id":id,"ok":false})], at + 1);
+            assert_eq!(queue[index].view()["status"], "delivered");
+            assert_eq!(queue[index].changed, at);
+        }
+        assert!(bridge_claims(&mut queue, 81_000, MAX_OPEN, |_| Some("/fixture/profile".into())).is_empty());
     }
 
     #[test]

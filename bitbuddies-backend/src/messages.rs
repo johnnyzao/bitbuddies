@@ -22,6 +22,7 @@ use std::{
 };
 
 const PRESENCE_TTL: u64 = 15_000;
+pub(crate) const CODEX_NO_CONFIRMATION: &str = "Codex did not confirm delivery in time";
 mod delivery_book;
 pub(crate) mod images;
 pub(crate) const BODY_LIMIT: usize = images::BODY_LIMIT;
@@ -44,6 +45,10 @@ pub struct Messages {
 }
 
 impl Messages {
+    pub(crate) fn has_pending(&self) -> bool {
+        self.queue.iter().any(|message| message.waiting() || message.awaits_receipt())
+    }
+
     pub fn available(
         &mut self,
         config: &Config,
@@ -400,6 +405,7 @@ pub async fn send(
         } else { None };
         entry.patient = hooked;
         let handoff = (provider == Provider::Antigravity && !hooked && !agent_id.starts_with("demo:")).then(|| {
+            entry.local_worker = state.acp.is_some();
             entry.reserve(at);
             (
                 entry.id.clone(),
@@ -596,10 +602,10 @@ async fn run_codex(state: Arc<App>, bin: PathBuf, agent: String) {
             .find(|m| m.id == id)
         {
             let at = now();
-            if let Some(reason) = failure {
-                m.reject(at, reason);
-            } else {
-                m.confirm(at);
+            match failure {
+                Some(CODEX_NO_CONFIRMATION) => m.mark_unconfirmed(at),
+                Some(reason) => m.reject(at, reason),
+                None => m.confirm(at),
             }
         }
     }
@@ -642,7 +648,7 @@ pub(crate) fn release_staged_claude(state: &App, id: &str, paths: Vec<String>) {
         return;
     }
     let mut messages = state.messages.lock().expect("message lock");
-    if let Some(m) = messages.queue.iter_mut().find(|m| m.id == id) {
+    if let Some(m) = messages.queue.iter_mut().find(|m| m.id == id && m.awaits_receipt()) {
         let list = paths
             .into_iter()
             .map(|path| format!("- {path}"))
@@ -661,11 +667,23 @@ pub(crate) fn release_staged_claude(state: &App, id: &str, paths: Vec<String>) {
 /// Records whether a message handed to Antigravity was accepted.
 pub(crate) fn settle(state: &App, id: &str, result: Result<(), String>) {
     let mut messages = state.messages.lock().expect("message lock");
-    if let Some(m) = messages.queue.iter_mut().find(|m| m.id == id) {
+    if let Some(m) = messages.queue.iter_mut().find(|m| m.id == id && m.awaits_receipt()) {
         let at = now();
         match result {
             Ok(()) => m.confirm(at),
             Err(reason) => m.reject(at, &reason),
+        }
+    }
+}
+
+pub(crate) fn report_active(state: &App, ids: &HashSet<&str>, at: u64) {
+    if ids.is_empty() {
+        return;
+    }
+    let mut messages = state.messages.lock().expect("message lock");
+    for delivery in &mut messages.queue {
+        if ids.contains(delivery.id.as_str()) {
+            delivery.report_active(at);
         }
     }
 }
@@ -697,7 +715,7 @@ pub(crate) async fn queue_codex(
     match tokio::time::timeout(Duration::from_secs(20), command.status()).await {
         Ok(Ok(status)) if status.success() => Ok(()),
         Ok(_) => Err("the Codex queue did not accept the message"),
-        Err(_) => Err("Codex did not confirm delivery in time"),
+        Err(_) => Err(CODEX_NO_CONFIRMATION),
     }
 }
 
@@ -707,15 +725,16 @@ pub async fn status(State(state): State<Arc<App>>, Path(id): Path<String>) -> Ap
         return state.codex_workspace.lock().expect("codex workspace").chat_image_receipt(&id)
             .map(Json).ok_or_else(not_found);
     }
-    let messages = state.messages.lock().expect("message lock");
-    Ok(Json(
-        messages
-            .queue
-            .iter()
-            .find(|m| m.id == id)
-            .map(Delivery::view)
-            .ok_or_else(not_found)?,
-    ))
+    let mut view = {
+        let mut messages = state.messages.lock().expect("message lock");
+        let message = messages.queue.iter_mut().find(|m| m.id == id).ok_or_else(not_found)?;
+        message.expire_reservation(now());
+        message.view()
+    };
+    if matches!(view["status"].as_str(), Some("sent" | "uncertain")) {
+        state.jobs.lock().expect("jobs lock").render_message_handoff(&id, &mut view, now());
+    }
+    Ok(Json(view))
 }
 
 pub async fn inbox(State(state): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
@@ -819,7 +838,8 @@ pub async fn codex_poll(State(state): State<Arc<App>>, Json(body): Json<Value>) 
         if state.config.codex_bin.is_some() {
             Vec::new()
         } else {
-            bridge_claims(&mut messages.queue, at, |target| {
+            let limit = body["limit"].as_u64().unwrap_or(MAX_OPEN as u64).min(MAX_OPEN as u64) as usize;
+            bridge_claims(&mut messages.queue, at, limit, |target| {
                 let present = office.agent(&target.agent).is_some_and(|actor| {
                     actor["sessionId"] == target.session && actor["status"] != "offline"
                 });
@@ -853,6 +873,9 @@ fn ack(state: &App, body: &Value, session: Option<&str>) -> ApiResult {
     let results = body["results"].as_array().ok_or_else(bad_input)?;
     let at = now();
     let mut messages = state.messages.lock().expect("message lock");
+    if session.is_none() {
+        messages.bridge_at = Some(at);
+    }
     let channel = session.map_or(ReceiptChannel::Bridge, ReceiptChannel::Claude);
     commit_receipts(&mut messages.queue, channel, results, at);
     Ok(Json(json!({"ok":true})))

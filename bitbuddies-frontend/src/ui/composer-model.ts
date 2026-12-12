@@ -78,9 +78,20 @@ export function messageText(raw: string): string {
   return raw.trimEnd();
 }
 
-export function canSend(raw: string): boolean {
+export const ANTIGRAVITY_PROMPT_MAX_BYTES = 20_000;
+
+export function exceedsAntigravityLimit(text: string): boolean {
+  return new TextEncoder().encode(text).length > ANTIGRAVITY_PROMPT_MAX_BYTES;
+}
+
+export function antigravityLimitNotice(): string {
+  return tr('Antigravity messages can contain up to {0} bytes.', [ANTIGRAVITY_PROMPT_MAX_BYTES]);
+}
+
+export function canSend(raw: string, provider?: Provider): boolean {
   const length = messageText(raw).length;
-  return length > 0 && length <= MESSAGE_MAX;
+  return length > 0 && length <= MESSAGE_MAX
+    && (provider !== 'antigravity' || !exceedsAntigravityLimit(messageText(raw)));
 }
 
 export type SendPhase = 'sending' | 'rejected' | OutboxStatus;
@@ -110,6 +121,7 @@ const messages: Record<SendPhase, ReceiptPresentation> = {
       : channel === 'antigravity' ? tr("Antigravity is taking the message…")
       : tr("The bridge is passing the message to the session…"),
   },
+  uncertain: { text: () => tr('Delivery unconfirmed. Check the conversation before sending again.') },
   delivered: {
     final: true,
     visibleFor: DELIVERED_SHOW_MS,
@@ -137,11 +149,11 @@ export function sendStatusText(status: SendState | undefined, now: number, provi
   return view.text({ channel: composerChannel(provider), error: status.error && messageError(status.error) });
 }
 
-// Retry a slow receipt less aggressively without changing when it expires.
+// Keep checking an uncertain receipt at a slower cadence.
 export const POLL_LIMIT_MS = 120_000;
 const receiptSchedule = [[10_000, 700], [40_000, 1_500]] as const;
 export function pollDelay(elapsed: number): number {
-  return receiptSchedule.find(([until]) => elapsed < until)?.[1] ?? 3_000;
+  return receiptSchedule.find(([until]) => elapsed < until)?.[1] ?? (elapsed < POLL_LIMIT_MS ? 3_000 : 15_000);
 }
 
 export const LOST_ERROR = tr("This message is no longer in the BitBuddies delivery log.");

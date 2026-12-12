@@ -5,6 +5,7 @@ pub(crate) mod files;
 pub(crate) mod resets;
 pub(crate) mod effort;
 pub(crate) mod claude_pilot;
+mod checkpoint;
 
 use crate::{
     api::{ApiError, ApiResult, App, bad_input, error, not_found},
@@ -46,7 +47,7 @@ pub(crate) const REQUEST_BYTES: usize = 6 * 1024 * 1024;
 const LEGACY_POLL_BYTES: usize = 2 * REQUEST_BYTES;
 pub(crate) const POLL_BYTES: usize = crate::messages::BODY_LIMIT + 1024 * 1024;
 const MAX_REPLY: usize = 48_000;
-const TURN_TIMEOUT: Duration = Duration::from_secs(300);
+const START_GRACE_MS: u64 = 15_000;
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(90);
 // Listing real MCP connections can wait for discovery, even on an already loaded thread.
 const CONNECTOR_STATUS_TIMEOUT: Duration = Duration::from_secs(4);
@@ -88,6 +89,8 @@ mod tests {
         let work = queue(&mut tab, "sample".into(), Some(Prompt {
             text: "Sample conversation".into(), attachments: Vec::new(), skills: Vec::new(),
         }), false).unwrap();
+        // Simulate a silent local turn past both former wall-clock deadlines.
+        tab.running.as_mut().unwrap().1 = now() - 3_600_000;
         assert_eq!(json!(work)["effort"], "ultra");
         assert_eq!(turn_params("thread", Vec::new(), work.effort, None)["effort"], "ultra");
         assert!(turn_params("thread", Vec::new(), None, None).get("effort").is_none());
@@ -105,6 +108,116 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn long_host_turn_preserves_the_queue_and_recovers_only_after_confirmed_loss() {
+        let mut fixture = Fixture::new();
+        fixture.config.docker = true;
+        let (app, _) = fixture.app();
+        let mut headers = HeaderMap::new();
+        headers.insert(BRIDGE_HEADER, "bridge".parse().unwrap());
+        let check_in = |active: Option<Vec<String>>| {
+            let body = serde_json::from_value(json!({"projects":["Project"], "active":active})).unwrap();
+            poll(State(app.clone()), headers.clone(), Json(body))
+        };
+        let _ = check_in(None).await.unwrap();
+        let body = serde_json::from_value(json!({"project":"Project","text":"Long task"})).unwrap();
+        let tab = open_tab(app.clone(), body, None).unwrap();
+        let first = check_in(Some(vec![])).await.unwrap().0["work"][0]["id"].as_str().unwrap().to_owned();
+        let thread = "b159489a-9c2c-4c4a-af67-371dc8fe3dff";
+        let send = |text| dispatch(app.clone(), tab.clone(), Some(valid_prompt(text, vec![], vec![]).unwrap())).unwrap();
+        let age_turn = || {
+            let mut workspace = app.codex_workspace.lock().unwrap();
+            workspace.tabs.get_mut(&tab).unwrap().running.as_mut().unwrap().1 = now() - 3_600_000;
+        };
+        let _ = send("Next task");
+        age_turn();
+        for active in [None, Some(vec![first.clone()])] {
+            assert_eq!(check_in(active).await.unwrap().0["work"], json!([]));
+            let workspace = app.codex_workspace.lock().unwrap();
+            assert_eq!(workspace.tabs[&tab].status, "working");
+            assert_eq!(workspace.tabs[&tab].queued.len(), 1);
+        }
+        let done = json!({"tab":tab,"id":first,"result":{"thread":thread,"reply":"Done"}});
+        for _ in 0..2 {
+            let _ = ack(State(app.clone()), headers.clone(), Json(serde_json::from_value(done.clone()).unwrap())).await.unwrap();
+        }
+        let next = check_in(Some(vec![])).await.unwrap().0;
+        assert_eq!(next["work"][0]["prompt"], "Next task");
+        assert_eq!(next["work"][0]["thread"], thread);
+        age_turn();
+        assert_eq!(check_in(Some(vec![])).await.unwrap().0["work"], json!([]));
+        {
+            let workspace = app.codex_workspace.lock().unwrap();
+            let state = &workspace.tabs[&tab];
+            assert_eq!(state.status, "idle");
+            assert_eq!(state.messages.len(), 3);
+            assert!(state.messages[2].failed);
+            assert!(state.error.is_some());
+        }
+        let _ = send("Resume");
+        let resumed = check_in(Some(vec![])).await.unwrap().0;
+        assert_eq!(resumed["work"][0]["thread"], thread);
+        assert_eq!(resumed["work"][0]["prompt"], "Resume");
+    }
+
+    #[tokio::test]
+    async fn polling_recovers_a_lost_start_and_interrupts_only_the_named_turn() {
+        let mut fixture = Fixture::new();
+        fixture.config.docker = true;
+        let (app, router) = fixture.app();
+        let router = local(router);
+        let mut headers = HeaderMap::new();
+        headers.insert(BRIDGE_HEADER, "bridge".parse().unwrap());
+        let check_in = |started: Value| {
+            let body = serde_json::from_value(json!({"projects":["Project"],"interrupt":true,"started":started})).unwrap();
+            poll(State(app.clone()), headers.clone(), Json(body))
+        };
+        let _ = check_in(json!([])).await.unwrap();
+        let tab = open_tab(app.clone(), serde_json::from_value(json!({"project":"Project","text":"Work"})).unwrap(), None).unwrap();
+        let work = check_in(json!([])).await.unwrap().0["work"][0]["id"].clone();
+        let thread = "b159489a-9c2c-4c4a-af67-371dc8fe3dff";
+        let started = json!([{"work":work,"thread":thread,"tab":tab}]);
+        let _ = check_in(started.clone()).await.unwrap();
+        let owner = "a".repeat(48);
+        let maintenance = |release| router.clone().oneshot(Request::post(crate::dot::maintenance::PATH)
+            .header(header::HOST, format!("127.0.0.1:{PORT}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({"owner":owner,"release":release}).to_string())).unwrap());
+        let drain = json_body(maintenance(false).await.unwrap()).await;
+        assert_eq!(drain["chatActive"], true);
+        assert_eq!(drain["active"], 1);
+        assert_eq!(maintenance(true).await.unwrap().status(), StatusCode::OK);
+
+        let question: InterventionRequest = serde_json::from_value(json!({
+            "tab":tab,"work":work,"thread":thread,
+            "intervention":{"id":"question","title":"Codex asked a question","detail":"",
+                "questions":[{"id":"q","label":"Choose","options":["A","B"],"other":false,"secret":false}]}
+        })).unwrap();
+        let response = receive_decision(&app, question);
+        let answer = async {
+            let overview = overview(State(app.clone())).await.unwrap().0;
+            assert!(overview["tabs"][0]["intervention"]["expiresAt"].as_u64().unwrap() > now() + 90_000);
+            let decision_path = format!("/api/bitbuddies/codex/{tab}/decision");
+            let body = json!({"id":"question","accept":true,"answers":{"q":"A"}});
+            assert_eq!(decision(&router, &decision_path, &body).await.status(), StatusCode::OK);
+        };
+        let (response, _) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(biased; response, answer)
+        }).await.unwrap();
+        assert_eq!(response.unwrap().answers["q"], "A");
+        let path = format!("/api/bitbuddies/codex/{tab}/interrupt");
+        assert_eq!(decision(&router, &path, &json!({"work":"other","thread":thread})).await.status(), StatusCode::CONFLICT);
+        assert_eq!(decision(&router, &path, &json!({"work":work,"thread":thread})).await.status(), StatusCode::OK);
+        let batch = check_in(started.clone()).await.unwrap().0;
+        assert_eq!(batch["interrupts"], json!([work]));
+        assert_eq!(batch["work"], json!([]));
+        let done = json!({"tab":tab,"id":work,"result":{"thread":thread,"error":"Interrupted"}});
+        let _ = ack(State(app.clone()), headers.clone(), Json(serde_json::from_value(done).unwrap())).await.unwrap();
+        assert_eq!(check_in(started).await.unwrap().0["interrupts"], json!([]));
+        assert_eq!(json_body(maintenance(false).await.unwrap()).await["chatActive"], false);
+        assert_eq!(decision(&router, &path, &json!({"work":work,"thread":thread})).await.status(), StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
     async fn user_decision_is_recorded_once_and_remains_after_restart() {
         let fixture = Fixture::new();
         let (app, router) = fixture.app();
@@ -116,6 +229,7 @@ mod tests {
             claude_pilot: false, team: None,
             messages: Vec::new(), messages_revision: 0, status: "waiting", error: None,
             intervention: Some(Intervention {
+                expires_at: u64::MAX,
                 id: "decision".into(), title: "Approve this command?".into(),
                 detail: "private and excluded from the journal".into(), questions: Vec::new(),
             }),
@@ -291,7 +405,7 @@ mod tests {
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Work {
-    id: String,
+    pub(crate) id: String,
     tab: String,
     project: String,
     prompt: Option<String>,
@@ -325,7 +439,7 @@ pub(crate) struct Completion {
     result: ResultData,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Started {
     work: String,
     tab: String,
@@ -399,6 +513,8 @@ pub(crate) struct TabState {
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Intervention {
+    #[serde(default, rename = "expiresAt")]
+    expires_at: u64,
     id: String,
     title: String,
     detail: String,
@@ -432,6 +548,10 @@ pub(crate) struct InterventionRequest {
 }
 
 pub(crate) struct Workspace {
+    interrupts: BTreeMap<String, String>,
+    host_interrupt: bool,
+    journal: Option<PathBuf>,
+    saved: Vec<checkpoint::Receipt>,
     tabs: BTreeMap<String, Tab>,
     host_seen: u64,
     host_id: String,
@@ -455,6 +575,10 @@ pub(crate) struct Workspace {
 impl Default for Workspace {
     fn default() -> Self {
         Self {
+            interrupts: BTreeMap::new(),
+            host_interrupt: false,
+            journal: None,
+            saved: Vec::new(),
             tabs: BTreeMap::new(),
             host_seen: 0,
             host_id: String::new(),
@@ -478,6 +602,10 @@ impl Default for Workspace {
 }
 
 impl Workspace {
+    pub(crate) fn has_pending(&self) -> bool {
+        self.tabs.values().any(|tab| tab.origin.is_none() && (tab.running.is_some() || !tab.queued.is_empty()))
+    }
+
     pub(crate) fn accepts_team(&self, app: &App) -> bool {
         !app.config.docker || self.ready(app) && self.host_team
     }
@@ -630,8 +758,16 @@ impl Workspace {
                 tab.status = "idle";
                 tab.error = Some("The Codex helper did not receive the request.".into());
             }
-            if let Some((_, since)) = &tab.running
-                && at.saturating_sub(*since) > TURN_TIMEOUT.as_millis() as u64 + 15_000
+            true
+        });
+    }
+
+    // Only a successful host poll can contradict ownership. Silence is not an exit.
+    fn reconcile(&mut self, active: &[String], at: u64) {
+        self.tabs.retain(|_, tab| {
+            if let Some((id, since)) = &tab.running
+                && !active.contains(id)
+                && at.saturating_sub(*since) > START_GRACE_MS
             {
                 if tab.status == "closing" {
                     return false;
@@ -645,7 +781,7 @@ impl Workspace {
                 tab.intervention = None;
                 tab.decision = None;
                 tab.status = "idle";
-                tab.error = Some("Codex did not respond in time.".into());
+                tab.error = Some("The Codex helper lost track of the request. Check the session before resuming.".into());
             }
             true
         });
@@ -675,13 +811,23 @@ impl Workspace {
     fn started(&mut self, body: Started) {
         if valid_thread(&body.thread)
             && let Some(tab) = self.tabs.get_mut(&body.tab)
+            && tab.thread.as_ref().is_none_or(|known| known == &body.thread)
             && tab.running.as_ref().is_some_and(|(id, _)| id == &body.work)
         {
-            tab.thread = Some(body.thread);
+            if tab.thread.is_none() {
+                tab.thread = Some(body.thread);
+                self.checkpoint();
+            }
         }
     }
 
     fn complete(&mut self, completion: Completion, app: &App) -> Option<Work> {
+        let next = self.finish(completion, app);
+        self.checkpoint();
+        next
+    }
+
+    fn finish(&mut self, completion: Completion, app: &App) -> Option<Work> {
         let Some(tab) = self.tabs.get_mut(&completion.tab).filter(|tab| {
             tab.running
                 .as_ref()
@@ -696,6 +842,7 @@ impl Workspace {
             self.tabs.remove(&completion.tab);
             return None;
         }
+        let interrupted = self.interrupts.remove(&completion.tab).is_some();
         tab.running = None;
         tab.intervention = None;
         tab.decision = None;
@@ -737,6 +884,11 @@ impl Workspace {
             {
                 message.failed = true;
             }
+            tab.fail_queue();
+            return None;
+        }
+        if interrupted && !tab.queued.is_empty() {
+            tab.error = Some("The original turn completed before interruption. Review the queued messages.".into());
             tab.fail_queue();
             return None;
         }
@@ -903,6 +1055,12 @@ pub(crate) async fn overview(State(app): State<Arc<App>>) -> ApiResult {
         "status": tab.status,
         "error": tab.error,
         "intervention": tab.intervention,
+        "interrupted": workspace.previous(tab),
+        "workId": tab.running.as_ref().map(|(id, _)| id),
+        "startedAt": tab.running.as_ref().map(|(_, at)| at),
+        "canInterrupt": !tab.claude_pilot && tab.status == "working" && tab.thread.is_some()
+            && (!app.config.docker || workspace.host_interrupt),
+        "interruptPending": tab.running.as_ref().is_some_and(|(id, _)| workspace.interrupts.get(&tab.id) == Some(id)),
         "revision": tab.messages_revision,
         "origin": tab.origin,
         "attachmentIds": tab.messages.iter().flat_map(|message| {
@@ -990,6 +1148,7 @@ pub(crate) async fn start_claude_pilot(State(app): State<Arc<App>>, remote: Opti
         let turn = Prompt { text: text.to_owned(), attachments: claude_pilot::attachments(images), skills: Vec::new() };
         let work = queue_with_selection(&mut tab, id.clone(), Some(turn), app.config.docker, settings);
         workspace.tabs.insert(id.clone(), tab);
+        workspace.checkpoint();
         (id, work)
     };
     run_local(app, work);
@@ -1048,10 +1207,10 @@ pub(crate) fn intelligence_start(app: Arc<App>, project: &str, text: String, set
     }, None, None)
 }
 
-pub(crate) fn intelligence_thread(app: &App, id: &str) -> Option<(Option<String>, Option<String>)> {
+pub(crate) fn intelligence_thread(app: &App, id: &str) -> Option<(Option<String>, Option<String>, bool)> {
     let workspace = app.codex_workspace.lock().expect("codex workspace");
     let tab = workspace.tabs.get(id)?;
-    (!tab.claude_pilot).then(|| (tab.thread.clone(), tab.error.clone()))
+    (!tab.claude_pilot).then(|| (tab.thread.clone(), tab.error.clone(), tab.running.is_some()))
 }
 
 pub(crate) fn sync_dot_tab(app: &App, request: &str, id: &str) {
@@ -1143,6 +1302,7 @@ fn open_tab_with_team(app: Arc<App>, body: Start, origin: Option<Origin>, team: 
         crate::dot::bind_tab(&app, &origin.request_id, &id)?;
     }
     workspace.tabs.insert(id.clone(), tab);
+    workspace.checkpoint();
     drop(workspace);
     run_local(app, work);
     Ok(id)
@@ -1253,6 +1413,7 @@ pub(crate) fn send_managed_message(
         let message = tab.messages.last_mut().expect("queued chat image turn");
         let key = if pilot { format!("native-claude-{}", message.id) } else { format!("native-codex-{}", message.id) };
         message.chat_receipt = Some((agent, now()));
+        workspace.checkpoint();
         (workspace.chat_image_receipt(&key).expect("new receipt"), local)
     };
     run_local(app, local);
@@ -1307,6 +1468,29 @@ pub(crate) async fn close(State(app): State<Arc<App>>, Path(tab): Path<String>) 
     dispatch(app, tab, None)
 }
 
+#[derive(Deserialize)]
+pub(crate) struct Interrupt {
+    work: String,
+    thread: String,
+}
+
+pub(crate) async fn interrupt(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    Json(body): Json<Interrupt>,
+) -> ApiResult {
+    let mut workspace = app.codex_workspace.lock().expect("codex workspace");
+    let tab = workspace.tabs.get(&id).ok_or_else(not_found)?;
+    if tab.claude_pilot || tab.status != "working" || tab.thread.as_ref() != Some(&body.thread)
+        || !tab.running.as_ref().is_some_and(|(work, _)| work == &body.work)
+        || !(if app.config.docker { workspace.host_interrupt } else { app.codex_processes.interrupt(&body.work) })
+    {
+        return Err(error(StatusCode::CONFLICT, "This turn is no longer available for interruption."));
+    }
+    workspace.interrupts.insert(id, body.work);
+    Ok(Json(json!({"ok":true})))
+}
+
 pub(crate) async fn decide(
     State(app): State<Arc<App>>,
     Path(id): Path<String>,
@@ -1317,7 +1501,7 @@ pub(crate) async fn decide(
     let request = tab
         .intervention
         .as_ref()
-        .filter(|request| request.id == body.id)
+        .filter(|request| request.id == body.id && request.expires_at > now())
         .ok_or_else(|| {
             error(
                 StatusCode::CONFLICT,
@@ -1393,6 +1577,7 @@ fn dispatch(app: Arc<App>, id: String, prompt: Option<Prompt>) -> ApiResult {
         }
         if prompt.is_none() && tab.thread.is_none() && tab.messages.is_empty() {
             workspace.tabs.remove(&id);
+            workspace.checkpoint();
             return Ok(Json(json!({"ok":true})));
         }
         if !ready {
@@ -1418,7 +1603,9 @@ fn dispatch(app: Arc<App>, id: String, prompt: Option<Prompt>) -> ApiResult {
                 "The queue for this session is full.",
             ));
         }
-        queue(tab, id, prompt, app.config.docker)
+        let local = queue(tab, id, prompt, app.config.docker);
+        workspace.checkpoint();
+        local
     };
     run_local(app, local);
     Ok(Json(json!({"ok":true})))
@@ -1529,6 +1716,11 @@ fn bridge_conflict() -> ApiError {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HostProjects {
+    #[serde(default)]
+    started: Vec<Started>,
+    #[serde(default)]
+    interrupt: bool,
+    active: Option<Vec<String>>,
     projects: Vec<String>,
     #[serde(default)]
     github_origins: Vec<crate::github::project_hub::LocalProject>,
@@ -1577,6 +1769,16 @@ pub(crate) async fn poll(
         if workspace.ready(&app) && workspace.host_id != id {
             return Err(bridge_conflict());
         }
+        if let Some(active) = data.active {
+            workspace.reconcile(&active, now());
+        }
+        for started in data.started {
+            workspace.started(started);
+        }
+        workspace.host_interrupt = data.interrupt;
+        let Workspace { interrupts, tabs, .. } = &mut *workspace;
+        interrupts.retain(|id, work| tabs.get(id).and_then(|tab| tab.running.as_ref())
+            .is_some_and(|(active, _)| active == work));
         workspace.host_id = id.to_owned();
         workspace.host_github_origins = github_origins;
         workspace.host_github_cli = data.github_cli;
@@ -1601,12 +1803,14 @@ pub(crate) async fn poll(
             .filter_map(Workspace::take)
             .take(1)
             .collect();
+        workspace.checkpoint();
         let skill_requests = workspace.skill_requests.take_batch();
         let reset_requests = workspace.reset_requests.take_batch();
         let effort_requests = if data.effort { workspace.effort_requests.take_batch() } else { Vec::new() };
         (
             json!({
                 "work": work,
+                "interrupts": workspace.interrupts.values().collect::<Vec<_>>(),
                 "generation": workspace.generation,
                 "skillRequests": skill_requests,
                 "resetRequests": reset_requests,
@@ -1691,7 +1895,13 @@ fn receive_shell(app: &App, body: ShellReport, host: Option<&str>) -> Result<(),
     Ok(())
 }
 
-async fn receive_decision(app: &App, body: InterventionRequest) -> Option<Decision> {
+fn answer_budget(request: &Intervention) -> Duration {
+    if request.questions.is_empty() { ANSWER_TIMEOUT } else { Duration::from_secs(24 * 3600) }
+}
+
+async fn receive_decision(app: &App, mut body: InterventionRequest) -> Option<Decision> {
+    let budget = answer_budget(&body.intervention);
+    body.intervention.expires_at = now() + budget.as_millis() as u64;
     let request_id = body.intervention.id.clone();
     let response = {
         let mut workspace = app.codex_workspace.lock().expect("codex workspace");
@@ -1708,9 +1918,10 @@ async fn receive_decision(app: &App, body: InterventionRequest) -> Option<Decisi
         tab.status = "waiting";
         tab.intervention = Some(body.intervention);
         tab.decision = Some(send);
+        workspace.checkpoint();
         receive
     };
-    let answer = tokio::time::timeout(ANSWER_TIMEOUT, response)
+    let answer = tokio::time::timeout(budget, response)
         .await
         .ok()
         .and_then(Result::ok);
@@ -1723,6 +1934,7 @@ async fn receive_decision(app: &App, body: InterventionRequest) -> Option<Decisi
         tab.intervention = None;
         tab.decision = None;
         tab.status = "working";
+        workspace.checkpoint();
     }
     answer
 }
@@ -1798,7 +2010,7 @@ impl Reporter {
                 .post(format!("{prefix}/intervention"))
                 .header(BRIDGE_HEADER, id)
                 .json(&request)
-                .timeout(ANSWER_TIMEOUT + Duration::from_secs(5))
+                .timeout(answer_budget(&request.intervention) + Duration::from_secs(5))
                 .send()
                 .await
                 .ok()?
@@ -1813,6 +2025,7 @@ impl Reporter {
 
 #[derive(Default)]
 pub(crate) struct Processes {
+    active: std::sync::Mutex<BTreeMap<String, (Started, tokio::sync::watch::Sender<bool>)>>,
     sessions: Mutex<BTreeMap<String, Arc<Mutex<SessionProcess>>>>,
 }
 
@@ -1822,7 +2035,23 @@ struct SessionProcess {
     files: Option<AttachmentFolder>,
 }
 
+struct RegisteredTurn<'a>(&'a Processes, &'a str);
+impl Drop for RegisteredTurn<'_> {
+    fn drop(&mut self) {
+        self.0.active.lock().expect("active turns").remove(self.1);
+    }
+}
+
 impl Processes {
+    pub(crate) fn active_threads(&self) -> Vec<Started> {
+        self.active.lock().expect("active turns").values().map(|(started, _)| started.clone()).collect()
+    }
+
+    pub(crate) fn interrupt(&self, work: &str) -> bool {
+        self.active.lock().expect("active turns").get(work)
+            .is_some_and(|(_, sender)| sender.send(true).is_ok())
+    }
+
     /// Ask only an already running engine that owns this thread, and never wait for a busy
     /// turn or open another process to inspect the configuration of an external session.
     pub(crate) async fn connector_readings(&self, threads: Vec<String>) -> Vec<crate::connectors::ThreadRuntime> {
@@ -2075,6 +2304,11 @@ impl Processes {
                 }
             }
         }
+        let (sender, interrupt) = tokio::sync::watch::channel(false);
+        self.active.lock().expect("active turns").insert(work.id.clone(), (Started {
+            work: work.id.clone(), tab: work.tab.clone(), thread: opened.thread.clone(),
+        }, sender));
+        let _registration = RegisteredTurn(self, &work.id);
         if work.thread.as_deref() != Some(&opened.thread) {
             reporter.started(work, &opened.thread).await;
         }
@@ -2090,29 +2324,18 @@ impl Processes {
                 Err(_) => return failure(thread, skills::UNAVAILABLE),
             }
         }
-        match tokio::time::timeout(
-            TURN_TIMEOUT - Duration::from_secs(30),
-            opened.turn(input, work, reporter),
-        )
-        .await
-        {
-            Ok(Ok(reply)) => ResultData {
+        match opened.turn(input, work, reporter, interrupt).await {
+            Ok(reply) => ResultData {
                 thread,
                 reply: Some(reply),
                 error: None,
             },
-            Ok(Err(reason)) => {
+            Err(reason) => {
                 reporter.shell(work, &opened.thread, CommandSignal::TurnEnded { completed: false }).await;
                 if reason == PIPE_ERROR {
                     session.engine = None;
                 }
                 failure(thread, reason)
-            }
-            Err(_) => {
-                let _ = opened.child.start_kill();
-                reporter.shell(work, &opened.thread, CommandSignal::TurnEnded { completed: false }).await;
-                session.engine = None;
-                failure(thread, "Codex did not respond in time.")
             }
         }
     }
@@ -2377,6 +2600,7 @@ impl Engine {
             }
         };
         let request = Intervention {
+            expires_at: 0,
             id: unique_id(),
             title: title.into(),
             detail,
@@ -2404,13 +2628,26 @@ impl Engine {
         input: Vec<Value>,
         work: &Work,
         reporter: &Reporter,
+        mut interrupt: tokio::sync::watch::Receiver<bool>,
     ) -> EngineResult<String> {
         let params = turn_params(&self.thread, input, work.effort, work.settings.as_ref());
         let started = self.call("turn/start", params).await?;
         let turn = started["turn"]["id"].as_str().ok_or(PIPE_ERROR)?;
         let mut reply = String::new();
+        let mut interrupt_sent = false;
         loop {
-            let message = self.read().await?;
+            let message = tokio::select! {
+                message = self.read() => message?,
+                _ = interrupt.changed(), if !interrupt_sent => {
+                    interrupt_sent = true;
+                    if *interrupt.borrow() {
+                        self.request += 1;
+                        self.write(json!({"id":self.request,"method":"turn/interrupt",
+                            "params":{"threadId":self.thread,"turnId":turn}})).await?;
+                    }
+                    continue;
+                }
+            };
             self.intervene(&message, work, reporter).await?;
             let params = &message["params"];
             if params["threadId"] != self.thread {

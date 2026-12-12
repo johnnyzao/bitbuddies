@@ -19,6 +19,7 @@ export interface StartingCodexChat {
   readonly at: number;
   readonly engine?: 'Claude Code';
   error?: string;
+  uncertain?: boolean;
 }
 
 /**

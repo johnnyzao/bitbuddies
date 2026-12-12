@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { OutboxMessage } from '../../../shared/types';
 import { ComposerOutbox } from './composer-outbox';
+import { canSend, POLL_LIMIT_MS, sendStatusText } from './composer-model';
 
 const item = (id: string, status: OutboxMessage['status']): OutboxMessage =>
   ({ id, agentId: 'a', status, createdAt: 1, updatedAt: 1 });
@@ -9,16 +10,18 @@ function waiter<T>() {
   const task = new Promise<T>(resolve => { done = resolve; });
   return { task, done };
 }
-function fixture() {
+function fixture(session?: { read: () => string | null; write: (snapshot: string) => void }) {
+  let now = 10;
   const outstanding: Array<() => void> = [];
   const channel = {
-    clock: () => 10,
+    clock: () => now,
     later: (_: number, run: () => void) => { outstanding.push(run); },
     send: vi.fn<() => Promise<{ message: OutboxMessage } | { error: string }>>(),
     state: vi.fn<() => Promise<OutboxMessage | null>>(),
   };
   const render = vi.fn();
-  return { channel, render, outbox: new ComposerOutbox(channel, render),
+  return { channel, render, outbox: new ComposerOutbox(channel, render, session),
+    advance: (ms: number) => { now += ms; },
     tick: async () => { outstanding.shift()?.(); await Promise.resolve(); } };
 }
 
@@ -38,13 +41,13 @@ describe('agent drafts and receipts', () => {
     await sending;
     await tick();
     expect(channel.send).toHaveBeenCalledExactlyOnceWith('a','  note');
-    expect(outbox.receipt('a')).toMatchObject({ provider:'codex', status:{ phase:'delivered',id:'m1' } });
+    expect(outbox.receipts('a')).toMatchObject([{ provider:'codex', status:{ phase:'delivered',id:'m1' } }]);
     expect(outbox.draft('a')).toBe('continued draft');
     expect(outbox.draft('b')).toBe('another draft');
     expect(clear).not.toHaveBeenCalled();
   });
 
-  it('does not replace a new receipt with a late poll from the preceding message', async () => {
+  it('keeps a late failure independently of a later delivered message', async () => {
     const { channel, outbox, tick } = fixture();
     const old = waiter<OutboxMessage>();
     channel.send.mockResolvedValueOnce({message:item('old','queued')}).mockResolvedValueOnce({message:item('new','delivered')});
@@ -54,7 +57,56 @@ describe('agent drafts and receipts', () => {
     await outbox.submit('a','second','claude',vi.fn());
     old.done(item('old','failed'));
     await old.task;
-    expect(outbox.receipt('a').status).toMatchObject({ id:'new', phase:'delivered' });
+    expect(outbox.receipts('a')).toMatchObject([
+      { status: { id: 'old', phase: 'failed' }, text: 'first' },
+      { status: { id: 'new', phase: 'delivered' } },
+    ]);
+  });
+
+  it('recovers the failed message after reloading without replacing a newer draft or resending', async () => {
+    let snapshot = '';
+    const session = { read: () => snapshot || null, write: (data: string) => { snapshot = data; } };
+    const original = fixture(session);
+    original.channel.send.mockResolvedValueOnce({ message: item('a1', 'queued') })
+      .mockResolvedValueOnce({ message: item('b2', 'delivered') });
+    original.outbox.edit('a', 'message A');
+    await original.outbox.submit('a', 'message A', 'claude', vi.fn());
+    original.outbox.edit('a', 'message B');
+    await original.outbox.submit('a', 'message B', 'claude', vi.fn());
+    original.outbox.edit('a', 'draft C');
+    expect(snapshot).not.toContain('message B');
+
+    const restored = fixture(session);
+    restored.channel.state.mockResolvedValueOnce(item('a1', 'failed'));
+    await restored.tick();
+    const [failed] = restored.outbox.receipts('a');
+    expect(failed.status.phase).toBe('failed');
+    expect(restored.outbox.recover('a', failed)).toBeUndefined();
+    expect(restored.outbox.draft('a')).toBe('draft C');
+    restored.outbox.edit('a', '');
+    expect(restored.outbox.recover('a', failed)).toBe('message A');
+    expect(restored.channel.state).toHaveBeenCalledExactlyOnceWith('a1');
+    expect(restored.channel.send).not.toHaveBeenCalled();
+  });
+
+  it.each(['missing', 'offline', 'server'] as const)('reconciles an uncertain %s receipt after reconnection', async reason => {
+    const { channel, outbox, tick, advance } = fixture();
+    channel.send.mockResolvedValueOnce({ message: item('m', 'sent') });
+    if (reason === 'missing') channel.state.mockResolvedValueOnce(null);
+    else if (reason === 'offline') channel.state.mockRejectedValueOnce(new Error('Disconnected'));
+    else channel.state.mockResolvedValueOnce(item('m', 'uncertain'));
+    channel.state.mockResolvedValueOnce(item('m', 'delivered'));
+    await outbox.submit('a', 'prompt', 'claude', vi.fn());
+    advance(POLL_LIMIT_MS);
+    await tick();
+    const [receipt] = outbox.receipts('a');
+    expect(receipt.status.phase).toBe('uncertain');
+    expect(sendStatusText(receipt.status, 10 + POLL_LIMIT_MS)).toMatch(/unconfirmed/i);
+    await tick();
+    expect(receipt.status.phase).toBe('delivered');
+    expect(receipt.text).toBeUndefined();
+    expect(channel.state.mock.calls).toEqual([['m'], ['m']]);
+    expect(channel.send).toHaveBeenCalledOnce();
   });
 
   it('removes only the accepted draft and lets the user retry a refusal', async () => {
@@ -94,5 +146,17 @@ describe('agent drafts and receipts', () => {
     expect(outbox.busy('a')).toBe(false);
     expect(outbox.draft('a')).toBe('screenshot');
     expect(attachments.clear).not.toHaveBeenCalled();
+  });
+
+  it.each(['é', '🐱'])('applies the Antigravity UTF-8 limit at the boundary for %s', async character => {
+    const exact = character.repeat(20_000 / new TextEncoder().encode(character).length);
+    expect(canSend(exact, 'antigravity')).toBe(true);
+    expect(canSend(exact + 'a', 'antigravity')).toBe(false);
+    expect(canSend(exact + 'a', 'codex')).toBe(true);
+    const { channel, outbox } = fixture();
+    outbox.edit('a', exact + 'a');
+    await outbox.submit('a', exact + 'a', 'antigravity', vi.fn());
+    expect(channel.send).not.toHaveBeenCalled();
+    expect(outbox.draft('a')).toBe(exact + 'a');
   });
 });

@@ -1,5 +1,6 @@
 import { tr } from '../../../shared/i18n';
 import { MESSAGE_IMAGE_TYPES } from '../../../shared/messages';
+import { antigravityLimitNotice, ANTIGRAVITY_PROMPT_MAX_BYTES, exceedsAntigravityLimit } from './composer-model';
 import { DictationButton, dictationAvailable, insertDictation } from './dictation';
 import { h, setHidden, setText } from './dom';
 import { ProjectSkillPicker, updateSkillSelections, type ProjectSkill, type SkillSelection } from './project-skills';
@@ -7,7 +8,7 @@ import { ProjectSkillPicker, updateSkillSelections, type ProjectSkill, type Skil
 export interface AttachmentLabel { id: string; name: string }
 export interface Attachment extends AttachmentLabel { data: string; mime?: string }
 interface DraftFile extends AttachmentLabel { file: File; url?: string }
-interface Draft { text: string; files: DraftFile[]; skills: SkillSelection[] }
+interface Draft { text: string; files: DraftFile[]; skills: SkillSelection[]; limit: number }
 interface Mode {
   key: string;
   first: boolean;
@@ -18,10 +19,12 @@ interface Mode {
   pending: boolean;
   name: string;
   keepDraftEditable?: boolean;
+  antigravity?: boolean;
 }
 
+const promptLimit = 8000;
 const maxBytes = 4 * 1024 * 1024;
-const empty = (): Draft => ({ text: '', files: [], skills: [] });
+const empty = (): Draft => ({ text: '', files: [], skills: [], limit: promptLimit });
 const imageTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
 function encode(file: DraftFile): Promise<Attachment> {
@@ -35,10 +38,11 @@ function encode(file: DraftFile): Promise<Attachment> {
 
 export class ProjectComposer {
   readonly el: HTMLFormElement;
-  private input = h('textarea', { attrs: { rows: 3, maxlength: 8000 } });
+  private input = h('textarea', { attrs: { rows: 3, maxlength: promptLimit } });
   private fileInput = h('input', { type: 'file', hidden: true, attrs: { multiple: true } });
   private list = h('ul', { class: 'cp-attachments', hidden: true, attrs: { 'aria-label': tr("Draft attachments") } });
   private status = h('p', { class: 'cp-feedback', role: 'status', hidden: true });
+  private lengthNotice = h('p', { class: 'cp-feedback', role: 'status', hidden: true });
   private send = h('button', { class: 'cp-primary', type: 'submit' }, h('span', { text: tr("Send") }), h('span', { text: '↑', attrs: { 'aria-hidden': 'true' } }));
   private attach = h('button', {
     class: 'cp-tool-button', type: 'button',
@@ -52,6 +56,7 @@ export class ProjectComposer {
   private dictationEnabled = false;
   private sending = false;
   private inline = false;
+  private draftStorage?: string;
 
   constructor(
     inputId: string,
@@ -82,7 +87,7 @@ export class ProjectComposer {
       const start = visible ? this.input.selectionStart : draft.text.length;
       const end = visible ? this.input.selectionEnd : start;
       const inserted = insertDictation(draft.text, start, end, result.text);
-      const text = inserted.value.slice(0, 8000);
+      const text = inserted.value.slice(0, draft.limit);
       if (visible) {
         this.input.value = text;
         this.input.setSelectionRange(inserted.caret, inserted.caret);
@@ -104,6 +109,7 @@ export class ProjectComposer {
           : h('div', { class: 'cp-split' }, sendPrefix, this.send)) : this.send,
       ),
       this.status,
+      this.lengthNotice,
     );
     this.input.addEventListener('input', () => this.syncInput());
     this.input.addEventListener('keydown', (event) => {
@@ -163,6 +169,14 @@ export class ProjectComposer {
     bar.replaceChildren(tools, this.dictation.el, this.send);
   }
 
+  keepDraftsInSession(key: string): void {
+    this.draftStorage = key;
+    try {
+      const drafts: [string, string][] = JSON.parse(sessionStorage.getItem(key) ?? '[]');
+      for (const [project, text] of drafts) this.ensureDraft(project).text = text;
+    } catch { /* Session storage may be unavailable. */ }
+  }
+
   render(mode: Mode | undefined): void {
     const changed = mode?.key !== this.mode?.key;
     this.mode = mode;
@@ -176,6 +190,9 @@ export class ProjectComposer {
       this.resize();
     }
     if (!mode) return;
+    const limit = mode.antigravity ? ANTIGRAVITY_PROMPT_MAX_BYTES : promptLimit;
+    this.input.maxLength = limit;
+    this.ensureDraft(mode.key).limit = limit;
     setText(this.label, tr("Request for {0}", [mode.name]));
     this.input.placeholder = this.inline ? tr('Describe what you want to do…')
       : mode.first ? tr("Write your first request…") : tr("Write a message to {0}…", [mode.name]);
@@ -188,9 +205,16 @@ export class ProjectComposer {
     this.updateSend();
   }
 
-  prefill(project: string, text: string): void {
+  prefill(project: string, text: string): boolean {
     const draft = this.ensureDraft(project);
-    if (!draft.text && !draft.files.length) this.updateText(draft, text);
+    if (draft.text || draft.files.length || this.sending) return false;
+    if (this.mode?.key === project) {
+      this.input.value = text;
+      this.syncInput();
+    } else {
+      this.updateText(draft, text);
+    }
+    return true;
   }
 
   checkDictation(): void {
@@ -252,6 +276,17 @@ export class ProjectComposer {
   private updateText(draft: Draft, text: string): void {
     draft.skills = updateSkillSelections(draft.text, text, draft.skills);
     draft.text = text;
+    this.saveDrafts();
+  }
+
+  private saveDrafts(): void {
+    if (!this.draftStorage) return;
+    const texts = [...this.drafts].filter(([, draft]) => draft.text)
+      .map(([project, draft]) => [project, draft.text]);
+    try {
+      if (texts.length) sessionStorage.setItem(this.draftStorage, JSON.stringify(texts));
+      else sessionStorage.removeItem(this.draftStorage);
+    } catch { /* Session storage may be unavailable. */ }
   }
 
   private resize(): void {
@@ -261,9 +296,15 @@ export class ProjectComposer {
 
   private updateSend(): void {
     const draft = this.draft();
+    const text = draft?.text.trim() ?? '';
+    const overLimit = this.mode?.antigravity
+      ? exceedsAntigravityLimit(text) : new TextEncoder().encode(text).length > promptLimit;
     this.send.disabled = !draft || this.input.disabled || !this.mode?.enabled
       || (this.inline && !this.mode.attachments && !!draft.files.length)
-      || (!draft.text.trim() && !draft.files.length) || new TextEncoder().encode(draft.text.trim()).length > 8000;
+      || (!text && !draft.files.length) || overLimit;
+    const notice = this.mode?.antigravity && overLimit ? antigravityLimitNotice() : '';
+    setText(this.lengthNotice, notice);
+    setHidden(this.lengthNotice, !notice);
     this.send.setAttribute('aria-busy', String(this.sending || this.mode?.pending === true));
   }
 
@@ -335,6 +376,7 @@ export class ProjectComposer {
       const skills = [...new Set(draft.skills.sort((a, b) => a.start - b.start).map(skill => skill.id))];
       if (await this.submit(key, draft.text.trim(), attachments, skills)) {
         this.drafts.delete(key);
+        this.saveDrafts();
         if (this.mode?.key === key) {
           this.input.value = '';
           this.resize();

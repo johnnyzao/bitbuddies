@@ -18,6 +18,9 @@ export interface MessageSettings {
 
 export function messageError(reason: string): string {
   switch (reason) {
+    case "The office restarted. Check the original conversation before sending again.": return tr("The office restarted. Check the original conversation before sending again.");
+    case "BitBuddies is preparing an update and did not start this request. Ask the person before submitting it again.": return tr("BitBuddies is preparing an update and did not start this request. Ask the person before submitting it again.");
+    case "The Codex helper lost track of the request. Check the session before resuming.": return tr("The Codex helper lost track of the request. Check the session before resuming.");
     case 'Wait for an empty Claude Code prompt before sending images.': return tr("Wait for an empty Claude Code prompt before sending images.");
     case 'Could not attach the images to this Claude Code session.': return tr("Could not attach the images to this Claude Code session.");
     case 'Claude Code did not confirm the image message. Check the conversation before resending.': return tr("Claude Code did not confirm the image message. Check the conversation before resending.");
