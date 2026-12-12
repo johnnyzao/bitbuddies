@@ -1,3 +1,5 @@
+import { launchLinks } from './launch.mjs';
+import { mountPilot } from './pilot.mjs';
 import { I18N_DATA } from './data.js';
 import { drawAnimatedEngineEmblem } from './pixel-art.js';
 import { attachAutoHideScrollbar } from './scrollbar.js';
@@ -64,9 +66,10 @@ async function copyTextWithFeedback(text, btn, copiedLabel, fallbackLabel) {
 }
 
 function syncBackLinks() {
-  const q = `?theme=${encodeURIComponent(state.theme)}&lang=${encodeURIComponent(state.lang)}`;
+  const links = launchLinks(params, state);
+  document.getElementById('install-try-btn').href = links.demo;
   document.querySelectorAll('.js-back-site').forEach((link) => {
-    link.setAttribute('href', `index.html${q}`);
+    link.setAttribute('href', links.home);
   });
 }
 
@@ -137,7 +140,7 @@ function renderInstallPage() {
   const copy = I18N_DATA[state.lang];
   const ip = copy.installPage;
   const activeMode = ip.modes[state.mode] || ip.modes.docker;
-  const q = `?theme=${encodeURIComponent(state.theme)}&lang=${encodeURIComponent(state.lang)}`;
+  const links = launchLinks(params, state);
 
   appEl.innerHTML = `
     <section class="install-hero pixel-card">
@@ -257,13 +260,14 @@ function renderInstallPage() {
       </div>
 
       <div class="install-footer-actions">
-        <a href="index.html${q}" class="btn-ghost">${escapeHtml(ip.backLink)}</a>
-        <a href="demo/?mock=1" target="_blank" rel="noreferrer" class="btn-ice">${escapeHtml(ip.openDemoBtn)}</a>
+        <a href="${links.home}" class="btn-ghost js-back-site">${escapeHtml(ip.backLink)}</a>
+        <a href="${links.demo}" target="_blank" rel="noreferrer" class="btn-ice">${escapeHtml(ip.openDemoBtn)}</a>
         <a href="https://github.com/johnnyzao/bitbuddies" target="_blank" rel="noreferrer" class="btn-ghost">${escapeHtml(ip.openGithubBtn)}</a>
       </div>
     </footer>
   `;
 
+  mountPilot(appEl.querySelector('.install-subtitle'), links);
   appEl.querySelectorAll('[data-install-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.mode = btn.dataset.installMode;

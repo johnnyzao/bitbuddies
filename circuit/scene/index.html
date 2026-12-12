@@ -53,6 +53,14 @@
           <button id="street-visits-toggle" type="button" class="control">Permitir visitas</button>
         </div>
       </dialog>
+      <dialog id="world-visit" class="street-server-panel" aria-labelledby="world-visit-title">
+        <header>
+          <h2 id="world-visit-title">Visita</h2>
+          <button id="world-visit-leave" class="control" type="button" autofocus>Voltar à rua</button>
+        </header>
+        <p>Vista de leitura. Os nomes das salas e dos agentes são fictícios.</p>
+        <div id="world-visit-rooms" class="world-visit-rooms"></div>
+      </dialog>
       <div class="stage">
         <canvas id="map" width="640" height="320" aria-label="Mapa BitBuddies Circuit. Usa as setas para andar." tabindex="0"></canvas>
         <div id="roof-labels" class="roof-labels" role="group" aria-label="Prédios ocupados" hidden></div>

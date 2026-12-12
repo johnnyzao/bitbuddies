@@ -1,19 +1,19 @@
 import type { AgentInfo } from '../../../shared/types';
 
+import { attentionRoute } from './attention';
+
 type ReceptionDecision = { agent: AgentInfo; route: 'request' | 'session' };
 
-export function nextReceptionDecision(agents: readonly AgentInfo[], now: number, hidden: readonly string[]): ReceptionDecision | undefined {
-  const excluded = new Set(hidden);
+export function nextReceptionDecision(agents: readonly AgentInfo[], now: number, hidden: readonly string[], canAnswer = true): ReceptionDecision | undefined {
   let next: ReceptionDecision | undefined;
   let oldest = Infinity;
   for (const agent of agents) {
-    if (excluded.has(agent.account) || agent.status === 'offline' || agent.status === 'done') continue;
-    const request = agent.permission && agent.permission.expiresAt > now ? agent.permission : undefined;
-    if (!request && agent.status !== 'waiting') continue;
-    const since = request?.createdAt ?? agent.statusSince;
+    const route = attentionRoute(agent, now, hidden, canAnswer);
+    if (!route) continue;
+    const since = route === 'request' ? agent.permission!.createdAt : agent.statusSince;
     if (since >= oldest) continue;
     oldest = since;
-    next = { agent, route: request ? 'request' : 'session' };
+    next = { agent, route };
   }
   return next;
 }

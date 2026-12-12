@@ -76,7 +76,7 @@ export function canRecord(): boolean {
 }
 
 export function dictationAvailable(now = Date.now()): Promise<boolean> {
-  return canRecord() ? transport.available(now) : Promise.resolve(false);
+  return !import.meta.env.BASE_URL.endsWith('/demo/') && canRecord() ? transport.available(now) : Promise.resolve(false);
 }
 
 export interface DictationButtonOptions {

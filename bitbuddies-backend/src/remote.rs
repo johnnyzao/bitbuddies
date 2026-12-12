@@ -98,7 +98,7 @@ impl Access {
             ["api", "agents", _, "terminal"] | ["api", "sessions" | "deliveries", ..] => {
                 self.terminal && read
             }
-            ["api", "permissions", _] => self.permissions && read,
+            ["api", "permissions", _] | ["api", "permissions", _, "receipt"] => self.permissions && read,
             ["api", "permissions", _, "decision"] => self.permissions && *method == Method::POST,
             ["api", "messages", ..] => self.messages,
             ["api", "dictation", ..] => {
@@ -1133,7 +1133,8 @@ mod tests {
         let access = json_body(access).await;
         assert_eq!(access["terminal"], true);
         assert_eq!(access["permissions"], false);
-        for (method, path) in [(Method::GET, &detail), (Method::HEAD, &detail), (Method::POST, &decide), (Method::GET, &wait)] {
+        let receipt = format!("{detail}/receipt");
+        for (method, path) in [(Method::GET, &receipt), (Method::GET, &detail), (Method::HEAD, &detail), (Method::POST, &decide), (Method::GET, &wait)] {
             assert_eq!(restricted.clone().oneshot(remote_request(method, path)).await.unwrap().status(), StatusCode::FORBIDDEN, "{path}");
         }
         let snapshot = restricted.oneshot(remote_request(Method::GET, "/api/snapshot")).await.unwrap();
@@ -1143,13 +1144,15 @@ mod tests {
         assert_eq!(allowed["input"], "synthetic private detail");
         let pending = json_body(request(&local, Method::GET, &wait, None).await).await;
         assert_eq!(pending["status"], "pending");
+        assert_eq!(json_body(request(&local, Method::GET, &receipt, None).await).await, json!({"status":"open"}));
+        let decision = json!({"behavior":"allow"});
+        assert_eq!(request(&local, Method::POST, &decide, Some(decision.clone())).await.status(), StatusCode::OK);
+        assert_eq!(request(&local, Method::POST, &decide, Some(decision)).await.status(), StatusCode::CONFLICT);
+        assert_eq!(json_body(request(&local, Method::GET, &receipt, None).await).await, json!({"status":"received"}));
         drop(viewer);
     }
 
-    #[tokio::test]
-    async fn full_remote_access_reaches_owner_routes_but_never_host_routes() {
-        let fixture = Fixture::new();
-        let (_, local) = fixture.app();
+    fn owner_browser(fixture: &Fixture, local: axum::Router) -> (axum::Router, String) {
         let audit = fixture.root.join("remote-audit.jsonl");
         let remote = Arc::new(Remote {
             app: Weak::new(),
@@ -1173,6 +1176,60 @@ mod tests {
         let owner = local.layer(middleware::from_fn_with_state(
             (remote, "100.64.0.7".parse::<IpAddr>().unwrap()), gate,
         ));
+        (owner, token)
+    }
+
+    #[tokio::test]
+    async fn owner_browser_decides_once_and_local_office_keeps_the_receipt_after_logout() {
+        let fixture = Fixture::new();
+        let (_, local) = fixture.app();
+        let viewer = request(&local, Method::GET, "/api/stream", None).await;
+        let snapshot = json_body(request(&local, Method::GET, "/api/snapshot", None).await).await;
+        let session = &snapshot["agents"][0]["sessionId"];
+        let registered = request(&local, Method::POST, "/api/permissions", Some(json!({
+            "provider":"codex", "session_id":session, "tool_name":"exec_command",
+            "tool_input":{"cmd":"fixture only"}
+        }))).await;
+        assert_eq!(registered.status(), StatusCode::CREATED);
+        let ticket = json_body(registered).await;
+        let id = ticket["id"].as_str().unwrap();
+        let detail = format!("/api/permissions/{id}");
+        let decide = format!("{detail}/decision");
+        let receipt = format!("{detail}/receipt");
+        let (owner, token) = owner_browser(&fixture, local.clone());
+        let call = |method, path: &str, body: Value| {
+            Request::builder().method(method).uri(path)
+                .header(header::HOST, "home.local:5480")
+                .header(header::ORIGIN, "http://home.local:5480")
+                .header(header::COOKIE, format!("{COOKIE}={token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string())).unwrap()
+        };
+        let second = owner.clone().oneshot(call(Method::GET, "/api/snapshot", json!({}))).await.unwrap();
+        let second = json_body(second).await;
+        let agent = second["agents"].as_array().unwrap().iter().find(|a| a["sessionId"] == *session).unwrap();
+        assert_eq!(agent["permission"]["id"], id);
+        let result = owner.clone().oneshot(call(Method::POST, &decide,
+            json!({"behavior":"deny","message":"fixture refusal"}))).await.unwrap();
+        assert_eq!(result.status(), StatusCode::OK);
+        let original = request(&local, Method::GET, &format!("{detail}/wait?timeout=0.05"), None).await;
+        assert_eq!(json_body(original).await["behavior"], "deny");
+        assert_eq!(request(&local, Method::POST, &decide, Some(json!({"behavior":"allow"}))).await.status(), StatusCode::CONFLICT);
+        let logout = owner.clone().oneshot(call(Method::POST, "/api/remote/logout", json!({}))).await.unwrap();
+        assert_eq!(logout.status(), StatusCode::OK);
+        let stale = owner.oneshot(call(Method::GET, &receipt, json!({}))).await.unwrap();
+        assert_eq!(stale.status(), StatusCode::UNAUTHORIZED);
+        let local_receipt = request(&local, Method::GET, &receipt, None).await;
+        assert_eq!(json_body(local_receipt).await, json!({"status":"received"}));
+        drop(viewer);
+    }
+
+    #[tokio::test]
+    async fn full_remote_access_reaches_owner_routes_but_never_host_routes() {
+        let fixture = Fixture::new();
+        let (_, local) = fixture.app();
+        let audit = fixture.root.join("remote-audit.jsonl");
+        let (owner, token) = owner_browser(&fixture, local);
         let call = |method, path: &str| {
             Request::builder().method(method).uri(path)
                 .header(header::HOST, "home.local:5480")

@@ -47,6 +47,11 @@ jobs:
           cp -R bitbuddies-frontend/dist/. _site/demo/
           touch _site/.nojekyll
 
+      - name: Check launch links and demo assets
+        run: node --test scripts/launch.test.mjs
+        env:
+          PAGES_ARTIFACT: _site
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

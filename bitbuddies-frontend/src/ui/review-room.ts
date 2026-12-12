@@ -85,7 +85,7 @@ export function mountReviewRoom(root: HTMLElement, world: ReviewScreenWorld, sto
   const crt = createReviewCrt(dialog, panel, glass, picture);
 
   let position: Rect | null = null;
-  const demoImages = new Map([['00000001', '/assets/demo/review-before.svg'], ['00000002', '/assets/demo/review-after.svg']]);
+  const demoImages = new Map([['00000001', import.meta.env.BASE_URL + 'assets/demo/review-before.svg'], ['00000002', import.meta.env.BASE_URL + 'assets/demo/review-after.svg']]);
   const attachmentUrl = (attachment: DeliveryAttachment) => (store.mock ? demoImages.get(attachment.id) : undefined) ?? fileUrl(attachment);
   let deliveries: DeliveryInfo[] = store.mock ? [{
     id: 'demo-review-screen', account: '', sessionId: '', request: '', text: '', startedAt: 0, finishedAt: 0, tools: 0, edited: 0,

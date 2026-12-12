@@ -1,6 +1,7 @@
 // Reading for the chat window sidebar: who needs an answer, the live sessions per project
 // and one line per subscription. Kept free of DOM so the grouping can be tested.
 import type { AccountInfo, AgentInfo, OfficeSnapshot, Provider } from '../../../shared/types';
+import { attentionQueue } from './attention';
 import { groupRooms, type AgentNode } from './model';
 import { PROVIDER_NAME, providerOf } from './provider';
 
@@ -25,15 +26,13 @@ export interface ChatWindowReading {
   subscriptions: ChatWindowSubscription[];
 }
 
-const needsAnswer = (agent: AgentInfo) => agent.status === 'waiting' || !!agent.permission;
-
-export function readChatWindow(office: Pick<OfficeSnapshot, 'rooms' | 'agents' | 'accounts'> | null, query = ''): ChatWindowReading {
+export function readChatWindow(office: Pick<OfficeSnapshot, 'rooms' | 'agents' | 'accounts'> | null, query = '', now = Date.now(), hidden: readonly string[] = []): ChatWindowReading {
   if (!office) return { attention: [], projects: [], subscriptions: [] };
   const groups = groupRooms(office, { query, hiddenAccounts: new Set() });
   const projects = groups.filter(group => group.nodes.length).map(group => ({ id: group.room.id, name: group.room.name, nodes: group.nodes }));
   const listed = new Set(projects.flatMap(project => project.nodes.flatMap(node => [node.agent.id, ...node.subs.map(sub => sub.id)])));
-  const attention = office.agents.filter(agent => listed.has(agent.id) && needsAnswer(agent))
-    .sort((first, second) => first.statusSince - second.statusSince);
+  const queue = attentionQueue(office.agents.filter(agent => listed.has(agent.id)), now, hidden);
+  const attention = [...queue.requests, ...queue.sessions];
   return { attention, projects, subscriptions: readSubscriptions(office.accounts) };
 }
 
@@ -58,12 +57,13 @@ export function readSubscriptions(accounts: readonly AccountInfo[]): ChatWindowS
   });
 }
 
-/** The session the window opens first: the one waiting longest for you, else the latest main session. */
-export function initialChatAgent(agents: readonly AgentInfo[], requested?: string | null): string | undefined {
+/** The session the window opens first: the next intervention, else the latest main session. */
+export function initialChatAgent(agents: readonly AgentInfo[], requested?: string | null, now = Date.now(), hidden: readonly string[] = []): string | undefined {
   if (requested && agents.some(agent => agent.id === requested)) return requested;
-  const waiting = agents.filter(needsAnswer).sort((first, second) => first.statusSince - second.statusSince)[0];
+  const queue = attentionQueue(agents, now, hidden);
+  const waiting = queue.requests[0] ?? queue.sessions[0];
   if (waiting) return waiting.id;
-  return agents.filter(agent => agent.kind === 'main' && agent.status !== 'offline')
+  return agents.filter(agent => agent.kind === 'main' && agent.status !== 'offline' && !hidden.includes(agent.account))
     .sort((first, second) => second.lastEventAt - first.lastEventAt)[0]?.id;
 }
 

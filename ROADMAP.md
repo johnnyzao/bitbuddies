@@ -2,12 +2,14 @@
 
 Este roadmap acompanha o BitBuddies na pasta `bitbuddies`.
 
+## Central de Projetos
+
+Direção aprovada a 11 de dezembro de 2026. A Central combina a organização por grupos e a densidade de informação do GitLab com a identidade BitBuddies em Dia e Noite. A árvore mantém-se à esquerda e a área principal alterna entre galeria, lista, árvore e detalhe. A Central associa pastas aos repositórios pela origem Git. O quadro pessoal é local ao navegador e a delegação abre um rascunho no Centro de chats para revisão. [Integração e limites](docs/RUST-PORT.md#central-de-projetos).
+
 ## Tarefas do BitBuddies
 
 | ID | Trabalho | Estado | Notas |
 | --- | --- | --- | --- |
-| V2-INTELIGENCIA-AGENTES | Escolher novos agentes na Central de Inteligência | Implementado no cliente e no servidor | Sortear até cinco personagens livres por ronda, escolher o líder no sorteio e reservar até dez lugares. Conversar com o líder e observar as trocas de trabalho no painel à direita. Falta o ensaio com sessões reais de cada motor. |
-| V2-INTELIGENCIA-MOTORES | Configurar os motores e as subscrições da Central de Inteligência | Escolha de motor, modelo e esforço implementada | Cada nova sessão usa o motor escolhido e o perfil já configurado no host. Escolher entre várias subscrições do mesmo motor e definir preferências persistentes para a Central continua por fazer. |
 | V2-CLAUDE-CODE-MACOS | Suportar sessões externas do Claude Code em macOS | Futuro | Implementar e verificar num Mac o encerramento e a retoma de uma sessão externa de teste. Validar a identidade do processo, a recusa de registos desatualizados e a continuação do mesmo histórico. |
 | V2-SERVIDOR-REMOTO | Circuit · Aceder ao escritório de outra máquina e alojá-lo num servidor | Fase 1 implementada · Fases 2 e 3 verificadas em laboratório | O acesso de dono usa a conta Circuit ligada localmente, sem palavra-passe separada. Próximo ensaio no segundo PC com agentes reais. Piloto pessoal só com Codex. [Validações e próximos passos](#v2-servidor-remoto--escritório-remoto-e-alojado) |
 

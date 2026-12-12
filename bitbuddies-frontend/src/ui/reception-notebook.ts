@@ -12,6 +12,7 @@ import { preferenceSwitch } from './preference-switch';
 import { RECEPTION_CLOSE_MS, RECEPTION_OPEN_MS, receptionFlight } from './reception-notebook-motion';
 import { focusPermission } from './permission';
 import { formatNotebookDay, localNotebookDay, nextReceptionDecision, notebookDay, notebookSections, shiftNotebookDay, type ReceptionNote } from './reception-notebook-model';
+import { OfficeBrief } from './office-brief';
 import './reception-notebook.css';
 
 const endpoint = '/api/reception';
@@ -22,6 +23,7 @@ const action = (label: string, run: () => void, primary = false) => h('button', 
 
 export class ReceptionNotebook implements UiComponent {
   readonly el: HTMLDialogElement;
+  readonly brief: OfficeBrief;
   readonly button: HTMLButtonElement;
   private readonly trigger: HTMLButtonElement;
   private readonly ink = h('span', { class: 'ui-notebook-sprite', attrs: { 'aria-hidden': 'true' } });
@@ -54,6 +56,11 @@ export class ReceptionNotebook implements UiComponent {
 
   constructor(private readonly ctx: UiContext, surface: OfficeSurfaceWorld, private readonly openSource: (note: ReceptionNote) => void) {
     const title = tr('Reception notebook');
+    this.brief = new OfficeBrief(ctx, () => {
+      this.date.value = localNotebookDay(new Date());
+      this.open(this.button, false);
+      this.results.scrollTop = 0;
+    }, () => this.close(false));
     this.button = iconButton(ICONS.feed, title, () => this.open(this.button, false));
     this.trigger = h('button', { class: 'ui-notebook-trigger', type: 'button', hidden: true,
       attrs: { 'aria-label': title }, on: { click: () => this.aim === 1 ? this.close() : this.open(this.trigger, true) } }, this.ink, this.alert);
@@ -148,6 +155,7 @@ export class ReceptionNotebook implements UiComponent {
     setHidden(this.button, !available);
     if (!available && this.el.open) this.close(false);
     this.place();
+    this.brief.render(this.el.open, this.date.value === localNotebookDay(new Date()));
     const pending = this.pendingDecision();
     setHidden(this.alert, !pending);
     setHidden(this.attention, !pending);
@@ -157,7 +165,7 @@ export class ReceptionNotebook implements UiComponent {
   private pendingDecision() {
     const { store, now, prefs } = this.ctx;
     if (!this.available() || !store.liveSnapshot || (!store.mock && store.connection !== 'open')) return;
-    return nextReceptionDecision(store.liveSnapshot.agents, now(), prefs.hiddenAccounts);
+    return nextReceptionDecision(store.liveSnapshot.agents, now(), prefs.hiddenAccounts, store.mock || access().permissions);
   }
 
   private paint(): void {
@@ -353,7 +361,8 @@ export class ReceptionNotebook implements UiComponent {
           h('div', { attrs: { id: controls }, hidden: !opened, class: 'ui-notebook-revision' },
             ...(opened ? result.notes.map(note => this.noteControls(note, result.notes.length > 1)) : [])));
       })));
-    this.results.replaceChildren(head,
+    this.brief.render(this.aim === 1, this.date.value === localNotebookDay(new Date()));
+    this.results.replaceChildren(this.brief.el, head,
       sections.length ? h('div', { class: 'ui-notebook-report' }, ...sections.map(renderSection)) :
         h('p', { class: 'ui-notebook-empty', text: this.loaded ? tr('No notes for this day.') : tr('Loading notes…') }),
       ...(excluded.length ? [h('div', { class: 'ui-notebook-report ui-notebook-excluded' },

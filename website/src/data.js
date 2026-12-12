@@ -562,7 +562,7 @@ export const CIRCUIT_HOUSES = [
 export const INSTALL_MODES = {
   mock: {
     id: 'mock',
-    label: 'Simulador ?mock=1',
+    label: 'Simulador local para desenvolvimento',
     badge: 'Sem contas nem Rust',
     summary: 'Experimenta o escritório completo no navegador com projetos, agentes e pedidos simulados de forma imediata.',
     code: 'npm ci\nnpm run dev\n# Abre http://127.0.0.1:5173/?mock=1',
@@ -589,7 +589,7 @@ export const INSTALL_MODES = {
 export const FAQ_ITEMS = [
   {
     q: 'Preciso de conta para usar o escritório?',
-    a: 'Não. O escritório local e o simulador ?mock=1 funcionam sem conta BitBuddies e até sem motores CLI instalados. Só o BitBuddies Circuit usa conta e morada própria.',
+    a: 'Podes experimentar a demo e abrir o escritório local sem conta BitBuddies. Para trabalhar, precisas de um motor instalado e configurado. O Circuit e o acesso remoto do dono usam conta.',
   },
   {
     q: 'Os meus agentes não aparecem. O que vejo primeiro?',
@@ -597,11 +597,11 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Posso abrir o BitBuddies no telemóvel?',
-    a: 'Sim. Por omissão o servidor responde apenas em localhost, mas podes configurar HTTPS autenticado com acesso remoto para acompanhar e aprovar pedidos no telemóvel.',
+    a: 'Com o computador ligado e o acesso remoto configurado, abre o endereço privado e entra com a conta associada ao escritório. Só podes responder a pedidos compatíveis com as permissões da ligação. Um convite para a rua não dá acesso ao escritório privado.',
   },
   {
     q: 'O meu código ou credenciais saem do computador?',
-    a: 'Não. No modo local tudo corre na tua máquina e os registos são lidos em modo de leitura. Mesmo no BitBuddies Circuit, apenas nomes de salas e estados públicos ficam visíveis a quem visita.',
+    a: 'O escritório lê registos locais. Os motores podem enviar pedidos e contexto aos respetivos fornecedores. O acesso remoto dá ao dono acesso às sessões. As visitas opcionais no Circuit podem mostrar nomes de salas e estados públicos. Revê o que fica visível antes de abrir a porta.',
   },
 ];
 
@@ -609,7 +609,7 @@ export const I18N_DATA = {
   pt: {
     htmlLang: 'pt-PT',
     pageTitle: 'BitBuddies · Dois bits, um beat.',
-    pageDesc: 'BitBuddies — Dois bits, um beat. Uma sala por projeto, uma personagem por agente. Acompanha Codex, Claude Code e Antigravity CLI num escritório vivo em pixel art.',
+    pageDesc: 'Acompanha sessões de Codex, Claude Code e Antigravity num escritório local em pixel art. Encontra pedidos pendentes e experimenta uma decisão com agentes simulados.',
     skipLink: 'Saltar para a página do BitBuddies',
     slogan: 'Dois bits, um beat.',
     nav: {
@@ -653,7 +653,7 @@ export const I18N_DATA = {
       compactStations: { 'review-crt': 'Revisão', 'intelligence-desk': 'Inteligência', 'planning-board': 'Planeamento' },
     },
     hero: {
-      statusPill: 'Open source · 100% local · MIT',
+      statusPill: 'Open source · Escritório local · MIT',
       titlePrefix: 'Os teus agentes de',
       titleAnd: 'e',
       titleVerb: 'ganharam um',
@@ -667,9 +667,9 @@ export const I18N_DATA = {
       promptBtn: 'Copiar prompt',
       copiedFeedback: 'Copiado!',
       copyFallback: 'Seleciona e copia',
-      promptText: 'Instala o BitBuddies localmente para mim: clona https://github.com/johnnyzao/bitbuddies (ou usa a pasta bitbuddies existente), verifica Node.js 22.12+, Rust/Cargo e Docker (ou usa "npm run build:client && cargo run --locked" se não houver Docker), corre "npm ci", arranca o BitBuddies e confirma que responde em http://127.0.0.1:4747/.',
-      metaLineA: '100% local',
-      metaLineB: 'Nada sai da tua máquina',
+      promptText: 'Instala o BitBuddies localmente para mim: clona https://github.com/johnnyzao/bitbuddies (ou usa a pasta bitbuddies existente), verifica Node.js 22.12+, Rust/Cargo e Docker (ou usa "npm run build:client && cargo run --locked" se não houver Docker), corre "npm ci", arranca o BitBuddies e indica o endereço devolvido. Pergunta antes de instalar hooks.',
+      metaLineA: 'Escritório local',
+      metaLineB: 'Os motores podem contactar os seus fornecedores',
       metaLineC: 'Windows · macOS · Linux',
       playPresentation: 'Ver apresentação · 22 s',
       shotCaptionStrong: 'Turno da noite',
@@ -682,7 +682,7 @@ export const I18N_DATA = {
       reviewTitle: 'Sala de Revisão',
       reviewCopy: 'Liga a TV da sala e experimenta a página interativa sem sair da entrega.',
       intelligenceTitle: 'Sala de Inteligência',
-      intelligenceCopy: 'Na aplicação, o cubo de vidro sobre a mesa abre a Central. Envia um pedido aos agentes que escolheres em modo Dividir tarefas, Conselho ou Revisão cruzada, acompanha as respostas e aprovações e pede uma síntese ao coordenador.',
+      intelligenceCopy: 'Abre a Central no cubo de vidro. Escolhe o projeto e forma uma equipa com um líder. Acompanha o trabalho e consulta as entregas originais antes de aceitares a síntese.',
       intelligenceShotAlt: 'Central de Inteligência em Revisão cruzada, com participantes selecionados, um coordenador e um pedido de aprovação.',
       intelligenceShotLink: 'Abrir captura da Central de Inteligência em tamanho original',
     },
@@ -754,7 +754,7 @@ export const I18N_DATA = {
     day: {
       syncPill: 'Diário · 500 eventos · Telemóvel',
       title: 'O meu dia, Quotas e Telemóvel',
-      copy: 'Consulta o tempo de trabalho por hora, o registo dos últimos <strong>500 eventos</strong> e as janelas de quota em tempo real — tanto no computador como no telemóvel.',
+      copy: 'Consulta o tempo de trabalho por hora, os últimos <strong>500 eventos</strong> do Diário e as quotas disponíveis. Para usar outro dispositivo, configura o acesso remoto no computador de origem.',
       shotDay: '<strong>O meu dia</strong> — Tempo a trabalhar, à espera de resposta e à espera de comandos organizado por hora e por projeto.',
       shotMobile: '<strong>Vista no telemóvel</strong> — Ecrã estreito adaptado com o mapa, projetos e resposta rápida em movimento.',
       cards: [
@@ -771,7 +771,7 @@ export const I18N_DATA = {
     },
     reception: {
       title: 'Caderno da Receção',
-      copy: 'Nas conversas do BitBuddies, os agentes podem deixar no caderno o que ficou feito, sem esperar pelo fim da sessão. Revê as notas, passa uma tarefa para amanhã ou copia o resumo do dia, pronto a colar.',
+      copy: 'Depois de 30 segundos noutro separador, vê o que mudou nas sessões ainda visíveis. Distingue os pedidos que precisam de ti dos comandos em curso. Abre o cartão certo ou copia as notas do dia.',
       shotAlt: 'O Caderno da Receção com uma nota de demonstração e o botão Copiar resumo do dia',
       shotLink: 'Ver a captura do Caderno da Receção em tamanho original',
     },
@@ -783,12 +783,13 @@ export const I18N_DATA = {
       houses: CIRCUIT_HOUSES,
     },
     start: {
-      title: 'Experimenta em dois minutos',
-      copy: 'Testa imediatamente com o simulador <code>?mock=1</code> no navegador ou liga o servidor Rust e a ponte Docker às tuas sessões locais.',
+      demoCta: 'Experimentar uma decisão',
+      title: 'Da demo ao teu primeiro projeto',
+      copy: 'Na demo, abre um pedido, confirma o projeto e recusa a ação com um motivo. Lê o recibo. Depois abre o guia para ligar uma sessão tua.',
       copyBtn: 'Copiar comandos',
       guideBtn: 'Abrir guia completo de instalação ↗',
       modes: INSTALL_MODES,
-      cardLeftTitle: 'Modo demonstração',
+      cardLeftTitle: 'Simulador no teu computador',
       cardLeftBody: '<strong>Node.js 22.12+</strong> e npm. Corre no navegador em <code>?mock=1</code> sem Rust, Docker nem contas.',
       cardRightTitle: 'Servidor Rust &amp; Pastas',
       cardRightBody: '<strong>Rust + Cargo estável</strong>. O BitBuddies lê <code>~/Projects</code> (configurável por <code>BITBUDDIES_PROJECTS_DIR</code>).',
@@ -808,8 +809,8 @@ export const I18N_DATA = {
       title: 'BitBuddies · Instalação Guiada',
       backLink: '← Voltar ao site',
       eyebrow: 'INSTALAÇÃO GUIADA',
-      heroHeadline: 'Não escreves nada. <span class="hero-word-highlight">O teu agente instala por ti.</span>',
-      heroSubtitle: 'Copia um prompt, cola no Codex, Claude Code ou Antigravity CLI e espera. Ele prepara o ambiente, arranca o BitBuddies e liga os teus agentes em <code>http://127.0.0.1:4747/</code>.',
+      heroHeadline: 'Liga o teu <span class="hero-word-highlight">primeiro agente</span>',
+      heroSubtitle: 'Escolhe Docker se já o usas ou Rust para arrancar diretamente. Cola o pedido no teu agente e abre o endereço indicado. Depois confirma a primeira sessão num projeto.',
       worksWith: 'Funciona com',
       runsOn: 'Corre em',
       promptLabel: 'Prompt pronto para o teu agente',
@@ -827,7 +828,7 @@ export const I18N_DATA = {
           label: 'Com Docker (Recomendado)',
           badge: 'Contentor + Ponte local',
           summary: 'Prepara montagens só de leitura para os teus perfis e liga a ponte local no host para abrir sessões em ~/Projects sem expor credenciais.',
-          prompt: 'Clona o repositório https://github.com/johnnyzao/bitbuddies (ou entra na pasta bitbuddies existente), verifica que Node.js 22.12+, Rust/Cargo e Docker estão ativos, executa "npm ci && npm run docker:up" na raiz do projeto, confirma que o BitBuddies responde em http://127.0.0.1:4747/ e indica o estado dos hooks para Codex, Claude Code e Antigravity CLI.',
+          prompt: 'Clona o repositório https://github.com/johnnyzao/bitbuddies (ou entra na pasta bitbuddies existente), verifica que Node.js 22.12+, Rust/Cargo e Docker estão ativos, executa "npm ci && npm run docker:up" na raiz do projeto, indica o endereço devolvido e verifica o servidor, a ponte e o estado dos hooks em separado. Não instales hooks sem perguntar.',
           steps: [
             {
               num: '01',
@@ -843,9 +844,9 @@ export const I18N_DATA = {
             },
             {
               num: '03',
-              title: 'Abrir o teu escritório local',
-              desc: 'Acede ao servidor local na porta 4747 para ver as tuas salas em ~/Projects e acompanhar os teus agentes.',
-              cmd: '# Abre http://127.0.0.1:4747/',
+              title: 'Confirmar a primeira sessão',
+              desc: 'Abre o endereço indicado. Em Novo chat, escolhe um projeto e um motor. Envia um pedido e confirma a sessão na sala. Se não arrancar, verifica a ponte com o computador.',
+              cmd: '# Endereço por omissão · http://127.0.0.1:4747/',
             },
           ],
         },
@@ -854,7 +855,7 @@ export const I18N_DATA = {
           label: 'Sem Docker (Rust + npm)',
           badge: 'Node.js 22.12+ & Cargo',
           summary: 'Compila o cliente Vite e arranca o servidor nativo Rust/Axum diretamente na tua máquina.',
-          prompt: 'Clona o repositório https://github.com/johnnyzao/bitbuddies (ou entra na pasta bitbuddies existente), verifica Node.js 22.12+ e toolchain estável Rust/Cargo, executa "npm ci && npm run build:client && cargo run --locked" na raiz e confirma que o BitBuddies abre em http://127.0.0.1:4747/.',
+          prompt: 'Clona o repositório https://github.com/johnnyzao/bitbuddies (ou entra na pasta bitbuddies existente), verifica Node.js 22.12+ e toolchain estável Rust/Cargo, executa "npm ci && npm run build:client && cargo run --locked" na raiz e indica o endereço devolvido e os motores disponíveis. Pergunta antes de instalar hooks.',
           steps: [
             {
               num: '01',
@@ -870,9 +871,9 @@ export const I18N_DATA = {
             },
             {
               num: '03',
-              title: 'Abrir o escritório na porta 4747',
-              desc: 'Por omissão lê ~/Projects (alterável com BITBUDDIES_PROJECTS_DIR).',
-              cmd: '# Abre http://127.0.0.1:4747/',
+              title: 'Abrir o primeiro chat',
+              desc: 'Abre o endereço indicado. Em Novo chat, escolhe um projeto e um motor instalado. Envia um pedido e confirma a resposta na sala. Os cartões dependem da integração do motor.',
+              cmd: '# Endereço por omissão · http://127.0.0.1:4747/',
             },
           ],
         },
@@ -932,7 +933,7 @@ export const I18N_DATA = {
   en: {
     htmlLang: 'en',
     pageTitle: 'BitBuddies · From bits to buddies.',
-    pageDesc: 'BitBuddies — From bits to buddies. One room per project, one character per agent. Follow Codex, Claude Code and Antigravity CLI inside a live pixel-art office.',
+    pageDesc: 'Follow Codex, Claude Code and Antigravity sessions in a local pixel art office. Find pending requests and try a decision with simulated agents.',
     skipLink: 'Skip to BitBuddies content',
     slogan: 'From bits to buddies.',
     nav: {
@@ -976,7 +977,7 @@ export const I18N_DATA = {
       compactStations: { 'review-crt': 'Review', 'intelligence-desk': 'Intelligence', 'planning-board': 'Planning' },
     },
     hero: {
-      statusPill: 'Open source · 100% local · MIT',
+      statusPill: 'Open source · Local office · MIT',
       titlePrefix: 'Your',
       titleAnd: 'and',
       titleVerb: 'agents just got an',
@@ -990,9 +991,9 @@ export const I18N_DATA = {
       promptBtn: 'Copy prompt',
       copiedFeedback: 'Copied!',
       copyFallback: 'Select & copy',
-      promptText: 'Install BitBuddies locally for me: clone https://github.com/johnnyzao/bitbuddies (or use the existing bitbuddies folder), verify Node.js 22.12+, Rust/Cargo and Docker (or run "npm run build:client && cargo run --locked" if Docker is unavailable), run "npm ci", start BitBuddies and confirm it responds at http://127.0.0.1:4747/.',
-      metaLineA: '100% local',
-      metaLineB: 'Nothing leaves your machine',
+      promptText: 'Install BitBuddies locally for me: clone https://github.com/johnnyzao/bitbuddies (or use the existing bitbuddies folder), verify Node.js 22.12+, Rust/Cargo and Docker (or run "npm run build:client && cargo run --locked" if Docker is unavailable), run "npm ci", start BitBuddies and report the actual URL. Ask before installing hooks.',
+      metaLineA: 'Local office',
+      metaLineB: 'Engines may contact their providers',
       metaLineC: 'Windows · macOS · Linux',
       playPresentation: 'Watch the video · 22 s',
       shotCaptionStrong: 'Night shift',
@@ -1005,7 +1006,7 @@ export const I18N_DATA = {
       reviewTitle: 'Review Room',
       reviewCopy: 'Turn on the TV and try an interactive page without leaving the delivery.',
       intelligenceTitle: 'Intelligence Room',
-      intelligenceCopy: 'In the app, the glass cube on the table opens the Center. Send a request to the agents you choose in Split tasks, Council or Cross-review mode, follow replies and approvals, and ask the coordinator for a summary.',
+      intelligenceCopy: 'Open the Center from the glass cube. Choose a project and form a team with a lead. Follow the work and check the original deliveries before accepting the summary.',
       intelligenceShotAlt: 'Intelligence Center in Cross-review mode with selected participants, a coordinator and an approval request.',
       intelligenceShotLink: 'Open the full-size Intelligence Center screenshot',
     },
@@ -1077,7 +1078,7 @@ export const I18N_DATA = {
     day: {
       syncPill: 'Journal · 500 events · Mobile',
       title: 'My day, Quotas & Mobile',
-      copy: 'Inspect active hours, the last <strong>500 events</strong> journal and real-time quota windows — on desktop as well as on your phone.',
+      copy: 'Check active hours, the last <strong>500 events</strong> in the journal and available quotas. To use another device, set up remote access on the host computer.',
       shotDay: '<strong>My day</strong> — Time spent working, waiting for a reply and waiting for commands grouped by hour and project.',
       shotMobile: '<strong>Mobile view</strong> — Narrow viewport layout with the office map, projects list and quick replies on the go.',
       cards: [
@@ -1094,7 +1095,7 @@ export const I18N_DATA = {
     },
     reception: {
       title: 'Reception Notebook',
-      copy: 'Agents can record what they finished in the notebook from a BitBuddies chat, even before the session ends. Review notes, move a task to tomorrow, or copy your daily summary ready to paste.',
+      copy: 'After 30 seconds in another tab, see what changed in sessions still visible. Tell requests that need you apart from running commands. Open the right card or copy the daily notes.',
       shotAlt: 'The Reception Notebook with a sample note and the Copy daily summary button',
       shotLink: 'Open the full-size screenshot of the Reception Notebook',
     },
@@ -1160,14 +1161,15 @@ export const I18N_DATA = {
       ],
     },
     start: {
-      title: 'Try it in two minutes',
-      copy: 'Test right away in your browser with the <code>?mock=1</code> simulator or connect the Rust server and Docker bridge to your local sessions.',
+      demoCta: 'Try a decision',
+      title: 'From the demo to your first project',
+      copy: 'In the demo, open a request, check the project and decline with a reason. Read the receipt. Then open the guide to connect your own session.',
       copyBtn: 'Copy commands',
       guideBtn: 'Open full guided install ↗',
       modes: {
         mock: {
           id: 'mock',
-          label: 'Simulator ?mock=1',
+          label: 'Local development simulator',
           badge: 'No accounts or Rust',
           summary: 'Try the full office in your browser with simulated projects, agents and requests right away.',
           code: 'npm ci\nnpm run dev\n# Open http://127.0.0.1:5173/?mock=1',
@@ -1190,7 +1192,7 @@ export const I18N_DATA = {
           note: 'The local bridge runs engines on the host without exposing credentials to the container.',
         },
       },
-      cardLeftTitle: 'Demo mode',
+      cardLeftTitle: 'Simulator on your computer',
       cardLeftBody: '<strong>Node.js 22.12+</strong> and npm. Runs in the browser at <code>?mock=1</code> without Rust, Docker or accounts.',
       cardRightTitle: 'Rust server &amp; Folders',
       cardRightBody: '<strong>Stable Rust + Cargo</strong>. BitBuddies reads <code>~/Projects</code> (configurable via <code>BITBUDDIES_PROJECTS_DIR</code>).',
@@ -1200,7 +1202,7 @@ export const I18N_DATA = {
       items: [
         {
           q: 'Do I need an account to use the office?',
-          a: 'No. Both the local office and the ?mock=1 simulator work without a BitBuddies account or CLI engines installed. Only BitBuddies Circuit uses its own account and address.',
+          a: 'You can try the demo and open a local office without a BitBuddies account. Real work requires a configured engine. Circuit and owner remote access use an account.',
         },
         {
           q: 'My agents are not showing up. What should I check first?',
@@ -1208,11 +1210,11 @@ export const I18N_DATA = {
         },
         {
           q: 'Can I open BitBuddies on my phone?',
-          a: 'Yes. By default the server binds to localhost only, or you can configure authenticated HTTPS remote access to follow and approve requests from mobile.',
+          a: 'Keep the host computer on, configure remote access and sign in at the private address with the account linked to the office. Replies depend on the request and your permissions. A street invitation does not grant private office access.',
         },
         {
           q: 'Does my code or credentials ever leave my machine?',
-          a: 'No. In local mode everything runs on your machine and logs are read read-only. Even on BitBuddies Circuit, only room names and public statuses are visible to visitors.',
+          a: 'The office reads local logs. Engines may send prompts and context to their providers. Remote access lets the owner reach sessions. Optional Circuit visits can reveal room names and public statuses. Check what is visible before allowing visits.',
         },
       ],
     },
@@ -1227,8 +1229,8 @@ export const I18N_DATA = {
       title: 'BitBuddies · Guided Install',
       backLink: '← Back to website',
       eyebrow: 'GUIDED INSTALL',
-      heroHeadline: 'Type nothing. <span class="hero-word-highlight">Your agent installs it for you.</span>',
-      heroSubtitle: 'Copy one prompt, paste it into Codex, Claude Code or Antigravity CLI and wait. It prepares the environment, starts BitBuddies and connects your agents at <code>http://127.0.0.1:4747/</code>.',
+      heroHeadline: 'Connect your <span class="hero-word-highlight">first agent</span>',
+      heroSubtitle: 'Choose Docker if you already use it or Rust to run directly. Paste the prompt into your agent and open the address it returns. Then verify your first project session.',
       worksWith: 'Works with',
       runsOn: 'Runs on',
       promptLabel: 'Ready-to-paste prompt for your agent',
@@ -1246,7 +1248,7 @@ export const I18N_DATA = {
           label: 'With Docker (Recommended)',
           badge: 'Container + Host bridge',
           summary: 'Creates read-only profile mounts and starts the host bridge to launch sessions in ~/Projects without exposing credentials.',
-          prompt: 'Clone https://github.com/johnnyzao/bitbuddies (or enter the existing bitbuddies folder), verify that Node.js 22.12+, Rust/Cargo and Docker are running, execute "npm ci && npm run docker:up" from the root, confirm BitBuddies responds at http://127.0.0.1:4747/, and report hook status for Codex, Claude Code and Antigravity CLI.',
+          prompt: 'Clone https://github.com/johnnyzao/bitbuddies (or enter the existing bitbuddies folder), verify that Node.js 22.12+, Rust/Cargo and Docker are running, execute "npm ci && npm run docker:up" from the root, report the actual office URL and check the server, host bridge and hooks separately. Ask before installing hooks.',
           steps: [
             {
               num: '01',
@@ -1262,9 +1264,9 @@ export const I18N_DATA = {
             },
             {
               num: '03',
-              title: 'Open your local office',
-              desc: 'Visit port 4747 to see your ~/Projects rooms and follow active sessions live.',
-              cmd: '# Open http://127.0.0.1:4747/',
+              title: 'Verify your first session',
+              desc: 'Open the address shown. In New chat, choose a project and engine. Send a request and look for the session in the room. If it fails to start, check the host bridge.',
+              cmd: '# Default URL · http://127.0.0.1:4747/',
             },
           ],
         },
@@ -1273,7 +1275,7 @@ export const I18N_DATA = {
           label: 'Without Docker (Rust + npm)',
           badge: 'Node.js 22.12+ & Cargo',
           summary: 'Builds the Vite client and launches the native Rust/Axum server directly on your machine.',
-          prompt: 'Clone https://github.com/johnnyzao/bitbuddies (or enter the existing bitbuddies folder), verify Node.js 22.12+ and stable Rust/Cargo, run "npm ci && npm run build:client && cargo run --locked" at the project root, and confirm BitBuddies responds at http://127.0.0.1:4747/.',
+          prompt: 'Clone https://github.com/johnnyzao/bitbuddies (or enter the existing bitbuddies folder), verify Node.js 22.12+ and stable Rust/Cargo, run "npm ci && npm run build:client && cargo run --locked" at the project root, and report the actual URL and available engines. Ask before installing hooks.',
           steps: [
             {
               num: '01',
@@ -1289,9 +1291,9 @@ export const I18N_DATA = {
             },
             {
               num: '03',
-              title: 'Open office at port 4747',
-              desc: 'Reads ~/Projects by default (override with BITBUDDIES_PROJECTS_DIR).',
-              cmd: '# Open http://127.0.0.1:4747/',
+              title: 'Open your first chat',
+              desc: 'Open the address shown. In New chat, choose a project and an installed engine. Send a request and check for a reply in the project room. Cards require a supported engine integration.',
+              cmd: '# Default URL · http://127.0.0.1:4747/',
             },
           ],
         },

@@ -888,6 +888,29 @@ kbd {
   letter-spacing: -0.01em;
 }
 
+.pilot {
+  margin-block: 18px;
+  padding: 14px;
+  border: 2px solid var(--bb-structure);
+  background: var(--bb-surface);
+  font: 15px/1.5 var(--bb-font-body);
+}
+.pilot summary { cursor: pointer; font-weight: 700; }
+.pilot p, .pilot label:not([hidden]) { display: block; margin-block: 12px; }
+.pilot :is(select, input, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 5px;
+  padding: 9px;
+  background: var(--bb-field);
+  border: 1px solid var(--bb-structure);
+  color: var(--bb-text);
+  font: inherit;
+}
+.pilot [role="status"] { margin-inline-start: 8px; }
+
+#start-demo-cta { margin-bottom: 16px; }
 .hero-agent-token {
   display: inline-flex;
   align-items: center;
@@ -2138,6 +2161,7 @@ body.install-body {
   .spotlight-shot {
     width: 232px;
   }
+  .proximity-bar { display: none; }
   .mobile-controls {
     display: flex;
   }
@@ -2177,6 +2201,7 @@ body.install-body {
 }
 
 @media (pointer: coarse) {
+  .proximity-bar { display: none; }
   .mobile-controls {
     display: flex;
   }

@@ -5,7 +5,9 @@ import { h, setAttr, setHidden, setText, setTitle } from './dom';
 import { formatDuration, formatInt } from './format';
 import { ICONS } from './icons';
 import { computeCounters, shellCounterWaits, shellLine, shellWaitingAgents, type Counters } from './model';
-import { focusPermission, permissionCount } from './permission';
+import { focusPermission } from './permission';
+import { attentionQueue } from './attention';
+import { access } from '../net/access';
 
 type Reading = { one: string; many: string; hint?: string };
 const waitingHint = () => tr('Sessions with a pending reply');
@@ -45,8 +47,9 @@ function gauge(key: keyof Counters, action?: () => void, visit = false) {
   const element = button ?? h('div', { class: css, title: hint }, value, label);
   return {
     element,
-    count(amount: number) {
-      const count = formatInt(amount), name = amount === 1 ? one : many;
+    count(amount: number, cards?: number) {
+      const count = formatInt(amount), name = cards === undefined ? (amount === 1 ? one : many)
+        : cards === 1 ? tr('waiting · 1 card') : tr('waiting · {0} cards', [formatInt(cards)]);
       setText(value, count);
       setText(label, name);
       if (key !== 'shells') setAttr(element, 'aria-label', count + ' ' + name);
@@ -95,15 +98,23 @@ export class OfficeCounterBoard {
     const agents = office?.agents ?? [];
     const clock = this.ctx.now();
     const totals = computeCounters(office, clock);
-    for (const key of ['rooms', 'agents', 'working', 'subagents', 'waiting'] as const) {
+    for (const key of ['rooms', 'agents', 'working', 'subagents'] as const) {
       this.parts[key].count(totals[key]);
     }
-    const requests = permissionCount(agents);
+    const { visit, store, prefs } = this.ctx;
+    const live = !visit && !store.replaying && (store.mock || store.connection === 'open');
+    const queue = attentionQueue(agents, clock, prefs.hiddenAccounts, live && (store.mock || access().permissions));
+    const requests = queue.requests.length;
     const waiting = this.parts.waiting.element as HTMLButtonElement;
-    waiting.disabled = totals.waiting === 0;
+    const total = requests + queue.sessions.length;
+    if (visit) this.parts.waiting.count(totals.waiting);
+    else this.parts.waiting.count(total, live && total ? requests : undefined);
+    waiting.disabled = !total || (!visit && !live);
     waiting.classList.toggle('is-active', !waiting.disabled);
     waiting.classList.toggle('has-answer', requests > 0);
-    setTitle(waiting, this.ctx.visit ? withoutAnswerable(tr('Waiting')) : waitingTitle(requests));
+    setTitle(waiting, visit ? withoutAnswerable(tr('Waiting'))
+      : store.replaying ? tr('Return to the live office to review requests.')
+      : !live ? tr('Reconnect to the office to check pending requests.') : waitingTitle(requests));
 
     const shell = this.parts.shells;
     setHidden(shell.element, totals.shells === 0);
@@ -132,7 +143,8 @@ export class OfficeCounterBoard {
     const current = selected?.type === 'agent' ? selected.id : undefined;
     const agents = ctx.store.snapshot?.agents ?? [];
     if (source === 'waiting') {
-      const target = waitingTarget(agents, current);
+      if (!ctx.visit && (ctx.store.replaying || (!ctx.store.mock && ctx.store.connection !== 'open'))) return;
+      const target = waitingTarget(agents, current, ctx.now(), ctx.prefs.hiddenAccounts, !ctx.visit && (ctx.store.mock || access().permissions));
       if (target?.permission && !ctx.visit) focusPermission(ctx, target.id);
       else if (target) ctx.select({ type: 'agent', id: target.id }, { focus: true });
       return;

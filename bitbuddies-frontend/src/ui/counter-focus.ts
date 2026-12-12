@@ -1,6 +1,5 @@
 import type { AgentInfo } from '../../../shared/types';
-import { waitingAgents } from './model';
-import { nextPermissionAgent } from './permission';
+import { attentionQueue, nextInQueue } from './attention';
 
 /** Navigation belongs to the counter, not to the render order of its button. */
 export class ShellFocus {
@@ -17,9 +16,10 @@ export class ShellFocus {
   }
 }
 
-export function waitingTarget(agents: readonly AgentInfo[], selected?: string): { id: string; permission: boolean } | undefined {
-  const prompt = nextPermissionAgent(agents, selected);
+export function waitingTarget(agents: readonly AgentInfo[], selected?: string, now = Date.now(), hidden: readonly string[] = [], canAnswer = true): { id: string; permission: boolean } | undefined {
+  const { requests, sessions } = attentionQueue(agents, now, hidden, canAnswer);
+  const prompt = nextInQueue(requests, selected);
   if (prompt) return { id: prompt.id, permission: true };
-  const waiting = waitingAgents(agents)[0];
+  const waiting = nextInQueue(sessions, selected);
   return waiting && { id: waiting.id, permission: false };
 }

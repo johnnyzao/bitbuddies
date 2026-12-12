@@ -16,8 +16,8 @@ describe('counter navigation', () => {
 
   it('targets answerable prompts before the oldest other wait', () => {
     const older = { id: 'older', status: 'waiting', lastEventAt: 0, statusSince: 0 } as AgentInfo;
-    const prompt = { id: 'prompt', status: 'waiting', lastEventAt: 5, statusSince: 5, permission: { createdAt: 5 } } as AgentInfo;
-    expect(waitingTarget([older, prompt], 'older')).toEqual({ id: 'prompt', permission: true });
+    const prompt = { id: 'prompt', status: 'waiting', lastEventAt: 5, statusSince: 5, permission: { createdAt: 5, expiresAt: 30 } } as AgentInfo;
+    expect(waitingTarget([older, prompt], 'older', 10)).toEqual({ id: 'prompt', permission: true });
     expect(waitingTarget([older], 'older')).toEqual({ id: 'older', permission: false });
     expect(waitingTarget([])).toBeUndefined();
   });

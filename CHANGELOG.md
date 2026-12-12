@@ -8,17 +8,37 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+## [2.0.0] - 2026-12-12
+
+- A **Central de Projetos** abre no menu do escritório e no Centro de chats. Junta pastas locais e repositórios GitHub em galeria, lista e árvore. Podes criar grupos, personalizar capas, acompanhar o CI e preparar a delegação de uma tarefa ou issue a um agente. A organização e o quadro ficam neste navegador. O acesso ao GitHub é de leitura e o pedido só é enviado quando o confirmares no chat.
+
+- Em Docker, podes desativar a publicação das portas das previews com `BITBUDDIES_DOCKER_PUBLISH_PREVIEWS=0` no `.env`.
+
+- Podes copiar a ligação privada do escritório quando o acesso remoto estiver ativo e associado à tua conta. A ligação deixa de aparecer quando desativas o acesso.
+- A demo do site abre cinco sessões simuladas. Depois de uma decisão, o recibo leva-te ao guia de instalação. Os convites para o piloto permitem preparar uma resposta sem reserva, cobrança ou envio automático.
+
+- O Boletim, o contador, o chat e os atalhos dão prioridade aos cartões com prazo curto e aos que têm mais pedidos em fila. O Caderno da Receção separa as decisões dos comandos em curso e das sessões sem atividade recente.
+- Depois de 30 segundos noutro separador, o Caderno mostra as alterações observadas nas sessões ainda visíveis. A comparação fica na memória do separador.
+- Em **O que falta**, podes verificar as entregas associadas, comparar a revisão testada com a pedida e abrir a conversa de origem quando há uma correspondência única. Depois de passar trabalho, podes consultar o destino no chat original sem repetir o lançamento.
+
 - O acesso remoto automático já aceita uma conta Google autorizada pelo operador. A conta do escritório fica separada da sessão das ruas do Circuit. O serviço continua opcional.
+- O contador distingue sessões à espera de cartões a que podes responder. Quando já não há cartões, **P** e **Alt+J** levam-te à sessão que precisa de ti.
+- A ficha e o chat distinguem a receção de uma decisão da conclusão confirmada do mesmo turno Codex. As respostas em «Outro» respeitam o limite de 1 000 caracteres, sem cortar o rascunho. Repetir o registo de um pedido ACP mantém o cartão original.
+- O escritório vazio mostra como chegar ao primeiro chat e a demonstração permite experimentar uma decisão guiada sem executar comandos reais.
+
 - O portal Circuit abre o mesmo vestuário do BitBuddies e carrega o visual local recebido. As páginas Sobre, Privacidade e Termos usam a rua animada e os temas do login.
 
 - A caixa de correio mostra uma animação quando está vazia, e a carta adapta os retratos e os balões aos temas Dia e Noite.
 
 - O estafeta deixa no Correio da Receção a carta com as novidades de uma versão publicada. A carta pode ser lida na caixa ou pelo atalho da barra do escritório.
 
+- O painel de contadores junto ao logótipo usa o mesmo fundo translúcido dos painéis do escritório.
+
 - As Definições do anfitrião podem ativar o acesso privado de dono. Ao desativá-lo, todas as sessões remotas e respetivas previews são encerradas.
 - Nas distribuições ligadas ao serviço do BitBuddies, as Definições pedem automaticamente um endereço remoto próprio para cada instalação depois de associar a conta Circuit.
 - A entrada pelo endereço HTTPS do escritório deixa de sugerir a instalação de um certificado local. O túnel automático encaminha as previews pelo próprio BitBuddies para evitar expor outras aplicações nas portas locais.
 
+- O bairro Circuit abre no browser com Google. Os escritórios ligados acendem quando há agentes a trabalhar e só recebem visitas se o dono permitir. A vista de visita não contém nomes reais de projetos, conversas ou terminais.
 
 - Nas ruas abertas por convite, o movimento deixa de fazer pequenas pausas entre respostas do servidor. A posição dos outros bonecos acompanha o intervalo real das atualizações.
 - Os bonecos das ruas por convite deixam de desaparecer e reaparecer quando falha uma atualização isolada.

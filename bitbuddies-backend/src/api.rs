@@ -68,6 +68,7 @@ pub struct App {
     pub(crate) circuit: std::sync::RwLock<Option<Arc<crate::circuit::Circuit>>>,
     pub(crate) owner_account: Option<Arc<crate::circuit::Circuit>>,
     pub(crate) updates: updates::Updates,
+    pub(crate) project_hub: crate::github::project_hub::Hub,
     hooks: Mutex<HashMap<(String, String), Hook>>,
     host_claude: Mutex<Option<ClaudeReport>>,
     pub(crate) host_connectors: crate::connectors::HostInventory,
@@ -128,6 +129,7 @@ impl App {
                 }).map(Arc::new)
             } else { None },
             updates: updates::Updates::new(config.data.join("updates.json")),
+            project_hub: Default::default(),
             office: Mutex::new(Office::new(&config, sources::now())),
             stats: Mutex::new(stats::Stats::new(config.data.join("stats"))),
             dot: Mutex::new(crate::dot::Registry::load(config.data.join("dot.json"))),
@@ -381,6 +383,7 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/permissions", post(permissions::register))
         .route("/api/permissions/{id}", get(permissions::detail))
         .route("/api/permissions/{id}/wait", get(permissions::wait))
+        .route("/api/permissions/{id}/receipt", get(permissions::receipt))
         .route("/api/permissions/{id}/decision", post(permissions::decide))
         .route("/api/pty", get(pty::status).post(pty::create))
         .route("/api/pty/antigravity", post(pty::bridge::create))
@@ -428,6 +431,8 @@ pub fn router(state: Arc<App>) -> Router {
             get(crate::previews::tunnel::join).post(crate::previews::tunnel::join),
         )
         .route("/api/project-changes", get(crate::project_changes::get))
+        .route("/api/project-hub", get(crate::github::project_hub::list))
+        .route("/api/project-hub/{owner}/{repo}", get(crate::github::project_hub::detail))
         .route("/api/host/files/poll", post(deliveries::poll))
         .route("/api/host/antigravity-pty", get(pty::bridge::upgrade))
         .route(

@@ -37,7 +37,7 @@ window.CircuitScene = { timing(hostedStreet) {
 }, mount(root, options = {}) {
   const $ = id => root.getElementById(id);
   const canvas = $('map'), ctx = canvas.getContext('2d');
-  const browserStreet = Boolean(options.hostedStreet);
+  const browserStreet = Boolean(options.hostedStreet || options.publicWorld);
   const scene = root.querySelector('.scene'), stage = root.querySelector('.stage');
   const doorTarget = $('door-target'), doorArt = window.CircuitDoorArt;
   const doorAges = new Map();
@@ -110,6 +110,7 @@ window.CircuitScene = { timing(hostedStreet) {
     if (options.hostedStreet) return undefined;
     const { x, y } = motion.player;
     return snapshot?.offices.find(office => {
+      if (options.publicWorld && office.id === snapshot.self.id) return false;
       const door = doors.get(office.addressId);
       return door && Math.hypot(x - door.x, y - door.y) <= 24;
     });
@@ -313,7 +314,8 @@ window.CircuitScene = { timing(hostedStreet) {
     let refreshAccess = false;
     let retryable = true;
     try {
-      const endpoint = options.hostedStreet ? '/api/circuit/frame?street=' + options.hostedStreet : '/api/circuit/frame';
+      const endpoint = options.hostedStreet ? '/api/circuit/frame?street=' + options.hostedStreet
+        : options.publicWorld ? '/api/circuit/frame?world=1' : '/api/circuit/frame';
       const response = await fetch(endpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(frame),
@@ -495,6 +497,7 @@ window.CircuitScene = { timing(hostedStreet) {
   }
   function showAccount(mode) {
     if (options.hostedStreet) { location.replace('/?join=' + options.hostedStreet); return; }
+    if (options.publicWorld) { location.replace('/'); return; }
     hide();
     if (options.onAccount) options.onAccount(window.CircuitAccount.pageUrl(mode, false));
     else location.replace(window.CircuitAccount.pageUrl(mode, fromOffice));

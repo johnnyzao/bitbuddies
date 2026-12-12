@@ -1,3 +1,4 @@
+import { launchLinks } from './launch.mjs';
 import {
   CIRCUIT_H,
   CIRCUIT_W,
@@ -225,10 +226,9 @@ function getCircuitHouses() {
 }
 
 function syncInstallLinks() {
-  const q = `?theme=${encodeURIComponent(state.theme)}&lang=${encodeURIComponent(state.lang)}`;
-  document.querySelectorAll('.js-install-link').forEach((link) => {
-    link.setAttribute('href', `instalar.html${q}`);
-  });
+  const links = launchLinks(urlParams, state);
+  document.querySelectorAll('.js-install-link').forEach(link => link.href = links.install);
+  document.querySelectorAll('.js-demo-link').forEach(link => link.href = links.demo);
 }
 
 async function copyTextWithFeedback(text, btn) {
@@ -375,6 +375,7 @@ function applyStaticTranslations() {
   setText('circuit-copy', c.circuit.copy);
 
   setText('start-title', c.start.title);
+  setText('start-demo-cta', c.start.demoCta);
   setHtml('start-copy', c.start.copy);
 
   setText('faq-title', c.faq.title);
@@ -1704,7 +1705,7 @@ circuitButton.addEventListener('click', () => switchDioramaMode());
 function renderArranque() {
   const st = copyStr().start;
   const mode = st.modes[state.installTab] || st.modes.mock;
-  const installHref = `instalar.html?theme=${encodeURIComponent(state.theme)}&lang=${encodeURIComponent(state.lang)}`;
+  const installHref = launchLinks(urlParams, state).install;
   arranqueHost.innerHTML = `
     <div class="pixel-tabs" role="tablist">
       ${Object.values(st.modes).map((m) => `

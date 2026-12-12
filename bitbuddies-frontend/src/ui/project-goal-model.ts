@@ -1,3 +1,5 @@
+import type { DeliveryInfo } from '../../../shared/types';
+
 export interface GoalSource { id: string; account: string; label: string }
 export interface GoalResult extends GoalSource { revision: string; outcome: 'passed' | 'failed' }
 export interface GoalCheck { label: string; result?: GoalResult }
@@ -12,6 +14,34 @@ export function goalCheckState(goal: ProjectGoal, check: GoalCheck, hidden: read
   const result = check.result;
   if (!result || hidden.includes(result.account)) return 'pending';
   return result.revision === goal.revision ? result.outcome : 'different';
+}
+
+export function projectEvidence(goal: ProjectGoal, deliveries: readonly DeliveryInfo[], hidden: readonly string[]) {
+  const sources = [goal.recommendation, ...goal.checks.map(check => check.result)];
+  const matched = new Map<string, Pick<DeliveryInfo, 'sessionId' | 'provider'>>();
+  for (const source of sources) {
+    if (!source || hidden.includes(source.account)) continue;
+    const entries = deliveries.filter(row => row.id === source.id);
+    if (entries.length === 1 && entries[0].account === source.account && entries[0].sessionId
+      && goalProjectKey(entries[0].project ?? '') === goalProjectKey(goal.path)) {
+      matched.set(evidenceKey(source), { sessionId: entries[0].sessionId, provider: entries[0].provider });
+    }
+  }
+  return matched;
+}
+
+export const evidenceKey = (source: GoalSource) => JSON.stringify([source.account, source.id]);
+
+export function goalProgress(goal: ProjectGoal, hidden: readonly string[], evidence?: ReturnType<typeof projectEvidence>) {
+  const items = goal.checks.map((check, index) => {
+    const status = goalCheckState(goal, check, hidden);
+    const missing = status !== 'pending' && !!evidence && !evidence.has(evidenceKey(check.result!));
+    return { check, index, status, missing };
+  });
+  const verified = items.filter(row => !row.missing && row.status === 'passed').length;
+  const rank = { failed: 0, different: 1, pending: 2, passed: 3 };
+  const order = (row: typeof items[number]) => row.missing ? 2 : rank[row.status];
+  return { verified, items: items.sort((a, b) => order(a) - order(b)) };
 }
 
 const text = (value: unknown, length: number): string => typeof value === 'string' ? value.trim().slice(0, length) : '';

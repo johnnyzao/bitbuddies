@@ -78,7 +78,7 @@ export class VisitStore implements OfficeViewStore {
   connection: ConnectionState = 'connecting';
   feed: FeedItem[] = [];
   private readonly subscribers: { [K in keyof StoreEvents]: Set<(value: StoreEvents[K]) => void> } = {
-    snapshot: new Set(), feed: new Set(), connection: new Set(), update: new Set(), notice: new Set(),
+    receipt: new Set(), snapshot: new Set(), feed: new Set(), connection: new Set(), update: new Set(), notice: new Set(),
   };
   private agents = new Map<string, AgentInfo>();
   private rooms = new Map<string, RoomInfo>();

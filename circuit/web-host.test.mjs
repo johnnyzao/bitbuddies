@@ -8,6 +8,7 @@ import { circuitGoogle } from './google.mjs';
 import { connectLocalStreet, createLocalStreetLauncher } from './local-street-host.mjs';
 import { createCircuitWebHost } from './web-host.mjs';
 import { createStreetRelay, newLocalPairing } from './street-relay.mjs';
+import { createWorldPublisher } from './world-publisher.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const look = {
@@ -122,6 +123,8 @@ function client(origin, callback, initialCookie = '') {
   return {
     account, host: (act, data, headers) => send('hosting', act, data, headers),
     frame: (street, input = { v: 1 }) => send('frame?street=' + street, null, input),
+    world: (act, data, headers) => send('world', act, data, headers),
+    worldFrame: (input = { v: 1 }) => send('frame?world=1', null, input),
     cookie: () => cookie,
     async signIn(identity, name) {
       const secret = randomBytes(32).toString('base64url');
@@ -145,6 +148,103 @@ function client(origin, callback, initialCookie = '') {
     },
   };
 }
+
+const fakeOffice = {
+  rooms: [{ id: 'private-room', name: 'Private project', path: 'C:/PRIVATE/path' }, { id: 'demo:room' }],
+  agents: [{ id: 'private-agent', name: 'Private agent', roomId: 'private-room', status: 'working',
+    terminal: 'PRIVATE transcript', model: 'PRIVATE model', activity: { kind: 'edit', text: 'PRIVATE command' } },
+  { id: 'demo:agent', roomId: 'private-room', status: 'working' }],
+  accounts: [{ email: 'private@example.test' }],
+};
+
+test('the world shares only a live read-only projection with explicit, revocable consent', async t => {
+  let time = 0;
+  const site = await fixture(t, { worldEnabled: true, worldClock: () => time });
+  const { origin, server } = await site.start();
+  const alice = client(origin, site.callback), bob = client(origin, site.callback), guest = client(origin, site.callback);
+  assert.equal((await guest.worldFrame()).status, 401);
+  assert.equal((await guest.world('link')).status, 401);
+  await alice.signIn('world-alice', 'Alice');
+  const owner = await bob.signIn('world-bob', 'Bobby');
+  await alice.worldFrame();
+  const key = (await bob.world('link')).data.token;
+  assert.match(key, /^bbw_[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual((await bob.world('status')).data, { linked: true, visits: false, online: false });
+  assert.equal((await bob.world('visits', { enabled: true }, { Origin: 'https://other.invalid' })).status, 403);
+  assert.equal((await alice.world('visits', { enabled: true, owner: owner.id })).status, 400);
+  const reports = [];
+  const publisher = createWorldPublisher({ origin, office: 'http://127.0.0.1:22547', token: key,
+    fetcher: (url, options) => {
+      assert.equal(options.redirect, 'error');
+      if (url.endsWith('/api/snapshot')) {
+        assert.equal(url, 'http://127.0.0.1:22547/api/snapshot');
+        assert.equal(options.headers, undefined);
+        return Response.json(fakeOffice);
+      }
+      if (options.body.includes('publish')) reports.push(JSON.parse(options.body).update);
+      return fetch(url, options);
+    } });
+  assert.equal(await publisher(), 200);
+  assert.deepEqual(reports.at(-1), { active: true });
+  const door = frame => frame.data.offices.find(row => row.id === owner.id);
+  const enter = { v: 1, command: { type: 'enter', officeId: owner.id } };
+  assert.equal(door(await alice.worldFrame()).activity, 'working');
+  assert.equal((await alice.worldFrame(enter)).data.notice, 'visit_unavailable');
+  assert.equal((await alice.worldFrame({ v: 1, command: { type: 'enter_own' } })).status, 400);
+  assert.equal((await fetch(origin + '/api/remote/login')).status, 404);
+  assert.equal((await fetch(origin + '/api/snapshot')).status, 404);
+  assert.equal((await fetch(origin + '/api/previews')).status, 404);
+  async function sendUpdate(update, headers = {}) {
+    return fetch(origin + '/api/circuit/world/uplink', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, ...headers },
+      body: JSON.stringify({ action: 'publish', update }) });
+  }
+  const good = { active: true, layout: { rooms: 1, agents: [{ room: 0, status: 'working' }] } };
+  assert.equal((await sendUpdate(good)).status, 403);
+  assert.equal((await bob.world('visits', { enabled: true })).status, 200);
+  assert.equal((await sendUpdate(good, { Origin: origin })).status, 403);
+  assert.equal((await sendUpdate({ ...good, layout: { rooms: 1, agents: [{ room: 0, status: 'working', name: 'PRIVATE' }] } })).status, 400);
+  assert.equal(await publisher(), 200);
+  assert.deepEqual(reports.at(-1), good);
+  assert.equal(door(await alice.worldFrame()).visitsOpen, true);
+  assert.equal((await alice.worldFrame(enter)).data.notice, 'visit_too_far');
+  const way = [64, 84, 104, 124, 144, 164, 184, 204, 224, 244, 264].map(x => [x, 244]).concat([[264, 224], [264, 203]]);
+  for (const [x, y] of way) {
+    time += 250;
+    assert.equal((await alice.worldFrame({ v: 1, position: { x, y, dir: 'up', moving: false } })).data.corrected, false);
+  }
+  assert.deepEqual((await alice.worldFrame(enter)).data.visit?.interior, {
+    rooms: [{ name: 'Sala 1' }], agents: [{ room: 0, status: 'working', name: 'Agente 1', seed: 1 }],
+  });
+  assert.equal((await bob.world('visits', { enabled: false })).status, 200);
+  const closed = await alice.worldFrame();
+  assert.equal(closed.data.notice, 'visit_unavailable');
+  assert.equal(closed.data.visit, undefined);
+  assert.equal(door(closed).activity, 'working');
+  assert.equal((await sendUpdate(good)).status, 403);
+  await bob.world('visits', { enabled: true });
+  assert.equal(await publisher(), 200);
+  assert.ok((await alice.worldFrame(enter)).data.visit);
+  for (let i = 0; i < 8; i++) { time += 1_000; await alice.worldFrame(); }
+  const expired = await alice.worldFrame();
+  assert.equal(expired.data.visit, undefined);
+  assert.equal(door(expired).activity, 'offline');
+  assert.equal(door(expired).visitsOpen, false);
+  const files = await readdir(site.dataDir);
+  assert.ok(!files.some(name => name.includes('.offices.')));
+  const stored = await readFile(join(site.dataDir, 'world-devices.json'), 'utf8');
+  assert.ok(!stored.includes(key));
+  assert.ok(!stored.includes('Sala 1'));
+  server.stopRelay();
+  await new Promise((ok, fail) => server.close(error => error ? fail(error) : ok()));
+  const restart = (await site.start()).origin;
+  const newAlice = client(restart, site.callback, alice.cookie()), newBob = client(restart, site.callback, bob.cookie());
+  assert.equal(door(await newAlice.worldFrame()).activity, 'offline');
+  assert.deepEqual((await newBob.world('status')).data, { linked: true, visits: true, online: false });
+  await newBob.world('unlink');
+  assert.equal((await fetch(restart + '/api/circuit/world/uplink', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: '{"action":"status"}' })).status, 401);
+});
 
 async function openStreet(client, name, pair) {
   const start = await client.host('start', { name, pair });
@@ -446,5 +546,65 @@ test('Chrome hosts, invites, saves the avatar, visits a second street and observ
   assert.ok(await alice.getByRole('button', { name: 'Copiar convite' }).isVisible());
   await alice.getByRole('button', { name: 'Parar servidor' }).click();
   await guest.getByText('Este convite já não está ativo.').waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test('Chrome enters the common district, visits at the door and returns when consent is revoked', {
+  skip: process.env.BITBUDDIES_FIXTURE_CHROME !== '1',
+  timeout: 35_000,
+}, async t => {
+  const site = await fixture(t, { worldEnabled: true });
+  const { origin } = await site.start();
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  t.after(() => browser.close());
+  const errors = [];
+  async function login(name) {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(9000);
+    page.on('pageerror', failure => errors.push(failure.message));
+    await page.route('https://accounts.google.com/o/oauth2/v2/auth?*', route =>
+      route.fulfill({ status: 302, headers: { location: site.callback(route.request().url(), 'world-' + name).href } }));
+    await page.goto(origin);
+    await page.getByRole('button', { name: 'Continuar com Google' }).click();
+    await page.getByLabel('Nome no Circuit').fill(name);
+    await page.getByRole('button', { name: 'Criar conta Circuit' }).click();
+    await page.getByRole('link', { name: 'Entrar no bairro Circuit' }).waitFor();
+    return page;
+  }
+  const visitor = await login('Aurora');
+  await visitor.getByRole('link', { name: 'Entrar no bairro Circuit' }).click();
+  await visitor.locator('#map').waitFor();
+  const owner = await login('Boreal');
+  await owner.getByText('O meu prédio').click();
+  await owner.getByRole('button', { name: 'Gerar chave do publicador' }).click();
+  const field = owner.getByLabel('Chave do publicador');
+  await field.waitFor();
+  const token = await field.inputValue();
+  assert.match(token, /^bbw_/);
+  await owner.getByRole('button', { name: 'Permitir visitas' }).click();
+  await owner.getByRole('button', { name: 'Fechar visitas' }).waitFor();
+  const publisher = createWorldPublisher({ origin, office: 'http://127.0.0.1:22547', token,
+    fetcher: (url, options) => url.endsWith('/api/snapshot') ? Response.json(fakeOffice) : fetch(url, options) });
+  assert.equal(await publisher(), 200);
+  const timer = setInterval(() => { void publisher().catch(() => {}); }, 1000);
+  t.after(() => clearInterval(timer));
+  await owner.getByRole('button', { name: 'Atualizar estado' }).click();
+  await owner.getByText('Escritório ligado.').waitFor();
+  await visitor.getByRole('button', { name: 'Boreal · Agentes a trabalhar' }).press('Enter');
+  await visitor.locator('#door-target').waitFor();
+  await visitor.keyboard.press('e');
+  const visit = visitor.getByRole('dialog', { name: 'Prédio de Boreal' });
+  await visit.getByText('Sala 1').waitFor();
+  await visit.getByText('Agente 1 · A trabalhar').waitFor();
+  assert.doesNotMatch(await visit.innerText(), /private|terminal|transcript/i);
+  await visit.getByRole('button', { name: 'Voltar à rua' }).click();
+  await visit.waitFor({ state: 'hidden' });
+  await visitor.keyboard.press('e');
+  await visit.waitFor();
+  await owner.getByRole('button', { name: 'Fechar visitas' }).click();
+  await visit.waitFor({ state: 'hidden' });
+  await visitor.getByText('A visita não está disponível.').waitFor();
+  assert.equal(await visitor.locator('#world-visit-rooms').innerText(), '');
   assert.deepEqual(errors, []);
 });

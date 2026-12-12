@@ -438,7 +438,7 @@ pub(crate) fn enabled(config: &Config) -> bool {
             })
 }
 
-fn token_file() -> Option<PathBuf> {
+pub(super) fn token_file() -> Option<PathBuf> {
     // The update token is scoped to release contents, so it is not reused here.
     crate::config::setting_os("BITBUDDIES_GITHUB_TOKEN_FILE")
         .filter(|path| !path.is_empty())

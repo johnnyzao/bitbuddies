@@ -35,6 +35,7 @@ enum Queue {
     Dictation,
     File,
     ProjectGit,
+    ProjectHub,
 }
 
 struct Lane {
@@ -55,6 +56,7 @@ impl Queue {
             Self::Dictation => ("/api/host/dictation", "?wait=1&limit=1", "dictations", jobs::AUDIO_BODY, true),
             Self::File => ("/api/host/files", "?wait=1", "files", SMALL_REPLY, true),
             Self::ProjectGit => ("/api/host/files", "?wait=1&git=1", "files", SMALL_REPLY, true),
+            Self::ProjectHub => ("/api/host/files", "?wait=1&github=1", "files", SMALL_REPLY, true),
         };
         Lane { path, query, key, reply_limit, wait }
     }
@@ -235,6 +237,15 @@ impl Bridge {
                 let data = serde_json::to_vec(&result).map_err(|_| "Could not encode Git status")?;
                 Ok(json!({"data": STANDARD.encode(data)}))
             }
+            Queue::ProjectHub => {
+                let read = serde_json::from_value(job["github"].clone()).map_err(|_| "Invalid GitHub read")?;
+                let result = crate::github::project_hub::host_read(read).await?;
+                let data = serde_json::to_vec(&result).map_err(|_| "Could not encode GitHub data")?;
+                if data.len() > crate::github::project_hub::BRIDGE_LIMIT {
+                    return Err("GitHub data is too large");
+                }
+                Ok(json!({"data": STANDARD.encode(data)}))
+            }
             Queue::File => {
                 let path = job["path"].as_str().ok_or("invalid file path")?.to_owned();
                 let roots = self.delivery_roots.clone();
@@ -289,7 +300,8 @@ impl Bridge {
     }
 
     async fn acknowledge(&self, lane: &Lane, body: Value) -> bool {
-        let query = if lane.query.contains("git=1") { "?git=1" } else { "" };
+        let query = if lane.query.contains("github=1") { "?github=1" }
+            else if lane.query.contains("git=1") { "?git=1" } else { "" };
         let request = self.client.post(format!("{}{}/ack{query}", self.base, lane.path));
         helper_header(request, lane)
             .json(&body)
@@ -371,12 +383,12 @@ impl Bridge {
                 team_roster = crate::team::host_codex_roster();
                 team_checked = std::time::Instant::now();
             }
-            let projects = catalog.borrow().clone().unwrap_or_default();
+            let (projects, github_origins) = catalog.borrow().clone().unwrap_or_default();
             if let Ok(response) = self
                 .client
                 .post(format!("{prefix}/poll"))
                 .header(BRIDGE_HEADER, &bridge_id)
-                .json(&json!({"projects":projects,"attachments":true,"nativeImages":true,"skills":true,"bankedResets":true,"effort":true,
+                .json(&json!({"projects":projects,"githubOrigins":github_origins,"githubCli":crate::github::project_hub::gh_enabled(),"attachments":true,"nativeImages":true,"skills":true,"bankedResets":true,"effort":true,
                     "team":true,"teamRoster":team_roster,
                     "claudeImagePilot":crate::codex_workspace::claude_pilot::available(self.claude.as_deref())}))
                 .timeout(Duration::from_secs(5))
@@ -576,6 +588,7 @@ impl Bridge {
             self.listen_workspace(),
             self.listen(Queue::File),
             self.listen(Queue::ProjectGit),
+            self.listen_project_hub(),
             async {
                 if self.claude.is_some() {
                     tokio::join!(self.listen(Queue::Spawn), self.listen(Queue::ClaudeImages));
@@ -598,10 +611,17 @@ impl Bridge {
             },
         );
     }
+
+    async fn listen_project_hub(&self) {
+        if crate::github::project_hub::gh_enabled() {
+            self.listen(Queue::ProjectHub).await;
+        }
+    }
 }
 
 fn helper_header(request: reqwest::RequestBuilder, lane: &Lane) -> reqwest::RequestBuilder {
     if lane.path == Queue::ClaudeImages.lane().path { request.header(jobs::CLAUDE_IMAGES_HELPER, "1") }
+    else if lane.query.contains("github=1") { request.header(crate::codex_workspace::BRIDGE_HEADER, "project-hub") }
     else if lane.query.contains("git=1") { request.header(crate::codex_workspace::BRIDGE_HEADER, "project-git") }
     else { request }
 }
@@ -623,20 +643,34 @@ async fn read_reply(mut reply: reqwest::Response, limit: usize) -> Option<Value>
     serde_json::from_slice(&body).ok()
 }
 
-fn workspace_catalog() -> io::Result<watch::Receiver<Option<Vec<String>>>> {
+type HostCatalog = (Vec<String>, Vec<crate::github::project_hub::LocalProject>);
+
+fn workspace_catalog() -> io::Result<watch::Receiver<Option<HostCatalog>>> {
     let (sender, receiver) = watch::channel(None);
+    let runtime = tokio::runtime::Handle::current();
     // Keep serving the last project list while filesystem discovery is in progress.
     // The thread must not hold up the bridge when its container stops.
     std::thread::Builder::new()
         .name("bitbuddies-host-projects".into())
         .spawn(move || {
+            let mut origins = Vec::new();
+            let mut checked = None::<std::time::Instant>;
             while !sender.is_closed() {
-                let projects = crate::project_association::local_root()
-                    .as_deref()
+                let root = crate::project_association::local_root();
+                let projects = root.as_deref()
                     .map(crate::project_association::folders)
                     .unwrap_or_default();
-                if sender.send(Some(projects)).is_err() {
+                if sender.send(Some((projects.clone(), origins.clone()))).is_err() {
                     break;
+                }
+                if checked.is_none_or(|at| at.elapsed() >= Duration::from_secs(60)) {
+                    origins = root.map(|root| runtime.block_on(
+                        crate::github::project_hub::discover_origins(root, projects.clone())
+                    )).unwrap_or_default();
+                    checked = Some(std::time::Instant::now());
+                    if sender.send(Some((projects, origins.clone()))).is_err() {
+                        break;
+                    }
                 }
                 std::thread::sleep(Duration::from_secs(10));
             }
@@ -771,7 +805,7 @@ pub async fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn s
     tokio::select! {
         result = crate::shutdown_signal() => result?,
         _ = async {
-            tokio::join!(bridge.listen(Queue::Spawn), async { if bridge.claude.is_some() { bridge.listen(Queue::ClaudeImages).await; } }, bridge.listen(Queue::File), bridge.listen(Queue::ProjectGit), bridge.listen_workspace(), bridge.report_claude_presence(), bridge.report_connectors(), crate::pty::bridge::connect(&bridge.client, &bridge.base), crate::previews::tunnel::connect(&bridge.client, &bridge.base), async {
+            tokio::join!(bridge.listen(Queue::Spawn), async { if bridge.claude.is_some() { bridge.listen(Queue::ClaudeImages).await; } }, bridge.listen(Queue::File), bridge.listen(Queue::ProjectGit), bridge.listen_project_hub(), bridge.listen_workspace(), bridge.report_claude_presence(), bridge.report_connectors(), crate::pty::bridge::connect(&bridge.client, &bridge.base), crate::previews::tunnel::connect(&bridge.client, &bridge.base), async {
                 if bridge.codex.is_some() { bridge.listen(Queue::Codex).await; }
             }, async {
                 if bridge.whisper.is_some() { bridge.listen(Queue::Dictation).await; }

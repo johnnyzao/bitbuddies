@@ -93,6 +93,15 @@ pub(crate) async fn inspect_project(project: &str, request: Inspection) -> Resul
     inspect(&root, request).await
 }
 
+pub(crate) async fn github_origin(root: &Path) -> Option<String> {
+    std::fs::symlink_metadata(root.join(".git")).ok()
+        .filter(|metadata| metadata.is_dir() || metadata.is_file())?;
+    let output = git(root, &[], &["config", "--local", "--no-includes", "--get", "remote.origin.url"], 4096, false)
+        .await.ok()?;
+    if output.truncated { return None; }
+    crate::github::project_hub::parse_origin(std::str::from_utf8(&output.bytes).ok()?.trim())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Status {

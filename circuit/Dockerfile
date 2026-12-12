@@ -5,6 +5,7 @@ COPY package.json package-lock.json LICENSE ./
 COPY bitbuddies-frontend/package.json ./bitbuddies-frontend/package.json
 RUN npm ci --omit=dev --no-audit --no-fund
 COPY circuit/service.mjs circuit/protocol.mjs circuit/accounts.mjs circuit/geometry.mjs circuit/motion-core.mjs circuit/google.mjs circuit/mail.mjs circuit/web-host.mjs circuit/street-relay.mjs circuit/local-street-host.mjs ./circuit/
+COPY circuit/world.mjs ./circuit/
 COPY circuit/scene/ ./circuit/scene/
 RUN mkdir -p /data && chown 1000:1000 /data
 ENV BITBUDDIES_CIRCUIT_BIND=0.0.0.0 \

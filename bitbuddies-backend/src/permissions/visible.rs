@@ -103,6 +103,9 @@ mod tests {
             info: json!({"id":id,"input":"private","title":id}),
             outcome: watch::channel(None).0,
             terminal: None,
+            operation: None,
+            turn: None,
+            decided_at: None,
         }
     }
 

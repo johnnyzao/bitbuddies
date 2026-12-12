@@ -1,8 +1,8 @@
 import { tr } from '../../../shared/i18n';
 import type { PermissionDecision } from '../../../shared/types';
+import { ANSWER_OTHER_MAX, validOtherLength } from '../../../shared/answers';
 import { h, setAttr, setHidden, setTitle } from './dom';
 
-const REASON_LIMIT = 1_000;
 type Policy = {
   reasonRequired: boolean;
   interrupt: boolean;
@@ -11,7 +11,8 @@ type Policy = {
 };
 
 export function denialDecision(policy: Pick<Policy, 'reasonRequired' | 'interrupt'>, reason: string, checked: boolean): PermissionDecision | undefined {
-  const message = reason.trim().substring(0, REASON_LIMIT);
+  if (!validOtherLength(reason)) return;
+  const message = reason.trim();
   if (policy.reasonRequired && message.length === 0) return;
   return {
     behavior: 'deny',
@@ -24,11 +25,13 @@ export class PermissionDenialEditor {
   private readonly reason = h('textarea', {
     class: 'ui-perm__reason',
     attrs: {
-      rows: 2, maxlength: REASON_LIMIT,
+      rows: 2,
       'aria-label': tr('Reason for denying (optional)'),
       placeholder: tr("Add an optional note to tell the agent what you want it to do instead."),
     },
   });
+  private readonly warning = h('p', { class: 'ui-perm__status is-error', hidden: true, role: 'alert',
+    text: tr('Shorten your answer to {0} characters. Your draft is still here.', [ANSWER_OTHER_MAX]) });
   private readonly interrupt = h('input', { type: 'checkbox', class: 'ui-perm__check' });
   private readonly checkbox = h('label', { class: 'ui-perm__check-row' }, this.interrupt,
     h('span', { text: tr("Pause the current work so you can give the agent new instructions.") }));
@@ -41,7 +44,7 @@ export class PermissionDenialEditor {
     this.blocked = blocked;
     this.cancel = h('button', { type: 'button', class: 'ui-btn ui-perm__btn', on: { click: () => expand(false) } }, tr('Cancel'));
     this.el = h('form', { class: 'ui-perm__deny', hidden: true },
-      h('span', { class: 'bb-field' }, this.reason), this.checkbox,
+      h('span', { class: 'bb-field' }, this.reason), this.warning, this.checkbox,
       h('div', { class: 'ui-perm__actions' }, this.confirm, this.cancel));
 
     this.reason.addEventListener('input', () => this.updateConfirm());
@@ -81,7 +84,10 @@ export class PermissionDenialEditor {
 
   private updateConfirm(blocked = this.blocked()): void {
     const missing = this.policy.reasonRequired && this.reason.value.trim().length === 0;
-    this.confirm.disabled = blocked || missing;
+    const invalid = !validOtherLength(this.reason.value);
+    setHidden(this.warning, !invalid);
+    setAttr(this.reason, 'aria-invalid', String(invalid));
+    this.confirm.disabled = blocked || missing || invalid;
     setTitle(this.confirm, missing ? tr("Add a reason to send this refusal to Codex.") : '');
   }
 }

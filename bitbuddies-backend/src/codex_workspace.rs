@@ -437,6 +437,8 @@ pub(crate) struct Workspace {
     host_id: String,
     generation: String,
     host_projects: Vec<String>,
+    host_github_origins: Vec<crate::github::project_hub::LocalProject>,
+    host_github_cli: bool,
     host_attachments: bool,
     host_native_images: bool,
     host_claude_image_pilot: bool,
@@ -458,6 +460,8 @@ impl Default for Workspace {
             host_id: String::new(),
             generation: unique_id(),
             host_projects: Vec::new(),
+            host_github_origins: Vec::new(),
+            host_github_cli: false,
             host_attachments: false,
             host_native_images: false,
             host_claude_image_pilot: false,
@@ -498,6 +502,18 @@ impl Workspace {
                 .map(project_association::folders)
                 .unwrap_or_default(),
         )
+    }
+
+    pub(crate) fn github_origins(&self) -> Vec<crate::github::project_hub::LocalProject> {
+        if self.host_seen != 0 && now().saturating_sub(self.host_seen) < 10_000 {
+            self.host_github_origins.clone()
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub(crate) fn github_cli(&self) -> bool {
+        self.host_github_cli
     }
 
     fn ready(&self, app: &App) -> bool {
@@ -1515,6 +1531,10 @@ fn bridge_conflict() -> ApiError {
 pub(crate) struct HostProjects {
     projects: Vec<String>,
     #[serde(default)]
+    github_origins: Vec<crate::github::project_hub::LocalProject>,
+    #[serde(default)]
+    github_cli: bool,
+    #[serde(default)]
     attachments: bool,
     #[serde(default)]
     native_images: bool,
@@ -1546,6 +1566,11 @@ pub(crate) async fn poll(
         .collect();
     projects.sort_unstable();
     projects.dedup();
+    let github_origins = data.github_origins.into_iter()
+        .take(crate::github::project_hub::MAX_ORIGINS)
+        .filter(|origin| projects.binary_search(&origin.project).is_ok()
+            && crate::github::project_hub::valid_repo(&origin.full_name))
+        .collect();
     let (reply, changed) = {
         let mut workspace = app.codex_workspace.lock().expect("codex workspace");
         workspace.expire();
@@ -1553,6 +1578,8 @@ pub(crate) async fn poll(
             return Err(bridge_conflict());
         }
         workspace.host_id = id.to_owned();
+        workspace.host_github_origins = github_origins;
+        workspace.host_github_cli = data.github_cli;
         workspace.host_attachments = data.attachments;
         workspace.host_native_images = data.native_images;
         workspace.host_claude_image_pilot = data.claude_image_pilot;

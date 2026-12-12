@@ -1,4 +1,5 @@
 // Top bar: brand, connection, counters, use on account and control buttons.
+import { PROJECT_CENTER_ICON } from './office-menu-art';
 import type { OfficeViewContext, UiComponent, UiContext } from './context';
 import { OfficeCounterBoard } from './office-counter-board';
 import { OfficeLinkIndicator } from './office-link-indicator';
@@ -78,6 +79,7 @@ export class TopBar implements UiComponent {
     intelligenceTerminal: OfficeSurfaceWorld;
     focusVisitor(): void;
     openChats?: () => void;
+    openProjects?: () => void;
   }) {
     const { visit, signal } = ctx;
     const { fromCircuit, circuit, intelligenceTerminal, openChats } = owner ?? {};
@@ -188,10 +190,12 @@ export class TopBar implements UiComponent {
     helpButton.setAttribute('aria-controls', 'ui-help');
     for (const button of [this.intelligence?.button, this.timelapseBtn, this.wardrobeBtn, dotButton, this.settingsBtn, helpButton]) if (button) this.popupTools.add(button);
     this.chatTool = openChats && iconButton(ICONS.terminal, tr('Chat center'), openChats, 'on-call-chat-entry');
+    const projects = owner?.openProjects && iconButton(PROJECT_CENTER_ICON, tr('Project Center'), owner.openProjects, 'on-call-projects-entry');
     this.panelGroup = h(
       'div',
       { class: 'ui-btn-group', role: 'group', attrs: { 'aria-label': tr("Panels") } },
       this.chatTool,
+      projects,
       this.intelligence?.button,
       this.timelapseBtn,
       this.wardrobeBtn,
@@ -200,6 +204,7 @@ export class TopBar implements UiComponent {
       helpButton,
       returnButton,
     );
+    if (projects) this.labelTool(projects, tr('Project Center'));
     if (this.chatTool) this.labelTool(this.chatTool, tr('Chat center'));
     if (this.intelligence) this.labelTool(this.intelligence.button, tr("Intelligence Center"));
     if (this.timelapseBtn) this.labelTool(this.timelapseBtn, tr("Replay the day"));
@@ -386,7 +391,7 @@ export class TopBar implements UiComponent {
   }
 
   private simulateRequest(kind: DemoPermissionKind): void {
-    const id = this.owner?.ctx.store.simulateRequest(kind);
+    const id = this.owner?.ctx.store.simulateRequest(kind, this.owner.ctx.prefs.hiddenAccounts);
     if (id) focusPermission(this.ctx, id);
     else this.ctx.announce(tr("No demo agents are available for this request."));
   }

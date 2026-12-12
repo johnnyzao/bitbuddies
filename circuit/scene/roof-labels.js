@@ -31,12 +31,12 @@ window.CircuitRoofLabels = { mount(layer, root, canvas, minimap, motion, doors, 
 
   function sync(street) {
     const offices = street?.offices.filter(office => office.name && doors.has(office.addressId)) ?? [];
-    const key = JSON.stringify([street?.self.id, offices.map(({id, name, addressId}) => [id, name, addressId])]);
+    const key = JSON.stringify([street?.self.id, offices.map(({id, name, addressId, activity}) => [id, name, addressId, activity])]);
     if (key === officesKey) return;
     officesKey = key;
     viewKey = '';
     const stale = new Set(rows.keys());
-    for (const { id, name, addressId } of offices) {
+    for (const { id, name, addressId, activity } of offices) {
       let row = rows.get(id);
       if (!row) {
         const button = document.createElement('button');
@@ -66,9 +66,12 @@ window.CircuitRoofLabels = { mount(layer, root, canvas, minimap, motion, doors, 
       row.anchor = anchorFor(row.door);
       row.name = name;
       row.caption.textContent = name;
-      row.button.title = name;
+      const status = { working: 'Agentes a trabalhar', quiet: 'Escritório ligado', offline: 'Escritório desligado' }[activity];
+      if (status) row.button.dataset.activity = activity;
+      else delete row.button.dataset.activity;
+      row.button.title = status ? name + ' · ' + status : name;
       row.button.dataset.own = String(id === street.self.id);
-      row.button.setAttribute('aria-label', name + (id === street.self.id ? ' · o teu escritório' : ' · escritório'));
+      row.button.setAttribute('aria-label', name + (status ? ' · ' + status : id === street.self.id ? ' · o teu escritório' : ' · escritório'));
       stale.delete(id);
     }
     for (const id of stale) { rows.get(id).button.remove(); rows.delete(id); }

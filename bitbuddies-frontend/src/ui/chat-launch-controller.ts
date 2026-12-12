@@ -1,3 +1,4 @@
+import { takeTaskDraft, recordLaunch, type TaskDraft } from '../projects/handoff';
 import { tr } from '../../../shared/i18n';
 import { messageError, type MessageSettings } from '../../../shared/messages';
 import type { AgentInfo } from '../../../shared/types';
@@ -64,6 +65,12 @@ export class ChatLaunchController {
   private readonly chat: ChatLaunchView;
   private readonly chatModel: ChatModelControls;
   private preferredChatRoom = '';
+  private taskDraft?: TaskDraft;
+  private startedTasks = new Map<string, TaskDraft>();
+
+  prepareTask(): void {
+    this.taskDraft = takeTaskDraft();
+  }
 
   constructor(
     private readonly ctx: UiContext,
@@ -123,6 +130,17 @@ export class ChatLaunchController {
     const projects = mock ? (this.ctx.store.snapshot?.rooms.map(room => room.name) ?? []) : (data?.projects ?? []);
     if (this.revealClaude()) return;
 
+    if (this.taskDraft && data && !this.project && (data.root || projects.length)) {
+      const draft = this.taskDraft;
+      if (!projects.includes(draft.project)) {
+        this.problem = tr('The project folder is no longer available.');
+        this.taskDraft = undefined;
+      } else {
+        this.project = draft.project;
+        this.engines[this.project] = draft.engine;
+        this.composer.prefill(this.project, draft.text);
+      }
+    }
     if (projects.length || this.rootAvailable()) {
       const desired = this.preferredChatRoom && projects.find(project => projectPathKey(this.projectPath(project)) === projectPathKey(this.preferredChatRoom));
       this.preferredChatRoom = '';
@@ -182,6 +200,7 @@ export class ChatLaunchController {
   private engineFor(project: string): Engine {
     const available = ENGINES.filter(engine => this.engineAvailable(engine));
     const remembered = this.engines[project];
+    if (this.taskDraft?.project === project && remembered) return remembered;
     return remembered && (available.includes(remembered) || !this.connected) ? remembered : (available[0] ?? 'codex');
   }
 
@@ -203,6 +222,7 @@ export class ChatLaunchController {
       if (tab) launch.seen = true;
       const agent = tab && this.workspace.agentFor(tab);
       if (agent) {
+        this.linkTask(project, agent.id);
         this.launches.delete(project);
         if (launch.opened) {
           if (!this.ctx.terminals?.finishStartingCodex(chat.id, agent.id)) continue;
@@ -235,6 +255,7 @@ export class ChatLaunchController {
     }
     const agent = this.claudeAgent(launch);
     if (!agent) return false;
+    this.linkTask(launch.project, agent.id);
     this.claudeLaunch = undefined;
     if (!launch.reveal || !this.active || launch.project !== this.project) return false;
     this.recess();
@@ -289,7 +310,26 @@ export class ChatLaunchController {
     this.composer.focus();
   }
 
+  private linkTask(project: string, agent: string): void {
+    const draft = this.startedTasks.get(project);
+    if (draft) recordLaunch(draft, agent);
+    this.startedTasks.delete(project);
+  }
+
   private async start(project: string, text: string, attachments: Attachment[], skills: string[]): Promise<boolean> {
+    const draft = this.taskDraft;
+    const engine = this.engineFor(project);
+    const sent = await this.sendRequest(project, text, attachments, skills);
+    if (sent && draft && draft.project === project) {
+      const started = { ...draft, engine, startedAt: Date.now() };
+      recordLaunch(started);
+      this.startedTasks.set(project, started);
+      this.taskDraft = undefined;
+    }
+    return sent;
+  }
+
+  private async sendRequest(project: string, text: string, attachments: Attachment[], skills: string[]): Promise<boolean> {
     if (!this.connected) return false;
     const engine = this.engineFor(project);
     const settings = this.chatModel.selection(`${engine}:${project}`);

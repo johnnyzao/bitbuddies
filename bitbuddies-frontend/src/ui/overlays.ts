@@ -1,6 +1,7 @@
 // Status layers: loading splash, empty office and lost connection notice.
 import type { OfficeViewContext, UiComponent, UiContext } from './context';
 import { h, setAttr, setHidden, setText } from './dom';
+import { access, ownerAccess } from '../net/access';
 import { emptyOffice, OfficeAvailability, OfficeWakeup } from './office-availability';
 import { emptyOverlayReading, offlineCopy, splashReading } from './office-overlay-content';
 import { tr } from '../../../shared/i18n';
@@ -76,20 +77,25 @@ export class EmptyState implements UiComponent {
   readonly el: HTMLElement;
   private hint: HTMLElement;
   private demoLink: HTMLAnchorElement;
+  private firstChat = h('a', { class: 'ui-btn ui-btn--primary ui-empty__demo', text: tr('New chat'),
+    attrs: { href: '/?view=chat&new=1', target: '_blank', rel: 'noopener' } });
+  private capability = h('p', { class: 'ui-empty__text' });
 
   constructor(private ctx: UiContext, private demoHref: () => string) {
     const art = h('div', { class: 'ui-empty__art', attrs: { 'aria-hidden': 'true' } });
-    const img = h('img', { attrs: { src: '/assets/illustrations/empty-office.png', alt: '', draggable: 'false' } });
+    const img = h('img', { attrs: { src: import.meta.env.BASE_URL + 'assets/illustrations/empty-office.png', alt: '', draggable: 'false' } });
     img.addEventListener('error', () => emptyOfficeFallback(art, officeFurnitureSprites), { once: true });
     art.append(img);
     this.hint = h('p', { class: 'ui-empty__text' });
-    this.demoLink = h('a', { class: 'ui-btn ui-btn--primary ui-empty__demo', text: tr("View demo"), hidden: ctx.store.mock });
+    this.demoLink = h('a', { class: 'ui-btn ui-empty__demo', text: ctx.store.mock ? tr('Restart demo') : tr("View demo") });
     this.el = h(
       'section',
       { class: 'ui-empty', hidden: true, attrs: { 'aria-labelledby': 'ui-empty-title' } },
       art,
       h('h2', { class: 'ui-empty__title', text: tr("The office is empty"), attrs: { id: 'ui-empty-title' } }),
       this.hint,
+      this.capability,
+      this.firstChat,
       this.demoLink,
     );
   }
@@ -98,7 +104,14 @@ export class EmptyState implements UiComponent {
     const content = emptyOverlayReading(this.ctx.store);
     if (content) {
       setText(this.hint, content.hint);
-      if (content.linkToDemo) setAttr(this.demoLink, 'href', this.demoHref());
+      const { mock, snapshot } = this.ctx.store;
+      const policy = mock ? undefined : access();
+      setHidden(this.firstChat, !policy?.terminal || !ownerAccess(policy) || !snapshot?.meta.terminal);
+      setHidden(this.capability, mock);
+      if (policy) setText(this.capability, policy.permissions && snapshot?.meta.terminal
+        ? tr('Seeing a session does not enable replies. Connect the engine integration to answer supported requests.')
+        : tr('You can observe sessions here. Replies are unavailable on this connection.'));
+      setAttr(this.demoLink, 'href', content.linkToDemo ? this.demoHref() : '?mock=1');
     }
     setHidden(this.el, content === null);
   }

@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="BitBuddies — Dois bits, um beat. Uma sala por projeto, uma personagem por agente. Acompanha Codex, Claude Code e Antigravity CLI num escritório vivo em pixel art.">
+  <meta name="description" content="Acompanha sessões de Codex, Claude Code e Antigravity num escritório local em pixel art. Encontra pedidos pendentes e experimenta uma decisão com agentes simulados.">
   <link rel="canonical" href="https://johnnyzao.github.io/bitbuddies/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="BitBuddies · Dois bits, um beat.">
-  <meta property="og:description" content="Uma sala por projeto, uma personagem por agente. Acompanha Codex, Claude Code e Antigravity CLI num escritório vivo em pixel art.">
+  <meta property="og:description" content="Acompanha sessões de Codex, Claude Code e Antigravity num escritório local em pixel art. Encontra pedidos pendentes e experimenta uma decisão com agentes simulados.">
   <meta property="og:url" content="https://johnnyzao.github.io/bitbuddies/">
   <meta property="og:image" content="https://johnnyzao.github.io/bitbuddies/assets/brand/share.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="BitBuddies · Dois bits, um beat.">
-  <meta name="twitter:description" content="Uma sala por projeto, uma personagem por agente. Escritório vivo em pixel art para Codex, Claude Code e Antigravity CLI.">
+  <meta name="twitter:description" content="Acompanha sessões de Codex, Claude Code e Antigravity num escritório local em pixel art. Encontra pedidos pendentes e experimenta uma decisão com agentes simulados.">
   <meta name="twitter:image" content="https://johnnyzao.github.io/bitbuddies/assets/brand/share.png">
   <title>BitBuddies · Dois bits, um beat.</title>
   <link rel="icon" type="image/png" sizes="32x32" href="assets/brand/icon-32.png">
@@ -86,7 +86,7 @@
         <span id="topbar-star-label">Star</span>
       </a>
 
-      <a href="demo/?mock=1" target="_blank" rel="noreferrer" class="topbar-try-btn" id="topbar-try-btn">
+      <a href="demo/?mock=1&amp;sessions=5&amp;seed=9&amp;via=site&amp;lang=pt" target="_blank" rel="noreferrer" class="topbar-try-btn js-demo-link" id="topbar-try-btn">
         Experimentar
       </a>
 
@@ -141,7 +141,7 @@
           <section id="sec-hero" class="page-section page-section--hero" data-floor="4" data-station="turno-noite">
             <div class="hero-status-pill" id="hero-status-pill">
               <span class="hero-status-dot" aria-hidden="true"></span>
-              <span id="hero-status-text">Open source · 100% local · MIT</span>
+              <span id="hero-status-text">Open source · Escritório local · MIT</span>
             </div>
 
             <h1 class="hero-title hero-headline" id="hero-headline">
@@ -190,9 +190,9 @@
             </div>
 
             <p class="hero-meta-line" id="hero-meta-line">
-              <span class="meta-sq meta-sq--ok" aria-hidden="true">■</span> <span id="hero-meta-a">100% local</span>
+              <span class="meta-sq meta-sq--ok" aria-hidden="true">■</span> <span id="hero-meta-a">Escritório local</span>
               <span class="meta-sep" aria-hidden="true">·</span>
-              <span class="meta-sq meta-sq--ice" aria-hidden="true">■</span> <span id="hero-meta-b">Nada sai da tua máquina</span>
+              <span class="meta-sq meta-sq--ice" aria-hidden="true">■</span> <span id="hero-meta-b">Os motores podem contactar os seus fornecedores</span>
               <span class="meta-sep" aria-hidden="true">·</span>
               <span id="hero-meta-c">Windows · macOS · Linux</span>
             </p>
@@ -233,7 +233,7 @@
                   <img src="assets/brand/intelligence-cube.svg" width="28" height="26" alt="" aria-hidden="true">
                   <span id="intelligence-title">Sala de Inteligência</span>
                 </h3>
-                <p id="intelligence-copy">Na aplicação, o cubo de vidro sobre a mesa abre a Central. Envia um pedido aos agentes que escolheres em modo Dividir tarefas, Conselho ou Revisão cruzada, acompanha as respostas e aprovações e pede uma síntese ao coordenador.</p>
+                <p id="intelligence-copy">Abre a Central no cubo de vidro. Escolhe o projeto e forma uma equipa com um líder. Acompanha o trabalho e consulta as entregas originais antes de aceitares a síntese.</p>
                 <a class="feature-shot" id="intelligence-shot-link" href="assets/shots/inteligencia.webp" aria-label="Abrir captura da Central de Inteligência em tamanho original">
                   <img id="intelligence-shot" src="assets/shots/inteligencia.webp" width="1408" height="778" loading="lazy" decoding="async" alt="Central de Inteligência em Revisão cruzada, com participantes selecionados, um coordenador e um pedido de aprovação.">
                 </a>
@@ -305,9 +305,7 @@
               <span class="sync-pill" id="day-sync-pill">Diário · 500 eventos · Telemóvel</span>
             </div>
             <h2 id="day-title">O meu dia, Quotas e Telemóvel</h2>
-            <p class="section-copy" id="day-copy">
-              Consulta o tempo de trabalho por hora, o registo dos últimos <strong>500 eventos</strong> e as janelas de quota em tempo real — tanto no computador como no telemóvel.
-            </p>
+            <p class="section-copy" id="day-copy">Consulta o tempo de trabalho por hora, os últimos <strong>500 eventos</strong> do Diário e as quotas disponíveis. Para usar outro dispositivo, configura o acesso remoto no computador de origem.</p>
 
             <div id="day-host" class="stack-cards"></div>
           </section>
@@ -317,7 +315,7 @@
             <div class="feature-demo feature-spotlight pixel-card">
               <div>
                 <h2 id="reception-title">Caderno da Receção</h2>
-                <p id="reception-copy">Nas conversas do BitBuddies, os agentes podem deixar no caderno o que ficou feito, sem esperar pelo fim da sessão. Revê as notas, passa uma tarefa para amanhã ou copia o resumo do dia, pronto a colar.</p>
+                <p id="reception-copy">Depois de 30 segundos noutro separador, vê o que mudou nas sessões ainda visíveis. Distingue os pedidos que precisam de ti dos comandos em curso. Abre o cartão certo ou copia as notas do dia.</p>
               </div>
               <a class="feature-shot" href="assets/shots/caderno-rececao.webp" id="reception-shot-link" aria-label="Ver a captura do Caderno da Receção em tamanho original">
                 <img id="reception-shot" src="assets/shots/caderno-rececao.webp" width="476" height="280" loading="lazy" decoding="async" alt="O Caderno da Receção com uma nota de demonstração e o botão Copiar resumo do dia">
@@ -337,11 +335,10 @@
 
           <!-- Basement: quick start, FAQ and footer -->
           <section id="sec-start" class="page-section page-section--basement" data-floor="0" data-station="quick-start">
-            <h2 id="start-title">Experimenta em dois minutos</h2>
-            <p class="section-copy" id="start-copy">
-              Testa imediatamente com o simulador <code>?mock=1</code> no navegador ou liga o servidor Rust e a ponte Docker às tuas sessões locais.
-            </p>
+            <h2 id="start-title">Da demo ao teu primeiro projeto</h2>
+            <p class="section-copy" id="start-copy">Na demo, abre um pedido, confirma o projeto e recusa a ação com um motivo. Lê o recibo. Depois abre o guia para ligar uma sessão tua.</p>
 
+            <a href="demo/?mock=1&amp;sessions=5&amp;seed=9&amp;via=site&amp;lang=pt" id="start-demo-cta" class="btn-ice js-demo-link" rel="noreferrer">Experimentar uma decisão</a>
             <div id="arranque-host" class="stack-cards"></div>
           </section>
 

@@ -144,12 +144,19 @@ impl Asker {
 
     /// Registers a request in the Bulletin and waits for its outcome until the deadline.
     async fn consult(&self, body: &Value, deadline: Instant) -> Option<Value> {
+        // A lost registration response must not create another card for this invocation.
+        let mut nonce = [0u8; 16];
+        getrandom::fill(&mut nonce).ok()?;
+        let mut registration = body.clone();
+        registration["acp_operation"] = json!(format!("{:032x}", u128::from_le_bytes(nonce)));
         // Without anyone watching the office the request is skipped: keep trying until the limit.
         let id = loop {
+            let remaining = deadline.checked_duration_since(Instant::now())?;
+            registration["timeout_ms"] = json!(remaining.as_millis() as u64);
             let reply: Option<Value> = async {
                 self.client
                     .post(format!("{}/api/permissions", self.base))
-                    .json(body)
+                    .json(&registration)
                     .timeout(Duration::from_secs(5))
                     .send()
                     .await

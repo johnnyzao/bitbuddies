@@ -188,6 +188,11 @@ export class ProjectComposer {
     this.updateSend();
   }
 
+  prefill(project: string, text: string): void {
+    const draft = this.ensureDraft(project);
+    if (!draft.text && !draft.files.length) this.updateText(draft, text);
+  }
+
   checkDictation(): void {
     void dictationAvailable().then((available) => {
       this.dictationEnabled = available;

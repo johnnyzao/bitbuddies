@@ -2,7 +2,7 @@
 // Mounts the account usage bar and other panels using OfficeStore and WorldApi.
 // The interface includes the sidebar, detail drawer, feed, notices, settings, help and loading states.
 // Incremental DOM: snapshots (up to ~ 5/s) only mark UI as "dirty"; everything is reconciled once per frame.
-import { access, onAccessChange } from '../net/access';
+import { access, onAccessChange, ownerAccess } from '../net/access';
 import '../../../identity/assets/brand/fonts/typography.css';
 import '../../../identity/assets/brand/bitbuddies/palette.css';
 import '../../../identity/icones/controlos.css';
@@ -212,6 +212,8 @@ export function mountUi(root: HTMLElement, world: OfficeWorld, source: UiSource)
     ctx: owner, fromCircuit: source.fromCircuit, circuit,
     intelligenceTerminal: world.intelligenceTerminal, focusVisitor: world.focusVisitor,
     openChats,
+    openProjects: openChats && !owner.store.mock && ownerAccess()
+      ? () => { openNamedTab('bitbuddies-projects', '/?view=projects'); } : undefined,
   } : undefined);
   sidebar = new Sidebar(ctx);
   if (owner && source.kind === 'owner') tools = mountOfficeTools(owner, world, topbar, source.fromCircuit, circuit, !!chatWindow);
@@ -347,7 +349,7 @@ function mountChatWindow(ctx: UiContext, tools: OfficeTools, requested: string |
   document.title = tr('Chats') + ' · BitBuddies';
   const openOffice = () => {
     try {
-      if (window.opener && !window.opener.closed && window.opener.location.origin === location.origin) {
+      if (window.opener && !window.opener.closed && window.opener.location.origin === location.origin && window.opener.name === OFFICE_WINDOW_NAME) {
         window.opener.focus();
         return;
       }
@@ -356,7 +358,9 @@ function mountChatWindow(ctx: UiContext, tools: OfficeTools, requested: string |
   };
   const openSessions = () => chats.toggleSidebar(true);
   const launch = new ChatLaunchController(ctx, new CodexWorkspace(ctx), openOffice, openSessions);
-  let newChatRequested = false;
+  const strict = params?.has('executor-action');
+  let newChatRequested = params?.get('new') === '1' && !strict && !requested && access().terminal && ownerAccess();
+  if (newChatRequested && !store.mock && params?.get('task') === '1') launch.prepareTask();
   const chats = new ChatWindow(ctx, {
     newChat: () => {
       newChatRequested = true;
@@ -375,7 +379,6 @@ function mountChatWindow(ctx: UiContext, tools: OfficeTools, requested: string |
   tools.terminal.addBarControl(iconButton(ICONS.sidebar, tr('Sessions'), openSessions, 'ui-chat-launch__sessions'));
   root.append(launch.el, chats.el);
   components.push(chats, launch);
-  const strict = params?.has('executor-action');
   const intent = params && parseExecutorAction(params);
   const outcome = (text: string) => root.append(h('p', { class: 'ui-executor-plant__outcome', text, role: 'status' }));
   const first = () => {
@@ -395,7 +398,8 @@ function mountChatWindow(ctx: UiContext, tools: OfficeTools, requested: string |
       }
       return;
     }
-    const id = newChatRequested ? undefined : initialChatAgent(store.snapshot?.agents ?? [], requested);
+    if (newChatRequested) { launch.showChat(true, '', true); return; }
+    const id = initialChatAgent(store.snapshot?.agents ?? [], requested, ctx.now(), ctx.prefs.hiddenAccounts);
     if (id && !tools.terminal.isOpen) tools.router.open(id);
   };
   if (store.snapshot) first();
@@ -492,6 +496,7 @@ function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fr
   });
   const ambient = officeAmbientUi(ctx, () => interactiveDemoHref(new URL(location.href),
     fromCircuit ? 'circuit' : circuit?.arrivedFromStreet ? 'native-circuit' : 'office'));
+  if (!windowed) ambient.notices.el.append(notebook.brief.notice);
   const timelapse = new TimelapsePlayer(ctx);
 
   return {

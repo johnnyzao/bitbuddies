@@ -43,6 +43,12 @@ export default defineConfig({
     },
   }, {
     name: 'bitbuddies-identity',
+    // The static demo must not offer to install the host's root-scoped web app.
+    transformIndexHtml(html, context) {
+      if (context.bundle && this.environment.config.base.endsWith('/demo/')) {
+        return html.replace(/\s*<link rel="manifest"[^>]*>/, '');
+      }
+    },
     resolveId(id) {
       if (id.startsWith('/identity/') && /\.m?js(?:\?|$)/.test(id)) return { id, external: true };
     },

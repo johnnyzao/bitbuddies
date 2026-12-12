@@ -91,14 +91,16 @@
 }
 #ui.layout-on-call .on-call-counters[data-inline='true'] { top: 50%; left: calc(100% + 8px); transform: translateY(-50%); }
 #ui.layout-on-call .on-call-counters[data-expanded='true'] { visibility: visible; transition-delay: 0s; }
-#ui.layout-on-call .on-call-counters::before {
+#ui.layout-on-call .ui-counters.on-call-counters::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   border: 1px solid var(--ui-line);
   border-radius: 7px;
-  background: var(--ui-bg-solid);
+  background: var(--ui-bg);
+  -webkit-backdrop-filter: var(--on-call-panel-backdrop);
+  backdrop-filter: var(--on-call-panel-backdrop);
   opacity: 0;
   pointer-events: none;
   transition: opacity 130ms ease-in 90ms;

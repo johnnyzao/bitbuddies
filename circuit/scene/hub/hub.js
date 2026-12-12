@@ -12,7 +12,7 @@
   const stage = window.CircuitAccountStage?.mount(document.getElementById('street-canvas'));
   const themeKey = 'bitbuddies-circuit-theme';
   const fragment = new URLSearchParams(location.hash.slice(1));
-  let ticket, profile, look, invite = validInvite(params.get('join')), pair = validInvite(fragment.get('host')), busy = false;
+  let ticket, profile, look, building, invite = validInvite(params.get('join')), pair = validInvite(fragment.get('host')), busy = false;
   let fromStreet = Boolean(invite && params.get('from') === 'street');
   const offeredLook = fragment.get('look');
   const localOffice = fragment.get('office');
@@ -35,6 +35,7 @@
     local_host_required: 'O anfitrião local não está disponível. Volta a abrir «Alojar servidor» no computador onde queres correr a rua.',
     signed_out: 'A tua sessão terminou. Volta a entrar com Google.',
     invalid_google_flow: 'A entrada com Google não foi concluída. Tenta novamente.',
+    world_unlinked: 'Liga primeiro um escritório a este prédio.',
     street_full: 'O bairro atingiu o limite de moradas.',
   };
   function validInvite(value) { return invitePattern.test(value || '') ? value : null; }
@@ -71,6 +72,20 @@
   }
   const account = (action, input) => post('account', action, input);
   const hosting = (action, input) => post('hosting', action, input);
+  const world = (action, input) => post('world', action, input);
+  function renderBuilding(state) {
+    building = state;
+    $('building-status').textContent = state.online ? 'Escritório ligado.'
+      : state.linked ? 'À espera do publicador do escritório.' : 'Nenhum escritório ligado.';
+    $('world-link').textContent = state.linked ? 'Substituir chave do publicador' : 'Gerar chave do publicador';
+    $('world-unlink').hidden = !state.linked;
+    $('world-visits').hidden = !state.linked;
+    $('world-visits').textContent = state.visits ? 'Fechar visitas' : 'Permitir visitas';
+  }
+  function clearWorldKey() {
+    $('world-key').value = '';
+    $('world-key-row').hidden = true;
+  }
   async function run(control, operation) {
     if (busy) return;
     busy = true;
@@ -162,6 +177,8 @@
     $('phrases').value = profile.bio?.phrases.join('\n') ?? '';
     paint();
     const hostingState = await hosting('status');
+    $('world').hidden = !hostingState.world || Boolean(invite);
+    if (!$('world').hidden) renderBuilding(await world('status'));
     if (invite) {
       $('instructions').hidden = $('create').hidden = $('active').hidden = true;
       if (fromStreet) pageTitle('Conta e servidor', 'Multijogador', 'A consultar a tua rua…');
@@ -225,6 +242,26 @@
     }
     renderStreet(street);
     tell('Servidor parado. O convite deixou de funcionar.');
+  }));
+  $('world-link').addEventListener('click', event => void run(event.currentTarget, async () => {
+    clearWorldKey();
+    const { token, ...state } = await world('link');
+    renderBuilding(state);
+    $('world-key').value = token;
+    $('world-key-row').hidden = false;
+    $('world-key').focus();
+    $('world-key').select();
+  }));
+  $('world-refresh').addEventListener('click', event => void run(event.currentTarget, async () => renderBuilding(await world('status'))));
+  $('building').addEventListener('toggle', () => {
+    if (!$('building').open) clearWorldKey();
+  });
+  $('world-visits').addEventListener('click', event => void run(event.currentTarget, async () => {
+    renderBuilding(await world('visits', { enabled: !building.visits }));
+  }));
+  $('world-unlink').addEventListener('click', event => void run(event.currentTarget, async () => {
+    renderBuilding(await world('unlink'));
+    clearWorldKey();
   }));
   $('logout').addEventListener('click', event => void run(event.currentTarget, async () => {
     await account('logout');

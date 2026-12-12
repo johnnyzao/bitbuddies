@@ -644,13 +644,37 @@ pub struct BridgeFiles {
     jobs: Mutex<HashMap<String, Fetch>>,
     pending: tokio::sync::Notify,
     git_pending: tokio::sync::Notify,
+    github_pending: tokio::sync::Notify,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum FileLane {
+    File,
+    Git,
+    Github,
+}
+
+enum FetchKind {
+    File,
+    Git(crate::project_changes::Inspection),
+    Github(crate::github::project_hub::Read),
+}
+
+impl FetchKind {
+    fn lane(&self) -> FileLane {
+        match self {
+            Self::File => FileLane::File,
+            Self::Git(_) => FileLane::Git,
+            Self::Github(_) => FileLane::Github,
+        }
+    }
 }
 
 struct Fetch {
     path: PathBuf,
     project: Option<String>,
     compile_sass: bool,
-    git: Option<crate::project_changes::Inspection>,
+    kind: FetchKind,
     sent: bool,
     response: tokio::sync::oneshot::Sender<Option<Vec<u8>>>,
 }
@@ -665,22 +689,26 @@ impl BridgeFiles {
     }
 
     async fn request_project_resource(&self, path: &FsPath, project: Option<&str>, compile_sass: bool) -> Result<Vec<u8>, ApiError> {
-        self.enqueue(path, project, compile_sass, None).await
+        self.enqueue(path, project, compile_sass, FetchKind::File).await
     }
 
     pub(crate) async fn request_git(&self, project: &str, git: crate::project_changes::Inspection) -> Result<Vec<u8>, ApiError> {
-        self.enqueue(FsPath::new(""), Some(project), false, Some(git)).await
+        self.enqueue(FsPath::new(""), Some(project), false, FetchKind::Git(git)).await
+    }
+
+    pub(crate) async fn request_github(&self, read: crate::github::project_hub::Read) -> Result<Vec<u8>, ApiError> {
+        self.enqueue(FsPath::new(""), None, false, FetchKind::Github(read)).await
     }
 
     async fn enqueue(&self, path: &FsPath, project: Option<&str>, compile_sass: bool,
-        git: Option<crate::project_changes::Inspection>) -> Result<Vec<u8>, ApiError> {
-        let is_git = git.is_some();
+        kind: FetchKind) -> Result<Vec<u8>, ApiError> {
+        let lane = kind.lane();
         let id = crate::office::unique_id();
         let (reply, receive) = tokio::sync::oneshot::channel();
         {
             let mut guard = self.jobs.lock().expect("file bridge");
             guard.retain(|_, job| !job.response.is_closed());
-            if guard.values().filter(|job| job.git.is_some() == is_git).count() >= 6 {
+            if guard.values().filter(|job| job.kind.lane() == lane).count() >= 6 {
                 return Err(error(
                     StatusCode::TOO_MANY_REQUESTS,
                     "too many requested files",
@@ -692,19 +720,20 @@ impl BridgeFiles {
                     path: path.to_owned(),
                     project: project.map(str::to_owned),
                     compile_sass,
-                    git,
+                    kind,
                     sent: false,
                     response: reply,
                 },
             );
         }
-        self.notify(is_git).notify_one();
-        let outcome = tokio::time::timeout(Duration::from_secs(15), receive).await;
+        self.notify(lane).notify_one();
+        let deadline = if lane == FileLane::Github { 30 } else { 15 };
+        let outcome = tokio::time::timeout(Duration::from_secs(deadline), receive).await;
         self.jobs.lock().expect("file bridge").remove(&id);
         match outcome {
             Ok(Ok(Some(data))) => Ok(data),
             Ok(_) if compile_sass => Err(error(StatusCode::UNPROCESSABLE_ENTITY, "could not compile preview stylesheet")),
-            Ok(_) if is_git => Err(error(StatusCode::SERVICE_UNAVAILABLE, "Could not read the Git repository")),
+            Ok(_) if lane != FileLane::File => Err(error(StatusCode::SERVICE_UNAVAILABLE, "Could not read the Git repository")),
             Ok(_) => Err(not_found()),
             Err(_) => Err(error(
                 StatusCode::GATEWAY_TIMEOUT,
@@ -713,18 +742,26 @@ impl BridgeFiles {
         }
     }
 
-    fn notify(&self, git: bool) -> &tokio::sync::Notify {
-        if git { &self.git_pending } else { &self.pending }
+    fn notify(&self, lane: FileLane) -> &tokio::sync::Notify {
+        match lane {
+            FileLane::File => &self.pending,
+            FileLane::Git => &self.git_pending,
+            FileLane::Github => &self.github_pending,
+        }
     }
 
-    fn take(&self, git: bool) -> Option<Value> {
+    fn take(&self, lane: FileLane) -> Option<Value> {
         let mut jobs = self.jobs.lock().expect("file bridge");
         jobs.retain(|_, job| !job.response.is_closed());
-        let (id, item) = jobs.iter_mut().find(|(_, job)| !job.sent && job.git.is_some() == git)?;
+        let (id, item) = jobs.iter_mut().find(|(_, job)| !job.sent && job.kind.lane() == lane)?;
         item.sent = true;
         let mut job = json!({"id":id,"path":item.path,"project":item.project});
         if item.compile_sass { job["compileSass"] = json!(true); }
-        if let Some(inspection) = &item.git { job["git"] = json!(inspection); }
+        match &item.kind {
+            FetchKind::File => {}
+            FetchKind::Git(inspection) => job["git"] = json!(inspection),
+            FetchKind::Github(read) => job["github"] = json!(read),
+        }
         Some(job)
     }
 }
@@ -733,39 +770,59 @@ impl BridgeFiles {
 pub struct FileQuery {
     wait: Option<String>,
     git: Option<String>,
+    github: Option<String>,
+}
+
+impl FileQuery {
+    fn authorize(&self, state: &App, remote: bool, headers: &HeaderMap,
+        peer: Option<&axum::extract::ConnectInfo<std::net::SocketAddr>>) -> Result<FileLane, ApiError> {
+        if self.github.as_deref() == Some("1") {
+            crate::api::host_helper_only(state, remote, headers, "project-hub")?;
+            if !peer.is_some_and(|peer| peer.0.ip().is_loopback()
+                || crate::bitbuddies_office::from_docker_host(&state.config, peer.0, headers))
+            {
+                return Err(error(StatusCode::FORBIDDEN, "Access is restricted to the host helper."));
+            }
+            Ok(FileLane::Github)
+        } else if self.git.as_deref() == Some("1") {
+            crate::api::host_helper_only(state, remote, headers, "project-git")?;
+            Ok(FileLane::Git)
+        } else {
+            ensure_terminal(state)?;
+            Ok(FileLane::File)
+        }
+    }
 }
 
 pub async fn poll(State(state): State<Arc<App>>, remote: Option<axum::Extension<crate::remote::Access>>,
+    peer: Option<axum::Extension<axum::extract::ConnectInfo<std::net::SocketAddr>>>,
     headers: HeaderMap, Query(query): Query<FileQuery>) -> ApiResult {
-    let git = query.git.as_deref() == Some("1");
-    if git { crate::api::host_helper_only(&state, remote.is_some(), &headers, "project-git")?; }
-    else { ensure_terminal(&state)?; }
+    let lane = query.authorize(&state, remote.is_some(), &headers, peer.as_deref())?;
     if !state.config.docker {
         return Err(not_found());
     }
-    let notified = state.bridge_files.notify(git).notified();
+    let notified = state.bridge_files.notify(lane).notified();
     tokio::pin!(notified);
     notified.as_mut().enable();
-    let mut item = state.bridge_files.take(git);
+    let mut item = state.bridge_files.take(lane);
     if item.is_none() && query.wait.as_deref() == Some("1") {
         let _ = tokio::time::timeout(Duration::from_secs(7), notified).await;
-        item = state.bridge_files.take(git);
+        item = state.bridge_files.take(lane);
     }
     Ok(Json(json!({"files":item.into_iter().collect::<Vec<_>>()})))
 }
 
 pub async fn ack(State(state): State<Arc<App>>, remote: Option<axum::Extension<crate::remote::Access>>,
+    peer: Option<axum::Extension<axum::extract::ConnectInfo<std::net::SocketAddr>>>,
     headers: HeaderMap, Query(query): Query<FileQuery>, Json(body): Json<Value>) -> ApiResult {
-    let git = query.git.as_deref() == Some("1");
-    if git { crate::api::host_helper_only(&state, remote.is_some(), &headers, "project-git")?; }
-    else { ensure_terminal(&state)?; }
+    let lane = query.authorize(&state, remote.is_some(), &headers, peer.as_deref())?;
     if !state.config.docker {
         return Err(not_found());
     }
     let mut jobs = state.bridge_files.jobs.lock().expect("file bridge");
     for result in body["results"].as_array().into_iter().flatten().take(6) {
         let id = str_at(result, "id");
-        if !jobs.get(id).is_some_and(|job| job.sent && job.git.is_some() == git) {
+        if !jobs.get(id).is_some_and(|job| job.sent && job.kind.lane() == lane) {
             continue;
         }
         let Some(job) = jobs.remove(id) else { continue };
@@ -773,7 +830,9 @@ pub async fn ack(State(state): State<Arc<App>>, remote: Option<axum::Extension<c
             result["data"]
                 .as_str()
                 .and_then(|data| STANDARD.decode(data).ok())
-                .filter(|data| data.len() as u64 <= MAX_FILE)
+                .filter(|data| data.len() as u64 <= if lane == FileLane::Github {
+                    crate::github::project_hub::BRIDGE_LIMIT as u64
+                } else { MAX_FILE })
         } else {
             None
         };

@@ -132,6 +132,7 @@ pub struct Transcript {
     pub entries: Vec<Value>,
     pub(crate) response_ends: HashMap<String, bool>,
     pub(crate) completed_codex_turn: Option<CompletedCodexTurn>,
+    pub(crate) completed_codex_at: u64,
     pub activities: Vec<Value>,
     pub(crate) file_changes: FileChanges,
     /// Local command directories are kept out of the published activity stream.
@@ -2432,6 +2433,7 @@ impl Parser {
                 }
                 Some("task_complete" | "turn_complete" | "turn_completed") => {
                     self.data.completed_codex_turn = completed_codex_turn(payload);
+                    self.data.completed_codex_at = at;
                 }
                 _ => {}
             }

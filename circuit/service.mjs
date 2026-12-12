@@ -148,7 +148,7 @@ function writePrivate(path, data) {
   }
 }
 
-export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = () => performance.now() }) {
+export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = () => performance.now(), world = false }) {
   if (!record(credentials) || (accounts ? Object.keys(credentials).length !== 0 : !Object.keys(credentials).length) ||
       Object.keys(credentials).length > addresses.length) {
     throw new Error('Invalid Circuit test credentials');
@@ -163,7 +163,7 @@ export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = 
   let ledger = readLedger(ledgerPath);
   let streetLevel = levelFor(ledger.values());
   const officePath = ledgerPath + '.offices.json';
-  let rooms = readOffices(officePath, ledger);
+  let rooms = world ? new Map() : readOffices(officePath, ledger);
   const liveOffices = new Map();
   const clients = new Map();
   function authorize(header) {
@@ -188,8 +188,27 @@ export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = 
     return addressId;
   }
   const member = id => accounts?.isMember?.(id) ?? true;
-  const visitable = id => ledger.has(id) && member(id) && (!accounts || rooms.has(id));
+  const liveWorld = id => {
+    const live = liveOffices.get(id);
+    return live && clock() - live.at < officeTtl ? live : undefined;
+  };
+  const visitable = id => ledger.has(id) && member(id) && (world ? Boolean(liveWorld(id)?.interior) : (!accounts || rooms.has(id)));
+  function publishWorld(id, active, interior) {
+    if (!world || !member(id) || !ensureAddress(id)) return false;
+    liveOffices.set(id, { at: clock(), active, interior });
+    return true;
+  }
+  function clearWorld(id, facadeOnly = false) {
+    if (!world) return;
+    const live = liveOffices.get(id);
+    if (facadeOnly && live) live.interior = undefined;
+    else liveOffices.delete(id);
+    for (const [peer, state] of clients) if (state.visit === id) {
+      clients.set(peer, { ...state, visit: undefined, visitClosed: true, interior: undefined, interiorAt: undefined });
+    }
+  }
   function setOfficeSharing(id, enabled) {
+    if (world) return false;
     if (enabled === rooms.has(id)) return true;
     if (enabled && !ensureAddress(id)) return false;
     const updated = new Map(rooms);
@@ -206,6 +225,7 @@ export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = 
     return true;
   }
   function publish(id, input) {
+    if (world) return false;
     if (accounts && !rooms.has(id)) return false;
     if (!ensureAddress(id)) return false;
     if (!rooms.has(id) || JSON.stringify(rooms.get(id)) !== JSON.stringify(input.rooms)) {
@@ -325,9 +345,10 @@ export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = 
       v: protocolVersion, self: { id, addressId, position, ...(ownAppearance && { appearance: ownAppearance }) }, corrected, peers,
       offices: officeRows(ledger).map(row => ({
         ...row, visitsOpen: visitable(row.id),
+        ...(world && { activity: !liveWorld(row.id) ? 'offline' : liveWorld(row.id).active ? 'working' : 'quiet' }),
         ...(accounts ? (accounts.name(row.id) && { name: accounts.name(row.id) }) : { name: 'Oficina ' + row.id.toUpperCase() }),
       })),
-      ...(visit && { visit: { officeId: visit, addressId: ledger.get(visit), ...(rooms.has(visit) && {
+      ...(visit && { visit: { officeId: visit, addressId: ledger.get(visit), ...(world ? { interior: live?.interior } : rooms.has(visit) && {
         interior: { rooms: rooms.get(visit), ...(live && { agents: live.agents }) },
       }) } }),
       ...(ownOffice && { ownOffice: true }),
@@ -335,7 +356,8 @@ export function createCircuit({ credentials = {}, accounts, ledgerPath, clock = 
       ...(notice && { notice }),
     };
   }
-  return { authorize, frame, disconnect, publish, setOfficeSharing, visitable };
+  return { authorize, frame, disconnect, publish, setOfficeSharing, visitable, publishWorld, clearWorld, liveWorld,
+    reserveWorld: id => world && member(id) && Boolean(ensureAddress(id)) };
 }
 
 function json(response, status, value) {

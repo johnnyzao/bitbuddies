@@ -140,6 +140,22 @@
 .ui-notebook-date { min-height: 29px; }
 .ui-reception-notebook > .bb-scroll { flex: 1; min-height: 0; }
 .ui-notebook-results { padding: .85rem 1rem 1rem; }
+.ui-office-brief:not([hidden]) {
+  display: grid;
+  gap: .4rem;
+  padding-bottom: .85rem;
+  margin-bottom: .85rem;
+  border-bottom: 1px solid var(--ui-line);
+}
+.ui-office-brief h3 { margin: 0; font: 500 1.4rem/1.2 var(--font-px); }
+.ui-root .ui-office-brief .ui-btn {
+  justify-content: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  height: auto;
+  padding-block: .4rem;
+}
 .ui-notebook-report-head { margin: 0 0 .7rem; }
 .ui-notebook-report-head p { color: var(--ui-muted); text-transform: uppercase; letter-spacing: .05em; font: 1rem/1.1 var(--bitbuddies-font-secondary); }
 .ui-notebook-report-head h3 { margin: .15rem 0 0; font: 500 1.8rem/1.1 var(--font-px); }

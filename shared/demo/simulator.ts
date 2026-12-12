@@ -232,10 +232,10 @@ export class DemoSimulator {
     return true;
   }
 
-  forcePermission(now = Date.now(), kind?: DemoPermissionKind, provider: 'claude' | 'codex' = 'claude', duration?: number): string | undefined {
+  forcePermission(now = Date.now(), kind?: DemoPermissionKind, provider: 'claude' | 'codex' = 'claude', duration?: number, hidden: readonly string[] = []): string | undefined {
     const choices: Partial<Record<SimAgent['phase'], SimAgent>> = {};
     for (const agent of this.agents.values()) {
-      if (agent.info.kind === 'main' && agent.removeAt === undefined && (agent.info.provider ?? 'claude') === provider) {
+      if (!hidden.includes(agent.info.account) && agent.info.kind === 'main' && agent.removeAt === undefined && (agent.info.provider ?? 'claude') === provider) {
         choices[agent.phase] ??= agent;
       }
     }

@@ -32,6 +32,9 @@ pub struct Permission {
     expires: u64,
     outcome: watch::Sender<Option<Value>>,
     terminal: Option<TerminalReply>,
+    operation: Option<(String, [u8; 32])>,
+    turn: Option<String>,
+    decided_at: Option<u64>,
 }
 
 impl Permission {
@@ -84,6 +87,18 @@ pub fn active(
     viewers: bool,
 ) -> BTreeMap<String, Value> {
     visible::project(permissions, agents, at, viewers)
+}
+
+// Only the ACP transport supplies this nonce. Do not merge independent, identical prompts.
+fn registration_key(input: &Value) -> Option<(String, [u8; 32])> {
+    use sha2::{Digest, Sha256};
+    let key = input["acp_operation"].as_str()?;
+    if input["provider"] != "antigravity" || key.len() != 32 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let mut payload = input.clone();
+    payload.as_object_mut()?.remove("timeout_ms");
+    Some((key.into(), Sha256::digest(payload.to_string().as_bytes()).into()))
 }
 
 pub async fn register(
@@ -180,6 +195,19 @@ pub async fn register(
     }
     {
         let mut permissions = state.permissions.lock().expect("permission lock");
+        let operation = registration_key(&input);
+        if let Some((key, digest)) = &operation {
+            for (known_id, known) in permissions.iter() {
+                if let Some((prior, hash)) = &known.operation
+                    && prior == key
+                {
+                    if hash != digest || known.agent != target_id || known.session != target_session {
+                        return Err(error(StatusCode::CONFLICT, "Mismatched permission registration"));
+                    }
+                    return Ok((StatusCode::OK, Json(json!({"id":known_id,"expiresAt":known.expires}))));
+                }
+            }
+        }
         if permissions.values().filter(|p| p.is_open()).count() >= 32 || permissions.len() >= 1_024
         {
             return Ok(skip("too-many"));
@@ -189,6 +217,11 @@ pub async fn register(
             agent: target_id.clone(),
             session: target_session,
             info: detail,
+            operation,
+            turn: input["turn_id"].as_str()
+                .filter(|id| provider == Provider::Codex && !untracked_child && !id.is_empty() && id.len() <= 128)
+                .map(str::to_owned),
+            decided_at: None,
             created: at,
             expires,
             outcome,
@@ -276,6 +309,75 @@ pub async fn wait(
     Ok(Json(outcome))
 }
 
+// This read never exposes answer text, the engine turn id or a transcript.
+pub async fn receipt(State(state): State<Arc<App>>, Path(id): Path<String>) -> ApiResult {
+    ensure_terminal(&state)?;
+    let office = state.office.lock().expect("office lock");
+    let permissions = state.permissions.lock().expect("permission lock");
+    let permission = permissions.get(&id).ok_or_else(not_found)?;
+    let outcome = permission.outcome.borrow();
+    let status = match outcome.as_ref() {
+        Some(value) if value["status"] == "decided" => {
+            if permission.turn.is_none() {
+                "received"
+            } else if office.sessions.iter().any(|session| {
+                session.provider == Provider::Codex && session.id == permission.session
+                    && session.agent.as_deref() == Some(&permission.agent)
+                    && session.data.completed_codex_turn.as_ref().is_some_and(|turn| {
+                        matching_completion(permission.turn.as_deref(), permission.decided_at,
+                            &turn.id, session.data.completed_codex_at, now())
+                    })
+            }) {
+                "completed"
+            } else {
+                "confirming"
+            }
+        }
+        Some(value) => match value["reason"].as_str() {
+            Some("terminal") => "terminal",
+            Some("expired") => "expired",
+            Some("answered") => "elsewhere",
+            _ => "closed",
+        },
+        None if permission.expires <= now() => "expired",
+        None => "open",
+    };
+    Ok(Json(json!({"status":status})))
+}
+
+fn matching_completion(turn: Option<&str>, decided: Option<u64>, completed: &str, at: u64, now: u64) -> bool {
+    turn == Some(completed) && decided.is_some_and(|start| start < at && at <= now)
+}
+
+#[cfg(test)]
+mod receipt_tests {
+    use super::*;
+
+    #[test]
+    fn completion_requires_a_later_event_for_the_same_turn() {
+        assert!(matching_completion(Some("t"), Some(10), "t", 11, 12));
+        assert!(!matching_completion(Some("t"), Some(10), "other", 11, 12));
+        for at in [9, 10, 13] {
+            assert!(!matching_completion(Some("t"), Some(10), "t", at, 12));
+        }
+        assert!(!matching_completion(None, Some(10), "t", 11, 12));
+        assert!(!matching_completion(Some("t"), None, "t", 11, 12));
+    }
+
+    #[test]
+    fn registration_identity_survives_network_retries_but_not_new_operations() {
+        let mut input = json!({"provider":"antigravity","session_id":"one","acp_operation":"a".repeat(32),"timeout_ms":90000});
+        let first = registration_key(&input).unwrap();
+        input["timeout_ms"] = json!(82000);
+        assert_eq!(registration_key(&input).unwrap(), first);
+        input["session_id"] = json!("two");
+        assert_ne!(registration_key(&input).unwrap(), first);
+        input["session_id"] = json!("one");
+        input["acp_operation"] = json!("b".repeat(32));
+        assert_ne!(registration_key(&input).unwrap(), first);
+    }
+}
+
 pub async fn decide(
     State(state): State<Arc<App>>,
     Path(id): Path<String>,
@@ -331,6 +433,7 @@ pub async fn decide(
                 "this request has already been answered",
             ));
         }
+        permission.decided_at = Some(now());
     }
     state.publish(&mut office, at);
     Ok(Json(json!({"ok":true})))

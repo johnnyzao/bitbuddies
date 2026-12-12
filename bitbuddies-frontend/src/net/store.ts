@@ -8,6 +8,7 @@ import type {
   BankedResetsSnapshot, FeedItem, OfficeSnapshot, OutboxMessage,
   PermissionDecision, PermissionRequestInfo, RoomInfo,
 } from '../../../shared/types';
+import { DecisionReceipts } from './decision-receipts';
 import { OfficeStream, type EventSourceLike, type StreamMessages } from './office-stream';
 
 export { RECONNECT_BASE_MS, RECONNECT_MAX_MS, reconnectDelay, type EventSourceLike } from './office-stream';
@@ -15,6 +16,7 @@ export { RECONNECT_BASE_MS, RECONNECT_MAX_MS, reconnectDelay, type EventSourceLi
 export type ConnectionState = 'connecting' | 'open' | 'closed' | 'mock';
 
 export interface StoreEvents extends StreamMessages {
+  receipt: void;
   connection: ConnectionState;
   update: { build: string; current: string };
 }
@@ -92,7 +94,7 @@ export class OfficeStore {
   private readonly query: string;
   private readonly stream: OfficeStream;
   private readonly listeners: ListenerSets = {
-    snapshot: new Set(), feed: new Set(), notice: new Set(), connection: new Set(), update: new Set(),
+    receipt: new Set(), snapshot: new Set(), feed: new Set(), notice: new Set(), connection: new Set(), update: new Set(),
   };
   private liveFrame?: Frame;
   private replayFrame?: OfficeSnapshot;
@@ -102,6 +104,10 @@ export class OfficeStore {
   private mockCodexCredits?: BankedResetCredit[];
   private notifiedUpdate = false;
   private simulation?: { engine: DemoSimulator; interval: ReturnType<typeof setInterval> };
+  readonly receipts = new DecisionReceipts(() => this.publish('receipt', undefined), async id => {
+    const response = await fetch(permissionEndpoint(id) + '/receipt', { cache: 'no-store', signal: AbortSignal.timeout(4500) });
+    return response.ok ? (await response.json()).status : undefined;
+  });
   private readonly pending = new Map<string, OutboxMessage>();
   private messageNumber = 0;
 
@@ -137,6 +143,7 @@ export class OfficeStore {
   }
 
   disconnect(): void {
+    this.receipts.clear();
     this.stream.stop();
     if (this.simulation) clearInterval(this.simulation.interval);
     this.simulation = undefined;
@@ -197,23 +204,41 @@ export class OfficeStore {
     return response.ok ? (await response.json()) as PermissionRequestInfo : undefined;
   }
 
-  simulateRequest(kind: DemoPermissionKind): string | undefined {
+  simulateRequest(kind: DemoPermissionKind, hidden: readonly string[] = []): string | undefined {
     const engine = this.simulation?.engine;
     if (!engine) return undefined;
     const now = Date.now();
-    const codex = kind === 'permission' ? engine.forcePermission(now, kind, 'codex', 120_000) : undefined;
-    const agent = codex ?? engine.forcePermission(now, kind, 'claude', 120_000);
+    const codex = kind === 'permission' ? engine.forcePermission(now, kind, 'codex', 120_000, hidden) : undefined;
+    const agent = codex ?? engine.forcePermission(now, kind, 'claude', 120_000, hidden);
     if (agent) this.applySnapshot(engine.snapshot(now));
     return agent;
   }
 
   async decidePermission(id: string, decision: PermissionDecision): Promise<string | undefined> {
+    const owner = this.liveSnapshot?.agents.find(agent => agent.permission?.id === id);
+    const record = owner && this.receipts.begin(owner, id, decision.behavior);
     if (!this.mock) {
-      const response = await request(permissionEndpoint(id) + '/decision', 'POST', decision);
-      return response.ok ? undefined : errorText(await optionalJson(response)) ?? tr("Couldn't reply (error {0}).", [response.status]);
+      let response: Response;
+      try {
+        response = await request(permissionEndpoint(id) + '/decision', 'POST', decision);
+      } catch {
+        record?.('unknown');
+        return tr('No confirmation. Check this session before trying again.');
+      }
+      if (!response.ok) {
+        record?.(response.status === 404 || response.status === 409 || response.status >= 500 ? 'unknown' : undefined);
+        return errorText(await optionalJson(response)) ?? tr("Couldn't reply (error {0}).", [response.status]);
+      }
+      record?.(id.startsWith('demo:p:') ? 'simulated' : decision.behavior === 'terminal' ? 'terminal'
+        : owner?.permission?.provider === 'codex' ? 'confirming' : 'received');
+      return;
     }
     const engine = this.simulation?.engine;
-    if (!engine?.decidePermission(id, decision)) return tr("This request has already been answered.");
+    if (!engine?.decidePermission(id, decision)) {
+      record?.();
+      return tr("This request has already been answered.");
+    }
+    record?.('simulated');
     this.applySnapshot(engine.snapshot());
     return undefined;
   }

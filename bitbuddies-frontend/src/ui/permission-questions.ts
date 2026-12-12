@@ -1,4 +1,4 @@
-import { ANSWER_OTHER_MAX, checkAnswers } from '../../../shared/answers';
+import { ANSWER_OTHER_MAX, checkAnswers, validOtherLength } from '../../../shared/answers';
 import { tr } from '../../../shared/i18n';
 import type { AskQuestion, PermissionAnswer } from '../../../shared/types';
 import { h } from './dom';
@@ -12,8 +12,8 @@ export type AskChoice = {
 export function answerFor(question: AskQuestion, selection: AskChoice | undefined): PermissionAnswer | undefined {
   if (!selection) return;
   const known = new Set(question.options.map(({ index }) => index));
-  const typed = selection.otherOn ? selection.otherText.trim().slice(0, ANSWER_OTHER_MAX) : undefined;
-  if (typed === '') return;
+  const typed = selection.otherOn ? selection.otherText.trim() : undefined;
+  if (typed !== undefined && (!typed || !validOtherLength(typed))) return;
   const choiceIndex = typed && !question.multiSelect ? [] : selection.options.filter(index => known.has(index));
   if (!typed && !choiceIndex.length) return;
   const answer: PermissionAnswer = { question: question.index };
@@ -118,12 +118,17 @@ export class PermissionQuestions {
       node.append(choice.label);
     }
     const alternative = newChoice('other', tr("Other"));
+    const warning = h('p', { class: 'ui-perm__status is-error', hidden: true, role: 'alert',
+      text: tr('Shorten your answer to {0} characters. Your draft is still here.', [ANSWER_OTHER_MAX]) });
     const text = h('input', {
       class: 'ui-perm-ask__text', type: 'text',
-      attrs: { maxlength: ANSWER_OTHER_MAX, placeholder: tr("Write your answer"), autocomplete: 'off', 'aria-label': tr("Other answer for: {0}", [question.question]) },
+      attrs: { placeholder: tr("Write your answer"), autocomplete: 'off', 'aria-label': tr("Other answer for: {0}", [question.question]) },
       on: {
         input: () => {
           if (text.value.trim()) alternative.button.checked = true;
+          const invalid = !validOtherLength(text.value);
+          warning.hidden = !invalid;
+          text.setAttribute('aria-invalid', String(invalid));
           this.edited();
         },
         keydown: event => {
@@ -134,7 +139,11 @@ export class PermissionQuestions {
         },
       },
     });
-    node.append(h('div', { class: 'ui-perm-ask__other' }, alternative.label, h('span', { class: 'bb-field ui-perm-ask__field' }, text)));
+    node.addEventListener('change', () => {
+      warning.hidden = !alternative.button.checked || validOtherLength(text.value);
+      text.setAttribute('aria-invalid', String(!warning.hidden));
+    });
+    node.append(h('div', { class: 'ui-perm-ask__other' }, alternative.label, h('span', { class: 'bb-field ui-perm-ask__field' }, text)), warning);
     return {
       question, node,
       selection: () => {

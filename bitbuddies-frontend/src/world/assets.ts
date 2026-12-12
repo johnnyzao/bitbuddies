@@ -24,7 +24,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
 function assetPath(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.includes('..')) return;
   const relative = value.replace(/^\/+/, '');
-  if (relative) return '/assets/' + relative;
+  if (relative) return import.meta.env.BASE_URL + 'assets/' + relative;
 }
 
 export async function loadWorldAssets(signal?: AbortSignal): Promise<WorldAssets | null> {
@@ -58,7 +58,7 @@ export async function loadWorldAssets(signal?: AbortSignal): Promise<WorldAssets
   }
 
   try {
-    const response = await fetch('/assets/manifest.json', { cache: 'no-cache', signal });
+    const response = await fetch(import.meta.env.BASE_URL + 'assets/manifest.json', { cache: 'no-cache', signal });
     if (!response.ok || !response.headers.get('content-type')?.includes('json')) return null;
     const catalogue = record(await response.json())?.wallArt;
     if (!Array.isArray(catalogue)) return null;

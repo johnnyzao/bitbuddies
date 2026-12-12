@@ -8,12 +8,35 @@ import { safeLocalStorage } from './prefs';
 import { providerOf } from './provider';
 import { dismissAgent } from './ptyapi';
 import { TerminalConfirmation } from './terminal-confirmation';
-import { canTransfer, launchTransfer, transferEngine, TransferNotStarted } from './work-transfer-launch';
+import { canTransfer, launchTransfer, recoverTransfer, transferEngine, TransferNotStarted, type TransferReceipt } from './work-transfer-launch';
 import { dueForTransfer, transferExcerpt, transferKey, TRANSFER_MAX } from './work-transfer-model';
 import './work-transfer.css';
 
 type Decision = 'declined' | 'submitted' | 'passed';
 const memory = new Map<string, Decision>();
+
+// Keep opaque routing identifiers in this tab only. Never persist the reviewed draft.
+const receipts = new Map<string, TransferReceipt>();
+function saveReceipt(key: string, receipt?: TransferReceipt) {
+  if (receipt) receipts.set(key, receipt);
+  else receipts.delete(key);
+  try {
+    if (receipt) sessionStorage.setItem(key, JSON.stringify(receipt));
+    else sessionStorage.removeItem(key);
+  } catch { /* Tab storage can be disabled. */ }
+}
+
+function readReceipt(key: string): TransferReceipt | undefined {
+  if (receipts.has(key)) return receipts.get(key);
+  try {
+    const row = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+    if (!row || !Number.isFinite(row.started)) return;
+    if (typeof row.launch === 'string') return { started: row.started, launch: row.launch };
+    if (typeof row.target?.session === 'string' && typeof row.target?.account === 'string') {
+      return { started: row.started, target: { session: row.target.session, account: row.target.account } };
+    }
+  } catch { /* A missing receipt never authorizes another launch. */ }
+}
 
 function decision(key: string): Decision | undefined {
   try { return (safeLocalStorage()?.getItem(key) as Decision | null) || memory.get(key); }
@@ -38,6 +61,12 @@ export function transferAvailable(ctx: UiContext, agent: AgentInfo | undefined):
 interface Review { agent: AgentInfo; folder: string; key: string; draft: string; edited: boolean }
 
 export class WorkTransfer {
+  private readonly follow = h('button', { type: 'button', class: 'ui-btn ui-btn--sm',
+    on: { click: () => void this.findTarget() } });
+  private readonly outcome = h('span', { class: 'ui-muted', role: 'status' });
+  readonly receipt = h('div', { class: 'ui-work-transfer__actions', hidden: true }, this.follow, this.outcome);
+  private active?: AgentInfo;
+  private lookup?: object;
   private readonly destination = h('p', { class: 'ui-muted' });
   private readonly draft = h('textarea', { class: 'ui-rename__input', attrs: { rows: '6', maxlength: String(TRANSFER_MAX) } });
   private readonly send = h('button', { type: 'button', class: 'ui-btn ui-work-transfer__send', text: tr('Pass work') });
@@ -113,13 +142,32 @@ export class WorkTransfer {
   close(): void {
     this.dismissalConfirmation.reset();
     this.review = undefined;
+    this.active = undefined;
+    this.lookup = undefined;
+    setHidden(this.receipt, true);
     this.draft.value = '';
     setHidden(this.el, true);
   }
 
   render(agent: AgentInfo | undefined): void {
+    const key = agent && transferKey(agent, this.ctx.store.mock);
+    if (!agent || !this.active || transferKey(this.active, this.ctx.store.mock) !== key || this.active.id !== agent.id) {
+      this.lookup = undefined;
+      setText(this.outcome, '');
+    }
+    this.active = agent;
+    const state = key && decision(key);
+    const show = !!agent && !agent.projectInferred && canTransfer(this.ctx, agent) && !this.busy &&
+      (state === 'passed' || state === 'submitted');
+    setHidden(this.receipt, !show);
+    if (show) {
+      const row = key && readReceipt(key);
+      this.follow.disabled = !!this.lookup || !row;
+      setText(this.follow, state === 'passed' ? tr('Open destination chat') : tr('Check destination'));
+      if (!row) setText(this.outcome, tr('No receipt in this tab. Check the chat list before trying again.'));
+    }
     const review = this.review;
-    const current = !!review && agent?.id === review.agent.id && agent.sessionId === review.agent.sessionId;
+    const current = !!review && agent?.id === review.agent.id && key === review.key && canTransfer(this.ctx, agent);
     setHidden(this.el, !current);
     if (!review || !current) return;
     const pending = this.busy?.key === review.key;
@@ -138,8 +186,31 @@ export class WorkTransfer {
     this.send.disabled = !!this.busy || done || !review.draft.trim() || !transferAvailable(this.ctx, agent);
   }
 
+  private async findTarget() {
+    const source = this.active;
+    if (!source || this.lookup || this.busy) return;
+    const key = transferKey(source, this.ctx.store.mock);
+    const receipt = readReceipt(key);
+    if (!receipt) return;
+    const lookup = this.lookup = {};
+    this.follow.disabled = true;
+    setText(this.outcome, tr('Checking destination…'));
+    const target = await recoverTransfer(this.ctx, source, receipt).catch(() => undefined);
+    if (this.lookup !== lookup) return;
+    this.lookup = undefined;
+    this.follow.disabled = false;
+    if (!target || !this.active || this.active.id !== source.id || !canTransfer(this.ctx, source)) {
+      setText(this.outcome, tr('Destination unconfirmed. No new session was started.'));
+      return;
+    }
+    saveReceipt(key, { started: receipt.started, target: { session: target.sessionId, account: target.account } });
+    remember(key, 'passed');
+    setText(this.outcome, '');
+    this.ctx.terminals?.open(target.id, this.follow);
+  }
+
   private refresh(): void {
-    this.render(this.review && this.ctx.agent(this.review.agent.id));
+    this.render(this.active && this.ctx.agent(this.active.id));
     this.ctx.invalidate();
   }
 
@@ -171,21 +242,25 @@ export class WorkTransfer {
     const review = this.review;
     const source = review && this.ctx.agent(review.agent.id);
     const payload = review?.draft.trim();
-    if (!review || !source || !payload || payload.includes('\0') || payload.length > TRANSFER_MAX || this.busy || !transferAvailable(this.ctx, source)) return;
+    if (!review || !source || transferKey(source, this.ctx.store.mock) !== review.key || !payload || payload.includes('\0') || payload.length > TRANSFER_MAX || this.busy || !transferAvailable(this.ctx, source)) return;
     this.busy = { key: review.key, action: 'send' };
     const start = async () => {
       if (this.review !== review || !transferAvailable(this.ctx, this.ctx.agent(source.id))) return;
+      const started = this.ctx.store.liveSnapshot?.meta.startedAt ?? 0;
+      saveReceipt(review.key);
       remember(review.key, 'submitted');
       this.ctx.invalidate();
       setText(this.feedback, tr('Starting the next session…'));
       this.render(source);
       try {
-        const target = await launchTransfer(this.ctx, source, review.folder, payload);
+        const target = await launchTransfer(this.ctx, source, review.folder, payload,
+          launch => saveReceipt(review.key, { started, launch }));
+        saveReceipt(review.key, { started, target: { session: target.sessionId, account: target.account } });
         remember(review.key, 'passed');
         if (this.review === review) setText(this.feedback, tr('Work passed to {0}. The original session remains available.', [target.name]));
         if (!this.ctx.signal?.aborted) this.animate(source, target);
       } catch (error) {
-        if (error instanceof TransferNotStarted) remember(review.key);
+        if (error instanceof TransferNotStarted) { saveReceipt(review.key); remember(review.key); }
         if (this.review === review) setText(this.feedback, error instanceof TransferNotStarted ? error.message :
           tr('The new session could not be confirmed. Check the chat list before trying again.'));
       }

@@ -38,6 +38,9 @@
 .roof-label[data-compact=true]:not(:hover):not(:focus-visible):not([data-target=true]) span{display:none}
 .roof-label[data-compact=true]:not(:hover):not(:focus-visible):not([data-target=true])::before{content:"◆";font-size:10px}
 .roof-label[data-offscreen=true]:not(:focus-visible){opacity:0;pointer-events:none}
+.roof-label[data-activity=working] .nameplate-lights,.roof-label[data-activity=working] .nameplate-reflection{opacity:1}
+.roof-label[data-activity=quiet] .nameplate-lights{opacity:.35}
+.roof-label[data-activity=quiet] .nameplate-reflection,.roof-label[data-activity=offline] .nameplate-lights,.roof-label[data-activity=offline] .nameplate-reflection{opacity:0}
 .door-target{position:absolute;z-index:2;min-height:0;padding:0;border:0;background:transparent;touch-action:manipulation;cursor:pointer}
 .door-target::after{content:"";position:absolute;left:var(--key-x);top:var(--key-y);width:var(--key-size);height:var(--key-size)}
 .door-target:focus-visible{outline:2px solid #a9e9e9;outline-offset:1px}
@@ -57,6 +60,10 @@
 .street-server-panel h2{margin:0}
 .street-server-panel p{margin:8px 0 0}
 .street-server-panel p:empty{display:none}
+.world-visit-rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:12px}
+.world-visit-rooms section{background:var(--bg);border:1px solid var(--border);padding:8px}
+.world-visit-rooms h3{margin:0;font:500 19px/1.1 Pixelify,monospace}
+.world-visit-rooms ul{margin:6px 0 0;padding-left:1rem}
 .street-server-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .street-server-actions input{flex:1 1 11rem}
 .circuit-login{display:grid;align-content:center;gap:14px;min-height:100dvh;width:min(100%,440px)}

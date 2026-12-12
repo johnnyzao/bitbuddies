@@ -11,6 +11,9 @@ describe('permission denial payload', () => {
   it('omits empty optional reasons and bounds the remaining text', () => {
     const claude = { reasonRequired: false, interrupt: true };
     expect(denialDecision(claude, '  ', true)).toEqual({ behavior: 'deny', interrupt: true });
-    expect(denialDecision(claude, '  ' + 'x'.repeat(1_001), false)).toEqual({ behavior: 'deny', message: 'x'.repeat(1_000) });
+    for (const char of ['x', '🙂']) {
+      expect(denialDecision(claude, '  ' + char.repeat(1_001), false)).toBeUndefined();
+      expect(denialDecision(claude, char.repeat(1_000), false)).toEqual({ behavior: 'deny', message: char.repeat(1_000) });
+    }
   });
 });

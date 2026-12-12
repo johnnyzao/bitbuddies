@@ -2,6 +2,8 @@ import { access } from '../net/access';
 import type { AgentInfo, PermissionDecision } from '../../../shared/types';
 import type { UiContext } from './context';
 import { h, setAttr, setHidden, setText, setTitle } from './dom';
+import { demoInstallHref } from './office-demo';
+import type { ReceiptState } from '../net/decision-receipts';
 import { PermissionInteraction } from './permission-interaction';
 import { PermissionFocus } from './permission-focus';
 import { permissionCardView } from './permission-card-view';
@@ -59,6 +61,20 @@ export function focusPermission(ctx: Pick<UiContext, 'select' | 'root'>, agentId
   ctx.root.dispatchEvent(new CustomEvent(PERMISSION_FOCUS_EVENT, { detail: agentId }));
 }
 
+export function receiptCopy(state: ReceiptState, behavior: PermissionDecision['behavior']): string {
+  switch (state) {
+    case 'completed': return tr('Codex completed this turn after the decision. Review the result in the chat.');
+    case 'received':
+    case 'confirming': return tr('Decision received. Further activity is unconfirmed.');
+    case 'expired': return tr('Request expired');
+    case 'elsewhere': return tr('Already answered outside the office.');
+    case 'closed': return tr('Request closed. Check the session.');
+    case 'terminal': return tr('Sent back to the terminal');
+    case 'unknown': return tr('No confirmation. Check this session before trying again.');
+    case 'simulated': return tr('Demo · {0}. No real command was run.', [DONE[behavior]]);
+  }
+}
+
 const DONE: Record<PermissionDecision['behavior'], string> = { allow: tr("Approved"), deny: tr("Denied"), answer: tr("Answered"), terminal: tr("Sent back to the terminal") };
 
 /**
@@ -66,6 +82,10 @@ const DONE: Record<PermissionDecision['behavior'], string> = { allow: tr("Approv
  * is answered (this way or at the terminal), expire or the agent leaves.
  */
 export class PermissionCard {
+  private readonly receiptText = h('span');
+  private readonly install = h('a', { hidden: true, text: tr('Connect your first agent'), attrs: { rel: 'noreferrer' } });
+  readonly receipt = h('p', { class: 'ui-decision-receipt', role: 'status', hidden: true }, this.receiptText, this.install);
+  private expiresAt = 0;
   readonly el: HTMLElement;
   private readonly interaction: PermissionInteraction;
   private readonly focusRequest = new PermissionFocus();
@@ -85,13 +105,17 @@ export class PermissionCard {
   private answerBtn: HTMLButtonElement;
 
   constructor(private ctx: UiContext, private chat = false) {
+    const guide = ctx.store.mock && typeof location !== 'undefined' && demoInstallHref(new URL(location.href));
+    if (guide) this.install.setAttribute('href', guide);
+    const unsubscribe = ctx.store.on('receipt', () => ctx.invalidate());
+    ctx.signal?.addEventListener('abort', unsubscribe, { once: true });
     this.interaction = new PermissionInteraction({
       details: (agent, request) => ctx.store.permissionDetail(agent, request),
       send: (request, decision) => ctx.store.decidePermission(request, decision),
     }, () => this.isLocal());
     this.note = h('p', { class: 'ui-perm__note', hidden: true });
     this.queue = h('p', { class: 'ui-perm__queue', hidden: true });
-    this.remote = h('p', { class: 'ui-perm__note', hidden: true, text: tr("To answer from here, open BitBuddies at http://localhost (or 127.0.0.1). For now, answer in the terminal.") });
+    this.remote = h('p', { class: 'ui-perm__note', hidden: true });
 
     this.approveBtn = h('button', { class: 'ui-btn ui-perm__btn ui-perm__btn--allow', type: 'button', on: { click: () => this.send({ behavior: 'allow' }) } }, tr("✓ Approve"));
     this.answerBtn = h('button', { class: 'ui-btn ui-perm__btn ui-perm__btn--allow', type: 'button', hidden: true, on: { click: () => this.sendAnswer() } }, tr("✓ Answer"));
@@ -140,6 +164,12 @@ export class PermissionCard {
 
   render(agent: AgentInfo | undefined): void {
     const p = agent && openRequest(agent);
+    this.expiresAt = p?.expiresAt ?? 0;
+    const receipt = !p && agent && !this.ctx.store.replaying && (this.ctx.store.mock || access().permissions)
+      ? this.ctx.store.receipts.forAgent(agent) : undefined;
+    setHidden(this.receipt, !receipt);
+    setHidden(this.install, receipt?.state !== 'simulated' || !this.install.hasAttribute('href'));
+    setText(this.receiptText, receipt ? receiptCopy(receipt.state, receipt.behavior) : '');
     this.el.hidden = !p;
     const rebound = this.interaction.bind(agent?.id ?? '', p?.id);
     if (rebound) this.resetEditor();
@@ -148,6 +178,9 @@ export class PermissionCard {
     }
     this.interaction.readDetails(() => this.ctx.invalidate());
     const ui = permissionCardView(p, agent, this.ctx.now(), this.interaction.drafting);
+    if (this.ctx.store.mock && !ui.question) {
+      ui.options.note = tr('Demo · Check the project and action. Approve once or decline with a reason, then check the result.');
+    }
     this.heading.update(this.el, this.chat && !ui.question ? { ...ui, title: tr('Permission pending'), label: tr('Permission pending') } : ui);
 
     const mayRespond = this.isLocal();
@@ -159,8 +192,8 @@ export class PermissionCard {
       setHidden(field, !content);
       setText(field, content);
     }
-    if (this.chat) setText(this.remote, this.ctx.store.connection === 'open'
-      ? tr("To answer from here, open BitBuddies at http://localhost (or 127.0.0.1). For now, answer in the terminal.")
+    setText(this.remote, this.expiresAt <= this.ctx.now() ? tr('Request expired')
+      : this.ctx.store.connection === 'open' ? tr('This device can only view this request.')
       : tr('Reconnect to the office to answer here.'));
     setHidden(this.remote, mayRespond);
     const busy = this.isBusy();
@@ -202,7 +235,7 @@ export class PermissionCard {
   }
 
   private async send(decision: PermissionDecision): Promise<void> {
-    const result = await this.interaction.submit(decision, () => tr("Couldn't reach BitBuddies. Answer in the terminal."), () => {
+    const result = await this.interaction.submit(decision, () => tr('No confirmation. Check this session before trying again.'), () => {
       this.status.classList.remove('is-error');
       setText(this.status, tr("Sending the answer…"));
       this.ctx.invalidate();
@@ -221,7 +254,9 @@ export class PermissionCard {
 
   /** This page can answer (local port, or remote with permissions released; or mock mode). */
   private isLocal(): boolean {
-    return this.ctx.store.mock || (access().permissions && (!this.chat || this.ctx.store.connection === 'open'));
+    const { store } = this.ctx;
+    return !store.replaying && this.expiresAt > this.ctx.now()
+      && (store.mock || (access().permissions && store.connection === 'open'));
   }
 
   /** No reply now: sending, already answered or open page from outside the computer. */

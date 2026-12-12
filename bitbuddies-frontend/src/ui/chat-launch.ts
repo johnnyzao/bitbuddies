@@ -69,7 +69,7 @@ export class ChatLaunchView {
         h('span', { class: 'ui-term__room', text: tr('A new agent joins the project room.') })),
       h('div', { class: 'ui-chat__window-actions' }, office), this.panelButton);
     const mark = h('img', { class: 'ui-chat-window__empty-mark', attrs: {
-      src: '/assets/brand/bitbuddies/icon-192.png', width: '64', height: '64', alt: '',
+      src: import.meta.env.BASE_URL + 'assets/brand/bitbuddies/icon-192.png', width: '64', height: '64', alt: '',
     } });
     const folderGlyph = h('span', { class: 'ui-chat__link-icon ui-chat-launch__folder', attrs: { 'aria-hidden': 'true' } });
     folderGlyph.innerHTML = PROJECT_CENTER_ICON;

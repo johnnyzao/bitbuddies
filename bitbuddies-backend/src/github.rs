@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 mod checks;
 mod ci_watch;
 mod command_windows;
+pub(crate) mod project_hub;
 mod room_effects;
 
 pub(crate) use ci_watch::{CiWatch, enabled as ci_watch_enabled, run as watch_ci};

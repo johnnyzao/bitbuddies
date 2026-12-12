@@ -1,5 +1,7 @@
 // The chat center in its own browser tab: a sidebar with the live sessions per project and the
 // conversation beside it. The office stream keeps both tabs in step; approvals stay where they are.
+import { ownerAccess } from '../net/access';
+import { openNamedTab } from './chat-window-link';
 import type { AgentInfo } from '../../../shared/types';
 import { tr } from '../../../shared/i18n';
 import { createAvatar, updateAvatar } from './avatar';
@@ -66,9 +68,13 @@ export class ChatWindow implements UiComponent {
     const nav = h('nav', { class: 'ui-chat-window__nav', attrs: { 'aria-label': tr('Chats') } },
       newChat,
       navItem('search', tr('Search'), () => this.toggleSearch()),
+      !ctx.store.mock && ownerAccess() ? navItem('overview', tr('Project Center'), () => {
+        this.toggleSidebar(false);
+        openNamedTab('bitbuddies-projects', '/?view=projects');
+      }) : null,
       navItem('office', tr('Open the office'), () => { this.toggleSidebar(false); actions.openOffice(); }),
       navItem('clock', tr('History'), () => { this.toggleSidebar(false); actions.history(); }));
-    const mark = h('img', { class: 'ui-chat-window__mark', attrs: { src: '/assets/brand/bitbuddies/icon-32.png', width: '32', height: '32', alt: '' } });
+    const mark = h('img', { class: 'ui-chat-window__mark', attrs: { src: import.meta.env.BASE_URL + 'assets/brand/bitbuddies/icon-32.png', width: '32', height: '32', alt: '' } });
     const head = h('div', { class: 'ui-chat-window__head' }, mark,
       h('div', { class: 'ui-chat-window__identity' }, h('strong', { text: tr('Chats') }), this.connection.el),
       iconButton(ICONS.close, tr('Close'), () => this.toggleSidebar(false), 'ui-chat-window__close'));
@@ -97,7 +103,7 @@ export class ChatWindow implements UiComponent {
   render(): void {
     const office = this.ctx.store.snapshot;
     this.connection.update(this.ctx.store.connection, !!office?.meta.demo);
-    const reading = readChatWindow(office, this.query);
+    const reading = readChatWindow(office, this.query, this.ctx.now(), this.ctx.prefs.hiddenAccounts);
     const groups: { id: string; label: string; attention?: boolean; agents: { agent: AgentInfo; sub: boolean }[] }[] = [];
     if (reading.attention.length) groups.push({ id: 'attention', label: tr('Needs you'), attention: true, agents: reading.attention.map(agent => ({ agent, sub: false })) });
     for (const project of reading.projects) {

@@ -37,7 +37,10 @@ describe('office status layers', () => {
     const ownOffice = emptyOverlayReading(empty);
     const demo = emptyOverlayReading({ ...empty, connection: 'mock', mock: true });
     expect(ownOffice).toMatchObject({ linkToDemo: true });
-    expect(demo).toEqual({ hint: ownOffice?.hint, linkToDemo: false });
+    expect(demo?.linkToDemo).toBe(false);
+    expect(demo?.hint).not.toEqual(ownOffice?.hint);
+    const inaccessible = { ...snapshot, meta: { sources: [{ ok: false }] } } as OfficeSnapshot;
+    expect(emptyOverlayReading({ ...empty, snapshot: inaccessible })?.hint).not.toEqual(ownOffice?.hint);
     expect(emptyOverlayReading({ ...empty, connection: 'closed' })).toBeNull();
     expect(emptyOverlayReading({ ...empty, replaying: true })).toBeNull();
     expect(emptyOverlayReading({ ...empty, snapshot: null })).toBeNull();

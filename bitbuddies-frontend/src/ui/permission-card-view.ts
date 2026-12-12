@@ -77,7 +77,8 @@ export function permissionCardView(ticket: Request, requester: Requester, now: n
   const presentation = question ? {
     title: (ticket.questions?.length ?? 0) > 1 ? tr("Questions for you") : tr("Question for you"),
     label: tr("Agent's question"),
-    description: tr("Only the first reply counts, here or in the terminal{0}.", [source]),
+    description: options.terminal ? tr("Only the first reply counts, here or in the terminal{0}.", [source])
+      : tr('Answer this question in the office.'),
   } : {
     title: tr("Asks for permission"),
     label: tr("Permission request"),
@@ -86,9 +87,9 @@ export function permissionCardView(ticket: Request, requester: Requester, now: n
   return {
     ...presentation, question, codex, options,
     mode: question ? 'ask' : 'perm',
-    timer: expiryText(ticket.expiresAt, now, options.seconds),
+    timer: !options.terminal && remaining <= 0 ? tr('Request expired') : expiryText(ticket.expiresAt, now, options.seconds),
     timerCompact: question && remaining > 0 ? formatDuration(Math.max(1000, remaining)) : undefined,
-    timerTitle: codex
+    timerTitle: !options.terminal ? tr('Reply in the office before {0}.', [times[1]]) : codex
       ? tr("Opened at {0}. At {1}, if no office decision was received, answer in the Codex terminal.", times)
       : tr("Opened at {0}. The office can accept your reply until {1}, then the terminal takes over.", times),
     denialHelp: question ? tr("Skip this question. The agent can continue and will see any reason you add.")

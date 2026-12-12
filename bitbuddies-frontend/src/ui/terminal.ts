@@ -291,7 +291,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const frame = attachScrollbar(scroll, tr('Session conversation'));
     frame.el.classList.add('ui-chat__scroll');
     this.viewport.el.insertBefore(frame.el, next);
-    const conversation = h('div', { class: 'ui-chat__conversation' }, tools, this.preview.urlForm, this.viewport.el, this.workTransfer.el, foot);
+    const conversation = h('div', { class: 'ui-chat__conversation' }, tools, this.preview.urlForm, this.viewport.el, this.workTransfer.el, this.workTransfer.receipt, foot);
     const workspace = h('div', { class: 'ui-chat__workspace' }, conversation, this.monitor.el, this.preview.grip, this.preview.panel);
     if (this.windowed) conversation.prepend(bar, sessions, this.officeConnection!.el);
     this.el = h('section', { class: 'ui-term ui-chat-center', role: 'dialog', hidden: true, tabIndex: -1, attrs: { 'aria-label': tr('Chat center') } },
@@ -456,7 +456,8 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const question = permission ? undefined : this.question.render(live);
     const terminalQuestion = permission || question ? undefined : this.terminalQuestion.render(live);
     if (!this.suggestionSession() || permission || question || terminalQuestion) this.composer.clearSuggestion();
-    this.viewport.presentQuestion(permission ?? (question ? this.question.el : terminalQuestion), question?.questionUseId);
+    const receipt = this.permission && !this.permission.receipt.hidden ? this.permission.receipt : undefined;
+    this.viewport.presentQuestion(permission ?? (question ? this.question.el : terminalQuestion ?? receipt), question?.questionUseId);
     const working = live?.status === 'working' && !live.permission && !this.ctx.store.replaying;
     const starting = target.type === 'starting-codex' && !target.launch.error;
     this.viewport.setLiveThinking((working && (this.connection === 'open' || (this.windowed && disconnected))) || (this.windowed && starting),

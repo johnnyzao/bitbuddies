@@ -6,10 +6,15 @@ import { emptyOfficeHint } from './provider';
 type OfficeReading = Pick<OfficeStore, 'connection' | 'replaying' | 'snapshot' | 'mock'>;
 
 export function emptyOverlayReading(reading: OfficeReading) {
-  const accounts = reading.snapshot?.accounts;
-  return accounts && emptyOffice(reading)
-    ? { hint: emptyOfficeHint(accounts), linkToDemo: !reading.mock }
-    : null;
+  if (!reading.snapshot || !emptyOffice(reading)) return null;
+  if (reading.mock) return { hint: tr('There are no simulated agents. Restart the demo to try a decision.'), linkToDemo: false };
+  const { accounts, meta } = reading.snapshot;
+  const sources = meta?.sources ?? [];
+  const hint = sources.length && !sources.some(source => source.ok)
+    ? tr('Connected, but no session folder is readable. Check the engine profile and host connection.')
+    : !accounts.length ? tr('Connected. Start a chat in a project folder with an installed engine, or check your engine profile.')
+    : emptyOfficeHint(accounts);
+  return { hint, linkToDemo: true };
 }
 
 export function splashReading(reading: Pick<OfficeReading, 'connection' | 'snapshot'>, elapsed: number) {

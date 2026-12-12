@@ -13,7 +13,7 @@ export function dueForTransfer(agent: AgentInfo, path: string, threshold: number
 export function transferExcerpt(entries: Iterable<TerminalEntry>): { request?: string; reply?: string } {
   let request: string | undefined, reply: string | undefined;
   for (const entry of entries) {
-    if (entry.kind === 'user' && entry.text.trim()) request = entry.text.trim().slice(0, 1700);
+    if (entry.kind === 'user' && entry.text.trim()) { request = entry.text.trim().slice(0, 1700); reply = undefined; }
     if (entry.kind === 'assistant' && entry.text.trim()) reply = entry.text.trim().slice(0, 3200);
   }
   return { request, reply };

@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://johnnyzao.github.io/bitbuddies/#turno-do-dia">▶ Ver apresentação</a> ·
-  <a href="https://johnnyzao.github.io/bitbuddies/demo/?mock=1">🎮 Experimentar no navegador</a> ·
+  <a href="https://johnnyzao.github.io/bitbuddies/demo/?mock=1&amp;sessions=5&amp;seed=9&amp;via=site&amp;lang=pt">🎮 Experimentar no navegador</a> ·
   <a href="#arranque-local">🛠️ Instalar</a> ·
   <a href="ROADMAP.md">🗺️ Roadmap</a>
 </p>
@@ -27,6 +27,8 @@
 </p>
 
 ---
+
+[Ensaio de lançamento e continuidade entre dispositivos](docs/LANCAMENTO.md)
 
 ### Escolhe o que queres ver
 
@@ -237,7 +239,9 @@ npm run dev
 
 Abre [http://127.0.0.1:5173/?mock=1](http://127.0.0.1:5173/?mock=1). Podes selecionar salas, seguir agentes e ver os eventos chegarem à Fita de bits. O simulador corre no navegador, sem servidor Rust ou contas. Se o Vite escolher outra porta, acrescenta `?mock=1` ao endereço que indicar.
 
-Experimenta os botões **Aprovação** e **Pergunta** para ver como um pedido chega à ficha do agente. Se já tens o BitBuddies a correr, podes abrir o mesmo simulador com **Ver demonstração** no ecrã do escritório vazio. **Voltar ao escritório** regressa à origem sem misturar as sessões fictícias com as tuas.
+Para experimentar uma decisão, escolhe **Abrir pedido simulado** no Boletim. Confirma o projeto e a ação. Recusa com um motivo e procura o recibo na ficha do agente. Podes repetir com **Aprovação** ou **Pergunta**. Usa **P** ou **Alt+J** para percorrer cartões disponíveis. Sem cartões, o atalho leva-te a uma sessão à espera de resposta. Um comando a correr no terminal tem o seu próprio contador.
+
+Se já tens o BitBuddies a correr, podes abrir o mesmo simulador com **Ver demonstração** no ecrã do escritório vazio. **Voltar ao escritório** regressa à origem sem misturar as sessões fictícias com as tuas.
 
 ## Arranque local
 
@@ -249,7 +253,7 @@ npm run build:client
 cargo run --locked
 ```
 
-Abre [http://127.0.0.1:4747/](http://127.0.0.1:4747/). O servidor serve o cliente compilado e acompanha os perfis locais do Codex e do Claude Code.
+Abre o endereço indicado pelo servidor, por omissão [http://127.0.0.1:4747/](http://127.0.0.1:4747/). O servidor serve o cliente compilado e acompanha os perfis locais do Codex e do Claude Code.
 
 - **Pastas.** A Central usa `Projects` na pasta pessoal, quando disponível. Define `BITBUDDIES_PROJECTS_DIR` para escolher outra pasta.
 - **Conversas.** Para iniciar sessões na Central, disponibiliza `codex`, `claude` ou `agy` no `PATH`, ou configura `BITBUDDIES_CODEX_BIN`, `BITBUDDIES_CLAUDE_BIN` e `BITBUDDIES_ANTIGRAVITY_BIN`.
@@ -258,6 +262,12 @@ Abre [http://127.0.0.1:4747/](http://127.0.0.1:4747/). O servidor serve o client
 ### Com Docker
 
 Com Node.js, Rust e o Docker em execução, usa `npm run docker:up` na raiz do repositório para preparar as montagens dos perfis e iniciar o contentor. Abre o endereço indicado pelo comando. [Portas, volumes e ponte local](docs/RUST-PORT.md#integrações-opcionais)
+
+### Confirmar a primeira sessão
+
+1. Com o escritório ligado, escolhe **Novo chat**, uma pasta de projeto e um motor instalado e autenticado. Envia um pedido simples, por exemplo «Diz-me o nome deste projeto sem alterar ficheiros». O motor pode comunicar com o respetivo fornecedor.
+2. Confirma que a sessão aparece na sala do projeto e que a resposta chega ao chat. Se só conseguires observar, verifica o perfil do motor, as permissões e, em Docker, a ponte com o computador.
+3. Para receber cartões, verifica a integração do motor. Sem um pedido compatível, a possibilidade de responder fica por verificar. Um recibo de decisão confirma a receção pelo escritório. O BitBuddies só indica que o turno do Codex terminou quando identifica a conclusão desse mesmo turno após a decisão. Confere o resultado no chat antes de repetir uma ação.
 
 ### Ligar o teu Dot sem catálogo
 

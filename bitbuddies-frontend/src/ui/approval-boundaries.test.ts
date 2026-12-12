@@ -59,5 +59,12 @@ it('requires every visible question and encodes sparse option ids instead of dis
   picked.set(8, { options: [9, 0, 2], otherOn: true, otherText: ' with the cover ' });
   expect(buildAnswers(form, picked)).toEqual([{ question: 3, other: 'Archive' }, { question: 8, options: [2, 9], other: 'with the cover' }]);
   picked.set(3, { options: [], otherOn: true, otherText: 'x'.repeat(ANSWER_OTHER_MAX + 41) });
-  expect(buildAnswers(form, picked)?.[0].other).toHaveLength(ANSWER_OTHER_MAX);
+  expect(buildAnswers(form, picked)).toBeUndefined();
+  for (const unit of ['🎹', 'x', 'é']) {
+    const otherText = unit.repeat(ANSWER_OTHER_MAX);
+    picked.set(3, { options: [], otherOn: true, otherText });
+    expect(buildAnswers(form, picked)?.[0].other).toBe(otherText);
+    picked.set(3, { options: [], otherOn: true, otherText: otherText + unit });
+    expect(buildAnswers(form, picked)).toBeUndefined();
+  }
 });

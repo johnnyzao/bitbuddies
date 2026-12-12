@@ -136,6 +136,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn free_answers_count_unicode_scalars_after_trimming() {
+        let info = json!({"questions":[{"options":[]}]});
+        for unit in ["x", "🎹"] {
+            for length in [1000, 1001] {
+                let other = format!(" {} ", unit.repeat(length));
+                let body = json!({"behavior":"answer","answers":[{"question":0,"other":other}]});
+                assert_eq!(commit(&info, &body).is_ok(), length == 1000);
+            }
+        }
+    }
+
+    #[test]
     fn only_a_rule_offered_by_the_host_can_be_included_in_the_receipt() {
         let rules = json!({"suggestions":[{"index":3}]});
         let decision = commit(

@@ -62,6 +62,24 @@
       </form>
       <div id="hosting-controls" hidden>
         <a id="hosting-join" class="btn-primary" hidden>Entrar na rua</a>
+        <div id="hosting-world" class="account-form" hidden>
+          <a class="btn-primary" href="/circuit/?world=1">Entrar no bairro Circuit</a>
+          <details id="hosting-building">
+            <summary>O meu prédio</summary>
+            <p id="hosting-building-status" role="status"></p>
+            <p>Liga um escritório para mostrar quando há agentes a trabalhar. As visitas são opcionais e mostram apenas salas fictícias e estados.</p>
+            <div class="hosting-actions">
+              <button id="hosting-world-link" class="btn-secondary" type="button">Gerar chave do publicador</button>
+              <button id="hosting-world-refresh" class="btn-secondary" type="button">Atualizar estado</button>
+              <button id="hosting-world-visits" class="btn-secondary" type="button" hidden>Permitir visitas</button>
+              <button id="hosting-world-unlink" class="btn-secondary" type="button" hidden>Desligar escritório</button>
+            </div>
+            <p id="hosting-world-key-row" hidden>
+              <label class="field-label" for="hosting-world-key">Chave do publicador · guarda-a no computador do escritório</label>
+              <input id="hosting-world-key" class="text-input" readonly autocomplete="off" spellcheck="false">
+            </p>
+          </details>
+        </div>
         <p id="hosting-instructions" hidden>Para criar uma rua, abre «Alojar servidor» no BitBuddies do computador que vai alojá-la.</p>
         <form id="hosting-create" class="account-form">
           <label class="field-label" for="hosting-name">Nome da rua</label>
@@ -104,7 +122,7 @@
     </div>
     <footer class="account-footnote">
       <a href="/privacidade/">Privacidade</a>
-      <span>BitBuddies Circuit</span>
+      <a href="https://johnnyzao.github.io/bitbuddies/?via=circuit&amp;lang=pt" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Experimentar o escritório sem conta ↗</a>
       <span>Acesso seguro por Google</span>
     </footer>
     </main>

@@ -42,7 +42,7 @@ export function browserAttention(
         const surface = new api(tr("BitBuddies · Input needed"), {
           body: notice.text,
           tag: notice.agentId ?? notice.id,
-          icon: '/assets/brand/bitbuddies/icon-32.png',
+          icon: import.meta.env.BASE_URL + 'assets/brand/bitbuddies/icon-32.png',
         });
         surface.onclick = () => {
           try {

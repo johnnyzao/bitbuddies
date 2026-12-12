@@ -7,6 +7,7 @@ import type { UiComponent, UiContext } from './context';
 import { h, iconButton, setHidden, setText } from './dom';
 import { ICONS } from './icons';
 import { bitbuddiesIcon } from '../art/bitbuddies-icons';
+import { DEADLINE_WINDOW, nextInQueue } from './attention';
 import { focusPermission } from './permission';
 import { tr } from '../../../shared/i18n';
 import { noticeTarget } from './notice-target';
@@ -29,13 +30,30 @@ export class Toasts implements UiComponent {
   private readonly bulletin = new Bulletin<Toast>();
   private readonly findAgent = (id: string) => this.ctx.agent(id);
   private readonly actions: HTMLElement;
+  private guide?: HTMLElement;
+  private readonly next: HTMLButtonElement;
 
   constructor(private ctx: UiContext) {
     this.el = h('div', { class: 'ui-toasts', attrs: { 'aria-live': 'polite', 'aria-relevant': 'additions', 'aria-label': tr("Office bulletin") } });
-    const next = h('button', { type: 'button', class: 'ui-btn ui-bulletin-next', text: tr('Next request'),
+    const next = this.next = h('button', { type: 'button', class: 'ui-btn ui-bulletin-next', text: tr('Next request'),
       attrs: { 'aria-keyshortcuts': 'P Alt+J' }, title: tr('Next request') + ' · P / Alt+J', on: { click: () => focusNextRequest(ctx) } });
     this.actions = h('div', { class: 'ui-bulletin-actions', hidden: true }, next);
     this.el.append(this.actions);
+    if (ctx.store.mock) {
+      const start = h('button', { type: 'button', class: 'ui-toast__body', on: { click: () => {
+        const id = ctx.store.simulateRequest('permission', ctx.prefs.hiddenAccounts);
+        if (!id) { ctx.announce(tr('No demo agents are available for this request.')); return; }
+        this.guide?.remove();
+        this.guide = undefined;
+        focusPermission(ctx, id);
+      } } }, h('span', { class: 'ui-toast__text', text: tr('Try a decision in 30 seconds · Open a simulated request') }));
+      const dismiss = iconButton(ICONS.close, tr('Dismiss notice'), () => {
+        this.guide?.remove();
+        this.guide = undefined;
+      }, 'ui-icon-btn--sm ui-toast__close');
+      this.guide = h('div', { class: 'ui-toast ui-demo-guide', hidden: true }, start, dismiss);
+      this.el.append(this.guide);
+    }
     ctx.store.on('notice', (n) => this.push(n));
   }
 
@@ -52,11 +70,27 @@ export class Toasts implements UiComponent {
   }
 
   render(): void {
-    setHidden(this.actions, officeRequestQueue(this.ctx).length === 0);
+    const queue = officeRequestQueue(this.ctx);
+    const ready = new Set(queue.map(agent => agent.id));
+    const selected = this.ctx.selection();
+    const target = nextInQueue(queue, selected?.type === 'agent' ? selected.id : undefined);
+    const request = target?.permission;
+    if (target && request) {
+      const reason = request.expiresAt - this.ctx.now() <= DEADLINE_WINDOW ? tr('Under a minute left')
+        : request.queued ? tr('{0} more queued', [request.queued]) : tr('Next request');
+      setText(this.next, reason + ' · ' + target.name);
+    }
+    setHidden(this.actions, !ready.size);
+    if (this.guide) {
+      const { store, prefs } = this.ctx;
+      const available = store.snapshot?.agents.some(a => a.kind === 'main' && !prefs.hiddenAccounts.includes(a.account)
+        && (a.status === 'working' || a.status === 'idle' || a.status === 'shell'));
+      setHidden(this.guide, !available || store.replaying || ready.size > 0 || this.ctx.selection()?.type === 'agent');
+    }
     for (const card of this.bulletin.entries()) {
       const state = replyState(card.notice, this.findAgent);
       if (state === 'retire') this.dismiss(card);
-      else if (card.answer) setHidden(card.answer, state !== 'reply');
+      else if (card.answer) setHidden(card.answer, state !== 'reply' || !ready.has(card.notice.agentId!));
     }
   }
 
@@ -94,7 +128,9 @@ export class Toasts implements UiComponent {
     const toast: Toast = { notice: n, el, count, repeats: 1, deadline: clock };
     if (n.level === 'alert' && n.agentId) {
       const id = n.agentId;
-      toast.answer = h('button', { class: 'ui-toast__answer', type: 'button', text: tr("Reply"), title: tr("Review this request and respond in the office."), hidden: !agent?.permission, on: { click: () => focusPermission(this.ctx, id) } });
+      toast.answer = h('button', { class: 'ui-toast__answer', type: 'button', text: tr("Reply"), title: tr("Review this request and respond in the office."), hidden: !officeRequestQueue(this.ctx).some(a => a.id === id), on: { click: () => {
+        if (officeRequestQueue(this.ctx).some(a => a.id === id)) focusPermission(this.ctx, id);
+      } } });
       el.append(toast.answer);
     }
     el.append(iconButton(ICONS.close, tr("Dismiss notice"), () => this.dismiss(toast), 'ui-icon-btn--sm ui-toast__close'));

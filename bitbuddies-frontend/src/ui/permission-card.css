@@ -1,3 +1,20 @@
+.ui-decision-receipt a:not([hidden]) {
+  display: block;
+  color: inherit;
+  margin-top: 6px;
+  text-decoration: underline;
+}
+.ui-decision-receipt {
+  margin-block: 8px;
+  padding: 8px 10px;
+  background: var(--ui-bg-solid);
+  color: var(--ui-text);
+  border-inline-start: 3px solid var(--ui-accent);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 /* The request card uses one paper, one focus edge and a separate treatment for each decision. */
 .ui-perm {
   --approval-warm: 255 181 71;

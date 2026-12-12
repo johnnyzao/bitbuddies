@@ -193,7 +193,7 @@ class AgentView {
       this.summary.heading,
       this.character?.el,
       ...this.summary.tail,
-      ...(owner ? [this.signals.attention, this.perm?.el, this.goalPanel, this.termBtn,
+      ...(owner ? [this.signals.attention, this.perm?.el, this.perm?.receipt, this.goalPanel, this.termBtn,
         this.termWhy, this.signals.shell, this.shellsSec.el] : []),
       nowSec.el,
       ...(owner ? [this.msgSec.el, this.social?.el, this.tasksSec.el, this.teamSec.el] : []),

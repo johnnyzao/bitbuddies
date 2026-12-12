@@ -213,7 +213,10 @@ fn ports() -> io::Result<Vec<Value>> {
 
 /// Previews open on ports of their own. They follow the remote listener when it is set up, and
 /// otherwise the local binding of the office.
-fn preview_ports(range: Option<&str>, remote: bool) -> io::Result<Vec<Value>> {
+fn preview_ports(range: Option<&str>, remote: bool, publish: Option<&str>) -> io::Result<Vec<Value>> {
+    if publish.map(str::trim) == Some("0") {
+        return Ok(Vec::new());
+    }
     let range = range.unwrap_or("4800-4849").trim();
     let valid = range.split_once('-').is_some_and(|(first, last)| {
         matches!((first.parse::<u16>(), last.parse::<u16>()), (Ok(first), Ok(last)) if first >= 1024 && last >= first && last - first < 1000)
@@ -258,6 +261,9 @@ fn generate(root: &Path, home: &Path) -> io::Result<()> {
         "BITBUDDIES_ACCOUNTS": quote(&serde_json::to_string(&accounts)?),
         "BITBUDDIES_USAGE_DIR": "/usage",
     });
+    if crate::github::project_hub::gh_enabled() {
+        values[crate::github::project_hub::GH_FLAG] = json!("1");
+    }
     if let Some(path) = config::setting_os("BITBUDDIES_UPDATE_TOKEN_FILE").filter(|p| !p.is_empty())
     {
         let target = "/run/secrets/bitbuddies-update-token";
@@ -296,7 +302,8 @@ fn generate(root: &Path, home: &Path) -> io::Result<()> {
             .push(mount(tls, "/remote-tls"));
         published = ports()?;
     }
-    published.extend(preview_ports(previews.as_deref(), tls.is_some())?);
+    let publish = config::setting("BITBUDDIES_DOCKER_PUBLISH_PREVIEWS").ok();
+    published.extend(preview_ports(previews.as_deref(), tls.is_some(), publish.as_deref())?);
     service["ports"] = json!(published);
     let path = root.join(OVERRIDE);
     let raw = optional(&path)?;
@@ -660,12 +667,20 @@ mod preview_port_tests {
     }
 
     #[test]
+    fn docker_can_skip_preview_bindings_without_changing_the_office_ports() {
+        for remote in [false, true] {
+            assert!(super::preview_ports(None, remote, Some("0")).unwrap().is_empty());
+            assert!(super::preview_ports(Some("4800-4809"), remote, Some("0")).unwrap().is_empty());
+        }
+    }
+
+    #[test]
     fn previews_publish_their_whole_port_range() {
-        let published = super::preview_ports(Some("4800-4849"), false).unwrap();
+        let published = super::preview_ports(Some("4800-4849"), false, None).unwrap();
         assert!(!published.is_empty() && published.iter().all(|binding| {
             binding.as_str().unwrap().ends_with(":4800-4849:4800-4849")
         }));
-        assert!(super::preview_ports(Some("80-90"), false).is_err());
-        assert!(super::preview_ports(Some("4800"), false).is_err());
+        assert!(super::preview_ports(Some("80-90"), false, None).is_err());
+        assert!(super::preview_ports(Some("4800"), false, None).is_err());
     }
 }

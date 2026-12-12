@@ -7,6 +7,7 @@ import { createAccounts } from './accounts.mjs';
 import { circuitGoogle } from './google.mjs';
 import { parseFrame } from './service.mjs';
 import { createStreetRelay } from './street-relay.mjs';
+import { createCircuitWorld } from './world.mjs';
 
 const scene = fileURLToPath(new URL('./scene/', import.meta.url));
 const invitePattern = /^[A-Za-z0-9_-]{32}$/;
@@ -84,7 +85,8 @@ async function bodyOf(request, limit) {
 const exact = (input, ...fields) => Object.keys(input).length === fields.length &&
   fields.every(key => Object.hasOwn(input, key));
 
-export function createCircuitWebHost({ dataDir, origin, google, localTest = false, now = Date.now, relayOptions }) {
+export function createCircuitWebHost({ dataDir, origin, google, localTest = false, now = Date.now, relayOptions,
+  worldEnabled = false, worldClock }) {
   const fixed = origin ? sameOrigin(origin) : null;
   if (!fixed && !localTest) throw new Error('Configure BITBUDDIES_CIRCUIT_HUB_ORIGIN');
   if (typeof google?.allows !== 'function' || (fixed && !google.allows(fixed.origin + '/circuit/google/'))) {
@@ -94,6 +96,7 @@ export function createCircuitWebHost({ dataDir, origin, google, localTest = fals
   const registry = join(dataDir, 'streets.json');
   let streets = readStreets(registry);
   const accounts = createAccounts({ path: join(dataDir, 'accounts.json'), capacity: maxAccounts, google, now });
+  const world = worldEnabled ? createCircuitWorld({ dataDir, accounts, clock: worldClock }) : null;
   const relay = createStreetRelay({ now, ...relayOptions });
   const publish = next => { saveStreets(registry, next); streets = next; };
   const redirect = (response, path) => { response.writeHead(303, { Location: path }); response.end(); };
@@ -133,6 +136,15 @@ export function createCircuitWebHost({ dataDir, origin, google, localTest = fals
       const target = new URL(request.url, currentOrigin);
       const path = target.pathname;
       const { method } = request;
+      if (world && path === '/api/circuit/world/uplink') {
+        if (method !== 'POST' || request.headers.origin || request.headers['sec-fetch-site'] || request.headers.cookie) {
+          return error(response, 403, 'worker_only');
+        }
+        const parsed = await bodyOf(request, 8_192);
+        if (!parsed.body) return error(response, parsed.status, 'invalid_request');
+        const result = world.device(request.headers.authorization, parsed.body);
+        return json(response, result.status, result.body);
+      }
       if (path.startsWith('/api/circuit/relay/')) {
         if (method !== 'POST' || request.headers.origin || request.headers['sec-fetch-site'] || request.headers.cookie) {
           return error(response, 403, 'worker_only');
@@ -174,14 +186,16 @@ export function createCircuitWebHost({ dataDir, origin, google, localTest = fals
         if (path === '/' || path === '/circuit/google/') return file(response, method, 'hub/index.html', 'text/html');
         const information = informationPages.get(path);
         if (information) return file(response, method, information, 'text/html');
-        if (path === '/circuit/' && streetFor(target.searchParams.get('street'))) {
+        if (path === '/circuit/' && (streetFor(target.searchParams.get('street')) ||
+            (world && target.search === '?world=1'))) {
           return file(response, method, 'index.html', 'text/html');
         }
         const match = /^\/circuit\/((?:(?:assets|hub)\/)?[a-z0-9-]+\.(js|css|png|ttf|txt))$/.exec(path);
         if (match) return file(response, method, match[1], types[match[2]]);
         return error(response, 404, 'not_found');
       }
-      if (method !== 'POST' || !['/api/circuit/account', '/api/circuit/hosting', '/api/circuit/frame'].includes(path)) {
+      if (method !== 'POST' || (!['/api/circuit/account', '/api/circuit/hosting', '/api/circuit/frame'].includes(path) &&
+          !(world && path === '/api/circuit/world'))) {
         return error(response, 404, 'not_found');
       }
       if (request.headers.origin !== currentOrigin.origin ||
@@ -224,7 +238,19 @@ export function createCircuitWebHost({ dataDir, origin, google, localTest = fals
       }
       const actor = accounts.authorize(bearer);
       if (!actor) return error(response, 401, 'signed_out');
+      if (path === '/api/circuit/world') {
+        const result = world.owner(actor, body);
+        return json(response, result.status, result.body);
+      }
       if (path === '/api/circuit/frame') {
+        if (world && target.search === '?world=1') {
+          const input = parseFrame(body);
+          if (!input || input.interior || (input.command && !['enter', 'leave'].includes(input.command.type))) {
+            return error(response, 400, 'invalid_frame');
+          }
+          const snapshot = world.frame(actor, input);
+          return snapshot ? json(response, 200, snapshot) : error(response, 409, 'street_full');
+        }
         const row = streetFor(target.searchParams.get('street'));
         if (!row) return error(response, 410, 'street_closed');
         const input = parseFrame(body);
@@ -239,7 +265,7 @@ export function createCircuitWebHost({ dataDir, origin, google, localTest = fals
         return error(response, 503, 'host_unavailable');
       }
       const row = streets.get(actor);
-      if (body.action === 'status' && exact(body, 'action')) return json(response, 200, { street: publicStreet(row) });
+      if (body.action === 'status' && exact(body, 'action')) return json(response, 200, { street: publicStreet(row), ...(world && { world: true }) });
       if (body.action === 'join' && exact(body, 'action', 'invite')) {
         const other = typeof body.invite === 'string' && streetFor(body.invite);
         return other ? json(response, 200, { street: publicStreet(other) }) : error(response, 410, 'street_closed');
@@ -286,7 +312,8 @@ if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
       (origin.startsWith('http:') && (host !== '127.0.0.1' || new URL(origin).port !== String(port)))) {
     throw new Error('Invalid Circuit hub bind or port');
   }
-  createCircuitWebHost({ dataDir, origin, google }).listen(port, host, () => {
+  const worldEnabled = process.env.BITBUDDIES_CIRCUIT_WORLD === '1';
+  createCircuitWebHost({ dataDir, origin, google, worldEnabled }).listen(port, host, () => {
     console.log('Circuit web host ready at ' + origin);
   });
 }

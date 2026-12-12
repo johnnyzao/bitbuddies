@@ -1,3 +1,17 @@
+// The Pages demo is a sibling of the guide. Never forward a private deep link or a return URL.
+export function demoInstallHref(current: URL): string | undefined {
+  const params = current.searchParams;
+  const via = params.get('via');
+  if (!/\/demo\/(?:index\.html)?$/.test(current.pathname) || params.get('mock') !== '1'
+    || params.has('return') || (via !== 'site' && via !== 'circuit')) return;
+  const guide = new URL('../instalar.html', current);
+  guide.searchParams.set('via', via);
+  guide.searchParams.set('lang', params.get('lang') === 'en' ? 'en' : 'pt');
+  const pilot = params.get('pilot');
+  if (pilot === '9' || pilot === '15' || pilot === '39') guide.searchParams.set('pilot', pilot);
+  return guide.href;
+}
+
 type OfficeArrival = 'office' | 'circuit' | 'native-circuit';
 
 function officeUrl(current: URL): URL {
