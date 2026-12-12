@@ -10,6 +10,7 @@ do meio (0.**3**.0).
 
 ### Adicionado
 
+- No Centro de chats, clica numa subscrição para filtrar as sessões por conta. A linha selecionada fica preenchida a Gelo e mantém a percentagem visível. Clica de novo ou em **Todas** para retirar o filtro sem sair da conversa.
 - No Circuito de Bits e nos chats, a equipa da Central aparece com o orquestrador no topo e os agentes por baixo. Os nomes e retratos acompanham as trocas de turno. As pré-visualizações do orquestrador anterior continuam disponíveis na conversa da equipa.
 - A **Central de Inteligência** abre no Centro de chats. Podes sortear cinco personagens de cada vez, escolher a equipa e o orquestrador e acompanhar as mensagens internas em separado.
 - No sorteio da Central, os rolos param das pontas para o centro. Clica numa personagem para a fixar com as opções escolhidas e usa o botão dourado **Sortear** para trocar as restantes.

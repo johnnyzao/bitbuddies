@@ -86,6 +86,8 @@ O separador segue a [preview aprovada](../../../.runtime/previews/centro-de-chat
 
 O atalho **Centro de chats** ocupa a antiga posição da Central de Projetos no perfil. Não há um segundo botão ao lado do perfil. O separador abre mesmo sem um agente selecionado. Os comandos e resultados aparecem em blocos recolhidos e os pedidos de intervenção continuam visíveis no fluxo da conversa. O seletor junto à escrita reúne o modelo e o esforço que o motor anuncia. A régua reutiliza os efeitos da Central de Projetos, incluindo a pega redonda que se dissolve no efeito e o selo 01 com rastos em Ultra.
 
+A 12 de dezembro de 2026 foi aprovado o **Preenchimento** para as subscrições no rodapé da barra lateral. A conta selecionada usa fundo Gelo e texto INKEDJAPAN++ nos temas Dia e Noite. O ícone, o nome e a percentagem mantêm a posição. A seleção filtra os projetos e a lista **Precisa de ti** em conjunto com a pesquisa. A conversa e o rascunho mantêm-se. Clicar de novo ou escolher **Todas** retira o filtro de conta.
+
 **Novo chat** abre no próprio separador, com o projeto e o motor à escolha e as quotas no painel **Subscrições**. As permissões aparecem num cartão âmbar na conversa, com as opções autorizadas pelo motor. Os Bits animados indicam que o agente está a pensar. Durante uma quebra de ligação, o aviso mantém a conversa legível, disponibiliza **Tentar agora** e pausa o envio até a ligação voltar.
 
 Os pedidos aparecem à direita e as respostas começam à esquerda, com autor e hora. O compositor ocupa a mesma largura da conversa e reúne a caixa de escrita, os controlos e o estado atual.

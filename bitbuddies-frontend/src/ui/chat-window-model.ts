@@ -24,16 +24,24 @@ export interface ChatWindowReading {
   attention: AgentInfo[];
   projects: ChatWindowProject[];
   subscriptions: ChatWindowSubscription[];
+  activeSubscription?: ChatWindowSubscription;
 }
 
-export function readChatWindow(office: Pick<OfficeSnapshot, 'rooms' | 'agents' | 'accounts'> | null, query = '', now = Date.now(), hidden: readonly string[] = []): ChatWindowReading {
+export function readChatWindow(office: Pick<OfficeSnapshot, 'rooms' | 'agents' | 'accounts'> | null,
+  query = '', now = Date.now(), hidden: readonly string[] = [], subscriptionId?: string): ChatWindowReading {
   if (!office) return { attention: [], projects: [], subscriptions: [] };
-  const groups = groupRooms(office, { query, hiddenAccounts: new Set() });
+  const subscriptions = readSubscriptions(office.accounts);
+  const activeSubscription = subscriptions.find(item => item.id === subscriptionId);
+  // Filter before grouping so a matching worker can appear without a leader from another account.
+  const visible = activeSubscription
+    ? { ...office, agents: office.agents.filter(agent => agent.account === activeSubscription.id) }
+    : office;
+  const groups = groupRooms(visible, { query, hiddenAccounts: new Set() });
   const projects = groups.filter(group => group.nodes.length).map(group => ({ id: group.room.id, name: group.room.name, nodes: group.nodes }));
   const listed = new Set(projects.flatMap(project => project.nodes.flatMap(node => [node.agent.id, ...node.subs.map(sub => sub.id)])));
-  const queue = attentionQueue(office.agents.filter(agent => listed.has(agent.id)), now, hidden);
+  const queue = attentionQueue(visible.agents.filter(agent => listed.has(agent.id)), now, hidden);
   const attention = [...queue.requests, ...queue.sessions];
-  return { attention, projects, subscriptions: readSubscriptions(office.accounts) };
+  return { attention, projects, subscriptions, activeSubscription };
 }
 
 /** Engine and plan, as the office's quota cards name them; the account name only separates two accounts of one engine. */

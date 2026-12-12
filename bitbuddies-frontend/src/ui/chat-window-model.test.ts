@@ -25,6 +25,42 @@ it('filters projects by the search and keeps attention within the filtered sessi
   expect(readChatWindow(null)).toEqual({ attention: [], projects: [], subscriptions: [] });
 });
 
+it('filters by account even with two subscriptions for one engine and keeps every quota available', () => {
+  const accounts = ['personal', 'work', 'other'].map(id => ({ ...office.accounts[0], id, name: id, provider: 'claude' as const }));
+  const agents = [
+    at(main, { id: 'one', account: 'personal', status: 'waiting' }),
+    at(main, { id: 'two', account: 'work', status: 'waiting', title: 'Review navigation' }),
+    at(main, { id: 'three', account: 'work', kind: 'sub', parentId: 'two' }),
+  ];
+  const snapshot = { ...office, accounts, agents };
+  const read = (id?: string, query = '') => readChatWindow(snapshot, query, now, [], id);
+  const selected = read('work', 'navigation');
+  expect(selected.projects).toHaveLength(1);
+  expect(selected.projects[0].nodes).toMatchObject([{ agent: { id: 'two' }, subs: [{ id: 'three' }] }]);
+  expect(selected.activeSubscription?.id).toBe('work');
+  expect(selected.subscriptions).toEqual(read().subscriptions);
+  expect(selected.attention.map(agent => agent.id)).toContain('two');
+  expect(selected.attention.every(agent => agent.account === 'work')).toBe(true);
+  expect(read('personal', 'navigation')).toMatchObject({ projects: [], attention: [] });
+  expect(read('other')).toMatchObject({ projects: [], attention: [], activeSubscription: { id: 'other' } });
+  expect(read('removed')).toEqual(read());
+});
+
+it('keeps workers visible without leaking a supervisor or request from another subscription', () => {
+  const accounts = ['leader', 'worker'].map(id => ({ ...office.accounts[0], id }));
+  const agents = [
+    at(main, { id: 'a', account: 'leader', status: 'waiting' }),
+    at(main, { id: 'b', account: 'worker', kind: 'sub', parentId: 'a', status: 'waiting' }),
+  ];
+  const snapshot = { ...office, agents, accounts };
+  const reading = readChatWindow(snapshot, '', now, [], 'worker');
+  expect(reading.projects[0].nodes).toMatchObject([{ agent: { id: 'b' }, subs: [] }]);
+  expect(reading.attention.map(agent => agent.id)).toEqual(['b']);
+  expect(readChatWindow(snapshot, '', now, ['worker'], 'worker').attention).toEqual([]);
+  expect(readChatWindow(snapshot, '', now, [], 'leader').projects[0].nodes).toMatchObject([{ agent: { id: 'a' }, subs: [] }]);
+  expect(readChatWindow(snapshot).projects[0].nodes).toMatchObject([{ agent: { id: 'a' }, subs: [{ id: 'b' }] }]);
+});
+
 it('names subscriptions by engine and plan, adding the account only when an engine has two', () => {
   const base = office.accounts[0];
   const account = (id: string, provider: AccountInfo['provider'], extra: Partial<AccountInfo> = {}): AccountInfo =>

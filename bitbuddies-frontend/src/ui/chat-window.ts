@@ -48,8 +48,20 @@ function navItem(mark: HTMLElement, label: string, click: () => void): HTMLButto
 
 export class ChatWindow implements UiComponent {
   readonly el: HTMLElement;
-  private readonly list = h('div', { class: 'ui-chat-window__list' });
-  private readonly quotas = h('div', { class: 'ui-chat-window__quotas' });
+  private readonly list = h('div', { class: 'ui-chat-window__list', attrs: { id: 'chat-sessions' } });
+  private readonly quotas = h('div', { class: 'ui-chat-window__quotas', role: 'group', attrs: { 'aria-label': tr('Filter sessions by subscription') } });
+  private readonly clearFilter = h('button', {
+    class: 'ui-chat-window__clear', type: 'button', text: tr('All subscriptions'), hidden: true,
+    title: tr('Show all subscriptions'), on: { click: () => this.selectSubscription() },
+  });
+  private readonly emptyMessage = h('p', { role: 'status' });
+  private readonly resetFilters = h('button', {
+    class: 'ui-chat-window__reset', type: 'button', on: { click: () => {
+      this.query = this.searchInput.value = '';
+      this.selectSubscription();
+    } },
+  });
+  private readonly empty = h('div', { class: 'ui-chat-window__none' }, this.emptyMessage, this.resetFilters);
   private readonly foot: HTMLElement;
   private readonly searchBox: HTMLElement;
   private readonly searchInput: HTMLInputElement;
@@ -60,6 +72,7 @@ export class ChatWindow implements UiComponent {
   private statuses = new Map<string, AgentInfo['status']>();
   private shape = '';
   private query = '';
+  private subscriptionId?: string;
 
   constructor(private readonly ctx: UiContext, private readonly actions: ChatWindowActions) {
     this.searchInput = h('input', { type: 'search', attrs: { placeholder: tr('Search conversations'), 'aria-label': tr('Search conversations') } });
@@ -98,11 +111,16 @@ export class ChatWindow implements UiComponent {
     const frame = attachScrollbar(scroll, tr('Sessions'));
     const lifetime = 'signal' in ctx && ctx.signal instanceof AbortSignal ? ctx.signal : undefined;
     lifetime?.addEventListener('abort', frame.dispose, { once: true });
-    this.foot = h('div', { class: 'ui-chat-window__foot' }, h('h3', { text: tr('Subscriptions') }), this.quotas);
+    this.foot = h('div', { class: 'ui-chat-window__foot' },
+      h('div', { class: 'ui-chat-window__foot-head' }, h('h3', { text: tr('Subscriptions') }), this.clearFilter), this.quotas);
     this.el = h('aside', { class: 'ui-chat-window', attrs: { 'aria-label': tr('Sessions') } }, head, nav, this.searchBox, frame.el, this.foot);
 
     this.el.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && this.ctx.root.classList.contains('is-chat-sessions-open')) {
+      if (event.key !== 'Escape') return;
+      if (this.subscriptionId) {
+        event.stopPropagation();
+        this.selectSubscription();
+      } else if (this.ctx.root.classList.contains('is-chat-sessions-open')) {
         event.stopPropagation();
         this.toggleSidebar(false);
       }
@@ -117,10 +135,20 @@ export class ChatWindow implements UiComponent {
 
   focusSearch(): void { this.toggleSearch(true); }
 
+  private selectSubscription(id?: string): void {
+    if (id === undefined) this.quotas.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({ preventScroll: true });
+    this.subscriptionId = id === this.subscriptionId ? undefined : id;
+    this.list.parentElement?.scrollTo(0, 0);
+    this.ctx.invalidate();
+    this.list.animate?.([{ opacity: 0, transform: 'translateX(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 170, easing: ease });
+  }
+
   render(): void {
     const office = this.ctx.store.snapshot;
     this.connection.update(this.ctx.store.connection, !!office?.meta.demo);
-    const reading = readChatWindow(teamOffice(office, this.ctx.intelligenceRun), this.query, this.ctx.now(), this.ctx.prefs.hiddenAccounts);
+    const reading = readChatWindow(teamOffice(office, this.ctx.intelligenceRun), this.query, this.ctx.now(), this.ctx.prefs.hiddenAccounts, this.subscriptionId);
+    const active = reading.activeSubscription;
+    if (office) this.subscriptionId = active?.id;
     const groups: { id: string; label: string; attention?: boolean; agents: { agent: AgentInfo; sub: boolean }[] }[] = [];
     if (reading.attention.length) groups.push({ id: 'attention', label: tr('Needs you'), attention: true, agents: reading.attention.map(agent => ({ agent, sub: false })) });
     for (const project of reading.projects) {
@@ -144,9 +172,14 @@ export class ChatWindow implements UiComponent {
     }
     for (const key of this.rows.keys()) if (!seen.has(key)) this.rows.delete(key);
     if (!groups.length) {
-      const text = this.query ? tr('No conversation matches the search.') : office ? tr('No agent in the office right now.') : tr('Connecting to the office…');
-      this.list.replaceChildren(h('p', { class: 'ui-chat-window__none', text }));
-      this.shape = '';
+      const query = this.query.trim();
+      const text = active
+        ? query ? tr('No sessions for {0} match “{1}”.', [active.label, query]) : tr('No open sessions for {0}.', [active.label])
+        : query ? tr('No conversation matches the search.') : office ? tr('No agent in the office right now.') : tr('Connecting to the office…');
+      setText(this.emptyMessage, text);
+      setHidden(this.resetFilters, !active);
+      setText(this.resetFilters, query ? tr('Clear search and filter') : tr('Show all subscriptions'));
+      if (this.empty.parentNode !== this.list) this.list.replaceChildren(this.empty);
     }
 
     this.paintQuotas(reading.subscriptions);
@@ -230,12 +263,19 @@ export class ChatWindow implements UiComponent {
 
   private paintQuotas(subscriptions: readonly ChatWindowSubscription[]): void {
     setHidden(this.foot, !subscriptions.length);
-    const shape = subscriptions.map(item => item.id).join(',');
+    setHidden(this.clearFilter, this.subscriptionId === undefined);
+    const shape = JSON.stringify(subscriptions.map(item => item.id));
     if (this.quotas.dataset.shape !== shape) {
       this.quotas.dataset.shape = shape;
-      this.quotas.replaceChildren(...subscriptions.map(() => {
+      this.quotas.replaceChildren(...subscriptions.map(({ id }) => {
         const mark = h('span', { class: 'ui-chat-window__engine', attrs: { 'aria-hidden': 'true' } });
-        return h('div', { class: 'ui-chat-window__quota' }, mark, h('strong'), h('small'));
+        return h('button', {
+          class: 'ui-chat-window__quota bb-press', type: 'button', attrs: { 'aria-controls': this.list.id },
+          on: { click: () => {
+            this.selectSubscription(id);
+            mark.animate?.([{ transform: 'scale(1)' }, { offset: .4, transform: 'scale(1.22)' }, { transform: 'scale(1)' }], { duration: 200, easing: ease });
+          } },
+        }, mark, h('strong'), h('small'));
       }));
     }
     subscriptions.forEach((item, index) => {
@@ -245,13 +285,16 @@ export class ChatWindow implements UiComponent {
       if (mark.dataset.provider !== item.provider) {
         mark.dataset.provider = item.provider;
         mark.replaceChildren();
-        updateUsagePortrait(mark, mark, item.provider);
+        updateUsagePortrait(row, mark, item.provider);
       }
       setText(label, item.label);
       setText(used, item.used === undefined ? '—' : `${item.used}%`);
-      setTitle(row, item.used === undefined ? item.label
+      const selected = this.subscriptionId === item.id;
+      setAttr(row, 'aria-pressed', String(selected));
+      const usage = item.used === undefined ? item.label
         : item.window === 'fiveHour' ? tr('{0}: {1}% of the five-hour window used', [item.label, item.used])
-        : tr('{0}: {1}% of the weekly window used', [item.label, item.used]));
+        : tr('{0}: {1}% of the weekly window used', [item.label, item.used]);
+      setTitle(row, usage + ' · ' + (selected ? tr('Show all subscriptions') : tr('Filter by account')));
     });
   }
 
