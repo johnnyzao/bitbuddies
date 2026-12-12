@@ -7,6 +7,7 @@ import type { UiContext } from './context';
 import { h, iconButton, setAttr, setHidden, setText } from './dom';
 import { formatClock } from './format';
 import { ICONS } from './icons';
+import { teamOffice, teamRole, teamSeat } from './intelligence-hierarchy';
 import { statusLabel } from './model';
 import { PROVIDER_NAME, providerOf } from './provider';
 import { readUsageCard } from './usage-card-model';
@@ -249,13 +250,23 @@ export class ChatMonitor {
     }
   }
 
+  private openPerson(person: AgentInfo): void {
+    const seat = teamSeat(person);
+    if (seat?.pending || seat?.orchestrator) this.ctx.openIntelligence?.();
+    else this.open(person.id);
+  }
+
   private paint(agent: AgentInfo | undefined, title: string, connection: string, archive?: RecentSession): void {
     const snapshot = this.ctx.store.snapshot;
     const accountId = agent?.account ?? archive?.account;
     const account = accountId && this.ctx.account(accountId) || undefined;
     const reading = account && readUsageCard(account, this.ctx.now());
-    const team = agent ? (snapshot?.agents ?? []).filter(member => member.parentId === agent.id && member.roomId === agent.roomId) : [];
-    const parent = agent?.parentId ? this.ctx.agent(agent.parentId) : undefined;
+    const seat = agent && teamSeat(agent);
+    const actors = (seat ? teamOffice(snapshot, this.ctx.intelligenceRun) : snapshot)?.agents ?? [];
+    const team = agent ? actors.filter(member => member.roomId === agent.roomId && (member.parentId === agent.id
+      || seat?.orchestrator && member.id !== agent.id && teamSeat(member)?.leaderId === agent.id)) : [];
+    const parent = seat && !seat.orchestrator ? actors.find(member => member.id === seat.leaderId)
+      : agent?.parentId ? this.ctx.agent(agent.parentId) : undefined;
     const activity = agent?.recent.slice(0, 5) ?? [];
     const main = agent?.kind === 'main' ? agent : undefined;
     const connectors = main && this.connectors.read(main.id);
@@ -271,8 +282,8 @@ export class ChatMonitor {
     const section = (heading: string, ...content: HTMLElement[]) => h('section', { class: 'ui-chat__monitor-section' }, h('h3', { text: heading }), ...content);
     const empty = () => h('p', { text: tr('Reading unavailable') });
     const line = (label: string, value: string) => h('p', { class: 'ui-chat__monitor-line' }, h('span', { text: label }), h('strong', { text: value }));
-    const member = (person: AgentInfo) => h('button', { type: 'button', class: 'ui-chat__member bb-press', on: { click: () => this.open(person.id) } },
-      h('strong', { text: person.name }), h('small', { text: statusLabel(person.status) }));
+    const member = (person: AgentInfo) => h('button', { type: 'button', class: 'ui-chat__member bb-press', on: { click: () => this.openPerson(person) } },
+      h('strong', { text: person.name }), h('small', { text: [teamRole(person), statusLabel(person.status)].filter(Boolean).join(' · ') }));
     if (reading) this.quota.update(reading.five.view, reading.week.view, reading.five.resetLabel, reading.week.resetLabel, reading.primaryGroupLabel, reading.groups);
     this.replaceBody(main?.id,
       section(tr('Session'), h('p', { text: title }), h('p', { text: connection }), ...(agent ? [h('p', { text: statusLabel(agent.status) })] : [])),
@@ -284,7 +295,7 @@ export class ChatMonitor {
           line(tr('Output tokens'), count.format(agent.stats.tokensOut)),
           ...(main ? [h('p', { class: 'ui-chat__hint', text: tr('Running total for the session. The current occupancy is under Context.') })] : [])),
         ...(main ? [contextSection(main), connectorsSection(connectors)] : []),
-        section(tr('Subagents'), ...(parent ? [member(parent)] : []), ...(team.length ? team.map(member) : [h('p', { text: tr('No subagents right now.') })])),
+        section(seat ? tr('Team') : tr('Subagents'), ...(parent ? [member(parent)] : []), ...(team.length || seat ? team.map(member) : [h('p', { text: tr('No subagents right now.') })])),
         section(tr('Activity'), ...(activity.length ? activity.map(event => line(formatClock(event.at, false), event.text)) : [empty()])),
       ] : []),
     );
@@ -303,7 +314,7 @@ export class ChatMonitor {
     const changedFiles = (agent ? agent.changedFiles : archive?.changedFiles) ?? [];
     const signature = JSON.stringify([agent?.id, agent?.name, agent?.seed, agent?.parts, agent?.status, archive?.sessionId,
       folder, project, agent?.gitBranch, engine, title, agent ? null : connection, account?.name, reading, canReview,
-      team.map(person => [person.id, person.name, person.title, person.status]), changedFiles, main?.context, connectors]);
+      team.map(person => [person.id, person.name, person.title, person.status, teamRole(person), teamSeat(person)?.pending]), changedFiles, main?.context, connectors]);
     if (this.signature === signature) return;
     this.signature = signature;
     const section = (heading: string, ...content: HTMLElement[]) => h('section', { class: 'ui-chat__monitor-section' },
@@ -315,7 +326,7 @@ export class ChatMonitor {
       updateStatusDot(dot, person.status);
       return h('span', { class: 'ui-chat__session-person' }, createAvatar(person, 'md'),
         h('span', {}, h('strong', { text: person.title?.trim() || person.name }),
-          h('small', {}, dot, providerMark(providerOf(person)), statusLabel(person.status))));
+          h('small', {}, dot, providerMark(providerOf(person)), [teamRole(person), statusLabel(person.status)].filter(Boolean).join(' · '))));
     };
     const parts: HTMLElement[] = [];
     if (agent) {
@@ -340,7 +351,7 @@ export class ChatMonitor {
         ...(reading.note ? [h('p', { text: reading.note })] : [])));
     }
     if (team.length) parts.push(section(tr('Team'), ...team.map(person => h('button', {
-      type: 'button', class: 'ui-chat__member bb-press', on: { click: () => this.open(person.id) },
+      type: 'button', class: 'ui-chat__member bb-press', on: { click: () => this.openPerson(person) },
     }, identity(person)))));
     if (changedFiles.length) {
       parts.push(section(tr('Changes'), h('ul', { class: 'ui-chat__session-edits' }, ...changedFiles.map(path =>

@@ -11,6 +11,7 @@ import { dockRoomPresence, type DotDockNode } from './dock-view';
 import { h, KeyedList, setAttr, setHidden, setStyleVar, setText, setTitle } from './dom';
 import { plural, shortPath } from './format';
 import { ICONS } from './icons';
+import { teamSeat } from './intelligence-hierarchy';
 import { createAgentRow } from './rows';
 import { createAccountMark, createProgress, updateAccountMark, updateProgress } from './widgets';
 
@@ -81,7 +82,8 @@ class AgentCard {
     this.children.sync(node.subs);
     setHidden(this.tree, node.subTotal < 1);
     if (node.subTotal) {
-      const full = plural(node.subTotal, tr("subagent"), tr("subagents"));
+      const full = teamSeat(actor)?.orchestrator ? plural(node.subTotal, tr("agent"), tr("agents"))
+        : plural(node.subTotal, tr("subagent"), tr("subagents"));
       setText(this.caption, node.subs.length === node.subTotal ? full : `${node.subs.length} de ${full}`);
     }
   }

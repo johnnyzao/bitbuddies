@@ -356,12 +356,18 @@ function mountChatWindow(ctx: UiContext, tools: OfficeTools, requested: string |
     openNamedTab(OFFICE_WINDOW_NAME, store.mock ? '/?mock=1' : '/');
   };
   const openSessions = () => chats.toggleSidebar(true);
-  const launch = new ChatLaunchController(ctx, tools.terminal.workspace, openOffice, openSessions);
+  const launch = new ChatLaunchController(ctx, tools.terminal.workspace, openOffice, openSessions, () => tools.terminal.agentId);
   const strict = params?.has('executor-action');
   let newChatRequested = params?.get('new') === '1' && !strict && !requested && access().terminal && ownerAccess();
   if (newChatRequested && !store.mock && params?.get('task') === '1') launch.prepareTask();
   const chats = new ChatWindow(ctx, {
+    intelligence: () => {
+      newChatRequested = false;
+      tools.intelligence?.open();
+    },
+    completionSound: () => tools.settings.sound.board.play('chime'),
     newChat: () => {
+      tools.intelligence?.leave();
       newChatRequested = true;
       const current = tools.terminal.agentId;
       const agent = current ? store.agent(current) : undefined;
@@ -369,12 +375,20 @@ function mountChatWindow(ctx: UiContext, tools: OfficeTools, requested: string |
       tools.terminal.close();
       launch.showChat(true, room?.path, true);
     },
-    syncNewChat: () => launch.showChat(!tools.terminal.isOpen),
+    syncNewChat: () => launch.showChat(!tools.terminal.isOpen && !tools.intelligence?.forming),
     history: () => tools.history.toggle(),
     openOffice,
     current: () => tools.terminal.agentId,
-    open: id => tools.router.open(id),
+    open: id => { tools.intelligence?.leave(); tools.router.open(id); },
   });
+  tools.intelligence?.connect(tools.terminal, openSessions,
+    last => tools.settings.sound.board.play(last ? 'arcade' : 'table', { gain: .65 }));
+  window.addEventListener('message', event => {
+    if (event.origin === location.origin && event.data === 'bitbuddies:open-intelligence') {
+      newChatRequested = false;
+      tools.intelligence?.open();
+    }
+  }, { signal: ctx.signal });
   tools.terminal.addBarControl(iconButton(ICONS.sidebar, tr('Sessions'), openSessions, 'ui-chat-launch__sessions'));
   root.append(launch.el, chats.el);
   components.push(chats, launch);
@@ -395,6 +409,10 @@ function mountChatWindow(ctx: UiContext, tools: OfficeTools, requested: string |
         if (intent.action === 'preview') void tools.terminal.openSessionPreview(agent.id, agent.sessionId)
           .then(opened => { if (!opened && tools.terminal.agentId === agent.id) outcome(tr('No web preview is registered for this session.')); });
       }
+      return;
+    }
+    if (params?.get('intelligence') === '1' && !requested && !newChatRequested) {
+      tools.intelligence?.open();
       return;
     }
     if (newChatRequested) { launch.showChat(true, '', true); return; }
@@ -501,6 +519,7 @@ function mountOfficeTools(ctx: UiContext, world: OfficeWorld, topbar: TopBar, fr
   return {
     drawer: { ctx, terminal, pty, goals },
     settings: { ctx, notifier, sound },
+    intelligence: topbar.intelligence,
     timelapse, history, terminal, router, day, deliveries,
     elements: [...(transferMarkers ? [transferMarkers.el] : []), timelapse.vignette, terminal.el, pty.el, timelapse.el, timelapse.badge, ...ambient.elements, ...(releaseMail ? [releaseMail.el] : []),
       history.el, deliveries.el, goals.el, notebook.el, renamer.el, ambient.startup.el],

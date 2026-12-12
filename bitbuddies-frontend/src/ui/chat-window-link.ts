@@ -15,6 +15,18 @@ export const chatWindowUrl = (agent?: string | null, mock = false): string => {
   return '/?' + params;
 };
 
+export function openIntelligenceChat(mock = false): boolean {
+  const url = chatWindowUrl(undefined, mock) + '&intelligence=1';
+  return openNamedTab(CHAT_WINDOW_NAME, url, tab => {
+    let current: URL;
+    try { current = new URL(tab.location.href); } catch { return; }
+    if (current.origin !== location.origin) return;
+    if (current.searchParams.get('view') === 'chat' && current.searchParams.has('mock') === mock) {
+      tab.postMessage('bitbuddies:open-intelligence', location.origin);
+    } else tab.location.replace(url);
+  });
+}
+
 function isMessage(data: unknown): data is ChatWindowMessage {
   if (!data || typeof data !== 'object' || !('kind' in data)) return false;
   const { kind, agent } = data as { kind: unknown; agent?: unknown };

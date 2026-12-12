@@ -391,12 +391,16 @@ html.is-chat-window #world { display: none; }
 }
 .ui-chat-launch__body > :is(.cp-feedback, .cp-close-failed) { margin: 0; color: var(--chat-muted); }
 .ui-chat-launch .cp-compose--chat { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
-.ui-chat-launch .cp-compose__field { padding: 0; border: 0; background: none; box-shadow: none; }
+.ui-chat-launch .cp-compose__field { flex: none; padding: 0; border: 0; background: none; box-shadow: none; }
 .ui-root.is-chat-window .ui-chat-launch .cp-compose textarea {
   display: block;
+  box-sizing: border-box;
   inline-size: 100%;
   min-block-size: 58px;
-  padding: 11px 13px 4px;
+  max-block-size: max(58px, min(30dvh, 10lh));
+  field-sizing: content;
+  overflow: auto;
+  padding: 11px 13px 9px;
   border: 0;
   background: none;
   color: var(--chat-text);

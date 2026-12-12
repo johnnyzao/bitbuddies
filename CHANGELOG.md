@@ -8,7 +8,18 @@ do meio (0.**3**.0).
 
 ## [Por lançar]
 
+### Adicionado
+
+- No Circuito de Bits e nos chats, a equipa da Central aparece com o orquestrador no topo e os agentes por baixo. Os nomes e retratos acompanham as trocas de turno. As pré-visualizações do orquestrador anterior continuam disponíveis na conversa da equipa.
+- A **Central de Inteligência** abre no Centro de chats. Podes sortear cinco personagens de cada vez, escolher a equipa e o orquestrador e acompanhar as mensagens internas em separado.
+- No sorteio da Central, os rolos param das pontas para o centro. Clica numa personagem para a fixar com as opções escolhidas e usa o botão dourado **Sortear** para trocar as restantes.
+- A equipa usa o limite de **Passar trabalho** para substituir cada participante entre fases, depois de concluído o pedido em curso. A conversa e a fila acompanham a mudança de orquestrador.
+- No Centro de chats, o sino opcional mostra as respostas concluídas que ainda não leste. Podes abrir cada conversa e ativar um aviso sonoro.
+
 ### Corrigido
+
+- Em turnos longos do Codex, a Central pode reconhecer a resposta pelo identificador do turno observado no início, mesmo depois de o pedido sair do histórico visível.
+- A última linha e o cursor do **Novo chat** ficam visíveis ao escrever ou colar mensagens longas.
 
 - No **Centro de chats**, cada mensagem mantém o seu recibo. Podes recuperar o texto de um envio por confirmar sem substituir um rascunho novo. O **Novo chat** acompanha arranques tardios e permite dispensar uma tentativa falhada.
 - As atualizações locais do BitBuddies verificam as sessões e os pedidos em curso antes de substituir o escritório. O Codex volta a comunicar a conversa à ponte, mostra perguntas e aprovações no chat e permite pedir a interrupção de um único turno.

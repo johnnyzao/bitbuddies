@@ -19,6 +19,7 @@ export function demoIntelligenceState(ctx: UiContext, run: IntelligenceRun | nul
 export class IntelligenceDemo {
   run: IntelligenceRun | null = null;
   private timers: number[] = [];
+  private pending = 0;
 
   constructor(private readonly publish: (run: IntelligenceRun | null) => void, signal?: AbortSignal) {
     signal?.addEventListener('abort', () => this.clear(), { once: true });
@@ -34,17 +35,24 @@ export class IntelligenceDemo {
     if (!this.run) {
       const id = 'mock-intelligence-' + crypto.randomUUID();
       this.run = {
-        id, project, busy: true, failed: false, revision: 0, events: [],
+        id, project, busy: false, failed: false, revision: 0, events: [],
         leader: roster.findIndex(r => r.character.seed === leader),
         members: roster.map((r, seat) => ({ ...r, seat, agentId: `${id}:${seat}`, phase: 'reserved' })),
       };
     }
     const run = this.run;
+    run.events.push({ from: null, to: run.leader, kind: 'chat', text, id: ++run.revision, at: Date.now() });
+    if (run.busy) {
+      run.queued = ++this.pending;
+    } else this.round(run);
+    return run;
+  }
+
+  private round(run: IntelligenceRun): void {
     run.busy = true;
-    const say = (from: number | null, to: number | null, kind: IntelligenceEvent['kind'], text: string) => {
+    const say = (from: number, to: number | null, kind: IntelligenceEvent['kind'], text: string) => {
       run.events.push({ from, to, kind, text, id: ++run.revision, at: Date.now() });
     };
-    say(null, run.leader, 'chat', text);
     const later = (ms: number, update: () => void) => {
       this.timers.push(window.setTimeout(() => {
         update();
@@ -64,13 +72,17 @@ export class IntelligenceDemo {
     later(8600 + run.members.length * 570, () => {
       run.busy = false;
       say(run.leader, null, 'chat', tr('The table has finished this simulated round.'));
+      if (this.pending) {
+        run.queued = --this.pending;
+        this.round(run);
+      }
     });
-    return run;
   }
 
   clear(): void {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers = [];
+    this.pending = 0;
     this.run = null;
     this.publish(null);
   }

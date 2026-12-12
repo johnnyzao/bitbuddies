@@ -269,6 +269,9 @@ export class ProjectComposer {
     const draft = this.draft();
     if (draft) this.updateText(draft, this.input.value);
     this.resize();
+    if (this.inline && this.input.selectionStart === this.input.value.length) {
+      this.input.scrollTop = this.input.scrollHeight;
+    }
     this.updateSend();
     this.skillPicker.update();
   }
@@ -290,6 +293,7 @@ export class ProjectComposer {
   }
 
   private resize(): void {
+    if (this.inline && globalThis.CSS?.supports('field-sizing', 'content')) return;
     this.input.style.height = 'auto';
     this.input.style.height = `${this.input.scrollHeight}px`;
   }

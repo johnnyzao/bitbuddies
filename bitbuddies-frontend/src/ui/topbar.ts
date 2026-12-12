@@ -67,7 +67,7 @@ export class TopBar implements UiComponent {
   readonly settingsBtn: HTMLButtonElement;
   private readonly wardrobeBtn: HTMLButtonElement;
   private readonly chatTool?: HTMLButtonElement;
-  private readonly intelligence?: IntelligenceCenter;
+  readonly intelligence?: IntelligenceCenter;
   private readonly updateProfile?: () => void;
   private readonly visitorFocus: HTMLButtonElement;
   private readonly panelGroup: HTMLElement;

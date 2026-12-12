@@ -281,9 +281,9 @@ export class ChatPreview {
 
   /** Paints the previews of this conversation and returns their cards with the moment each one appeared. */
   render(scope: PreviewScope | undefined, writable: boolean): { el: HTMLElement; at: number }[] {
-    if (this.scope?.sessionId !== scope?.sessionId || this.scope?.folder !== scope?.folder) {
+    if (this.scope?.teamId !== scope?.teamId || this.scope?.sessionId !== scope?.sessionId || this.scope?.folder !== scope?.folder) {
       this.closeUrl();
-      this.forget();
+      if (!scope?.teamId || scope.teamId !== this.scope?.teamId) this.forget();
     }
     this.scope = scope;
     this.writable = writable;

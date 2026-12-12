@@ -91,6 +91,7 @@ export class ChatLaunchController {
     private readonly workspace: CodexWorkspace,
     openOffice: () => void,
     openSessions: () => void,
+    private readonly activeConversation: () => string | null,
   ) {
     this.composer = new ProjectComposer(
       'cp-message',
@@ -140,7 +141,8 @@ export class ChatLaunchController {
 
   render(): void {
     const selection = this.ctx.selection();
-    this.workspace.track(this.active || this.launches.size > 0, selection?.type === 'agent' ? this.ctx.agent(selection.id) : undefined);
+    const current = this.activeConversation() ?? (selection?.type === 'agent' ? selection.id : undefined);
+    this.workspace.track(this.active || this.launches.size > 0, current ? this.ctx.agent(current) : undefined);
     if (this.workspace.available() && this.revealCodex()) return;
     if (this.workspace.available() && this.revealHost()) return;
     if (!this.active) return;

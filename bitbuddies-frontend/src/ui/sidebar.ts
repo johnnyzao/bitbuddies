@@ -6,6 +6,7 @@ import { DockDotCard, DockRoomList } from './dock-cards';
 import { DockDrag } from './dock-drag';
 import { mountDockFilters } from './dock-filters';
 import { moveAgent, moveRoom } from './dock-order';
+import { teamOffice, teamSeat } from './intelligence-hierarchy';
 import { dockView, toggleDockAccount } from './dock-view';
 import { h, iconButton, setHidden, setText } from './dom';
 import { attachScrollbar } from './component-motion';
@@ -84,7 +85,7 @@ export class Sidebar implements UiComponent {
       paintAgent: (row, actor) => this.updateRow(row, actor),
       terminal: actor => {
         const terminal = this.ctx.terminals;
-        if (!terminal?.available || actor.status === 'offline') return null;
+        if (!terminal?.available || actor.status === 'offline' || teamSeat(actor)?.pending) return null;
         return { open: terminal.openAgentId === actor.id, interactive: terminal.interactive(actor.id) };
       },
       toggleTerminal: (actor, button) => this.ctx.terminals?.toggle(actor.id, button),
@@ -144,7 +145,7 @@ export class Sidebar implements UiComponent {
 
   render(): void {
     const dot = this.ctx.world.getOfficeDot?.() ?? null;
-    const view = dockView(this.ctx.store.snapshot, this.input.value, this.ctx.prefs.hiddenAccounts,
+    const view = dockView(teamOffice(this.ctx.store.snapshot, this.ctx.intelligenceRun), this.input.value, this.ctx.prefs.hiddenAccounts,
       () => !this.ctx.isPanelOpen('sidebar') && officeIsEmpty(this.ctx), dot);
     this.shown = view.arranging;
     this.shownRooms = [...view.arranging.keys()];
@@ -189,6 +190,10 @@ export class Sidebar implements UiComponent {
 
   private selectAgent(id: string): void {
     const ctx = this.ctx;
+    if (!ctx.agent(id) && ctx.intelligenceRun) {
+      ctx.openIntelligence?.();
+      return;
+    }
     ctx.select({ type: 'agent', id }, { focus: true });
     const terminal = ctx.terminals;
     const open = terminal?.openAgentId;

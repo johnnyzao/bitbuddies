@@ -2,6 +2,7 @@
 import type { AccountInfo, AgentInfo } from '../../../shared/types';
 import { createAvatar, updateAvatar, type AvatarSize } from './avatar';
 import { h, setAttr, setHidden, setStyleVar, setText, setTitle, setVariant } from './dom';
+import { teamRole, teamSeat } from './intelligence-hierarchy';
 import { readAgentRow } from './agent-row-reading';
 import {
   createAccountMark,
@@ -50,7 +51,12 @@ export function createAgentRow(first: AgentInfo, pick: (id: string) => void, sca
     row.dataset.id = bound;
     setText(actorLabel, actor.name);
     updateAvatar(portrait, actor, scale);
-    updateRoleBadge(roleChip, actor);
+    const role = teamRole(actor);
+    if (role) {
+      setVariant(roleChip, 'ui-role--', teamSeat(actor)?.orchestrator ? 'orchestrator' : 'sub');
+      setText(roleChip, role);
+      setTitle(roleChip, role);
+    } else updateRoleBadge(roleChip, actor);
     updateAccountMark(providerChip, account, actor.account, actor.provider);
     setStyleVar(row, '--acc', account?.color ?? '#8b98b3');
     setText(activityTitle, view.task);

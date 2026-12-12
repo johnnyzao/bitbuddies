@@ -13,7 +13,7 @@ import {
   type ComposerMode,
 } from './composer-model';
 import { ComposerFieldBinding, composerKey, fitComposer } from './composer-field';
-import { ComposerOutbox, type ComposerReceipt } from './composer-outbox';
+import { ComposerOutbox, type ComposerReceipt, type SendMessage } from './composer-outbox';
 import { ChatImages } from './chat-images';
 import { ChatModelControls } from './chat-model-controls';
 import type { UiContext } from './context';
@@ -26,6 +26,12 @@ import { copyText, h, setHidden, setText } from './dom';
 
 export type { ComposerVariant } from './composer-surface';
 
+export interface TeamComposer {
+  provider: Provider;
+  name: string;
+  send: SendMessage;
+}
+
 export interface ComposerOptions {
   /** Esc inside the box: where the focus goes (default: only comes out of the box). */
   onEscape?: () => void;
@@ -37,6 +43,8 @@ export class MessageComposer {
   readonly el: HTMLElement;
   /** Box agent (or the key to the conversation in the history terminal). */
   private agentId = '';
+  private team?: TeamComposer;
+  private recipient?: string;
   private mode: ComposerMode = { kind: 'off', text: '' };
   private readonly delivery: ComposerOutbox;
   private readonly deliveryNotices = h('div', { hidden: true });
@@ -131,25 +139,27 @@ export class MessageComposer {
     });
   }
 
-  render(recipient: AgentInfo | undefined, draft = recipient?.id ?? ''): ComposerMode['kind'] {
+  render(recipient: AgentInfo | undefined, draft = recipient?.id ?? '', team?: TeamComposer): ComposerMode['kind'] {
+    this.team = team;
+    this.recipient = recipient?.id;
     const { store } = this.ctx;
-    this.mode = composerMode(recipient, {
+    this.mode = team && !store.replaying && (store.mock || access().messages) ? { kind: 'ready' } : composerMode(recipient, {
       enabled: store.mock || Boolean(store.snapshot?.meta.messages),
       local: store.mock || access().messages,
       replaying: store.replaying,
     });
-    this.provider = recipient?.provider === 'codex' || recipient?.provider === 'antigravity' ? recipient.provider : 'claude';
+    this.provider = team?.provider ?? recipient?.provider ?? 'claude';
     const available = this.mode.kind === 'ready';
     this.modelControls?.sync(recipient, available && !store.mock);
 
     this.showDraft(draft, available);
     this.checkDictation();
-    this.surface.show(composerControls(this.variant, this.mode, recipient?.name, this.provider),
+    this.surface.show(composerControls(this.variant, this.mode, team?.name ?? recipient?.name, this.provider),
       this.canDictate && (available || this.dictate.busy));
     this.skillTrigger = this.provider === 'codex' ? '$' : '/';
     this.skills?.setProject(available && !store.mock ? recipient?.id : undefined, this.skillTrigger);
     this.syncButton();
-    if (available && this.images) this.checkImageInput(draft);
+    if (available && this.images) this.checkImageInput(recipient?.id ?? draft);
     this.showDelivery();
     return this.mode.kind;
   }
@@ -272,7 +282,7 @@ export class MessageComposer {
   private syncButton(): void {
     const ready = this.mode.kind === 'ready';
     const sending = this.delivery.busy(this.agentId);
-    const maxBytes = this.imageLimits.get(this.agentId)?.bytes ?? 0;
+    const maxBytes = this.imageLimits.get(this.recipient ?? this.agentId)?.bytes ?? 0;
     this.images?.render(this.agentId, ready, ready && !sending, maxBytes);
     const hasImages = this.images?.has(this.agentId);
     const imageOnly = !this.box.value.trim() && hasImages;
@@ -336,7 +346,7 @@ export class MessageComposer {
     this.imageLimits.set(agent, { bytes: current?.bytes ?? 0, checked: Date.now() });
     void this.ctx.store.chatImageLimit(agent).catch(() => 0).then(bytes => {
       this.imageLimits.set(agent, { bytes, checked: Date.now() });
-      if (agent === this.agentId) this.syncButton();
+      if (agent === (this.recipient ?? this.agentId)) this.syncButton();
     });
   }
 
@@ -349,7 +359,7 @@ export class MessageComposer {
     const store = this.ctx.store;
     if (this.mode.kind !== 'ready' || this.officeOffline || (!store.mock && (!access().messages || store.replaying))) return;
     const agent = this.agentId;
-    if (this.images?.has(agent) && !this.imageLimits.get(agent)?.bytes) return;
+    if (this.images?.has(agent) && !this.imageLimits.get(this.recipient ?? agent)?.bytes) return;
     const raw = this.box.value;
     if (canSend(raw, this.provider) || this.images?.has(agent)) this.clearSuggestion();
     await this.delivery.submit(agent, raw, this.provider, () => {
@@ -357,6 +367,6 @@ export class MessageComposer {
       this.box.value = '';
       this.skills?.update();
       this.resize();
-    }, this.images?.submission(agent), this.modelControls?.selection(agent));
+    }, this.images?.submission(agent), this.modelControls?.selection(this.recipient ?? agent), this.team?.send);
   }
 }

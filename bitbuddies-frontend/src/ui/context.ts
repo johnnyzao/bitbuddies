@@ -61,6 +61,8 @@ export type OfficeViewContext = UiContext<OfficeViewStore>;
 
 export interface UiContext<Store extends OfficeViewStore = OfficeStore> {
   readonly store: Store;
+  intelligenceRun?: import('../../../shared/intelligence').IntelligenceRun | null;
+  openIntelligence?: () => void;
   readonly visit?: OfficeVisitUi;
   readonly signal?: AbortSignal;
   readonly projectIcons: ProjectIcons;

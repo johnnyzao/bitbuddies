@@ -1,5 +1,6 @@
 import { tr } from '../../../shared/i18n';
 import type { AccountInfo, AgentInfo } from '../../../shared/types';
+import { teamRole } from './intelligence-hierarchy';
 import { formatDuration } from './format';
 import { activityFallback, currentAgentActivity, shellLine, shellWaitIn, statusLabel } from './model';
 import { hasSeenCompletedReply } from './session-reply';
@@ -11,7 +12,8 @@ export function readAgentRow(
   const waiter = shellWaitIn(actor, roster, at);
   const presence = waiter ? 'shell' : actor.status;
   const isLead = actor.kind === 'main';
-  const canRest = isLead && actor.status === 'idle' && !!actor.statusSince;
+  const role = teamRole(actor);
+  const canRest = !role && isLead && actor.status === 'idle' && !!actor.statusSince;
   const span = canRest ? at - actor.statusSince : 0;
   const idle = span >= 60_000 ? formatDuration(span) : null;
   const done = live && !waiter && hasSeenCompletedReply(actor);
@@ -19,7 +21,7 @@ export function readAgentRow(
   const activity = currentAgentActivity(actor);
   const fallback = activityFallback(actor);
 
-  const identity = isLead ? tr('main agent') : tr('subagent {0}', [actor.role]);
+  const identity = role ?? (isLead ? tr('main agent') : tr('subagent {0}', [actor.role]));
   const tool = actor.provider === 'codex' ? ' (Codex)' : '';
   const accountName = (account?.name ?? actor.account) + tool;
   const work = waiter

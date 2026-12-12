@@ -4,6 +4,8 @@ import { isLoopbackHostname } from '../net/access';
 /** Which conversation the chat center shows, as far as previews are concerned. */
 export interface PreviewScope {
   sessionId: string;
+  teamId?: string;
+  previousLeaderSessions?: readonly string[];
   /** Folder of the project, for previews registered without a session. */
   folder?: string;
   /** Archived conversations can have a project without inheriting its current previews. */
@@ -16,7 +18,7 @@ const folderKey = (path: string): string => path.replaceAll('\\', '/').replace(/
 export function previewsFor(previews: readonly PreviewInfo[], scope: PreviewScope | undefined): PreviewInfo[] {
   if (!scope) return [];
   const folder = scope.folder && folderKey(scope.folder);
-  return previews.filter(preview => preview.session ? preview.session === scope.sessionId
+  return previews.filter(preview => preview.session ? preview.session === scope.sessionId || scope.previousLeaderSessions?.includes(preview.session)
     : !!folder && !!preview.project && folderKey(preview.project) === folder);
 }
 

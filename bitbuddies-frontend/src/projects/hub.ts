@@ -6,7 +6,7 @@ import { connectOffice } from '../net/office-connection';
 import { openPreviewTab, previewLink } from '../net/preview-client';
 import { statusLabel } from '../ui/model';
 import { normalizeSearch } from '../ui/format';
-import { chatWindowUrl, openNamedTab, OFFICE_WINDOW_NAME, CHAT_WINDOW_NAME } from '../ui/chat-window-link';
+import { chatWindowUrl, openIntelligenceChat, openNamedTab, OFFICE_WINDOW_NAME, CHAT_WINDOW_NAME } from '../ui/chat-window-link';
 import { L } from './labels';
 import { reviewTask, receiptKey } from './handoff';
 import {
@@ -267,6 +267,7 @@ function header() {
         ['office', 'office', L.office],
         ['view:all', 'folder', L.projects],
         ['chats', 'chat', L.chats],
+        ['intelligence', 'newAgent', L.intelligence],
       ] as const
     )
       .map(([v, n, t]) => button(v, I(n, 18) + '<span>' + t + '</span>', v === 'view:all' ? 'on' : '', t))
@@ -818,6 +819,10 @@ function run(action: string) {
     return;
   }
   if (a === 'close') return dialog.close();
+  if (a === 'intelligence') {
+    if (!openIntelligenceChat()) toast(L.blocked);
+    return;
+  }
   if (a === 'office' || a === 'chats') {
     if (!openNamedTab(a === 'office' ? OFFICE_WINDOW_NAME : CHAT_WINDOW_NAME, a === 'office' ? '/' : chatWindowUrl()))
       toast(L.blocked);

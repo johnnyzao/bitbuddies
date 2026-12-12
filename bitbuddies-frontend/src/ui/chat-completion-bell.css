@@ -1,0 +1,50 @@
+.ui-chat-window__head:has(.ui-chat-bell) { position: relative; }
+.ui-chat-bell { margin-inline-start: auto; }
+.ui-chat-bell .ui-chat-bell__button { position: relative; display: grid; place-items: center; inline-size: 32px; block-size: 32px; }
+.ui-chat-bell__button.has-unread {
+  color: var(--bitbuddies-color-text);
+  animation: chat-bell-flash 1.8s steps(2, end) infinite;
+}
+@keyframes chat-bell-flash {
+  25%, 65% { background-color: color-mix(in srgb, var(--bitbuddies-color-action) 60%, var(--bitbuddies-color-surface)); }
+}
+.ui-chat-bell__count {
+  position: absolute;
+  inset: -4px -6px auto auto;
+  min-inline-size: 15px;
+  padding-inline: 2px;
+  border-radius: 3px;
+  background: var(--bitbuddies-color-action);
+  color: var(--bitbuddies-color-action-text);
+  font: 700 11px/15px var(--font-ui);
+  text-align: center;
+}
+.ui-chat-bell__panel {
+  position: absolute;
+  z-index: 2;
+  inset: 100% 10px auto auto;
+  display: grid;
+  gap: 8px;
+  inline-size: min(230px, calc(100vw - 70px));
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid var(--chat-rule);
+  border-radius: 4px;
+  background: var(--bitbuddies-color-field);
+  box-shadow: 0 5px 15px #101b2680;
+  font: 13px/1.3 var(--font-ui);
+}
+.ui-chat-bell__panel[hidden] { display: none; }
+.ui-chat-bell__panel h2 { margin: 0; font: 700 18px/1 var(--font-px); }
+.ui-chat-bell__panel label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.ui-chat-bell__panel label:has(input:disabled) { color: var(--bitbuddies-color-text-muted); cursor: default; }
+.ui-chat-bell__panel p { margin: 0; color: var(--bitbuddies-color-text-muted); }
+.ui-chat-bell__list { max-block-size: min(240px, 42vh); margin: 0; padding: 0; list-style: none; overflow-y: auto; }
+.ui-chat-bell__list:empty { display: none; }
+.ui-chat-bell__list .ui-chat-bell__row { grid-template-columns: 28px minmax(0, 1fr); }
+
+@media (max-width: 700px) {
+  .has-unread-chat-completions:not(.is-chat-sessions-open) .ui-term__bar .ui-chat-launch__sessions {
+    animation: chat-bell-flash 1.8s steps(2, end) infinite;
+  }
+}

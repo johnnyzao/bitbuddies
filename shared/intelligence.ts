@@ -16,6 +16,7 @@ export interface IntelligenceEvent {
   id: number;
   at: number;
   from: number | null;
+  fromCharacter?: IntelligenceCharacter | null;
   to: number | null;
   kind: 'chat' | 'team' | 'error';
   text: string;
@@ -24,8 +25,11 @@ export interface IntelligenceRun {
   id: string;
   project: string;
   leader: number;
+  leaderSession?: string | null;
+  previousLeaderSessions?: string[];
   revision: number;
   busy: boolean;
+  queued?: number;
   failed: boolean;
   members: IntelligenceMember[];
   events: IntelligenceEvent[];

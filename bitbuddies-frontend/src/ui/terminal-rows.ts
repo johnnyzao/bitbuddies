@@ -42,7 +42,7 @@ export function syncThinkingPhase(el: HTMLElement): void {
 }
 
 export type TranscriptCopy = (text: string, label: string) => HTMLElement;
-export type TranscriptSpeaker = () => { name: string; provider?: Provider };
+export type TranscriptSpeaker = (entryId: string) => { name: string; provider?: Provider };
 
 export function entryTimeTitle(at: number, now: number, seconds = true): string {
   if (!(at > 0) || !Number.isFinite(at)) return '';
@@ -215,7 +215,7 @@ export class TranscriptRows {
     const column = this.column();
     const frame = (glyph: string, ...rest: Node[]) => this.frame(entry.kind, entry.at, now, glyph, column, ...rest);
     if (this.speaker && (entry.kind === 'user' || entry.kind === 'assistant')) {
-      const speaker = entry.kind === 'assistant' ? this.speaker() : undefined;
+      const speaker = entry.kind === 'assistant' ? this.speaker(entry.id) : undefined;
       column.append(h('div', { class: 'ui-term__speaker', attrs: { 'data-chrome': '' } },
         h('strong', { text: speaker?.name ?? tr('You') }), speaker?.provider ? createChatEngineMark(speaker.provider) : null,
         h('span', { text: entryTimeTitle(entry.at, now, false) })));

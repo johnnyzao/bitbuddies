@@ -14,6 +14,9 @@ describe('chat previews', () => {
     expect(previewsFor(list, { sessionId: 's1', folder: 'C:/work/shop' })).toEqual([own, loose]);
     expect(previewsFor(list, { sessionId: 's1' })).toEqual([own]);
     expect(previewsFor(list, undefined)).toEqual([]);
+    const team = { teamId: 'desk', sessionId: 'next', previousLeaderSessions: ['s1'] };
+    expect(previewsFor(list, team)).toEqual([own]);
+    expect(previewsFor(list, { sessionId: 'next' })).toEqual([]);
   });
 
   it('show a reload only while the server answers', () => {

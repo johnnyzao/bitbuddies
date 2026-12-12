@@ -1,0 +1,412 @@
+.ic-draw {
+  container-type: inline-size;
+}
+.ic-machine {
+  max-width: 942px;
+  margin: 0 auto 18px;
+}
+.ic-machine button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.ic-machine button:focus-visible {
+  outline: 2px solid #a9e9e9;
+  outline-offset: -3px;
+}
+.ic-machine {
+  --machine-ink: #101c26;
+  --plate: #454866;
+  --top: #8986ac;
+  --deep: #282c4a;
+  --accent: #ffd572;
+  --key: #fff3b7;
+  --key-shadow: #ecaa46;
+  --shade: #ad6639;
+  --lit: #ffdb91;
+  position: relative;
+  background: var(--plate);
+  border: 4px solid var(--machine-ink);
+  box-shadow:
+    inset 0 4px var(--top),
+    inset 0 -6px var(--deep),
+    inset 4px 0 color-mix(in srgb, var(--top) 65%, var(--plate)),
+    inset -4px 0 var(--deep),
+    0 5px var(--machine-ink),
+    0 8px 0 #08132140;
+  border-radius: 12px;
+  padding: 0 18px;
+  color: #f2fbff;
+}
+.ic-marquee {
+  display: flex;
+  align-items: center;
+  height: 66px;
+  gap: 16px;
+}
+.ic-bolt {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #7990a1 40%, #20303e 40% 60%, #7990a1 60%);
+  border: 2px solid #1c2a3a;
+  box-shadow: 0 2px var(--top);
+  border-radius: 2px;
+}
+.ic-lights {
+  overflow: hidden;
+  display: flex;
+  gap: clamp(4px, 1cqw, 12px);
+  align-items: center;
+  flex: 1;
+  background: var(--deep);
+  padding: 6px 9px;
+  border-radius: 3px;
+  box-shadow:
+    0 2px var(--top),
+    inset 0 2px var(--machine-ink);
+  justify-content: space-between;
+}
+.ic-lights i {
+  background: #657785;
+  width: 8px;
+  height: 8px;
+  box-shadow: inset 0 -2px #17243366;
+}
+.ic-lights i.on {
+  background: var(--lit);
+  box-shadow:
+    0 0 8px color-mix(in srgb, var(--lit) 55%, transparent),
+    inset 0 2px #fff9;
+}
+.ic-marquee strong {
+  white-space: nowrap;
+  font: 650 clamp(20px, 3cqw, 30px)/1 var(--ic-font-px);
+  margin: 0;
+  text-shadow: 0 3px var(--machine-ink);
+  letter-spacing: -1px;
+}
+.ic-bay {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+  background: var(--machine-ink);
+  border: 6px solid var(--machine-ink);
+  box-shadow:
+    0 3px var(--top),
+    0 -3px var(--deep);
+  border-radius: 5px;
+}
+.ic-slot {
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #223344;
+  gap: 0;
+  box-shadow: 0 0 0 2px #566d80;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.ic-slot:focus-visible {
+  outline-color: var(--bitbuddies-color-action);
+  z-index: 2;
+}
+.ic-slot canvas {
+  image-rendering: pixelated;
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.ic-glass {
+  position: absolute;
+  inset: 0 0 44px;
+  pointer-events: none;
+  box-shadow:
+    inset 0 9px 0 #06172826,
+    inset 0 4px 0 #07192855,
+    inset 0 -5px 0 #101c2640,
+    inset 3px 0 #17233427,
+    inset -3px 0 #17233427;
+}
+.ic-slot:hover:not(:disabled) .ic-glass,
+.ic-slot[aria-pressed='true'] .ic-glass {
+  box-shadow: inset 0 0 0 3px var(--bitbuddies-color-action);
+}
+.ic-slot[aria-pressed='true'] .ic-glass {
+  box-shadow: inset 0 0 0 3px #ffd572;
+}
+.ic-name {
+  height: 44px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-top: 3px solid var(--machine-ink);
+  font: 500 clamp(13px, 1.8cqw, 18px) var(--ic-font-px);
+  letter-spacing: -0.4px;
+  background: var(--deep);
+  box-shadow: inset 0 2px #ffffff18;
+}
+.ic-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.ic-name i {
+  width: 12px;
+  height: 9px;
+  position: relative;
+  background: #91acbd;
+  flex: none;
+  margin-top: 3px;
+}
+.ic-name i::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  bottom: 8px;
+  width: 10px;
+  height: 7px;
+  box-sizing: border-box;
+  border: 2px solid #91acbd;
+  border-bottom: none;
+  transform: translateX(4px);
+}
+.ic-name i::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 3px;
+  background: var(--deep);
+  width: 2px;
+  height: 4px;
+}
+.ic-slot[aria-pressed='true'] .ic-name i::before {
+  transform: none;
+  border-color: #ffdc88;
+}
+.ic-slot[aria-pressed='true'] .ic-name i {
+  background: #ffdc88;
+}
+.ic-slot:hover:not(:disabled) .ic-name {
+  color: var(--bitbuddies-color-action);
+}
+.ic-slot[aria-pressed='true'] .ic-name {
+  color: #ffdc88;
+}
+.ic-deck {
+  display: flex;
+  align-items: center;
+  gap: 4%;
+  justify-content: space-between;
+  min-height: 118px;
+  padding: 7px 0 11px;
+}
+.ic-grill {
+  display: block;
+  flex: 1;
+  max-width: 118px;
+  height: 28px;
+  background: repeating-linear-gradient(0deg, var(--top) 0 2px, #1c303e 2px 6px, transparent 6px 11px);
+}
+.ic-socket {
+  padding: 5px 5px 12px;
+  border-radius: 9px;
+  background: var(--machine-ink);
+  box-shadow:
+    0 3px var(--top),
+    0 -2px var(--deep);
+}
+.ic-workspace .ic-machine .ic-lever {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border: none;
+  padding: 0;
+  position: relative;
+  isolation: isolate;
+  width: clamp(270px, 36cqw, 320px);
+  height: 62px;
+  background: var(--accent);
+  color: var(--machine-ink);
+  font: 700 25px/1 var(--ic-font-px);
+  text-shadow: 0 2px #ffffff55;
+  gap: 9px;
+  white-space: nowrap;
+  letter-spacing: -0.8px;
+  box-shadow:
+    inset 0 4px var(--key),
+    inset 4px 0 var(--key),
+    inset -4px 0 var(--key-shadow),
+    inset 0 -4px var(--key-shadow),
+    0 7px var(--shade);
+  border-radius: 5px;
+  touch-action: manipulation;
+  user-select: none;
+  transform: translateY(0);
+  transition: filter 0.12s;
+}
+.ic-workspace .ic-machine .ic-lever > span {
+  color: var(--machine-ink);
+  font: inherit;
+}
+.ic-lever:hover:not(:disabled) {
+  filter: brightness(1.09);
+}
+.ic-lever:active:not(:disabled) {
+  transform: translateY(5px) !important;
+}
+.ic-lever:disabled {
+  filter: saturate(0.6);
+}
+.ic-lever canvas {
+  image-rendering: pixelated;
+  height: 48px;
+  width: 57px;
+  pointer-events: none;
+}
+.ic-arrows {
+  display: flex;
+  gap: 2px;
+}
+.ic-arrows i {
+  width: 12px;
+  height: 20px;
+  clip-path: polygon(
+    0 0,
+    50% 0,
+    50% 16%,
+    75% 16%,
+    75% 32%,
+    100% 32%,
+    100% 68%,
+    75% 68%,
+    75% 84%,
+    50% 84%,
+    50% 100%,
+    0 100%,
+    0 84%,
+    25% 84%,
+    25% 68%,
+    50% 68%,
+    50% 32%,
+    25% 32%,
+    25% 16%,
+    0 16%
+  );
+}
+.ic-arrows i {
+  background: var(--machine-ink);
+}
+
+@container (max-width:820px) {
+  .ic-machine {
+    padding: 0 10px;
+  }
+  .ic-marquee {
+    gap: 10px;
+    height: 52px;
+  }
+  .ic-deck {
+    min-height: 102px;
+  }
+  .ic-bay {
+    gap: 5px;
+    border-width: 4px;
+  }
+  .ic-lights i:nth-child(even) {
+    display: none;
+  }
+  .ic-name {
+    height: 36px;
+    gap: 2px;
+    font: 17px var(--ic-font-label);
+    letter-spacing: 0;
+  }
+  .ic-glass {
+    bottom: 36px;
+  }
+  .ic-name i {
+    scale: 0.8;
+    margin-right: 2px;
+  }
+}
+
+@container (max-width:620px) {
+  .ic-grill,
+  .ic-deck .ic-bolt {
+    display: none;
+  }
+  .ic-machine {
+    padding: 0 6px;
+    border-width: 3px;
+    border-radius: 8px;
+  }
+  .ic-marquee {
+    height: 48px;
+    gap: 8px;
+  }
+  .ic-marquee .ic-bolt {
+    display: none;
+  }
+  .ic-lights {
+    overflow: hidden;
+    gap: 3px;
+    padding: 5px;
+  }
+  .ic-lights i {
+    width: 5px;
+    height: 6px;
+  }
+  .ic-lights i:nth-child(3n) {
+    display: none;
+  }
+  .ic-marquee strong {
+    white-space: nowrap;
+    font-size: 20px;
+  }
+  .ic-bay {
+    gap: 4px;
+  }
+  .ic-slot {
+    box-shadow: 0 0 0 1px #617887;
+  }
+  .ic-name {
+    font: clamp(12px, 3.8cqw, 17px) var(--ic-font-label);
+    height: 44px;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ic-name span {
+    max-width: 100%;
+  }
+  .ic-glass {
+    bottom: 44px;
+  }
+  .ic-deck {
+    justify-content: center;
+    min-height: 96px;
+  }
+  .ic-socket {
+    padding: 4px 4px 10px;
+  }
+  .ic-workspace .ic-machine .ic-lever {
+    height: 54px;
+    width: min(270px, 78cqw);
+    font-size: 20px;
+    gap: 6px;
+  }
+  .ic-lever canvas {
+    height: 44px;
+    width: 52px;
+  }
+}

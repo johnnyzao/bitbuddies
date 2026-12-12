@@ -5,6 +5,7 @@ import { openNamedTab } from './chat-window-link';
 import type { AgentInfo } from '../../../shared/types';
 import { tr } from '../../../shared/i18n';
 import { createAvatar, updateAvatar } from './avatar';
+import { ChatCompletionBell } from './chat-completion-bell';
 import { chatWindowChanges, readChatWindow, type ChatWindowSubscription } from './chat-window-model';
 import { attachScrollbar } from './component-motion';
 import type { UiComponent, UiContext } from './context';
@@ -12,6 +13,8 @@ import { h, iconButton, setAttr, setHidden, setText, setTitle } from './dom';
 import { formatClock } from './format';
 import { ICONS, type IconKey } from './icons';
 import { OfficeLinkIndicator } from './office-link-indicator';
+import { INTELLIGENCE_CENTER_ICON } from './office-menu-art';
+import { teamOffice, teamRole, teamSeat } from './intelligence-hierarchy';
 import { currentAgentActivity, statusLabel } from './model';
 import { providerOf } from './provider';
 import { updateUsagePortrait } from './usage-portrait';
@@ -22,6 +25,8 @@ export interface ChatWindowActions {
   newChat(): void;
   syncNewChat(): void;
   history(): void;
+  intelligence(): void;
+  completionSound?(): void;
   openOffice(): void;
   current(): string | null;
   open(id: string): void;
@@ -37,8 +42,8 @@ function icon(key: IconKey): HTMLElement {
   return mark;
 }
 
-function navItem(key: IconKey, label: string, click: () => void, extra?: HTMLElement): HTMLButtonElement {
-  return h('button', { type: 'button', class: 'ui-chat-window__nav-item bb-press', on: { click } }, icon(key), h('span', { text: label }), extra);
+function navItem(mark: HTMLElement, label: string, click: () => void): HTMLButtonElement {
+  return h('button', { type: 'button', class: 'ui-chat-window__nav-item bb-press', on: { click } }, mark, h('span', { text: label }));
 }
 
 export class ChatWindow implements UiComponent {
@@ -48,6 +53,7 @@ export class ChatWindow implements UiComponent {
   private readonly foot: HTMLElement;
   private readonly searchBox: HTMLElement;
   private readonly searchInput: HTMLInputElement;
+  private readonly completionBell: ChatCompletionBell;
   private readonly connection = new OfficeLinkIndicator(true);
   private readonly rows = new Map<string, Row>();
   private readonly closed = new Set<string>();
@@ -64,19 +70,29 @@ export class ChatWindow implements UiComponent {
       this.toggleSearch(false);
     });
     this.searchBox = h('div', { class: 'ui-chat-window__search', hidden: true }, h('label', { class: 'bb-field' }, this.searchInput));
-    const newChat = navItem('newAgent', tr('New chat'), () => { this.toggleSidebar(false); actions.newChat(); });
+    const newChat = navItem(icon('newAgent'), tr('New chat'), () => { this.toggleSidebar(false); actions.newChat(); });
+    const intelligence = h('span', { class: 'ui-chat-window__icon', attrs: { 'aria-hidden': 'true' } });
+    intelligence.innerHTML = INTELLIGENCE_CENTER_ICON;
     const nav = h('nav', { class: 'ui-chat-window__nav', attrs: { 'aria-label': tr('Chats') } },
       newChat,
-      navItem('search', tr('Search'), () => this.toggleSearch()),
-      !ctx.store.mock && ownerAccess() ? navItem('overview', tr('Project Center'), () => {
+      navItem(icon('search'), tr('Search'), () => this.toggleSearch()),
+      ctx.store.mock || ownerAccess() ? navItem(intelligence, tr('Intelligence Center'), () => {
+        this.toggleSidebar(false); actions.intelligence();
+      }) : null,
+      !ctx.store.mock && ownerAccess() ? navItem(icon('overview'), tr('Project Center'), () => {
         this.toggleSidebar(false);
         openNamedTab('bitbuddies-projects', '/?view=projects');
       }) : null,
-      navItem('office', tr('Open the office'), () => { this.toggleSidebar(false); actions.openOffice(); }),
-      navItem('clock', tr('History'), () => { this.toggleSidebar(false); actions.history(); }));
+      navItem(icon('office'), tr('Open the office'), () => { this.toggleSidebar(false); actions.openOffice(); }),
+      navItem(icon('clock'), tr('History'), () => { this.toggleSidebar(false); actions.history(); }));
     const mark = h('img', { class: 'ui-chat-window__mark', attrs: { src: import.meta.env.BASE_URL + 'assets/brand/bitbuddies/icon-32.png', width: '32', height: '32', alt: '' } });
+    this.completionBell = new ChatCompletionBell(ctx.root, id => {
+      this.toggleSidebar(false);
+      this.actions.open(id);
+    }, ctx.announce, actions.completionSound, ctx.signal);
     const head = h('div', { class: 'ui-chat-window__head' }, mark,
       h('div', { class: 'ui-chat-window__identity' }, h('strong', { text: tr('Chats') }), this.connection.el),
+      this.completionBell.el,
       iconButton(ICONS.close, tr('Close'), () => this.toggleSidebar(false), 'ui-chat-window__close'));
     const scroll = h('div', { class: 'ui-chat-window__scroll' }, this.list);
     const frame = attachScrollbar(scroll, tr('Sessions'));
@@ -96,6 +112,7 @@ export class ChatWindow implements UiComponent {
   toggleSidebar(open: boolean): void {
     this.ctx.root.classList.toggle('is-chat-sessions-open', open);
     if (open) this.el.querySelector<HTMLButtonElement>('.ui-chat-window__nav-item')?.focus();
+    else this.completionBell.close();
   }
 
   focusSearch(): void { this.toggleSearch(true); }
@@ -103,19 +120,19 @@ export class ChatWindow implements UiComponent {
   render(): void {
     const office = this.ctx.store.snapshot;
     this.connection.update(this.ctx.store.connection, !!office?.meta.demo);
-    const reading = readChatWindow(office, this.query, this.ctx.now(), this.ctx.prefs.hiddenAccounts);
+    const reading = readChatWindow(teamOffice(office, this.ctx.intelligenceRun), this.query, this.ctx.now(), this.ctx.prefs.hiddenAccounts);
     const groups: { id: string; label: string; attention?: boolean; agents: { agent: AgentInfo; sub: boolean }[] }[] = [];
     if (reading.attention.length) groups.push({ id: 'attention', label: tr('Needs you'), attention: true, agents: reading.attention.map(agent => ({ agent, sub: false })) });
     for (const project of reading.projects) {
       groups.push({ id: project.id, label: project.name, agents: project.nodes.flatMap(node => [{ agent: node.agent, sub: false }, ...node.subs.map(agent => ({ agent, sub: true }))]) });
     }
 
-    const shape = groups.map(group => `${group.id}:${this.closed.has(group.id)}:${group.agents.map(entry => entry.agent.id).join(',')}`).join('|');
+    const shape = groups.map(group => `${group.id}:${this.closed.has(group.id)}:${group.agents.map(entry => [entry.agent.id, entry.sub].join(':')).join(',')}`).join('|');
     const seen = new Set<string>();
     if (shape !== this.shape) {
       this.shape = shape;
       this.list.replaceChildren(...groups.map(group => this.group(group.id, group.label, group.agents.length, !!group.attention,
-        group.agents.map(({ agent, sub }) => this.row(`${group.id}/${agent.id}`, sub).el))));
+        group.agents.map(({ agent, sub }) => this.row(`${group.id}/${agent.id}`, agent.id, sub).el))));
     }
     const current = this.actions.current();
     for (const group of groups) {
@@ -134,6 +151,7 @@ export class ChatWindow implements UiComponent {
 
     this.paintQuotas(reading.subscriptions);
     this.actions.syncNewChat();
+    if (office) this.completionBell.render(office.agents, this.ctx.prefs.hiddenAccounts);
     this.playChanges(office?.agents ?? []);
   }
 
@@ -160,18 +178,24 @@ export class ChatWindow implements UiComponent {
     return h('section', { class: 'ui-chat-window__group' + (attention ? ' is-attention' : '') }, head, body);
   }
 
-  private row(key: string, sub: boolean): Row {
+  private row(key: string, id: string, sub: boolean): Row {
     const existing = this.rows.get(key);
-    if (existing) return existing;
+    if (existing) {
+      existing.el.classList.toggle('is-sub', sub);
+      return existing;
+    }
     const avatar = h('span', { class: 'ui-chat-window__avatar' });
     const dot = createStatusDot();
     const title = h('strong', { class: 'ui-chat-window__title' });
     const meta = h('span', { class: 'ui-chat-window__meta' });
     const time = h('span', { class: 'ui-chat-window__time' });
-    const id = key.slice(key.indexOf('/') + 1);
     const el = h('button', {
       type: 'button', class: 'ui-chat-window__row' + (sub ? ' is-sub' : ''),
-      on: { click: () => { this.toggleSidebar(false); this.actions.open(id); } },
+      on: { click: () => {
+        this.toggleSidebar(false);
+        if (el.dataset.team === 'open') this.actions.intelligence();
+        else this.actions.open(id);
+      } },
     }, avatar, h('span', { class: 'ui-chat-window__text' }, title, h('span', { class: 'ui-chat-window__line' }, dot, meta)), time);
     const engine = h('span', { class: 'ui-chat-window__engine', attrs: { 'aria-hidden': 'true' } });
     dot.after(engine);
@@ -195,7 +219,10 @@ export class ChatWindow implements UiComponent {
       row.engine.replaceChildren();
       updateUsagePortrait(row.engine, row.engine, provider);
     }
-    setText(row.meta, [agent.name, statusLabel(agent.status)].join(' · '));
+    const seat = teamSeat(agent);
+    if (seat?.pending || seat?.orchestrator) row.el.dataset.team = 'open';
+    else delete row.el.dataset.team;
+    setText(row.meta, [teamRole(agent) ?? agent.name, statusLabel(agent.status)].join(' · '));
     setText(row.time, agent.lastEventAt > 0 ? formatClock(agent.lastEventAt, false) : '');
     setAttr(row.el, 'aria-current', agent.id === current ? 'true' : null);
     row.el.classList.toggle('is-ended', agent.status === 'offline' || agent.status === 'done');

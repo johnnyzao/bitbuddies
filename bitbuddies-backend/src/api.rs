@@ -365,7 +365,7 @@ pub fn router(state: Arc<App>) -> Router {
         .route("/api/intelligence", get(crate::intelligence::get).post(crate::intelligence::start)
             .layer(DefaultBodyLimit::max(16_384)))
         .route("/api/intelligence/{id}", post(crate::intelligence::turn).delete(crate::intelligence::close)
-            .layer(DefaultBodyLimit::max(8_192)))
+            .layer(DefaultBodyLimit::max(messages::BODY_LIMIT)))
         .route("/api/stream", get(stream))
         .route("/api/mod/summary", get(summary))
         .route("/api/demo", post(demo))

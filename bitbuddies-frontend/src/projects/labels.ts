@@ -5,6 +5,7 @@ export const L = {
   projects: tr('Projects'),
   office: tr('Office'),
   chats: tr('Chat center'),
+  intelligence: tr('Intelligence Center'),
   dash: tr('Overview'),
   all: tr('All projects'),
   fav: tr('Favorites'),

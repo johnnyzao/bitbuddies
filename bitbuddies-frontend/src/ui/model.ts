@@ -1,5 +1,6 @@
 import type { AccountInfo, AgentInfo, AgentStatus, OfficeSnapshot, RoomInfo, TaskItem } from '../../../shared/types';
 import { tr } from '../../../shared/i18n';
+import { teamSeat } from './intelligence-hierarchy';
 import { normalizeSearch } from './format';
 import { shellCounterWaits, shellDoneKind } from './shell-presentation';
 
@@ -153,13 +154,18 @@ export function groupRooms(office: Pick<OfficeSnapshot, 'rooms' | 'agents' | 'ac
     const accepts = (agent: AgentInfo) => allowed(agent) && find(agent, room, users.get(agent.account));
 
     for (const member of members) {
-      const supervisor = member.kind === 'sub' ? member.parentId : undefined;
+      const seat = teamSeat(member);
+      const supervisor = seat && !seat.orchestrator ? seat.leaderId : member.kind === 'sub' ? member.parentId : undefined;
       if (supervisor && resident.has(supervisor)) appendRow(reports, supervisor, member);
       else roots.push(member);
     }
     let matches = 0;
     const nodes = roots.flatMap(member => {
-      const children = reports.get(member.id) ?? [];
+      const direct = reports.get(member.id) ?? [];
+      // The circuit has two levels. Keep native children of a worker next to that worker.
+      const children = teamSeat(member)?.orchestrator
+        ? direct.flatMap(child => teamSeat(child) ? [child, ...reports.get(child.id) ?? []] : [child])
+        : direct;
       const directMatch = accepts(member);
       const subs = children.filter(directMatch ? allowed : accepts);
       if (!directMatch && subs.length === 0) return [];

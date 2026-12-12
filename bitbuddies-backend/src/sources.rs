@@ -132,6 +132,8 @@ pub struct Transcript {
     pub entries: Vec<Value>,
     pub(crate) response_ends: HashMap<String, bool>,
     pub(crate) completed_codex_turn: Option<CompletedCodexTurn>,
+    /// Native turn containing the latest visible user message, when the engine reported it.
+    pub(crate) codex_prompt_turn: Option<String>,
     pub(crate) completed_codex_at: u64,
     pub activities: Vec<Value>,
     pub(crate) file_changes: FileChanges,
@@ -1358,6 +1360,7 @@ fn parse_window(
     };
     let (head, tail, offset) = read_parts(path, head_bytes, tail_bytes)?;
     let mut parser = Parser {
+        current_codex_turn: None,
         data: Transcript {
             status: "idle",
             last: modified,
@@ -1456,6 +1459,7 @@ fn parse_window(
 
 struct Parser {
     data: Transcript,
+    current_codex_turn: Option<String>,
     entries: VecDeque<Value>,
     entry_limit: usize,
     title_priority: u8,
@@ -1835,6 +1839,7 @@ impl Parser {
         }
         if kind == "user" {
             self.data.last_prompt = history_title(text);
+            self.data.codex_prompt_turn.clone_from(&self.current_codex_turn);
             self.status("working", at);
             self.activity("prompt", "💬", "New instruction", id, at, Some(text));
         } else {
@@ -2428,10 +2433,16 @@ impl Parser {
         let payload = &row["payload"];
         if row["type"] == "event_msg" {
             match payload["type"].as_str() {
-                Some("task_started" | "turn_started" | "turn_aborted") => {
+                Some("task_started" | "turn_started") => {
+                    self.current_codex_turn = payload["turn_id"].as_str().filter(|id| valid_id(id)).map(str::to_owned);
+                    self.data.completed_codex_turn = None;
+                }
+                Some("turn_aborted") => {
+                    self.current_codex_turn = None;
                     self.data.completed_codex_turn = None;
                 }
                 Some("task_complete" | "turn_complete" | "turn_completed") => {
+                    self.current_codex_turn = None;
                     self.data.completed_codex_turn = completed_codex_turn(payload);
                     self.data.completed_codex_at = at;
                 }
@@ -2621,6 +2632,31 @@ fn completed_codex_turn(payload: &Value) -> Option<CompletedCodexTurn> {
     }
     let reply = clean(payload["last_agent_message"].as_str()?, 5_000);
     (!reply.trim().is_empty()).then(|| CompletedCodexTurn { id: id.into(), reply })
+}
+
+#[test]
+fn codex_prompt_and_completion_keep_the_native_turn_id_across_windows() {
+    let fixture = crate::tests::Fixture::new();
+    let path = fixture.root.join("native-turn.jsonl");
+    let start = [
+        json!({"type":"event_msg","payload":{"type":"task_started","turn_id":"root-1"}}),
+        json!({"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"u","content":[{"Text":{"text":"[BitBuddies turn demo]\nTask"}}]}}}),
+    ];
+    let end = [
+        json!({"type":"event_msg","payload":{"type":"agent_message","message":"Final"}}),
+        json!({"type":"event_msg","payload":{"type":"task_complete","turn_id":"root-1","last_agent_message":"Final"}}),
+    ];
+    let lines = |rows: &[Value]| rows.iter().map(|row| format!("{row}\n")).collect::<String>();
+    std::fs::write(&path, lines(&start)).unwrap();
+    let working = parse(&path, Provider::Codex, 100, "session").unwrap();
+    assert_eq!(working.codex_prompt_turn.as_deref(), Some("root-1"));
+    assert_eq!(working.status, "working");
+    let tail = lines(&end);
+    std::fs::write(&path, format!("{}{}\n{tail}", lines(&start), " ".repeat(120))).unwrap();
+    let done = parse_window(&path, Provider::Codex, 200, "session", tail.len() as u64 + 10, 4).unwrap();
+    assert!(done.truncated);
+    assert_eq!(done.entries.len(), 1);
+    assert_eq!(done.completed_codex_turn.unwrap().id, working.codex_prompt_turn.unwrap());
 }
 
 #[test]

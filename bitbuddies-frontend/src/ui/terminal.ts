@@ -11,7 +11,10 @@ import './chat-center.css';
 import { attachScrollbar } from './component-motion';
 import { CodexWorkspace } from './codex-workspace';
 import { CodexTurnControls } from './codex-turn-controls';
-import { MessageComposer } from './composer';
+import type { IntelligenceRun } from '../../../shared/intelligence';
+import { teamOffice, teamRole, teamSeat } from './intelligence-hierarchy';
+import { intelligenceTranscript } from './intelligence-transcript';
+import { MessageComposer, type TeamComposer } from './composer';
 import { ContextRing } from './chat-context';
 import { ChatPreview } from './chat-preview';
 import type { PreviewScope } from './chat-preview-model';
@@ -114,7 +117,8 @@ export interface TerminalControl {
   toggle(agentId: string, opener?: HTMLElement | null): void;
 }
 
-type Target = { type: 'live'; id: string } | { type: 'archive'; id: string; session: RecentSession }
+type TeamTarget = { type: 'team'; id: string; run: IntelligenceRun; composer: TeamComposer };
+type Target = TeamTarget | { type: 'live'; id: string } | { type: 'archive'; id: string; session: RecentSession }
   | { type: 'starting-codex'; id: string; launch: StartingCodexChat };
 const focusedElement = () => document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
@@ -239,13 +243,18 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     });
     this.alert = h('div', { class: 'ui-term__alert', role: 'alert', hidden: true }, this.alertText, this.retry);
     this.viewport = new TranscriptViewport(this.alert, () => ctx.now(), () => this.readReply(), message => ctx.announce(message),
-      this.windowed ? () => {
+      this.windowed ? entryId => {
+        if (this.target?.type === 'team') {
+          const { run, composer } = this.target;
+          const author = run.events.find(event => run.id + ':' + event.id === entryId)?.fromCharacter;
+          return { name: author?.name ?? composer.name, provider: composer.provider };
+        }
         const agent = this.latestAgent;
         const source = agent ?? (this.target?.type === 'archive' ? this.target.session : undefined);
         return { name: agent?.name ?? tr('Agent'), provider: source && providerOf(source) };
       } : undefined);
     this.workspace = new CodexWorkspace(ctx);
-    this.codexControls = new CodexTurnControls(ctx, this.workspace, (id, text) => this.composer.appendDraft(id, text));
+    this.codexControls = new CodexTurnControls(ctx, this.workspace, (id, text) => this.composer.appendDraft(this.target?.type === 'team' ? this.target.id : id, text));
     this.question = new ChatQuestion(ctx);
     if (this.windowed) {
       this.permission = new PermissionCard(ctx, true);
@@ -364,7 +373,34 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   }
 
   get agentId(): string | null {
+    if (this.target?.type === 'team') {
+      const { run } = this.target;
+      return run.members[run.leader].agentId;
+    }
     return this.target?.type === 'live' ? this.target.id : null;
+  }
+
+  get teamId(): string | undefined {
+    return this.target?.type === 'team' ? this.target.run.id : undefined;
+  }
+
+  private teamRevision = -1;
+
+  showTeam(run: IntelligenceRun, send: TeamComposer['send']): void {
+    const leader = run.members[run.leader];
+    const target: TeamTarget = { type: 'team', id: 'team:' + run.id, run,
+      composer: { name: leader.character.name, provider: leader.engine, send } };
+    if (this.teamId !== run.id) {
+      this.teamRevision = -1;
+      this.select(target, null);
+    } else {
+      this.target = target;
+    }
+    if (this.teamRevision !== run.revision) {
+      this.teamRevision = run.revision;
+      this.viewport.snapshot({ agentId: target.id, entries: intelligenceTranscript(run), truncated: false });
+    }
+    this.render();
   }
 
   get isOpen(): boolean {
@@ -452,14 +488,18 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     setHidden(this.offlineDraft, !disconnected);
     const target = this.target;
     if (!target) return;
-    const live = target.type === 'live' ? this.ctx.agent(target.id) : undefined;
-    if (live) this.latestAgent = live;
+    const id = this.agentId;
+    const run = this.ctx.intelligenceRun;
+    const live = id && this.ctx.agent(id) ? run?.members.some(member => member.agentId === id)
+      ? teamOffice(this.ctx.store.snapshot, run)?.agents.find(agent => agent.id === id) : this.ctx.agent(id) : undefined;
+    const team = target.type === 'team' ? target : undefined;
+    if (live || team) this.latestAgent = live;
     this.paintHeader(target, live);
     this.tabs.render(live?.id ?? null);
     this.navigation.render(this.tabs.sessions, live ?? (target.type === 'live' ? this.latestAgent : undefined));
     this.actions?.render(live ?? null);
-    this.workTransfer.render(live);
-    const composer = this.composer.render(live, target.id);
+    this.workTransfer.render(team ? undefined : live);
+    const composer = this.composer.render(live, target.id, team?.composer);
     this.permission?.render(live);
     const permission = this.permission?.visible ? this.permission.el : undefined;
     if (!this.windowed) this.workspace.track(false, live);
@@ -470,13 +510,13 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     if (!this.suggestionSession() || permission || direct || question || terminalQuestion) this.composer.clearSuggestion();
     const receipt = this.permission && !this.permission.receipt.hidden ? this.permission.receipt : undefined;
     this.viewport.presentQuestion(permission ?? direct ?? (question ? this.question.el : terminalQuestion ?? receipt ?? controls?.el), question?.questionUseId);
-    const working = live?.status === 'working' && !live.permission && !this.ctx.store.replaying;
+    const working = (team ? team.run.busy : live?.status === 'working') && !live?.permission && !this.ctx.store.replaying;
     const starting = target.type === 'starting-codex' && !target.launch.error;
     this.viewport.setLiveThinking((working && (this.connection === 'open' || (this.windowed && disconnected))) || (this.windowed && starting),
-      live?.name ?? tr('The agent'));
+      team?.composer.name ?? live?.name ?? tr('The agent'));
     this.viewport.presentCards(this.preview.render(this.previewScope(target), composer === 'ready'));
     this.updateFooter(live);
-    const title = target.type === 'archive' ? target.session.title?.trim() || tr('Untitled session')
+    const title = team ? tr('Intelligence Center') : target.type === 'archive' ? target.session.title?.trim() || tr('Untitled session')
       : target.type === 'starting-codex' ? target.launch.project : this.latestAgent?.title?.trim() || this.latestAgent?.name || '';
     const titleElement = this.windowed ? this.headingTitle : this.caption;
     setText(titleElement, title || tr('Chat center'));
@@ -496,7 +536,11 @@ export class TerminalPanel implements UiComponent, TerminalControl {
 
   private previewScope(target: Target): PreviewScope | undefined {
     if (target.type === 'archive') return { sessionId: target.session.sessionId, archiveProject: target.session.project };
-    const agent = target.type === 'live' ? this.latestAgent : undefined;
+    if (target.type === 'team' && target.run.leaderSession) {
+      return { sessionId: target.run.leaderSession, teamId: target.run.id, previousLeaderSessions: target.run.previousLeaderSessions,
+        folder: this.latestAgent && this.ctx.store.room(this.latestAgent.roomId)?.path };
+    }
+    const agent = target.type === 'live' || target.type === 'team' ? this.latestAgent : undefined;
     return agent && { sessionId: agent.sessionId, folder: agent.kind === 'main' ? this.ctx.store.room(agent.roomId)?.path : undefined };
   }
 
@@ -543,6 +587,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private connect(): void {
     const target = this.target;
     if (!target || target.type === 'starting-codex') return;
+    if (target.type === 'team') { this.setConnection('open'); return; }
     const url = target.type === 'archive' ? sessionTerminalUrl(target.session.account, target.session.sessionId) : terminalUrl(target.id);
     this.stream.open(url);
   }
@@ -603,12 +648,16 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     setTitle(this.title, archive ? name : '');
     setHidden(this.title, this.windowed && (name === agent?.title?.trim() || !agent?.title?.trim()));
     this.provider.render(starting ? (starting.engine ? 'claude' : 'codex') : archive || agent ? providerOf(archive ?? agent) : undefined);
-    setHidden(this.role, !agent);
-    if (agent) {
-      setVariant(this.role, 'ui-role--', agent.kind);
-      setText(this.role, roleLabel(agent));
+    setHidden(this.role, !agent && target.type !== 'team');
+    this.role.classList.toggle('is-worker', !!agent && teamSeat(agent)?.orchestrator === false);
+    if (target.type === 'team' || agent && teamSeat(agent)?.orchestrator) {
+      setVariant(this.role, 'ui-role--', 'orchestrator');
+      setText(this.role, tr('Orchestrator'));
+    } else if (agent) {
+      setVariant(this.role, 'ui-role--', teamSeat(agent) ? 'sub' : agent.kind);
+      setText(this.role, teamRole(agent) ?? roleLabel(agent));
     }
-    const roomLabel = archive ? [sessionProjectName(archive), formatDateTime(archive.firstAt ?? archive.lastAt)].join(' · ')
+    const roomLabel = target.type === 'team' ? [target.composer.name, target.run.project].join(' · ') : archive ? [sessionProjectName(archive), formatDateTime(archive.firstAt ?? archive.lastAt)].join(' · ')
       : this.windowed ? [agent?.name, officeRoom?.name, agent?.gitBranch].filter(Boolean).join(' · ')
       : officeRoom ? tr("room {0}", [officeRoom.name]) : '';
     setText(this.room, roomLabel);
@@ -620,7 +669,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     setText(this.composerLocation, executor ?? tr('This computer'));
     setHidden(this.composerLocation, !this.ctx.store.mock && !access().local && !executor);
     setAttr(this.el, 'aria-label', archive ? tr("Session {0} terminal", [name]) : tr("{0}'s terminal", [name]));
-    this.el.classList.toggle('is-gone', !starting && !archive && !live);
+    this.el.classList.toggle('is-gone', target.type !== 'team' && !starting && !archive && !live);
   }
 
   private readReply(): void {
@@ -646,6 +695,13 @@ export class TerminalPanel implements UiComponent, TerminalControl {
       const text = sessionEndedText(lastAt, now);
       this.footer.update({ kind: 'ended', text }, now, text + ' (' + formatDateTime(lastAt) + ')');
     } else {
+      if (target.type === 'team' && (!live || target.run.busy || target.run.failed)) {
+        const { run } = target;
+        const text = run.failed ? tr('The engine could not confirm the session or message.')
+          : run.queued ? tr('Queued requests: {0}', [run.queued]) : run.busy ? tr('The team is working.') : tr('Connected');
+        this.footer.update({ kind: run.failed ? 'ended' : run.busy ? 'working' : 'idle', text }, now);
+        return;
+      }
       const agent = live ?? this.ctx.agent(target.id);
       this.footer.update(terminalFooter(agent, this.ctx.store.snapshot?.agents ?? [], now), now);
     }

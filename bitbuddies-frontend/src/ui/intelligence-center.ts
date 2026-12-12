@@ -1,10 +1,13 @@
-import { drawIntelligenceCharacters, MAX_INTELLIGENCE_AGENTS, type IntelligenceCharacter,
+import { drawIntelligenceCharacters, INTELLIGENCE_DRAW_SIZE, MAX_INTELLIGENCE_AGENTS, type IntelligenceCharacter,
   type IntelligenceEvent, type IntelligencePick, type IntelligenceRun, type IntelligenceState } from '../../../shared/intelligence';
 import { tr } from '../../../shared/i18n';
 import type { Rect } from '../art/api';
 import { access, onAccessChange, ownerAccess } from '../net/access';
 import type { OfficeSurfaceWorld } from '../world';
-import { INTELLIGENCE_ID } from '../world/layout/intelligence';
+import type { TerminalPanel } from './terminal';
+import type { TeamComposer } from './composer';
+import { openIntelligenceChat } from './chat-window-link';
+import { IntelligenceDraw } from './intelligence-draw';
 import { createAvatar } from './avatar';
 import { ChatModelControls } from './chat-model-controls';
 import { CodexWorkspace } from './codex-workspace';
@@ -15,14 +18,12 @@ import { ICONS } from './icons';
 import { demoIntelligenceState, IntelligenceDemo } from './intelligence-demo';
 import { INTELLIGENCE_CENTER_ICON, INTELLIGENCE_CENTER_TITLE_ICON } from './office-menu-art';
 import { mountOfficeSurface } from './office-surface-launch';
-import { PopupShell, type PopupOrigin } from './popup-shell';
 import { effortLabel } from './project-effort';
 import { PROVIDER_NAME } from './provider';
 import { createAccountMark, updateEngineMark } from './widgets';
 import './intelligence-center.css';
 
-type Tab = 'team' | 'thread' | 'synth';
-type Reel = IntelligencePick & { chosen: boolean; model?: ChatModelControls; controls?: AbortController };
+type Reel = IntelligencePick & { chosen: boolean; held?: boolean; card?: HTMLElement; model?: ChatModelControls; controls?: AbortController };
 const endpoint = '/api/intelligence';
 
 class TableRequestError extends Error {
@@ -60,8 +61,17 @@ function selectOption(label: string, value: string): HTMLOptionElement {
 
 export class IntelligenceCenter {
   readonly button: HTMLButtonElement;
-  readonly el: HTMLDialogElement;
-  private readonly shell: PopupShell;
+  readonly el: HTMLElement;
+  private terminal?: TerminalPanel;
+  private selected = false;
+  private details = false;
+  private readonly messages = iconButton(INTELLIGENCE_CENTER_ICON, tr('Team messages'), () => {
+    this.details = true;
+    this.render();
+    this.el.querySelector<HTMLButtonElement>('.ic-close')?.focus();
+  }, 'ic-show-team');
+  private readonly sessions = iconButton(ICONS.sidebar, tr('Sessions'), () => this.openSessions?.(), 'ic-sessions');
+  private openSessions?: () => void;
   private readonly workspace: CodexWorkspace;
   private readonly demo?: IntelligenceDemo;
 
@@ -72,24 +82,23 @@ export class IntelligenceCenter {
   private readonly reels = h('div', { class: 'ic-reels' });
   private readonly drawButton = h('button', { type: 'button', class: 'cp-quiet-button ic-open-picker',
     text: tr('Choose new agents'), attrs: { 'aria-expanded': 'false' }, on: { click: () => this.openPicker() } });
-  private readonly lever = h('button', { type: 'button', class: 'ic-lever', attrs: { 'data-pulled': 'false' },
-    on: { click: () => this.spin() } }, h('span', { class: 'ic-lever-arm', attrs: { 'aria-hidden': 'true' } }),
-    h('span', { text: tr('Pull to draw') }));
+  private readonly machine = new IntelligenceDraw(() => this.spin(), i => {
+    const option = this.options[i];
+    if (!option || this.rolling) return;
+    option.held = !option.held;
+    this.machine.mark(i, option.held);
+    this.paintControls();
+  });
   private readonly add = h('button', { type: 'button', class: 'ic-send-btn', text: tr('Add chosen agents'),
     on: { click: () => this.addAgents() } });
   private readonly project = h('select', { attrs: { id: 'ic-project' } });
-  private readonly goOffice = h('button', { type: 'button', class: 'cp-quiet-button', text: tr('See the table'),
-    on: { click: () => { this.close(true); this.ctx.world.focusRoom(INTELLIGENCE_ID); } } });
   private readonly end = h('button', { type: 'button', class: 'cp-quiet-button', text: tr('Release table'),
     on: { click: () => { void this.release(); } } });
   private readonly prompt = h('textarea', { attrs: { id: 'ic-prompt', rows: 3, maxlength: 3500,
-    placeholder: tr('Write to the leader…') } });
+    placeholder: tr('Write to the orchestrator…') } });
   private readonly send = h('button', { type: 'submit', class: 'ic-send-btn' });
   private readonly status = h('p', { class: 'ic-composer-status', role: 'status' });
-  private readonly chat = h('ol', { class: 'ic-thread', attrs: { 'aria-live': 'polite' } });
   private readonly exchange = h('ol', { class: 'ic-thread', attrs: { 'aria-live': 'polite' } });
-  private readonly tabButtons = new Map<Tab, HTMLButtonElement>();
-  private readonly emptyChat = h('p', { class: 'ic-thread-empty', text: tr('Choose a project and a leader, then send your request here.') });
   private readonly emptyExchange = h('p', { class: 'ic-thread-empty', text: tr('Messages between team members will appear here.') });
   private readonly projectField: HTMLElement;
 
@@ -102,7 +111,6 @@ export class IntelligenceCenter {
   private rolling = false;
   private working = false;
   private timer?: number;
-  private rollTimer?: number;
   private poll?: Promise<void>;
   private initialPoll = false;
   private generation = 0;
@@ -110,56 +118,58 @@ export class IntelligenceCenter {
   private rosterSignature = '';
   private eventSignature = '';
   private feedback = '';
-  private unresolved?: { key: string; fingerprint: string; run: string | null; baseline: number };
-  private frames = 0;
+  private unresolved?: { key: string; fingerprint: string };
 
   constructor(private readonly ctx: UiContext) {
     const title = tr('Intelligence Center');
+    ctx.openIntelligence = () => this.terminal ? this.open() : openIntelligenceChat(ctx.store.mock);
     this.workspace = new CodexWorkspace(ctx);
     if (ctx.store.mock) this.demo = new IntelligenceDemo(run => this.acceptRun(run), ctx.signal);
-    this.button = iconButton(INTELLIGENCE_CENTER_ICON, title, () => this.open());
-    this.button.setAttribute('aria-controls', 'intelligence-center');
-    this.button.setAttribute('aria-haspopup', 'dialog');
-    this.button.setAttribute('aria-expanded', 'false');
+    this.button = iconButton(INTELLIGENCE_CENTER_ICON, title, () => { openIntelligenceChat(ctx.store.mock); });
+    this.messages.hidden = true;
     const glyph = h('span', { class: 'ic-title-glyph', attrs: { 'aria-hidden': 'true' } });
     glyph.innerHTML = INTELLIGENCE_CENTER_TITLE_ICON;
-    const recess = iconButton(ICONS.close, tr('Return to the office'), () => this.close(), 'ui-icon-btn--sm ic-close');
+    const recess = iconButton(ICONS.close, tr('Close'), () => this.dismiss(), 'ui-icon-btn--sm ic-close');
     const bar = h('header', { class: 'cp-window-bar' },
-      h('div', { class: 'cp-window-title' }, glyph,
+      h('div', { class: 'cp-window-title' }, this.sessions, glyph,
         h('div', { class: 'ic-title-text' }, h('h1', { text: title, attrs: { id: 'ic-window-title' } }), this.subtitle)),
       h('div', { class: 'cp-window-tools' }, this.demo && h('span', { class: 'cp-simulation', text: tr('Simulation') }),
-        this.goOffice, recess));
-    const tabs = h('nav', { class: 'ic-mobile-tabs', role: 'tablist', attrs: { 'aria-label': tr('Panels') } },
-      this.tab('team', tr('Participants')), this.tab('thread', tr('Leader chat')), this.tab('synth', tr('Team messages')));
+        recess));
     const pickerClose = iconButton(ICONS.close, tr('Close'), () => this.closePicker(), 'ui-icon-btn--sm');
     this.picker.append(h('header', { class: 'ic-draw-head' }, h('strong', { text: tr('Choose new agents') }), pickerClose),
-      this.reels, h('div', { class: 'ic-draw-actions' }, this.lever, this.add));
+      this.machine.el,
+      h('p', { class: 'ic-hold-tip', text: tr('Click a character to keep them for the next draw.') }),
+      this.reels, h('div', { class: 'ic-draw-actions' }, this.add));
     const team = h('aside', { class: 'ic-team', attrs: { id: 'ic-team', 'aria-label': tr('Participants') } },
       h('div', { class: 'ic-pane-head' }, h('h2', { text: tr('Participants') }), this.count),
-      h('div', { class: 'ic-team-scroll' }, this.participants, this.drawButton, this.picker), this.end);
+      h('div', { class: 'ic-team-scroll' }, this.participants), this.end);
     this.projectField = h('div', { class: 'ic-project-field' },
       h('label', { text: tr('Project'), attrs: { for: this.project.id } }), this.project);
     const form = h('form', { class: 'ic-composer', on: { submit: e => { e.preventDefault(); void this.submit(); } } },
-      this.projectField, h('div', { class: 'ic-composer-head' }, h('label', { text: tr('Leader chat'), attrs: { for: this.prompt.id } })),
+      h('label', { class: 'ic-composer-head', text: tr('Orchestrator'), attrs: { for: this.prompt.id } }),
       this.prompt, h('div', { class: 'ic-composer-bar' }, this.send), this.status);
     this.prompt.addEventListener('input', () => this.paintControls());
     this.prompt.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void this.submit(); }
     });
-    this.project.addEventListener('change', () => { this.closePicker(); this.paintControls(); });
-    const chat = h('section', { class: 'ic-main', attrs: { id: 'ic-thread', 'aria-label': tr('Leader chat') } },
-      h('div', { class: 'ic-pane-head' }, h('h2', { text: tr('Leader chat') })),
-      h('div', { class: 'ic-thread-scroll' }, this.chat, this.emptyChat), form);
+    this.project.addEventListener('change', () => {
+      for (const option of this.options) option.model?.syncKey(option.engine, this.key(option));
+      this.paintControls();
+    });
+    const chat = h('section', { class: 'ic-main' }, this.projectField, this.drawButton, this.picker, form);
     const exchanges = h('aside', { class: 'ic-side', attrs: { id: 'ic-synth', 'aria-label': tr('Team messages') } },
       h('div', { class: 'ic-pane-head' }, h('h2', { text: tr('Team messages') })),
       h('div', { class: 'ic-side-scroll' }, this.exchange, this.emptyExchange));
     const body = h('div', { class: 'ic-body' }, team, chat, exchanges);
-    this.el = h('dialog', { class: 'cp-workspace ic-workspace', attrs: {
-      id: 'intelligence-center', 'aria-labelledby': 'ic-window-title', 'data-tab': 'thread',
-    } }, h('div', { class: 'cp-window' }, bar, tabs, body));
-    this.shell = new PopupShell(this.el, () => this.close(), true, { motion: 'unfold', content: () => [tabs, body] });
-    this.setTab('thread');
-    this.el.addEventListener('close', () => { this.button.setAttribute('aria-expanded', 'false'); this.closePicker(); });
+    this.el = h('section', { class: 'cp-workspace ic-workspace', hidden: true, attrs: {
+      id: 'intelligence-center', 'aria-labelledby': 'ic-window-title',
+    } }, bar, body);
+    this.el.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.stopPropagation();
+        this.dismiss();
+      }
+    });
     const unsubscribe = onAccessChange(() => { this.initialPoll = false; this.render(); });
     ctx.signal?.addEventListener('abort', () => {
       unsubscribe();
@@ -171,7 +181,7 @@ export class IntelligenceCenter {
   mountTerminal(terminal: OfficeSurfaceWorld): void {
     const label = tr('Intelligence Center');
     const launch = h('button', { type: 'button', class: 'ui-meeting-launch ic-terminal-launch', hidden: true,
-      title: label, attrs: { 'aria-label': label, 'aria-haspopup': 'dialog', 'aria-controls': this.el.id } });
+      title: label, attrs: { 'aria-label': label } });
     mountOfficeSurface(this.ctx.root, launch);
     let position: Rect | null = null;
     terminal.onPosition(rect => {
@@ -185,23 +195,78 @@ export class IntelligenceCenter {
       launch.style.setProperty('--meeting-asset-h', `${height}px`);
     });
     launch.addEventListener('click', () => {
-      if (position) this.open({ rect: position, approach: terminal.approach, track: () => position });
+      if (position) openIntelligenceChat(this.ctx.store.mock);
     });
   }
 
-  open(origin?: PopupOrigin, draft?: string): void {
-    if (this.ctx.store.replaying) return;
-    if (draft?.trim()) this.prompt.value = draft;
-    this.shell.show(origin);
-    this.button.setAttribute('aria-expanded', 'true');
-    if (this.allowed()) {
-      void this.refresh();
-      void this.workspace.retry();
-    }
-    this.render();
+  connect(terminal: TerminalPanel, sessions: () => void, playSound?: (last: boolean) => void): void {
+    this.machine.playSound = playSound;
+    this.terminal = terminal;
+    this.openSessions = sessions;
+    terminal.addBarControl(this.messages);
   }
 
-  private close(immediate = false): void { this.shell.close(immediate); }
+  get forming(): boolean { return this.selected && !this.run; }
+
+  open(): void {
+    if (!this.terminal || !this.allowed()) {
+      this.ctx.announce(tr('The Intelligence Center is unavailable.'));
+      return;
+    }
+    this.selected = true;
+    this.details = false;
+    if (!this.run) {
+      this.terminal.close();
+      if (this.demo) this.state = demoIntelligenceState(this.ctx, null);
+      if (this.picker.hidden && !this.roster.length) this.openPicker();
+    }
+    this.followTeam();
+    void this.refresh();
+    if (!this.demo) void this.workspace.retry();
+    this.render();
+    this.ctx.invalidate();
+  }
+
+  leave(): void {
+    this.selected = false;
+    this.details = false;
+    this.messages.hidden = true;
+    this.el.hidden = true;
+  }
+
+  private dismiss(): void {
+    if (this.details) {
+      this.details = false;
+      this.render();
+      this.messages.focus();
+    } else this.leave();
+    this.ctx.invalidate();
+  }
+
+  private followTeam(): void {
+    if (!this.selected || !this.terminal || !this.run) return;
+    const run = this.run;
+    this.terminal.showTeam(run, this.sendTurn(run));
+  }
+
+  private sendTurn(run: IntelligenceRun): TeamComposer['send'] {
+    return async (agentId, text, images, settings) => {
+      if (run.id !== this.run?.id || !this.allowed() || run.failed) return { error: tr('The Intelligence Center is unavailable.') };
+      const requestId = crypto.randomUUID();
+      const createdAt = Date.now();
+      this.generation++;
+      try {
+        const updated = this.demo
+          ? this.demo.submit(run.project, [], undefined, text)
+          : await request<IntelligenceRun>('/' + encodeURIComponent(run.id), 'POST', { text, images, settings, requestId });
+        if (this.run?.id === run.id && updated.revision >= this.run.revision) this.acceptRun(updated);
+        return { message: { id: requestId, status: 'delivered', agentId, createdAt, updatedAt: Date.now() } };
+      } catch (cause) {
+        if (cause instanceof TableRequestError && cause.status < 500) return { error: failure(cause) };
+        throw cause;
+      } finally { void this.refresh(); }
+    };
+  }
 
   render(): void {
     if (this.ctx.signal?.aborted) return;
@@ -210,12 +275,17 @@ export class IntelligenceCenter {
       this.initialPoll = false;
       this.state = undefined;
       if (this.run) this.acceptRun(null);
-      if (this.ctx.store.replaying) this.close(true);
+      this.leave();
     } else if (!this.initialPoll) {
       this.initialPoll = true;
       void this.refresh();
     }
-    if (!this.el.open) return;
+    if (this.selected && this.terminal?.isOpen && (!this.run || this.terminal.teamId !== this.run.id)) this.leave();
+    if (this.selected && this.run && !this.terminal?.isOpen) this.leave();
+    this.messages.hidden = !this.selected || !this.run;
+    this.el.hidden = !this.selected || (!!this.run && !this.details);
+    if (this.el.hidden) return;
+    this.el.dataset.active = String(!!this.run);
     this.paintProjects();
     this.paintRoster();
     this.paintEvents();
@@ -240,7 +310,7 @@ export class IntelligenceCenter {
     const begun = request<IntelligenceState>().then(state => {
       if (!this.allowed() || generation !== this.generation || this.working) return;
       this.state = state;
-      if (this.unresolved && state.run && (state.run.id !== this.unresolved.run || state.run.revision > this.unresolved.baseline)) {
+      if (this.unresolved && state.run) {
         this.unresolved = undefined;
         this.prompt.value = '';
         this.feedback = '';
@@ -253,7 +323,7 @@ export class IntelligenceCenter {
       this.render();
       // Other tabs can reserve the table and join its visual view.
       if (this.allowed() && !this.ctx.signal?.aborted) this.timer = window.setTimeout(
-        () => { void this.refresh(); }, this.el.open || this.run ? 1700 : 6500);
+        () => { void this.refresh(); }, this.selected || this.run ? 1700 : 6500);
     });
     return this.poll = begun;
   }
@@ -263,21 +333,16 @@ export class IntelligenceCenter {
       if (run) { this.roster = []; this.leader = undefined; }
       this.closePicker();
     }
-    this.run = run;
+    if (!run && this.run && this.selected) {
+      this.terminal?.close();
+      this.details = false;
+    }
+    this.run = this.ctx.intelligenceRun = run;
+    this.ctx.invalidate();
+    if (this.selected && !run && this.picker.hidden && !this.roster.length && !this.feedback) this.openPicker();
+    this.followTeam();
     this.ctx.world.setIntelligence?.(run);
     this.render();
-  }
-
-  private tab(tab: Tab, label: string): HTMLButtonElement {
-    const btn = h('button', { type: 'button', role: 'tab', text: label, attrs: { 'aria-controls': 'ic-' + tab },
-      on: { click: () => this.setTab(tab) } });
-    this.tabButtons.set(tab, btn);
-    return btn;
-  }
-
-  private setTab(tab: Tab): void {
-    this.el.dataset.tab = tab;
-    for (const [key, button] of this.tabButtons) button.setAttribute('aria-selected', String(key === tab));
   }
 
   private paintProjects(): void {
@@ -297,14 +362,16 @@ export class IntelligenceCenter {
     const fingerprint = JSON.stringify([rows, leader, active]);
     if (fingerprint === this.rosterSignature) return;
     this.rosterSignature = fingerprint;
-    const elements = rows.map(row => {
+    const ordered = active ? [...rows].sort((a, b) => Number(b.character.seed === leader) - Number(a.character.seed === leader)) : rows;
+    const elements = ordered.map(row => {
       const { character: c, engine, settings } = row;
       const isLead = c.seed === leader;
-      return h('article', { class: 'ic-agent-card', attrs: { 'data-character': c.seed } },
+      return h('article', { class: 'ic-agent-card' + (active && !isLead ? ' ic-agent-card--worker' : ''), attrs: { 'data-character': c.seed } },
         h('div', { class: 'ic-agent-top' }, createAvatar({ ...c, kind: 'main' }, 'sm'),
           h('div', { class: 'ic-agent-meta' }, h('div', { class: 'ic-agent-name-row' },
             h('strong', { class: 'ic-agent-name', text: c.name }),
-            isLead && h('span', { class: 'ic-coord-badge', text: tr('Leader') })),
+            isLead ? h('span', { class: 'ic-coord-badge', text: tr('Orchestrator') })
+              : active && h('span', { class: 'ui-role ui-role--sub', text: tr('Agent') })),
           h('div', { class: 'ic-agent-engine' }, engineMark(engine),
             settings?.effort && h('span', { text: effortLabel(settings.effort) }))),
           !active && iconButton(ICONS.close, tr('Remove agent'), () => {
@@ -329,17 +396,14 @@ export class IntelligenceCenter {
       if (scroller && nearEnd) scroller.scrollTop = scroller.scrollHeight;
     };
     const events = this.run?.events ?? [];
-    const chat = events.filter(e => e.to === null || e.from === null);
     const team = events.filter(e => e.to !== null && e.from !== null);
-    append(this.chat, chat);
     append(this.exchange, team);
-    setHidden(this.emptyChat, chat.length !== 0);
     setHidden(this.emptyExchange, team.length !== 0);
   }
 
   private eventRow(event: IntelligenceEvent): HTMLElement {
     const name = (seat: number | null) => seat === null ? tr('You') : this.run?.members[seat]?.character.name ?? tr('Agent');
-    const label = event.to === null || event.from === null ? name(event.from) : `${name(event.from)} → ${name(event.to)}`;
+    const label = `${event.fromCharacter?.name ?? name(event.from)} → ${name(event.to)}`;
     const text = event.kind === 'error' ? publicError(event.text) : event.text;
     return h('li', { class: 'ic-entry ' + (event.kind === 'error' ? 'ic-entry--failed' : event.from === null ? 'ic-entry--dispatch' : ''),
       attrs: { 'data-message-kind': event.kind } },
@@ -356,7 +420,7 @@ export class IntelligenceCenter {
     const available = !!this.state?.engines.length && this.allowed();
     setHidden(this.drawButton, !!run || !this.picker.hidden);
     this.drawButton.disabled = !available || this.working || count >= cap;
-    this.lever.disabled = this.rolling || !available || this.working;
+    this.machine.button.disabled = this.rolling || !available || this.working || this.options.every(o => o.held);
     this.add.disabled = this.rolling || this.working || !this.options.some(o => o.chosen)
       || (this.leader === undefined && this.candidateLeader === undefined);
     setHidden(this.end, !run);
@@ -364,12 +428,12 @@ export class IntelligenceCenter {
     setHidden(this.projectField, !!run);
     this.project.disabled = this.working;
     this.prompt.disabled = this.working || !!run?.failed;
-    setText(this.send, run ? tr('Send to leader') : tr('Delegate to new team'));
+    setText(this.send, tr('Delegate to new team'));
     this.send.disabled = !this.canSend();
     const message = this.feedback || (!this.allowed() ? tr('The Intelligence Center is unavailable.')
       : run?.busy ? tr('The team is working.')
       : this.state && !available ? tr('No engine is ready to start a session.')
-      : !run && count && this.leader === undefined ? tr('Choose the leader in the draw before delegating.') : '');
+      : !run && count && this.leader === undefined ? tr('Choose the orchestrator before delegating.') : '');
     setText(this.status, message);
     setHidden(this.status, !message);
   }
@@ -377,7 +441,7 @@ export class IntelligenceCenter {
   private canSend(): boolean {
     const text = this.prompt.value;
     if (this.working || !this.allowed() || !text.trim() || new TextEncoder().encode(text).length > 3500) return false;
-    if (this.run) return !this.run.busy && !this.run.failed;
+    if (this.run) return false;
     return !!this.project.value && this.leader !== undefined && this.roster.some(o => o.character.seed === this.leader)
       && this.roster.every(o => this.state?.engines.includes(o.engine));
   }
@@ -386,15 +450,12 @@ export class IntelligenceCenter {
     if (this.run || !this.state?.engines.length) return;
     this.picker.hidden = false;
     this.drawButton.setAttribute('aria-expanded', 'true');
-    this.setTab('team');
-    if (this.picker.parentElement) this.picker.parentElement.scrollTop = this.picker.offsetTop;
     this.spin();
   }
 
   private closePicker(): void {
-    clearTimeout(this.rollTimer);
+    this.machine.clear();
     this.rolling = false;
-    this.lever.dataset.pulled = 'false';
     for (const option of this.options) option.controls?.abort();
     this.options = [];
     this.reels.replaceChildren();
@@ -404,50 +465,46 @@ export class IntelligenceCenter {
 
   private spin(): void {
     if (this.rolling || this.run || !this.state?.engines.length) return;
-    for (const option of this.options) option.controls?.abort();
+    const { characters, engines } = this.state;
+    const available = new Set(characters.map(c => c.seed));
     const reserved = new Set(this.roster.map(row => row.character.seed));
-    const characters = this.state.characters;
+    const held = this.options.filter(o => o.held && available.has(o.character.seed));
+    for (const option of held) reserved.add(option.character.seed);
     const draw = drawIntelligenceCharacters(characters, reserved);
-    if (!draw.length) {
+    if (!draw.length && !held.length) {
       this.closePicker();
       this.feedback = tr('No new characters fit at the table.');
       this.render();
       return;
     }
-    this.feedback = '';
+    const next: Reel[] = [];
+    const size = Math.min(INTELLIGENCE_DRAW_SIZE, held.length + draw.length);
+    for (let i = 0; i < size; i++) {
+      const current = this.options[i];
+      if (held.includes(current)) next.push(current);
+      else if (draw.length) next.push({
+        character: draw.shift()!, engine: engines[Math.floor(Math.random() * engines.length)], chosen: true,
+      });
+    }
+    // A reduced pool may move a held seat past the last available position.
+    next.push(...held.filter(o => !next.includes(o)));
+    for (const option of this.options) if (!held.includes(option)) option.controls?.abort();
+    if (!held.some(o => o.character.seed === this.candidateLeader)) this.candidateLeader = undefined;
+    this.options = next;
     this.rolling = true;
-    this.candidateLeader = undefined;
-    const engines = this.state.engines;
-    this.options = draw.map(character => ({ character, engine: engines[Math.floor(Math.random() * engines.length)], chosen: true }));
-    this.lever.dataset.pulled = 'true';
+    this.feedback = '';
+    this.reels.inert = true;
     this.reels.dataset.rolling = 'true';
-    const faces = this.options.map(({ character }) => this.face(character));
-    this.reels.replaceChildren(...faces.map(face => h('div', { class: 'ic-reel' }, face)));
-    this.frames = 0;
-    const tick = () => {
-      this.frames++;
-      const complete = this.frames >= 10 + this.options.length * 2;
-      for (let i = 0; i < faces.length; i++) {
-        const stopped = this.frames >= 10 + (i + 1) * 2;
-        const character = stopped ? this.options[i].character : characters[Math.floor(Math.random() * characters.length)];
-        faces[i].replaceWith(this.face(character, stopped));
-        faces[i] = this.reels.children[i].firstElementChild as HTMLElement;
-      }
-      if (!complete) { this.rollTimer = window.setTimeout(tick, 50 + this.frames * 3); return; }
+    this.reels.replaceChildren(...next.map(o => o.card ??= this.reel(o)));
+    this.machine.spin(next.map(o => o.character), next.map(o => !!o.held), characters, () => {
       this.rolling = false;
-      this.lever.dataset.pulled = 'false';
+      this.reels.inert = false;
       this.reels.dataset.rolling = 'false';
-      this.reels.replaceChildren(...this.options.map(option => this.reel(option)));
-      this.paintControls();
-      this.ctx.announce(tr('Draw complete. Choose engines and a leader.'));
-    };
-    this.rollTimer = window.setTimeout(tick, 65);
+      this.paintCandidateLeader();
+      this.ctx.announce(tr('Draw complete. Choose engines and an orchestrator.'));
+    });
+    next.forEach((o, i) => this.machine.mark(i, !!o.held));
     this.paintControls();
-  }
-
-  private face(character: IntelligenceCharacter, stopped = false): HTMLElement {
-    return h('div', { class: 'ic-reel-face', attrs: { 'data-stopped': String(stopped) } },
-      createAvatar({ ...character, kind: 'main' }, 'sm'), h('strong', { text: character.name }));
   }
 
   private reel(option: Reel): HTMLElement {
@@ -469,7 +526,7 @@ export class IntelligenceCenter {
     sync();
     engine.addEventListener('change', () => { option.engine = engine.value as Reel['engine']; sync(); });
     const chosen = h('input', { type: 'checkbox', attrs: { checked: true, id: token } });
-    const leader = h('button', { type: 'button', class: 'cp-quiet-button ic-make-leader', text: tr('Make leader'),
+    const leader = h('button', { type: 'button', class: 'cp-quiet-button ic-make-leader', text: tr('Make orchestrator'),
       attrs: { 'aria-pressed': 'false' },
       on: { click: () => {
         this.candidateLeader = c.seed;
@@ -481,7 +538,8 @@ export class IntelligenceCenter {
       if (!option.chosen && this.candidateLeader === c.seed) this.candidateLeader = undefined;
       this.paintCandidateLeader();
     });
-    return h('article', { class: 'ic-reel', attrs: { 'data-seed': c.seed } }, this.face(c, true), engine, controls.el,
+    return h('article', { class: 'ic-reel', attrs: { 'data-seed': c.seed } }, h('div', { class: 'ic-reel-face' },
+        createAvatar({ ...c, kind: 'main' }, 'sm'), h('strong', { text: c.name })), engine, controls.el,
       h('label', { class: 'ic-reel-choose', attrs: { for: token } }, chosen, tr('Include')), leader);
   }
 
@@ -494,7 +552,7 @@ export class IntelligenceCenter {
       const button = reel.querySelector<HTMLButtonElement>('.ic-make-leader')!;
       const lead = Number(reel.dataset.seed) === this.candidateLeader;
       button.setAttribute('aria-pressed', String(lead));
-      setText(button, lead ? tr('Leader') : tr('Make leader'));
+      setText(button, lead ? tr('Orchestrator') : tr('Make orchestrator'));
     }
     this.paintControls();
   }
@@ -521,11 +579,10 @@ export class IntelligenceCenter {
     if (!this.canSend()) return;
     const text = this.prompt.value.trim();
     const seeds = this.roster.map(o => ({ seed: o.character.seed, engine: o.engine, settings: o.settings }));
-    const body = this.run ? { text } : { text, project: this.project.value, leader: this.leader, seats: seeds };
+    const body = { text, project: this.project.value, leader: this.leader, seats: seeds, workTransferTokens: this.ctx.prefs.workTransferTokens };
     const fingerprint = JSON.stringify(body);
-    const id = this.run?.id ?? null;
     const requestId = this.unresolved?.fingerprint === fingerprint ? this.unresolved.key : crypto.randomUUID();
-    this.unresolved = { key: requestId, fingerprint, run: id, baseline: this.run?.revision ?? 0 };
+    this.unresolved = { key: requestId, fingerprint };
     this.working = true;
     this.feedback = '';
     this.generation++;
@@ -533,11 +590,10 @@ export class IntelligenceCenter {
     try {
       const run = this.demo
         ? this.demo.submit(this.project.value, this.roster, this.leader, text)
-        : await request<IntelligenceRun>(id ? '/' + encodeURIComponent(id) : '', 'POST', { ...body, requestId });
+        : await request<IntelligenceRun>('', 'POST', { ...body, requestId });
       this.unresolved = undefined;
       this.prompt.value = '';
       this.acceptRun(run);
-      this.setTab('thread');
     } catch (cause) {
       this.feedback = failure(cause);
       if (cause instanceof TableRequestError && cause.status < 500) this.unresolved = undefined;
